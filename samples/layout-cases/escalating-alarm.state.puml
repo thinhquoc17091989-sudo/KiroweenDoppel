@@ -1,0 +1,32 @@
+@startuml escalating-alarm
+' [*] on the left of an arrow is the machine's start, on the right its end — the same
+' token, read off the arrow's direction. Also a self-transition and a back transition:
+' both have to bow outside the column instead of overdrawing the forward path.
+
+' id: idle
+' req: R3
+state "Idle" as Idle
+
+' id: watching
+' req: R3
+state "Watching" as Watching
+
+' id: alarm-raised
+' req: R9
+' status: proposed
+state "Alarm raised" as AlarmRaised
+
+' id: acknowledged
+' req: R9
+' status: proposed
+state "Acknowledged" as Acknowledged
+
+[*] --> Idle
+Idle --> Watching : schedule due
+Watching --> Watching : sample again
+Watching --> Idle : all readings normal
+Watching -[dashed]-> AlarmRaised : threshold breached
+AlarmRaised -[dashed]-> Acknowledged : operator acknowledges
+Acknowledged -[dashed]-> Idle : reset
+AlarmRaised --> [*] : shut down
+@enduml

@@ -101,8 +101,8 @@ ideas borrowed from that prior in-house editor as ideas only per steering's orig
   symmetrically (fixed mid-implementation: an edge using end as a source or start as a
   destination, odd but not a parse error, used to vanish silently on print because only one
   direction of each was handled). While/repeat loops, fork/join and partitions are out of
-  this slice, no loops means the layout is always a plain DAG, so it reuses
-  rankByLongestPath directly with no cycle-breaking pass.
+  this slice as *syntax*, but an explicit edge back up the flow is still writable and is a
+  real retry loop, so the ranking does need a cycle-breaking pass after all (see below).
 - Sequence (`src/core/sequence.ts`, `*.seq.puml`): closest to real PlantUML of the three,
   since a message already is one addressable, ordered line. The message carries the
   id/req/status triplet here, not the participant, a message is what a change actually adds
@@ -126,6 +126,66 @@ ideas borrowed from that prior in-house editor as ideas only per steering's orig
   per dialect, multi-dialect file-list integration, layout persistence per file). That is
   real, separate UI work, scoped as follow-up rather than rushed alongside the parser and
   model work above.
+
+## Drawing the dynamic views: one layered layout for both graph dialects (2026-11-15)
+`src/core/flow.ts` lays out and routes state machines and activities; `src/ui/render-dynamic.ts`
+only draws what it returns. Sequences keep their own small layout, because a sequence is not
+a graph: participants are columns and messages are rows, in the order written.
+
+The first cut ranked the nodes, centred each rank as a row and drew every edge as a straight
+line between two box centres. On a real file that produced three faults at once, all visible
+in one screenshot: a branch skipping a rank was drawn *through* whatever sat between (a line
+crossing a diamond reads as touching it); rows centred independently of each other crossed
+edges for no reason; and every caption landed at its edge's midpoint, so a decision's guards
+piled into the same few pixels. The replacement is the standard layered method with the axes
+turned so a rank is a row — rank, expand long edges into per-rank dummy nodes, order each row
+by barycentre, relax toward neighbour means and separate, then route with right angles only
+along the dummy chain. A decision leaves by the diamond vertex facing its branch and its guard
+is captioned there rather than at the midpoint, which is both the UML reading and the only
+placement that survives three branches off one diamond. Ideas from a prior in-house PlantUML
+editor's activity auto-layout, as ideas only per steering's origin rule; no code is shared.
+
+`rankByLongestPath` gained the de-cycling pass this needed, which fixed a bug the static
+dialect also had: its old cycle *guard* returned 0 for a node already being visited, which
+breaks a cycle wherever the memoisation happens to land rather than at the edge that closes
+it. An activity diagram with a retry loop came out with the retry treated as the forward path
+and the first step ranked below the step it leads to, so the whole flow drew upside down. The
+graph is now de-cycled depth-first in declaration order first, and ranked over what is left.
+
+Checked by `test/layout-cases.test.ts` against the fixtures in `samples/layout-cases/`
+(a README there says what each file is for): every file parses, round-trips through its
+printer unchanged, and — the assertion that pins the original bug — no route passes through
+a box that is not one of its own two endpoints.
+
+## Correction: every dialect must render in stock PlantUML (2026-11-15)
+Found by pasting a generated `*.activity.puml` into another PlantUML tool and getting a
+syntax error instead of a diagram. Two constructs were at fault, and the second turned out
+to be much wider than the first:
+
+- **`action` / `decision` keywords.** The activity dialect invented these because real
+  PlantUML activity syntax chains steps implicitly (`:Step one;`) and so has nowhere to hang
+  a stable `' id:`, and because it is structured and cannot express an arbitrary merge. Both
+  reasons were real; the trade was named in this document and in the module header. The cost
+  was not fully reckoned: the files were valid in Doppel and in nothing else. The fix keeps
+  every property that motivated the departure — explicit nodes, aliases, stable ids,
+  arbitrary graph shape — by writing PlantUML's **state** syntax with a `<<decision>>`
+  stereotype on a branch. PlantUML ignores a stereotype it does not know, so a decision
+  renders there as a plain labelled box while Doppel draws a diamond; the question text
+  survives everywhere, which matters more than the shape. (`<<choice>>` gives a real diamond
+  in PlantUML, but its shape carries no label, so the question would vanish outside Doppel.
+  Both were rendered with the real jar before choosing.)
+- **`..>` for a proposed edge.** This is a COMPONENT-diagram arrow. It is correct in the
+  static dialect and is a syntax error in a state, activity *or sequence* diagram — so this
+  one broke all three dynamic dialects, not just activity, and had been doing so since they
+  were written. Proposed edges are now `-[dashed]->` in state and activity, and `-->` (which
+  is PlantUML's own dashed message) in a sequence. `..>` is still read, so files written
+  before the change still open.
+
+Consequence for how this is checked: a textual guard in `test/samples.test.ts` fails if
+either construct reappears in a shipped sample. That guard is cheap and not sufficient — it
+cannot prove a file is valid PlantUML, only the real renderer can — so the rule is that any
+change to a dialect's printer is verified once by running the PlantUML jar over
+`samples/**` before it ships. All 20 sample and demo files pass as of this change.
 
 ## Shippable as a drop-in package (2026-11-13)
 The product requirement: another team copies Doppel into their own project and gets set up

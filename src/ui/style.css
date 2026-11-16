@@ -249,3 +249,46 @@ aside { background: var(--chrome-2); border-left: 1px solid var(--line); overflo
   aside { border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; }
   .brand span { display: none; }
 }
+
+/* Asking Kiro to generate: a run takes tens of seconds, so it gets a visible state of its
+   own rather than a toast that disappears while the reviewer is still waiting. */
+#runBanner { display: flex; align-items: center; gap: 12px; padding: 10px 20px;
+  background: linear-gradient(90deg, rgba(42,111,184,.2), rgba(255,122,26,.1));
+  border-bottom: 1px solid var(--line); font-size: 13px; }
+#runBanner[hidden] { display: none !important; }
+#runBanner .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--iface); flex: none;
+  box-shadow: 0 0 0 0 rgba(42,111,184,.7); animation: pulse 1.8s infinite; }
+#runBanner.done .dot { background: var(--approved); animation: none; }
+#runBanner.failed .dot { background: #c0504d; animation: none; }
+#runBanner #runText { flex: 1; }
+#runOutput { margin: 0; padding: 12px 20px; max-height: 30vh; overflow: auto; background: #0f1218;
+  border-bottom: 1px solid var(--line); font: 11.5px/1.5 var(--mono); color: #c8d0e0; white-space: pre-wrap; }
+#runOutput[hidden] { display: none !important; }
+
+/* Dynamic views: state machines, sequences and activities. Drawn, not dragged — they are
+   derived from the code, so nothing here is interactive. */
+/* A generated view's content is read-only, but its arrangement is not: every node can be
+   dragged, and where it lands is kept in the same layout sidecar the static diagrams use. */
+.dynNode.draggable { cursor: grab; }
+.dynNode.draggable:active { cursor: grabbing; }
+/* An 11px start/end dot is a cruel drag target, so it carries an invisible square the size
+   of its own box. pointer-events must be set explicitly: a fill of "none" is not hit. */
+.dynHit { fill: transparent; stroke: none; pointer-events: all; }
+.dynNode .dynBody { fill: #fff; stroke: var(--iface); stroke-width: 2; }
+.dynNode .dynBody.decision { fill: #fff8e8; stroke: var(--modified); }
+/* A generated view shows status the same way the static diagram does, so a proposed step
+   reads as pending here too instead of looking like settled architecture. */
+.dynNode .dynBody.proposed { fill: #f8f4ff; stroke: var(--proposed); stroke-dasharray: 6 4; }
+.dynNode .dynBody.modified { fill: #fff8e8; stroke: var(--modified); }
+.dynNode .dynName { font: 600 13px var(--sans); fill: var(--ink); pointer-events: none; }
+.dynReq { font: 10px var(--mono); fill: var(--iface); pointer-events: none; }
+.dynEdge { fill: none; stroke: #4a4f5c; stroke-width: 1.6; stroke-linejoin: round; }
+.dynEdge.proposed { stroke: var(--proposed); stroke-dasharray: 6 5; }
+/* The halo is what lets a guard sit on the line it names without either becoming
+   unreadable — paint-order puts the stroke behind the glyphs, not over them. */
+.dynLabel { font: 600 11px var(--sans); fill: #343a48; paint-order: stroke;
+  stroke: var(--paper); stroke-width: 3.5px; stroke-linejoin: round; }
+.dynPseudo { fill: var(--ink); stroke: none; }
+.dynPseudo.end { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.dynPseudoCore { fill: var(--ink); stroke: none; }
+.lifeline { stroke: #b9b3a4; stroke-width: 1.2; stroke-dasharray: 5 5; }

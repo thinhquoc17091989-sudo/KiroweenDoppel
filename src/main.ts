@@ -6,6 +6,7 @@ import { acceptAll, approvedOnly, refreshLinkStatus, rename, setDescription } fr
 import { isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
 import { render } from './ui/render.ts';
+import { renderDynamic } from './ui/render-dynamic.ts';
 import type { RouteStyle } from './core/route.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -35,6 +36,9 @@ interface OpenFile {
   feature: string;
   /** static, or the dynamic view this file holds, read off the filename suffix. */
   dialect: Dialect;
+  /** The file exactly as it is on disk. A dynamic view is not a component diagram, so
+   *  reprinting it from `model` would show an empty diagram rather than its contents. */
+  text: string;
 }
 
 interface State {
@@ -169,13 +173,22 @@ function toFile(name: string, text: string, kind: OpenFile['kind']): OpenFile {
   // A proposals file is not part of the architecture hierarchy, so it is not classified
   // by it: it has no feature folder and is always the static view under review.
   const info = archPath(name);
+  const dialect = kind === 'proposals' ? 'static' : info.dialect;
+  // A dynamic view's saved positions are keyed by ITS node ids, which the static parser
+  // above knows nothing about — `model` is empty for these files. Merging against it would
+  // therefore throw away every saved position as an id that no longer exists, so the
+  // sidecar is taken as it stands and layoutFlow decides what to do with each entry.
+  const layout = dialect !== 'static'
+    ? saved
+    : hadSaved ? mergeLayout(model, saved) : arrangeAll(model);
   return {
     name,
     label: kind === 'proposals' ? (name.split('/').pop() ?? name).replace(/\.puml$/i, '') : info.label,
+    text,
     feature: kind === 'proposals' ? '' : info.feature,
-    dialect: kind === 'proposals' ? 'static' : info.dialect,
+    dialect,
     model,
-    layout: hadSaved ? mergeLayout(model, saved) : arrangeAll(model),
+    layout,
     layoutDirty: hadSaved,
     editable: kind === 'proposals',
     kind,
@@ -493,6 +506,15 @@ function drawTabs() {
     (tab.querySelector('span') as HTMLElement).textContent = f.label;
     tab.addEventListener('click', () => openFile(name));
     (tab.querySelector('.x') as HTMLElement).addEventListener('click', (ev) => { ev.stopPropagation(); closeTab(name); });
+    // Middle-click closes, the way it does in every editor and browser tab strip. It has to
+    // be auxclick rather than mouseup: a middle press inside the bar otherwise starts the
+    // browser's own autoscroll, which then eats the release.
+    tab.addEventListener('auxclick', (ev) => {
+      if ((ev as MouseEvent).button !== 1) return;
+      ev.preventDefault();
+      closeTab(name);
+    });
+    tab.addEventListener('pointerdown', (ev) => { if ((ev as PointerEvent).button === 1) ev.preventDefault(); });
     bar.append(tab);
   }
 }
@@ -512,6 +534,10 @@ function selectElement(id: string | null) {
   state.rightTab = 'inspector';
   draw();
 }
+
+const DIALECT_NAMES: Record<Dialect, string> = {
+  static: 'component', state: 'state machine', seq: 'sequence', activity: 'activity',
+};
 
 const activeModel = (): Model => active()?.model ?? emptyModel();
 
@@ -709,6 +735,22 @@ function draw() {
     svg.replaceChildren();
     empty.textContent = state.files.length ? 'Pick a file on the left.' : 'Nothing to show for this project yet.';
     empty.hidden = false;
+  } else if (f.dialect !== 'static') {
+    // A state, sequence or activity view is not a component diagram and gets its own
+    // renderer. Its CONTENT is derived from the code, so there is nothing here to rename,
+    // add or delete — but its ARRANGEMENT is the reviewer's, exactly as it is for a static
+    // diagram, and is kept in the same layout sidecar. So: no 'readonly' class, which is
+    // what greys the canvas out, and a drag handler on every node.
+    svg.classList.remove('readonly');
+    try {
+      drawnPositions = renderDynamic(svg, f.dialect, f.text, { pinned: f.layout, handlers: { onDragStart: onDynamicDragStart } }) ?? {};
+      empty.hidden = true;
+    } catch (err) {
+      // A view that does not parse means the agent wrote something wrong, not a crash here.
+      svg.replaceChildren();
+      empty.textContent = `This ${DIALECT_NAMES[f.dialect]} view could not be read: ${(err as Error).message}`;
+      empty.hidden = false;
+    }
   } else {
     empty.hidden = true;
     // Selecting is reading, not editing, so a block answers a click in an approved file
@@ -724,10 +766,12 @@ function draw() {
       state.routeStyle);
   }
 
-  $('#readonlyNote').hidden = !f || f.editable;
+  $('#readonlyNote').hidden = !f || f.editable || f.dialect !== 'static';
   // The hint has to describe the file actually open, or it offers gestures that do nothing.
   $('#canvasHint').textContent = !f ? ''
     : f.editable ? 'drag to place · double-click to rename'
+    : f.dialect === 'seq' ? 'drag a lifeline sideways to reorder · content is generated'
+    : f.dialect !== 'static' ? 'drag to place · content is generated'
     : 'click a block to inspect · read-only';
 
   $('#tabInspector').classList.toggle('on', state.rightTab === 'inspector');
@@ -761,11 +805,13 @@ function draw() {
   }
   // Serialising the whole model is wasted on a tab nobody is looking at. Switching to the
   // PlantUML tab redraws, so it is always filled by the time it becomes visible.
-  if (state.rightTab === 'puml') $('#puml').textContent = f ? print(m) : '';
+  if (state.rightTab === 'puml') $('#puml').textContent = !f ? '' : f.dialect === 'static' ? print(m) : f.text;
   $('#source').textContent = state.source;
 
   const pending = m.elements.filter((e) => e.status !== 'approved').length;
-  $('#statElements').textContent = `${m.elements.length} element(s), ${m.links.length} link(s)`;
+  $('#statElements').textContent = f && f.dialect !== 'static'
+    ? `${DIALECT_NAMES[f.dialect]} view, ${f.text.trim().split(/\s*\n\s*/).filter(Boolean).length} line(s)`
+    : `${m.elements.length} element(s), ${m.links.length} link(s)`;
   $('#statPending').textContent = pending ? `${pending} awaiting a decision` : 'nothing pending';
   $('#statFile').textContent = f ? `${f.name}${f.editable ? '' : ' (read-only)'}` : 'no file open';
 
@@ -774,6 +820,22 @@ function draw() {
   approve.title = state.target
     ? `Approves everything still pending and writes it to architecture/${state.target}. Click the path in the sidebar to write somewhere else.`
     : 'Open the proposals file to approve.';
+
+  // Saying how much there is to generate stops an agent run being spent on nothing.
+  const pendingGen = needsCode();
+  $('#btnGenerate').textContent = pendingGen ? `Generate code (${pendingGen})` : 'Generate code';
+  if (kiroReady && !kiroReady.installed) {
+    $('#btnGenerate').textContent = 'Generate code — CLI missing';
+  } else if (kiroReady && !kiroReady.loggedIn) {
+    $('#btnGenerate').textContent = 'Generate code — sign in first';
+  }
+  $('#btnGenerate').title = kiroReady && kiroReady.installed && !kiroReady.loggedIn
+    ? 'The Kiro CLI is not signed in. Run `kiro-cli login` in a terminal. Signing in to the IDE does not sign in the CLI.'
+    : kiroReady?.who
+    ? `Kiro CLI ready (${kiroReady.who}). ${pendingGen} element(s) need code.`
+    : pendingGen
+    ? `${pendingGen} approved element(s) have no code yet or have changed since it was written. Kiro's own file hooks cannot see files this tool writes, so this is how generation is triggered.`
+    : 'Every approved element already has matching code.';
 
   // Layout is still per-browser, so say so rather than implying the team shares it.
   $('#layoutFoot').textContent = 'Layout saved in this browser only';
@@ -804,6 +866,88 @@ function doRename(id: string) {
  * just put on screen. Selecting something should cost none of that.
  */
 const DRAG_SLOP = 3;
+
+/**
+ * Where the last render of a dynamic view actually put each node. Auto-layout decides the
+ * position of everything that has not been moved, so a drag cannot start from `f.layout` —
+ * it is empty for exactly the nodes nobody has touched yet. Starting from the drawn
+ * position instead means the first drag of a node picks it up where the reviewer can see
+ * it, rather than teleporting it to the origin.
+ */
+let drawnPositions: Record<string, { x: number; y: number }> = {};
+
+/**
+ * Dragging a node of a generated view. This pins that one node: the auto-layout keeps
+ * arranging everything else, including the routes, around wherever it was dropped, so a
+ * reviewer can fix the one branch that came out on the wrong side without taking
+ * responsibility for placing the other twenty boxes by hand.
+ *
+ * A sequence moves horizontally only — see renderSequence on why its rows are content and
+ * its columns are not.
+ */
+function onDynamicDragStart(id: string, ev: PointerEvent) {
+  const f = active();
+  if (!f || f.dialect === 'static') return;
+  const start = f.layout[id] ?? drawnPositions[id];
+  if (!start) return;
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+
+  const horizontalOnly = f.dialect === 'seq';
+  const pt0 = clientToSvg(ev.clientX, ev.clientY);
+  const origin = { ...start };
+  const from = { x: ev.clientX, y: ev.clientY };
+  let dragging = false;
+
+  // A high-polling-rate mouse fires pointermove far more often than the screen refreshes,
+  // and redrawing on every one of them is work nobody ever sees — it just competes with the
+  // frame that would have shown it. So a move only records where the pointer is, and at most
+  // one redraw is scheduled per animation frame.
+  let pending: PointerEvent | null = null;
+  let frame = 0;
+  const apply = () => {
+    frame = 0;
+    const e = pending;
+    pending = null;
+    if (!e) return;
+    const pt = clientToSvg(e.clientX, e.clientY);
+    f.layout[id] = {
+      x: Math.round((origin.x + pt.x - pt0.x) / 8) * 8,
+      y: horizontalOnly ? origin.y : Math.round((origin.y + pt.y - pt0.y) / 8) * 8,
+    };
+    redrawDynamic(f);
+  };
+
+  const move = (e: PointerEvent) => {
+    if (!dragging) {
+      if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
+      dragging = true;
+    }
+    pending = e;
+    if (!frame) frame = requestAnimationFrame(apply);
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    if (!dragging) return; // a click on a generated view does nothing: there is nothing to select
+    apply(); // the last pointermove may still be unspent; the node must land where it was let go
+    f.layoutDirty = true;
+    persistLayout(f);
+    draw();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+/** Redraws just the canvas mid-drag. The full draw() rebuilds the sidebar, tabs and
+ *  inspector too, which is wasted on every frame of a gesture. */
+function redrawDynamic(f: OpenFile) {
+  if (f.dialect === 'static') return;
+  try {
+    drawnPositions = renderDynamic(svg, f.dialect, f.text, { pinned: f.layout, handlers: { onDragStart: onDynamicDragStart } }) ?? {};
+  } catch { /* the error state is already on screen from the last full draw */ }
+}
 
 function onDragStart(id: string, ev: PointerEvent) {
   const f = active();
@@ -1056,6 +1200,16 @@ $('#btnRoute').addEventListener('click', () => {
 });
 
 $('#btnArrange').addEventListener('click', () => {
+  const dyn = active();
+  if (dyn && dyn.dialect !== 'static') {
+    // Arrange on a generated view means "forget what I placed by hand": with nothing
+    // pinned, layoutFlow lays the whole thing out again from the file alone.
+    dyn.layout = {};
+    dyn.layoutDirty = true;
+    persistLayout(dyn);
+    draw();
+    return;
+  }
   const f = active();
   if (!f) return;
   // Arrange re-derives everything from the .puml, including dropping any note a reviewer
@@ -1150,9 +1304,125 @@ $('#btnApprove').addEventListener('click', async () => {
   toast(`downloaded — put it in architecture/${target}`);
 });
 
+
+// ---------------------------------------------------------------- generate
+
+/**
+ * Asking Kiro to write the code for the approved architecture.
+ *
+ * Kiro's file hooks only fire for saves Kiro itself made, so the approval this tool writes
+ * to disk never reaches them — which looked exactly like a broken hook. Rather than pretend
+ * otherwise, generation is a button: the reviewer decides when to spend an agent run, and
+ * sees what it did.
+ */
+/** Whether the Kiro CLI can actually be asked to do anything, checked up front so the
+ *  answer is visible before a run is spent rather than a minute into one. */
+let kiroReady: { installed: boolean; loggedIn: boolean; who?: string } | null = null;
+
+async function refreshKiroStatus() {
+  try {
+    const res = await fetch('/api/kiro-status');
+    if (!res.headers.get('content-type')?.includes('application/json')) return;
+    kiroReady = await res.json() as { installed: boolean; loggedIn: boolean; who?: string };
+  } catch {
+    kiroReady = null; // no server: the button will say so when pressed
+  }
+  draw();
+}
+
+function showRun(text: string, running: boolean) {
+  const banner = $('#runBanner');
+  banner.hidden = false;
+  banner.classList.toggle('done', false);
+  banner.classList.toggle('failed', false);
+  $('#runText').textContent = text;
+  $('#btnRunDetails').hidden = running;
+  $('#btnDismissRun').hidden = running;
+}
+
+/** How many approved elements the agent would actually have work to do for: never
+ *  generated, or changed since they were. Counted across every approved file, by id. */
+function needsCode(): number {
+  const ids = new Set<string>();
+  for (const f of state.files) {
+    if (f.kind !== 'approved') continue;
+    for (const e of f.model.elements) {
+      const d = state.drift[e.id];
+      if (d === 'no-code' || d === 'stale') ids.add(e.id);
+    }
+  }
+  return ids.size;
+}
+
+$('#btnRunDetails').addEventListener('click', () => {
+  const out = $('#runOutput');
+  out.hidden = !out.hidden;
+  $('#btnRunDetails').textContent = out.hidden ? 'Details' : 'Hide';
+});
+$('#btnDismissRun').addEventListener('click', () => {
+  $('#runBanner').hidden = true;
+  $('#runOutput').hidden = true;
+});
+
+$('#btnGenerate').addEventListener('click', async () => {
+  const btn = $('#btnGenerate') as HTMLButtonElement;
+  if (btn.disabled) return;
+  btn.disabled = true;
+  $('#runOutput').hidden = true;
+  $('#runOutput').textContent = '';
+  showRun('Asking Kiro to generate code… this takes a while, and the page stays usable.', true);
+
+  try {
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    if (!res.headers.get('content-type')?.includes('application/json')) {
+      showRun('No project server, so there is nothing here to run Kiro with.', false);
+      return;
+    }
+    const data = await res.json() as {
+      ok?: boolean; output?: string; error?: string; hint?: string; synced?: string[];
+      diagrams?: { path: string; dialect: string; ok: boolean; error?: string }[];
+    };
+    $('#runOutput').textContent = data.output || data.error || '(the agent returned nothing)';
+
+    const banner = $('#runBanner');
+    const synced = data.synced ?? [];
+    if (data.ok) {
+      // Dynamic views are derived from the code, so one that does not parse is worth saying
+      // out loud: it looks like documentation and reads as nothing.
+      const diagrams = data.diagrams ?? [];
+      const broken = diagrams.filter((d) => !d.ok);
+      const parts = [
+        synced.length ? `code for ${synced.length} element(s): ${synced.join(', ')}` : 'no code changes',
+        diagrams.length - broken.length ? `${diagrams.length - broken.length} dynamic view(s)` : 'no dynamic views',
+      ];
+      if (broken.length) parts.push(`${broken.length} unreadable (${broken.map((d) => d.path).join(', ')})`);
+      showRun(`Kiro finished — ${parts.join(', ')}.`, false);
+      banner.classList.add(broken.length ? 'failed' : 'done');
+    } else {
+      banner.classList.add('failed');
+      // The hint is one actionable sentence; data.error is the whole command line, which
+      // includes our own generation prompt and buries whatever actually went wrong.
+      showRun(data.hint ?? 'Kiro could not finish. Open the details to see what it said.', false);
+      banner.classList.add('failed');
+      $('#runOutput').hidden = false;
+      $('#btnRunDetails').textContent = 'Hide';
+    }
+    await reloadProject(false); // new files on disk change what is stale
+  } catch {
+    showRun('Could not reach the project server to run Kiro.', false);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 async function init() {
   draw(); // paint the shell immediately so the page is never blank while the fetch resolves
   await reloadProject(false);
+  void refreshKiroStatus(); // free, and decides what the Generate button is allowed to claim
   listenForProposals();
 }
 

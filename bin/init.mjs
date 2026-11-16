@@ -134,24 +134,47 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   write('proposals.puml', PROPOSALS_STARTER);
   write('.kiro/steering/architecture.md', STEERING);
 
+  // One prompt, written into both hook files below, so the two can never say different
+  // things about how to generate code.
+  const hookPrompt =
+    'An approved architecture file under architecture/ changed. Read .kiro/steering/architecture.md and the changed file. ' +
+    'For each approved element that is new or whose block changed, generate or update src/<element-id>.ts and ' +
+    'test/<element-id>.test.ts. Do not touch unchanged elements. After writing each element\'s files, run ' +
+    `\`node ${updateJs} <element-id>\` to record it — never hand-write a trace.json row, its hash must come from that script. ` +
+    'Then call the check_drift MCP tool and fix anything it reports.';
+
+  const hookDescription =
+    'When an approved architecture file is saved, generate or update code and tests for the changed elements, then record and check them.';
+
   write('.kiro/hooks/on-architecture-change.json', JSON.stringify({
     version: 'v1',
     hooks: [{
       name: 'On architecture change',
-      description: 'When an approved architecture file is saved, generate or update code and tests for the changed elements, then record and check them.',
+      description: hookDescription,
       enabled: true,
       trigger: 'PostFileSave',
       matcher: 'architecture/.*\\.puml$',
-      action: {
-        type: 'agent',
-        prompt:
-          'An approved architecture file under architecture/ changed. Read .kiro/steering/architecture.md and the changed file. ' +
-          'For each approved element that is new or whose block changed, generate or update src/<element-id>.ts and ' +
-          'test/<element-id>.test.ts. Do not touch unchanged elements. After writing each element\'s files, run ' +
-          `\`node ${updateJs} <element-id>\` to record it — never hand-write a trace.json row, its hash must come from that script. ` +
-          'Then call the check_drift MCP tool and fix anything it reports.',
-      },
+      action: { type: 'agent', prompt: hookPrompt },
     }],
+  }, null, 2) + '\n');
+
+  /**
+   * The same hook again in the IDE's own schema, and it is not optional.
+   *
+   * Kiro reads `*.kiro.hook` in the IDE and the `.json` form from the CLI; neither reads
+   * the other. A project given only the .json gets a hook that appears in the IDE's hook
+   * list and never fires — which is exactly how an approval produced no code at all, twice,
+   * because this template shipped only one of the two formats. Patterns are globs here, not
+   * regexes, and a glob does not cross a slash, so the nested form has to be listed too or
+   * diagrams inside feature folders are silently ignored.
+   */
+  write('.kiro/hooks/on-architecture-change.kiro.hook', JSON.stringify({
+    enabled: true,
+    name: 'On architecture change',
+    description: hookDescription,
+    version: '1',
+    when: { type: 'fileEdited', patterns: ['architecture/*.puml', 'architecture/**/*.puml'] },
+    then: { type: 'askAgent', prompt: hookPrompt },
   }, null, 2) + '\n');
 
   write('.kiro/hooks/drift-on-prompt.json', JSON.stringify({

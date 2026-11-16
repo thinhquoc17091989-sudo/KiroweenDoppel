@@ -1,0 +1,39 @@
+@startuml three-way-triage
+' One decision, three branches, every guard long. Captioning each edge at its own midpoint
+' put all three in the same few pixels under the diamond and they read as one smear.
+' Also: unquoted names, and declarations with no "as" alias so the alias is derived.
+
+' id: read-sensors
+' req: R1, R3
+state "Read all sensors" as ReadSensors
+
+' id: moisture-band
+' req: R1, R3
+state "Moisture band?" as MoistureBand <<decision>>
+
+' id: water-full-cycle
+' req: R2
+state "Run a full watering cycle" as WaterFullCycle
+
+' id: water-top-up
+' req: R2
+' status: proposed
+state "Run a short top-up cycle" as WaterTopUp
+
+' id: do-nothing
+state DoNothing
+
+' id: record-outcome
+' req: R5
+state "Record the outcome in the log" as RecordOutcome
+
+[*] --> ReadSensors
+ReadSensors --> MoistureBand
+MoistureBand --> WaterFullCycle : below dry threshold
+MoistureBand -[dashed]-> WaterTopUp : between thresholds
+MoistureBand --> DoNothing : above wet threshold
+WaterFullCycle --> RecordOutcome
+WaterTopUp --> RecordOutcome
+DoNothing --> RecordOutcome
+RecordOutcome --> [*]
+@enduml

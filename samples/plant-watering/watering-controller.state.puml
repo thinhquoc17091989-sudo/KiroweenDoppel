@@ -13,7 +13,7 @@ state "Skipped" as Skipped
 [*] --> Idle
 Idle --> Watering : moisture low
 Watering --> Idle : moisture ok
-Idle ..> Skipped : rain forecast
+Idle -[dashed]-> Skipped : rain forecast
 Skipped --> Idle : window passed
 Watering --> [*]
 @enduml

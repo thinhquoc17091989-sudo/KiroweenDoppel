@@ -64,6 +64,16 @@ const hasKiro = existsSync(resolve(projectRoot, '.kiro'));
 if (!hasArch) console.log('  note: no architecture/ folder here yet — approve something and Doppel will create it.');
 if (!hasKiro) console.log('  note: no .kiro/ folder here yet — Kiro will not have steering or hooks for this project.');
 
+// Nothing Doppel-shaped at all usually means the wrong folder rather than a new project,
+// and on Windows there is one way to land in the wrong folder without noticing: `cd` alone
+// does not change drive, so `cd C:\somewhere` typed at a U:\ prompt silently stays on U:\.
+const hasProposals = ['proposals.puml', 'doppel/proposals.puml'].some((p) => existsSync(resolve(projectRoot, p)));
+if (!hasArch && !hasKiro && !hasProposals) {
+  console.log('\n  This folder has no architecture/, no .kiro/ and no proposals.puml.');
+  console.log(`  If you meant somewhere else, check the path above: it is ${projectRoot}`);
+  console.log('  On Windows, cd does not switch drive — use "cd /d C:\\path" to leave U:\\.');
+}
+
 const server = await createServer({
   configFile: false,          // do not pick up the host project's vite config
   root: PACKAGE_DIR,          // index.html and src/ live in the package

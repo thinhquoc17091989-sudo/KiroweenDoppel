@@ -11,12 +11,12 @@ Scheduler -> WateringController : tick
 ' id: get-forecast
 ' req: R8
 ' status: proposed
-WateringController ..> WeatherForecast : getForecast
+WateringController --> WeatherForecast : getForecast
 
 ' id: forecast-reply
 ' req: R8
 ' status: proposed
-WeatherForecast ..> WateringController : rain within 12h true
+WeatherForecast --> WateringController : rain within 12h true
 
 ' id: run-pump-msg
 ' req: R2

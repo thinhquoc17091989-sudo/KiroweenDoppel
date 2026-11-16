@@ -29,6 +29,8 @@ class El {
     },
   };
   constructor(readonly tagName: string) {}
+  /** render.ts asks for this to tell a reused tree from one something else has cleared. */
+  get parentNode(): El | null { return this.parent; }
   setAttribute(k: string, v: string) { this.attrs.set(k, String(v)); }
   getAttribute(k: string) { return this.attrs.has(k) ? this.attrs.get(k)! : null; }
   addEventListener(type: string, fn: unknown) { this.listeners.push([type, fn]); }
@@ -142,6 +144,22 @@ describe('render reuses nodes without drifting from a fresh render', () => {
     expect(ser(s), 'description added').toBe(fresh(described, id, 'elbow'));
     render(s, base, arrangeAll(base), id, handlers, 'elbow');
     expect(ser(s), 'description removed again').toBe(fresh(base, id, 'elbow'));
+  });
+
+  it('redraws from scratch when something else has cleared the svg', () => {
+    // The real case: the dynamic renderer (render-dynamic.ts) draws a generated view into
+    // this same element with replaceChildren, which leaves the reuse cache pointing at
+    // groups that are no longer in the document. Reconciling into those put the whole
+    // static diagram somewhere nothing could see it, so the canvas went on showing the
+    // state machine that was open before while every other panel described the file just
+    // selected. A render after a wipe has to rebuild, not reuse.
+    const s = svg();
+    render(s, base, arrangeAll(base), null, handlers);
+    const expected = ser(s);
+
+    (s as unknown as El).replaceChildren(new El('g')); // stand-in for the other renderer
+    render(s, base, arrangeAll(base), null, handlers);
+    expect(ser(s), 'the diagram must be back in the svg, not in a detached group').toBe(expected);
   });
 
   it('never accumulates listeners, however many times it redraws', () => {

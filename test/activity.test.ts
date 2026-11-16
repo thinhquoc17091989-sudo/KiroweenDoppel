@@ -5,28 +5,28 @@ import { END, START, parse, print, type ActivityDiagram, type ActivityEdge, type
 const SAMPLE = `@startuml skip-watering-decision
 ' id: check-moisture
 ' req: R1
-action "Check moisture" as CheckMoisture
+state "Check moisture" as CheckMoisture
 
 ' id: rain-decision
 ' req: R7
 ' status: proposed
-decision "Rain forecast?" as RainDecision
+state "Rain forecast?" as RainDecision <<decision>>
 
 ' id: skip-watering
 ' req: R7
 ' status: proposed
-action "Skip and log reason" as SkipWatering
+state "Skip and log reason" as SkipWatering
 
 ' id: run-pump
 ' req: R2
-action "Run pump" as RunPump
+state "Run pump" as RunPump
 
-start --> CheckMoisture
-CheckMoisture ..> RainDecision
-RainDecision ..> SkipWatering : yes
+[*] --> CheckMoisture
+CheckMoisture -[dashed]-> RainDecision
+RainDecision -[dashed]-> SkipWatering : yes
 RainDecision --> RunPump : no
-SkipWatering --> end
-RunPump --> end
+SkipWatering --> [*]
+RunPump --> [*]
 @enduml
 `;
 
@@ -80,13 +80,17 @@ const arbDiagram: fc.Arbitrary<ActivityDiagram> = fc
         }) as fc.Arbitrary<ActivityNode>,
       ),
     );
-    const endpoints = [...pairs.map((p) => p[0]), START, END];
+    // `[*]` is positional now, exactly as in the state dialect: it is the start on the left
+    // of an arrow and the end on the right, so no real file produces from=END or to=START
+    // and the generator must not either. An edge from the start straight to the end says
+    // nothing at all and is dropped on parse, so it is excluded too.
+    const ids = pairs.map((p) => p[0]);
     const edge: fc.Arbitrary<ActivityEdge> = fc.record({
-      from: fc.constantFrom(...endpoints),
-      to: fc.constantFrom(...endpoints),
+      from: fc.constantFrom(...ids, START),
+      to: fc.constantFrom(...ids, END),
       label: fc.oneof(fc.constant(''), label),
       proposed: fc.boolean(),
-    });
+    }).filter((e) => !(e.from === START && e.to === END));
     return fc.record({
       title: fc.oneof(fc.constant(''), word),
       nodes,

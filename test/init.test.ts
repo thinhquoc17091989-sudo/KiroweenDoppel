@@ -121,3 +121,39 @@ describe('the steering it installs is valid for Kiro', () => {
     }
   });
 });
+
+describe('the hooks it installs can actually fire', () => {
+  it('writes BOTH hook formats, because the IDE and the CLI read different ones', () => {
+    // Kiro reads *.kiro.hook in the IDE and the .json form from the CLI, and neither reads
+    // the other. A project given only the .json gets a hook that is listed in the IDE and
+    // never fires, so approving produces no code and nothing reports an error.
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-hooks-'));
+    try {
+      runInit(dir, PACKAGE_DIR, {});
+      const hooks = join(dir, '.kiro', 'hooks');
+      const cli = JSON.parse(readFileSync(join(hooks, 'on-architecture-change.json'), 'utf8'));
+      const ide = JSON.parse(readFileSync(join(hooks, 'on-architecture-change.kiro.hook'), 'utf8'));
+
+      expect(cli.hooks[0].trigger).toBe('PostFileSave');
+      expect(ide.when.type).toBe('fileEdited');
+      expect(ide.then.type).toBe('askAgent');
+      // Same instruction in both, or the two formats drift into disagreeing.
+      expect(ide.then.prompt).toBe(cli.hooks[0].action.prompt);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('watches feature folders, not just the top level, with globs not regexes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-hookglob-'));
+    try {
+      runInit(dir, PACKAGE_DIR, {});
+      const ide = JSON.parse(readFileSync(join(dir, '.kiro', 'hooks', 'on-architecture-change.kiro.hook'), 'utf8'));
+      expect(ide.when.patterns).toContain('architecture/**/*.puml');
+      // A regex here matches nothing: the IDE expects globs.
+      for (const p of ide.when.patterns) expect(p).not.toContain('.*');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

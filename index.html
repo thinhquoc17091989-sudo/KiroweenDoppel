@@ -15,6 +15,7 @@
     <button id="btnRoute" class="ghost" title="Switch between curved links and right-angle (elbow) links. Both route around boxes.">Links: free</button>
     <button id="btnArrange" class="ghost" title="Re-place every element automatically">Arrange</button>
     <button id="btnReset" class="ghost" title="Reload from the project">Reload</button>
+    <button id="btnGenerate" class="ghost" title="Ask Kiro to write code and tests for every approved element that needs them. Kiro's own file hooks cannot see files this tool writes, so this is how generation is triggered.">Generate code</button>
     <button id="btnApprove" class="primary" title="Approves everything still pending and writes it as architecture/*.puml. Edit the diagram first to change what gets approved.">Approve architecture</button>
   </header>
 
@@ -24,6 +25,14 @@
     <button id="btnLoadProposal" class="primary">Review it</button>
     <button id="btnDismissBanner" class="ghost">Later</button>
   </div>
+
+  <div id="runBanner" hidden>
+    <span class="dot"></span>
+    <span id="runText"></span>
+    <button id="btnRunDetails" class="ghost" hidden>Details</button>
+    <button id="btnDismissRun" class="ghost" hidden>Close</button>
+  </div>
+  <pre id="runOutput" hidden></pre>
 
   <main>
     <!-- left: every architecture file in the project, grouped by whether it is approved -->

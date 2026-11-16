@@ -39,6 +39,13 @@ export interface SequenceDiagram {
 }
 
 const RE_PARTICIPANT = /^participant\s+(?:"([^"]*)"|(\S+))(?:\s+as\s+(\w+))?\s*$/;
+/**
+ * A sequence's status comes from its `' status:` comment, never from the arrow, so every
+ * arrow form here is read the same way. What the arrow decides is only how it DRAWS: `-->`
+ * is PlantUML's dashed message, which is what a proposal should look like. `..>` is read for
+ * files written before this dialect had to render in stock PlantUML, which rejects it in a
+ * sequence diagram — it is never written any more.
+ */
 const RE_MESSAGE = /^(\w+)\s+(->|-->|\.\.>)\s+(\w+)\s*(?::\s*(.*?))?\s*$/;
 
 interface RawMsg { from: string; to: string; label: string; arrow: string; pending: Pending }
@@ -95,7 +102,7 @@ export function print(d: SequenceDiagram): string {
     if (!from || !to) continue;
     out.push('');
     printMeta(msg.id, msg.req, msg.status, out);
-    const arrow = msg.status === 'proposed' ? '..>' : '->';
+    const arrow = msg.status === 'proposed' ? '-->' : '->';
     out.push(`${from} ${arrow} ${to}${msg.label ? ` : ${msg.label}` : ''}`);
   }
   out.push('@enduml');

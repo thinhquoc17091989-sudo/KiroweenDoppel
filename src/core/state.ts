@@ -47,7 +47,18 @@ export const START = 'start';
 export const END = 'end';
 
 const RE_STATE = /^state\s+(?:"([^"]*)"|(\S+))(?:\s+as\s+(\w+))?\s*$/;
-const RE_TRANS = /^(\[\*\]|\w+)\s+(-->|\.\.>)\s+(\[\*\]|\w+)\s*(?::\s*(.*?))?\s*$/;
+/**
+ * How a proposed edge is spelled. `..>` reads naturally and is what the static (component)
+ * dialect uses — but it is a COMPONENT-diagram arrow, and stock PlantUML rejects it outright
+ * in a state, activity or sequence diagram. Every file in those dialects therefore failed to
+ * render anywhere but in Doppel, which is the same interoperability bug the `action` /
+ * `decision` keywords had. `-[dashed]->` is PlantUML's own way to say the same thing and
+ * draws the dashed line a proposal is supposed to have. `..>` is still READ, so a file
+ * written before this change still opens.
+ */
+const PROPOSED_ARROW = '-[dashed]->';
+const RE_TRANS = /^(\[\*\]|\w+)\s+(-\[dashed\]->|-->|->|\.\.>)\s+(\[\*\]|\w+)\s*(?::\s*(.*?))?\s*$/;
+const isProposed = (arrow: string) => arrow === '-[dashed]->' || arrow === '..>';
 
 export function parse(text: string): StateDiagram {
   const { title, lines } = stripEnvelope(text);
@@ -74,7 +85,7 @@ export function parse(text: string): StateDiagram {
       continue;
     }
     if ((m = RE_TRANS.exec(line))) {
-      rawTrans.push({ from: m[1]!, to: m[3]!, label: m[4] ?? '', proposed: m[2] === '..>' });
+      rawTrans.push({ from: m[1]!, to: m[3]!, label: m[4] ?? '', proposed: isProposed(m[2]!) });
       continue;
     }
     // unrecognized line (composite-state braces, concurrency bars, …): dropped by design.
@@ -105,7 +116,7 @@ export function print(d: StateDiagram): string {
     const from = t.from === START ? '[*]' : aliasById.get(t.from);
     const to = t.to === END ? '[*]' : aliasById.get(t.to);
     if (!from || !to) continue;
-    out.push(`${from} ${t.proposed ? '..>' : '-->'} ${to}${t.label ? ` : ${t.label}` : ''}`);
+    out.push(`${from} ${t.proposed ? PROPOSED_ARROW : '-->'} ${to}${t.label ? ` : ${t.label}` : ''}`);
   }
   out.push('@enduml');
   return out.join('\n') + '\n';

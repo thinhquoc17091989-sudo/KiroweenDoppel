@@ -1,0 +1,41 @@
+@startuml retry-loop
+' A back edge (the retry) and a rank-skipping forward edge in one graph, plus a block of
+' PlantUML this dialect does not model, to prove an unrecognised line is dropped on its own.
+
+' id: send-command
+' req: R4
+state "Send command to pump" as SendCommand
+
+' id: acknowledged
+' req: R4
+state "Acknowledged?" as Acknowledged <<decision>>
+
+' id: wait-backoff
+' req: R4
+state "Wait with backoff" as WaitBackoff
+
+' id: attempts-left
+state "Attempts left?" as AttemptsLeft <<decision>>
+
+' id: raise-alarm
+' req: R9
+' status: proposed
+state "Raise alarm" as RaiseAlarm
+
+[*] --> SendCommand
+SendCommand --> Acknowledged
+Acknowledged --> [*] : yes
+Acknowledged --> AttemptsLeft : no
+AttemptsLeft --> WaitBackoff : yes
+AttemptsLeft --> RaiseAlarm : no
+WaitBackoff --> SendCommand : retry
+RaiseAlarm --> [*]
+
+' Dropped, by design: all of this is valid PlantUML that Doppel's subset does not model.
+' It must be ignored without taking the declarations around it with it — and, because the
+' file still has to render in stock PlantUML, it has to stay valid PlantUML while doing so.
+skinparam backgroundColor transparent
+hide empty description
+note right of RaiseAlarm : operator is paged from here
+AttemptsLeft -[#blue]-> WaitBackoff : styled arrow, not in the subset
+@enduml

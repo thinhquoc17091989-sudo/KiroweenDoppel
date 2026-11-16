@@ -18,13 +18,18 @@
  */
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { recordGeneration } from '../mcp/update-trace.mjs';
-import { readArchitectureFiles } from '../mcp/arch-files.mjs';
-import { layoutPathFor, normaliseTarget } from '../dist-node/core/paths.js';
+import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
+import { archPath, layoutPathFor, normaliseTarget } from '../dist-node/core/paths.js';
+import { parse as parseSequence } from '../dist-node/core/sequence.js';
+import { parse as parseState } from '../dist-node/core/state.js';
+import { parse as parseActivity } from '../dist-node/core/activity.js';
 import { parse as parsePuml } from '../dist-node/core/puml.js';
 import { computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 
+const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MODELS = ['claude-haiku-5.5', 'claude-sonnet-5.5', 'claude-opus-5.5', 'auto'];
 const KIRO_EXE = join(process.env.LOCALAPPDATA ?? '', 'kiro-cli', 'kiro-cli.exe');
 /**
@@ -104,6 +109,61 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
     return content;
   }
 
+  /**
+   * Whether the Kiro CLI is there and signed in, asked before anything is spent.
+   *
+   * `whoami` is free and instant, while a generation run costs quota and takes a minute to
+   * fail. Signing in to the IDE does not sign in the CLI — they keep separate credentials —
+   * so "the IDE works, therefore this will work" is exactly the wrong assumption to let a
+   * reviewer make.
+   */
+  /**
+   * The dynamic views, checked after the agent has written them.
+   *
+   * These are derived from the code, not drawn by a reviewer, so the only thing worth
+   * asserting is that each one actually parses as the dialect its filename claims. A file
+   * named .state.puml that the state parser cannot read is worse than no file at all: it
+   * looks like documentation and says nothing.
+   */
+  function validateDynamic() {
+    const parsers = { state: parseState, seq: parseSequence, activity: parseActivity };
+    const out = [];
+    for (const rel of listArchitectureFiles(archDir)) {
+      const { dialect } = archPath(rel);
+      if (dialect === 'static') continue;
+      const parse = parsers[dialect];
+      try {
+        const text = readFileSync(join(archDir, rel), 'utf8');
+        const d = parse(text);
+        // Each dialect names its own collection: states, participants, nodes.
+        const size = (d.states ?? d.participants ?? d.nodes ?? []).length;
+        out.push({ path: `architecture/${rel}`, dialect, ok: size > 0, error: size > 0 ? undefined : 'parsed but empty' });
+      } catch (err) {
+        out.push({ path: `architecture/${rel}`, dialect, ok: false, error: String(err?.message ?? err) });
+      }
+    }
+    return out;
+  }
+
+  function kiroStatus() {
+    return new Promise((resolve) => {
+      if (!existsSync(KIRO_EXE)) {
+        resolve({ installed: false, loggedIn: false, reason: `Kiro CLI not found at ${KIRO_EXE}` });
+        return;
+      }
+      execFile(KIRO_EXE, ['whoami'], { timeout: 20 * 1000 }, (err, stdout, stderr) => {
+        const out = `${stdout || ''}${stderr || ''}`.trim();
+        const loggedOut = /not logged in|kiro-cli login|KIRO_API_KEY/i.test(out) || !!err;
+        resolve({
+          installed: true,
+          loggedIn: !loggedOut,
+          who: loggedOut ? undefined : out.split('\n').map((l) => l.trim()).filter(Boolean)[0],
+          reason: loggedOut ? (out || String(err?.message ?? 'not logged in')) : undefined,
+        });
+      });
+    });
+  }
+
   function runKiro(task, model) {
     return new Promise((resolve) => {
       if (!existsSync(KIRO_EXE)) {
@@ -115,6 +175,30 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
         resolve({ ok: !err, output: (stdout || '') + (stderr ? `\n${stderr}` : ''), error: err ? String(err.message) : undefined });
       });
     });
+  }
+
+  /**
+   * One short line a reviewer can act on, instead of the raw failure.
+   *
+   * execFile's error message is the entire command line, which here includes the whole
+   * generation prompt — so the one sentence that matters ends up buried past a paragraph
+   * of our own instructions. The agent's own output says what went wrong far better.
+   */
+  function failureHint(kiro) {
+    if (kiro.ok) return undefined;
+    const out = kiro.output ?? '';
+    if (/not logged in|kiro-cli login|KIRO_API_KEY/i.test(out)) {
+      return 'The Kiro CLI is not signed in. Run `kiro-cli login` in a terminal, then try again. Signing in to the IDE does not sign in the CLI.';
+    }
+    if (/not found|ENOENT/i.test(out)) {
+      return 'The Kiro CLI could not be found. Install it, or generate by asking Kiro in its chat instead.';
+    }
+    if (/timed out|ETIMEDOUT/i.test(kiro.error ?? '')) {
+      return 'The agent ran for too long and was stopped. Try generating fewer elements at a time.';
+    }
+    // Last non-empty line of the agent's own output beats echoing our prompt back.
+    const lastLine = out.trim().split(/\s*\n\s*/).filter(Boolean).pop();
+    return lastLine && lastLine.length < 300 ? lastLine : undefined;
   }
 
   async function runTask(task, model) {
@@ -203,6 +287,17 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
           settle = setTimeout(notify, 250); // coalesce a burst of writes into one notification
         });
         watcher.unref?.(); // never hold the process open on our account
+        // A watcher reports failure asynchronously, as an 'error' event. Unhandled, that
+        // event takes the whole process down -- which is how pointing Doppel at a mapped
+        // network drive killed the server outright instead of just losing live updates.
+        // Watching is a convenience: without it the page still works, it just has to be
+        // reloaded by hand when Kiro proposes something.
+        watcher.on('error', (err) => {
+          console.warn(`  Doppel: stopped watching for proposals (${err.code ?? err.message}).`);
+          console.warn('  The review page still works; reload it to pick up a new proposal.');
+          try { watcher.close(); } catch { /* already gone */ }
+          watcher = null;
+        });
       } catch (err) {
         console.warn('  Doppel: could not watch for proposals —', err.message);
       }
@@ -262,6 +357,66 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
             const sorted = Object.fromEntries(Object.keys(layout).sort().map((k) => [k, layout[k]]));
             writeFileSync(abs, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8');
             sendJson(res, 200, { ok: true, path: `.doppel/layout/${rel}` });
+            return;
+          }
+          if (req.url === '/api/kiro-status' && req.method === 'GET') {
+            sendJson(res, 200, { ok: true, ...(await kiroStatus()) });
+            return;
+          }
+          if (req.url === '/api/generate' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            // Kiro's file hooks only see saves it made itself, so an approval written by
+            // this server never reaches them. Asking the agent directly is the same work
+            // the hook would have done, just triggered by the reviewer instead.
+            const samples = join(PACKAGE_DIR, 'samples', 'plant-watering');
+            // Code and the views derived from it are asked for in ONE run: the agent has
+            // just written the code, so the behaviour is already in front of it, and a
+            // second run would cost another slot of a metered quota to rediscover it.
+            const task = [
+              'The approved architecture under architecture/ has changed.',
+              'Read .kiro/steering/architecture.md and every .puml file under architecture/, including subfolders.',
+              '',
+              'STEP 1 — code. For each approved element that has no code yet, or whose block changed since its',
+              'code was written, generate or update src/<element-id>.ts and test/<element-id>.test.ts.',
+              'An interface element gets no test file. Leave unchanged elements alone.',
+              'Do not edit trace.json: Doppel records the trace itself once you are done.',
+              '',
+              'STEP 2 — dynamic views, derived from the code you just wrote, NOT invented.',
+              'These describe how the system behaves at runtime, so base them on the actual control flow.',
+              'Write each one beside the static diagram it belongs to, in the same folder under architecture/:',
+              '  <element-id>.state.puml     a state machine, for an element whose code has distinct states',
+              '  <scenario-name>.seq.puml    a sequence, for an interaction that crosses two or more elements',
+              '  <scenario-name>.activity.puml  an activity, for a flow whose point is its decisions',
+              'Only write a view that the code actually supports. A component with no states gets no state',
+              'diagram, and three honest diagrams are worth more than eight invented ones.',
+              '',
+              'The dialects are small and strict, and Doppel parses what you write, so follow these files',
+              'exactly for syntax, including the inline id comments:',
+              `  state:    ${join(samples, 'watering-controller.state.puml')}`,
+              `  sequence: ${join(samples, 'skip-watering-on-rain.seq.puml')}`,
+              `  activity: ${join(samples, 'skip-watering-decision.activity.puml')}`,
+            ].join('\n');
+            const status = await kiroStatus();
+            if (!status.installed || !status.loggedIn) {
+              sendJson(res, 200, {
+                ok: false,
+                output: status.reason ?? '',
+                hint: status.installed
+                  ? 'The Kiro CLI is not signed in. Run `kiro-cli login` in a terminal, then try again. Signing in to the IDE does not sign in the CLI.'
+                  : 'The Kiro CLI could not be found. Install it, or generate by asking Kiro in its chat instead.',
+                synced: [],
+              });
+              return;
+            }
+            const result = await runTask(task, String(body.model ?? ''));
+            sendJson(res, 200, {
+              ok: result.kiro.ok,
+              output: result.kiro.output,
+              error: result.kiro.error,
+              hint: failureHint(result.kiro),
+              synced: result.synced,
+              diagrams: validateDynamic(),
+            });
             return;
           }
           if (req.url === '/api/run' && req.method === 'POST') {

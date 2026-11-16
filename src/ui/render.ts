@@ -44,6 +44,18 @@ function setText(node: Element, value: string): void {
 
 interface Box { x: number; y: number; w: number; h: number }
 
+/**
+ * A viewBox for content of this size, never smaller than a minimum — and with the content
+ * CENTRED in whatever slack that minimum adds. Applying the floor to the width alone, as
+ * this used to, leaves the origin where the content starts, so a diagram narrower than the
+ * minimum is drawn hard against the left edge of the canvas with all the empty space piled
+ * up on its right. The same for a short one and the bottom.
+ */
+export function fitBox(x: number, y: number, w: number, h: number, minW: number, minH: number): string {
+  const fw = Math.max(minW, w), fh = Math.max(minH, h);
+  return `${x - (fw - w) / 2} ${y - (fh - h) / 2} ${fw} ${fh}`;
+}
+
 function boxOf(m: Model, layout: Layout, id: string): Box | undefined {
   const e = m.elements.find((x) => x.id === id);
   const p = layout[id];
@@ -157,7 +169,14 @@ export function render(
   h: RenderHandlers,
   style: RouteStyle = 'free',
 ): void {
-  const st = states.get(svg) ?? init(svg, h);
+  // The cached state is only usable while the groups it holds are still IN this svg. The
+  // dynamic renderer (render-dynamic.ts) clears the same element and draws its own content,
+  // which leaves this map pointing at detached groups — reconciling into those puts every
+  // node of the static diagram somewhere the document cannot see, so the canvas kept
+  // showing whichever generated view was open last while the status bar, inspector and
+  // PlantUML tab all described the static file that had just been selected.
+  const cached = states.get(svg);
+  const st = cached && cached.gNodes.parentNode === svg ? cached : init(svg, h);
   st.h = h; // listeners attached at creation always call through to the current handlers
 
   // ---------------------------------------------------------------- links
@@ -344,6 +363,6 @@ export function render(
   if (boxes.length) {
     const minX = Math.min(...boxes.map((b) => b.x)) - 60, minY = Math.min(...boxes.map((b) => b.y)) - 60;
     const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + 260, maxY = Math.max(...boxes.map((b) => b.y + b.h)) + 60;
-    attr(svg, 'viewBox', `${minX} ${minY} ${Math.max(600, maxX - minX)} ${Math.max(400, maxY - minY)}`);
+    attr(svg, 'viewBox', fitBox(minX, minY, maxX - minX, maxY - minY, 600, 400));
   }
 }
