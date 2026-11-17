@@ -157,3 +157,89 @@ describe('the hooks it installs can actually fire', () => {
     }
   });
 });
+
+describe('the steering tells Kiro to propose before coding', () => {
+  it('ships the propose-first rule, not only the read-the-architecture rule', () => {
+    // Without this, describing a feature in chat gets code straight away and there is
+    // nothing to review — which is half of what Doppel is for. The rule lived only in
+    // Doppel's own repository, so every project it set up behaved differently from the
+    // one the demo was recorded in.
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-propose-'));
+    try {
+      runInit(dir, PACKAGE_DIR, {});
+      const steering = readFileSync(join(dir, '.kiro', 'steering', 'architecture.md'), 'utf8');
+      expect(steering).toMatch(/propose the\s+architecture before writing any code/i);
+      expect(steering, 'proposals must not land in architecture/').toContain("never straight into");
+      expect(steering, 'the agent must stop for the reviewer').toMatch(/stop and let the reviewer/i);
+      expect(steering, 'still applies on every turn').toContain('inclusion: always');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the proposal opens the review page by itself', () => {
+  it('writes the open-on-proposal hook in both schemas, with a resolvable command', () => {
+    // Without this the agent proposes an architecture and nothing happens: the reviewer has
+    // to notice a file changed and start Doppel by hand, which is the friction that makes
+    // people skip the review entirely.
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-open-'));
+    try {
+      runInit(dir, PACKAGE_DIR, {});
+      const hooks = join(dir, '.kiro', 'hooks');
+      const ide = JSON.parse(readFileSync(join(hooks, 'open-review-on-proposal.kiro.hook'), 'utf8'));
+      const cli = JSON.parse(readFileSync(join(hooks, 'open-review-on-proposal.json'), 'utf8'));
+
+      expect(ide.when.patterns).toContain('proposals.puml');
+      expect(ide.then.type).toBe('runCommand');
+      expect(cli.hooks[0].trigger).toBe('PostFileSave');
+
+      // A repo-relative command works only inside Doppel's own checkout. Every project
+      // Doppel sets up lives somewhere else, so the path has to resolve from there.
+      for (const command of [ide.then.command, cli.hooks[0].action.command]) {
+        const script = command.replace(/^node\s+/, '').replace(/^"|"$/g, '');
+        expect(existsSync(script), `hook command does not resolve: ${command}`).toBe(true);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('joining the spec workflow', () => {
+  it('hooks the design step in both schemas, with a command that resolves', () => {
+    // Kiro writes design.md itself, and hooks fire for saves Kiro makes. That is the one
+    // reliable place for Doppel to join the spec flow: the design lands, becomes an
+    // architecture file, and a person sees it before tasks or code exist.
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-spec-'));
+    try {
+      runInit(dir, PACKAGE_DIR, {});
+      const hooks = join(dir, '.kiro', 'hooks');
+      const ide = JSON.parse(readFileSync(join(hooks, 'import-design-on-spec.kiro.hook'), 'utf8'));
+      const cli = JSON.parse(readFileSync(join(hooks, 'import-design-on-spec.json'), 'utf8'));
+
+      expect(ide.when.patterns.some((p: string) => p.includes('specs') && p.endsWith('design.md'))).toBe(true);
+      expect(cli.hooks[0].matcher).toMatch(/design/);
+      for (const command of [ide.then.command, cli.hooks[0].action.command]) {
+        expect(existsSync(command.replace(/^node\s+/, '')), `does not resolve: ${command}`).toBe(true);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('tells Kiro how to draw an architecture Doppel can actually read', () => {
+    // Asking for shapes the importer cannot parse would be the same mismatch as a hook
+    // written in a schema the IDE does not read.
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-design-'));
+    try {
+      runInit(dir, PACKAGE_DIR, {});
+      const steering = readFileSync(join(dir, '.kiro', 'steering', 'architecture.md'), 'utf8');
+      expect(steering).toMatch(/mermaid flowchart/i);
+      for (const shape of ['[(', '[/', '[[', '>']) expect(steering).toContain(shape);
+      expect(steering, 'the responsibility is shown on the block').toMatch(/responsibilit/i);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

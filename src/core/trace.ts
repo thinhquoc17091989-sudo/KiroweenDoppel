@@ -10,7 +10,7 @@
  * (re)generates a file; this module only tells the hook, the UI and the drift checker
  * what the CURRENT state is, given whatever trace.json already holds.
  */
-import type { Element } from './model.ts';
+import type { Element, Status } from './model.ts';
 
 export interface TraceRow {
   /** Element id. One row per element that has ever had code generated for it. */
@@ -112,6 +112,17 @@ export function removeRow(trace: TraceFile, id: string): TraceFile {
  * never get a test file by convention (see samples/plant-watering/proposals.puml), still
  * get a row and a state the same way; a missing testPath is not itself staleness.
  */
+/**
+ * The elements a project has actually agreed to.
+ *
+ * A diagram under `architecture/` may hold elements a reviewer has not approved yet: the
+ * spec import writes the whole design there and approval flips each element in place, so
+ * the folder is no longer "everything here is settled". Code generation and drift both ask
+ * this question, and both would otherwise report work for a design nobody has accepted.
+ */
+export const approvedElements = <T extends { status: Status }>(elements: readonly T[]): T[] =>
+  elements.filter((e) => e.status === 'approved' || e.status === 'modified');
+
 export function computeStatus(elements: readonly Element[], trace: TraceFile): TraceEntry[] {
   return elements.map((e) => {
     const row = trace[e.id];

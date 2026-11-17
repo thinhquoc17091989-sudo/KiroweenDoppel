@@ -292,3 +292,20 @@ aside { background: var(--chrome-2); border-left: 1px solid var(--line); overflo
 .dynPseudo.end { fill: none; stroke: var(--ink); stroke-width: 2.5; }
 .dynPseudoCore { fill: var(--ink); stroke: none; }
 .lifeline { stroke: #b9b3a4; stroke-width: 1.2; stroke-dasharray: 5 5; }
+
+/* Element kinds. Shape says what a block is at a glance; the stereotype says it for certain.
+   Only the outline changes with status, so a kind never has to compete with proposed/approved. */
+.node .body.shaped { fill: #fff; stroke-width: 2; }
+.node.proposed .body.shaped { stroke: var(--proposed); stroke-dasharray: 7 5; fill: #faf7ff; }
+.node.approved .body.shaped { stroke: var(--approved); }
+.node.modified .body.shaped { stroke: var(--modified); fill: #fff8e8; }
+
+.node.store rect.body, .node.store .body.shaped { fill: #eef6ff; }
+.node.ui rect.body { fill: #fffaf0; stroke-dasharray: none; }
+.node.external rect.body { fill: #f4f4f6; stroke-dasharray: 3 4; }
+.node.queue .body.shaped { fill: #f3fbf6; }
+.node.interface rect.body { rx: 18; }
+
+/* The responsibility, on the block itself. */
+.node text.desc { font: 11.5px var(--sans); fill: #5b6270; pointer-events: none; }
+.node.proposed text.desc { fill: #6a5a86; }

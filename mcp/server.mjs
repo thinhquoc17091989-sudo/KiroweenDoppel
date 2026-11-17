@@ -23,7 +23,7 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { parse as parsePuml } from '../dist-node/core/puml.js';
-import { computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
+import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
 
 // The project root. Kiro launches the server with cwd set to the workspace; DOPPEL_ROOT
@@ -43,7 +43,7 @@ const UPDATE_TRACE_CMD = (() => {
 })();
 
 function loadArchitecture() {
-  return readArchitectureFiles(join(ROOT, 'architecture')).flatMap((f) => parsePuml(f.text).elements);
+  return approvedElements(readArchitectureFiles(join(ROOT, 'architecture')).flatMap((f) => parsePuml(f.text).elements));
 }
 
 function loadTrace() {

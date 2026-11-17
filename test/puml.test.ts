@@ -126,3 +126,40 @@ describe('round trip (property)', () => {
     }), { numRuns: 200 });
   });
 });
+
+describe('element kinds', () => {
+  const six = [
+    '@startuml kinds',
+    "' id: engine", 'component "Engine" as Engine',
+    "' id: store", 'database "Store" as Store',
+    "' id: weather", 'cloud "Weather API" as Weather',
+    "' id: shelf", 'rectangle "Shelf screen" as Shelf',
+    "' id: events", 'queue "Events" as Events',
+    "' id: reading", 'interface "Reading" as Reading',
+    '@enduml', '',
+  ].join('\n');
+
+  it('reads all six, from the PlantUML keyword that draws each shape', () => {
+    // Two kinds could not tell a database from a screen from a third-party API: everything
+    // drew as the same rectangle and the reader had to infer the architecture from labels.
+    const m = parse(six);
+    expect(m.elements.map((e) => e.kind)).toEqual([
+      'component', 'store', 'external', 'ui', 'queue', 'interface',
+    ]);
+  });
+
+  it('writes real PlantUML keywords, so the file still renders outside Doppel', () => {
+    const printed = print(parse(six));
+    expect(printed).toContain('database "Store" as Store');
+    expect(printed).toContain('cloud "Weather API" as Weather');
+    expect(printed).toContain('queue "Events" as Events');
+    expect(printed, 'kind names are not PlantUML keywords').not.toContain('store "Store"');
+    expect(printed).not.toContain('external ');
+  });
+
+  it('survives a round trip with its kind intact', () => {
+    const once = parse(six);
+    const twice = parse(print(once));
+    expect(twice.elements.map((e) => [e.id, e.kind])).toEqual(once.elements.map((e) => [e.id, e.kind]));
+  });
+});

@@ -24,7 +24,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parsePuml } from '../dist-node/core/puml.js';
-import { computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
+import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
 
 // Which project to check. Doppel's own repo is the tool, not a project with architecture
@@ -36,7 +36,8 @@ const tracePath = join(root, 'trace.json');
 const brief = process.argv.includes('--brief');
 
 function loadArchitectureElements() {
-  return readArchitectureFiles(archDir).flatMap((f) => parsePuml(f.text).elements);
+  // Only what a reviewer approved: a diagram here may still hold proposed elements.
+  return approvedElements(readArchitectureFiles(archDir).flatMap((f) => parsePuml(f.text).elements));
 }
 
 function loadTrace() {

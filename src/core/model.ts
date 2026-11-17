@@ -1,6 +1,16 @@
 /** Doppel architecture model. One file = one diagram = one Model. */
 
-export type ElementKind = 'component' | 'interface';
+/**
+ * What a block IS, which is most of what an architecture view has to communicate.
+ *
+ * Two kinds were not enough: with only component and interface, a database, a screen and a
+ * third-party API all drew as the same rectangle, and a reviewer could not tell what ran,
+ * what persisted and what was outside their control without reading every label.
+ *
+ * Each maps to a real PlantUML keyword, so an approved file still renders in any PlantUML
+ * tool rather than only in Doppel.
+ */
+export type ElementKind = 'component' | 'interface' | 'ui' | 'store' | 'external' | 'queue';
 /** 'modified': an already-approved element whose block changed and awaits re-approval.
  *  It ships as current content (approvedOnly keeps it), and a link naming only modified
  *  and approved ends stays solid (refreshLinkStatus dashes a link only when one of its

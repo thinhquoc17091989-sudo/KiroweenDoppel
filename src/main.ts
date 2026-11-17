@@ -190,7 +190,10 @@ function toFile(name: string, text: string, kind: OpenFile['kind']): OpenFile {
     model,
     layout,
     layoutDirty: hadSaved,
-    editable: kind === 'proposals',
+    // Reviewable because something in it is still undecided, not because of where it
+    // sits: the spec import writes a whole design into architecture/ as proposed, and that
+    // file is exactly what a reviewer is meant to work through.
+    editable: kind === 'proposals' || model.elements.some((e) => e.status !== 'approved'),
     kind,
   };
 }
@@ -445,15 +448,24 @@ function drawTree() {
 }
 
 /** The destination, spelled out as a path and clickable to change. */
+/** Where approving the file now open would write. An architecture file is approved in
+ *  place; only a proposals file is copied to a chosen destination. */
+function approveTarget(): string | null {
+  const f = active();
+  if (f?.kind === 'approved') return archPath(f.name).rel;
+  return state.target;
+}
+
 function drawCrumb() {
   const bar = $('#crumbBar');
   const btn = $('#crumbPath');
-  const f = state.files.find((x) => x.kind === 'proposals');
-  bar.hidden = !f || state.target === null;
-  if (!f || state.target === null) return;
+  const target = approveTarget();
+  const f = active();
+  bar.hidden = !f?.editable || target === null;
+  if (!f?.editable || target === null) return;
 
   btn.replaceChildren();
-  ['architecture', ...state.target.split('/')].forEach((part, i) => {
+  ['architecture', ...target.split('/')].forEach((part, i) => {
     if (i) {
       const sep = document.createElement('span');
       sep.className = 'crumbSep';
@@ -471,6 +483,8 @@ function drawCrumb() {
  *  overwrite a proposals file, or not be a diagram is refused, not quietly corrected. */
 function editTarget() {
   const f = state.files.find((x) => x.kind === 'proposals');
+  // An architecture file is approved where it already is, so there is no destination to pick.
+  if (active()?.kind === 'approved') { toast('this file is approved in place'); return; }
   if (!f || state.target === null) return;
   const input = window.prompt(
     'Where should Approve write, relative to architecture/?\n\nUse a folder to group a feature, e.g. irrigation/irrigation.puml',
@@ -1266,7 +1280,9 @@ $('#btnApprove').addEventListener('click', async () => {
   const approved = approvedOnly(f.model);
 
   const text = print(approved);
-  const target = state.target ?? defaultTarget(f.model.title);
+  // A file already under architecture/ is approved in place. Writing somewhere else would
+  // leave the reviewed copy behind as a second, stale version of the same design.
+  const target = f.kind === 'approved' ? archPath(f.name).rel : (state.target ?? defaultTarget(f.model.title));
   const segments = target.split('/');
   const fileName = segments[segments.length - 1]!;
 

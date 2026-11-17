@@ -27,7 +27,7 @@ import { parse as parseSequence } from '../dist-node/core/sequence.js';
 import { parse as parseState } from '../dist-node/core/state.js';
 import { parse as parseActivity } from '../dist-node/core/activity.js';
 import { parse as parsePuml } from '../dist-node/core/puml.js';
-import { computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
+import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MODELS = ['claude-haiku-5.5', 'claude-sonnet-5.5', 'claude-opus-5.5', 'auto'];
@@ -61,7 +61,8 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
 
   function loadArchitecture() {
     const files = readArchitectureFiles(archDir);
-    return { files, elements: files.flatMap((f) => parsePuml(f.text).elements) };
+    // Proposed elements are in these files too now; they are not architecture yet.
+    return { files, elements: approvedElements(files.flatMap((f) => parsePuml(f.text).elements)) };
   }
 
   function loadProposals() {

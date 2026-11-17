@@ -15,7 +15,7 @@
  *    the set of keys has actually changed.
  */
 import type { Model } from '../core/model.ts';
-import { NODE_H, NOTE_GAP, noteWidth, nodeWidth, type Layout, type Pos } from '../core/layout.ts';
+import { NODE_H_DESC, NOTE_GAP, nodeHeight, noteWidth, nodeWidth, type Layout, type Pos } from '../core/layout.ts';
 import { elbowRoute, freeRoute, toCurve, toPath, type Rect, type RouteStyle } from '../core/route.ts';
 
 /** Stable key for a note's position in the Layout, so a dragged note stays where it was put.
@@ -42,6 +42,56 @@ function setText(node: Element, value: string): void {
   if (node.textContent !== value) node.textContent = value;
 }
 
+/** The stereotype line, which names the kind in words for anyone who does not read shapes. */
+const STEREOTYPE: Record<string, string> = {
+  component: '«component»',
+  interface: '«interface»',
+  ui: '«ui»',
+  store: '«store»',
+  external: '«external»',
+  queue: '«queue»',
+};
+
+/**
+ * The outline for a kind, as a path, so a database reads as a cylinder and a queue as an
+ * open-ended pipe rather than every kind sharing one rectangle. Shape carries the meaning
+ * at a glance; the stereotype above the name carries it for certain.
+ */
+function shapePath(kind: string, w: number, h: number): string | null {
+  const r = 9;
+  if (kind === 'store') {
+    // a cylinder: elliptical cap, straight sides, elliptical base
+    return `M0,${r} A${w / 2},${r} 0 0 1 ${w},${r} L${w},${h - r} A${w / 2},${r} 0 0 1 0,${h - r} Z`;
+  }
+  if (kind === 'queue') {
+    // an open-ended pipe: rounded at both ends, so it reads as something passing through
+    return `M${r},0 L${w - r},0 A${r},${h / 2} 0 0 1 ${w - r},${h} L${r},${h} A${r},${h / 2} 0 0 0 ${r},0 Z`;
+  }
+  return null; // the rest are rectangles, drawn as a <rect> so corner radii stay crisp
+}
+
+/** Breaks a description into at most `max` lines that fit the block, with an ellipsis if
+ *  it did not all fit. The full text stays available as the block's tooltip. */
+function wrapText(text: string, width: number, max: number): string[] {
+  const perLine = Math.max(8, Math.floor(width / 6.1));
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length <= perLine) { line = next; continue; }
+    lines.push(line);
+    line = word;
+    if (lines.length === max) break;
+  }
+  if (lines.length < max && line) lines.push(line);
+  if (lines.length === max) {
+    const used = lines.join(' ').length;
+    if (used < text.length) lines[max - 1] = `${lines[max - 1]!.slice(0, perLine - 1).trimEnd()}…`;
+  }
+  return lines;
+}
+
 interface Box { x: number; y: number; w: number; h: number }
 
 /**
@@ -60,7 +110,7 @@ function boxOf(m: Model, layout: Layout, id: string): Box | undefined {
   const e = m.elements.find((x) => x.id === id);
   const p = layout[id];
   if (!e || !p) return undefined;
-  return { x: p.x, y: p.y, w: nodeWidth(e.name), h: NODE_H };
+  return { x: p.x, y: p.y, w: nodeWidth(e.name), h: nodeHeight(m) };
 }
 
 /** Point on the box border facing a target point. */
@@ -84,11 +134,12 @@ export interface RenderHandlers {
 interface NodeParts {
   g: SVGGElement;
   rect: SVGRectElement;
+  shape?: SVGPathElement;
   kind: SVGTextElement;
   label: SVGTextElement;
   req?: SVGTextElement;
-  dot?: SVGCircleElement;
   title?: SVGTitleElement;
+  descLines: SVGTextElement[];
 }
 interface LinkParts { path: SVGPathElement; label?: SVGTextElement }
 interface NoteParts { g: SVGGElement; line: SVGLineElement; rect: SVGRectElement; texts: SVGTextElement[] }
@@ -304,29 +355,43 @@ export function render(
     let parts = st.nodes.get(e.id);
     if (!parts) {
       const g = el('g', { 'data-id': e.id });
+      // A rect and a path, because only some kinds are rectangles. Whichever one this kind
+      // does not use is hidden rather than removed, so a kind change costs no DOM churn.
       const rect = el('rect', { class: 'body', rx: 6 });
+      const shape = el('path', { class: 'body shaped' });
       const kind = el('text', { class: 'kind', x: 10, y: 15 });
       const label = el('text', { class: 'label', y: 36, 'text-anchor': 'middle' });
-      g.append(rect, kind, label);
+      const title = el('title');
+      g.append(rect, shape, kind, label, title);
       g.addEventListener('pointerdown', (ev) => { st.h.onSelect(e.id); st.h.onDragStart(e.id, ev); });
       g.addEventListener('dblclick', () => st.h.onRename(e.id));
       st.gNodes.append(g);
-      parts = { g, rect, kind, label };
+      parts = { g, rect, shape, kind, label, title, descLines: [] };
       st.nodes.set(e.id, parts);
     }
 
     attr(parts.g, 'class', `node ${e.status} ${e.kind}${selected === e.id ? ' hl' : ''}`);
     attr(parts.g, 'transform', `translate(${b.x},${b.y})`);
-    attr(parts.rect, 'width', b.w);
-    attr(parts.rect, 'height', b.h);
 
-    const kindLabel = e.kind === 'interface' ? '«interface»'
-      : e.status === 'proposed' ? '«proposed»'
-      : e.status === 'modified' ? '«modified»'
-      : '«component»';
-    setText(parts.kind, kindLabel);
+    const outline = shapePath(e.kind, b.w, b.h);
+    if (outline) {
+      attr(parts.shape!, 'd', outline);
+      attr(parts.shape!, 'display', 'inline');
+      attr(parts.rect, 'display', 'none');
+    } else {
+      attr(parts.rect, 'width', b.w);
+      attr(parts.rect, 'height', b.h);
+      attr(parts.rect, 'display', 'inline');
+      attr(parts.shape!, 'display', 'none');
+    }
+
+    // The kind is what the block IS; a pending decision is shown by the outline's colour and
+    // dashes, so the stereotype no longer has to spend itself saying "proposed".
+    setText(parts.kind, STEREOTYPE[e.kind] ?? '«component»');
     attr(parts.label, 'x', b.w / 2);
     setText(parts.label, e.name);
+    // The full responsibility is always reachable, however little of it the block shows.
+    setText(parts.title!, e.desc ? `${e.name} — ${e.desc}` : e.name);
 
     if (e.req.length) {
       if (!parts.req) { parts.req = el('text', { class: 'req', y: 15, 'text-anchor': 'end' }); parts.g.append(parts.req); }
@@ -337,24 +402,17 @@ export function render(
       delete parts.req;
     }
 
-    if (e.desc) {
-      // A tiny dot, not a redrawn box: showing the description costs zero diagram space
-      // until someone actually hovers it, rather than permanently growing every node that
-      // has one. The native <title> gives a real tooltip for free, no JS positioning code.
-      if (!parts.dot) {
-        parts.dot = el('circle', { class: 'descDot', r: 3 });
-        parts.title = el('title');
-        parts.dot.append(parts.title);
-        parts.g.append(parts.dot);
-      }
-      attr(parts.dot, 'cx', b.w - 10);
-      attr(parts.dot, 'cy', b.h - 10);
-      setText(parts.title!, e.desc);
-    } else if (parts.dot) {
-      parts.dot.remove();
-      delete parts.dot;
-      delete parts.title;
-    }
+    // The responsibility, on the block. An architecture view whose boxes carry only names
+    // makes the reader open each one in turn to find out what the system actually does.
+    const wanted = e.desc && b.h >= NODE_H_DESC ? wrapText(e.desc, b.w - 20, 2) : [];
+    while (parts.descLines.length > wanted.length) parts.descLines.pop()!.remove();
+    wanted.forEach((line, i) => {
+      let t = parts!.descLines[i];
+      if (!t) { t = el('text', { class: 'desc', 'text-anchor': 'middle' }); parts!.g.append(t); parts!.descLines[i] = t; }
+      attr(t, 'x', b.w / 2);
+      attr(t, 'y', 56 + i * 15);
+      setText(t, line);
+    });
   }
   reconcile(st.gNodes, st.nodes, nodeKeys, 'nodeOrder', st, (v) => [v.g]);
 

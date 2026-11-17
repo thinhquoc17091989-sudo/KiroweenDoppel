@@ -24,11 +24,13 @@
  */
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
-import { existsSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { doppelDevApi } from '../dev/api-plugin.mjs';
 import { reportInit, runInit } from './init.mjs';
+import { modelFromDesign } from '../dist-node/core/spec-import.js';
+import { print as printPuml } from '../dist-node/core/puml.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -40,6 +42,57 @@ function arg(name, fallback) {
 const projectRoot = resolve(arg('--root', process.cwd()));
 const port = Number(arg('--port', '5173'));
 const open = !process.argv.includes('--no-open');
+
+if (process.argv[2] === 'import') {
+  // Kiro's spec workflow has already chosen the architecture. Redrawing it by hand would be
+  // busywork, so this reads the design document and writes it out as a proposal — proposed,
+  // never approved, because the whole point is that a person looks at it before code exists.
+  const specArg = arg('--spec', process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : null);
+  if (!specArg) {
+    console.log('Usage: doppel import <path-to-spec-folder-or-design.md> [--out proposals.puml]');
+    console.log('       the spec folder is the one holding design.md, under .kiro/specs/<feature>/');
+    process.exit(1);
+  }
+
+  const specPath = resolve(specArg);
+  const designPath = specPath.toLowerCase().endsWith('.md') ? specPath : join(specPath, 'design.md');
+  if (!existsSync(designPath)) {
+    console.log(`No design document at ${designPath}`);
+    console.log('Point this at the spec folder under .kiro/specs/, or at a design.md directly.');
+    process.exit(1);
+  }
+
+  const feature = basename(specPath.toLowerCase().endsWith('.md') ? dirname(specPath) : specPath);
+  const model = modelFromDesign(readFileSync(designPath, 'utf8'), feature);
+  if (!model.elements.length) {
+    console.log(`Read ${designPath} but found no architecture in it.`);
+    console.log('Doppel looks for a mermaid flowchart and a components table. Neither was there.');
+    process.exit(1);
+  }
+
+  // One file per feature, living where the architecture lives. Approving flips its
+  // elements in place rather than copying them to a second file, so there is one artifact
+  // to look at and one path to talk about.
+  const outRel = arg('--out', `architecture/${feature}.puml`);
+  const outPath = resolve(projectRoot, outRel);
+  if (existsSync(outPath) && !process.argv.includes('--force')) {
+    console.log(`${outRel} already exists. Re-run with --force to replace it, or pass --out <file>.`);
+    console.log('Nothing was written: an unreviewed proposal is not worth losing one you were working on.');
+    process.exit(1);
+  }
+
+  mkdirSync(dirname(outPath), { recursive: true });
+  writeFileSync(outPath, printPuml(model), 'utf8');
+
+  const described = model.elements.filter((e) => e.desc).length;
+  const withReq = model.elements.filter((e) => e.req.length).length;
+  console.log(`\n  Imported ${feature} from ${designPath}\n`);
+  console.log(`    ${model.elements.length} element(s), ${model.links.length} link(s)`);
+  console.log(`    ${described} with a responsibility, ${withReq} linked to requirements`);
+  console.log(`    written to ${outRel}, all proposed\n`);
+  console.log('  Next: run `doppel` here, review it, and approve what you agree with.\n');
+  process.exit(0);
+}
 
 if (process.argv[2] === 'init') {
   const clean = process.argv.includes('--clean');

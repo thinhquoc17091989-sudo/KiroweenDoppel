@@ -86,6 +86,54 @@ write or change any code.
   hash into trace.json — it must come from the script, or drift reporting becomes wrong.
 - Do not write code for anything that is not in \`architecture/*.puml\`. A proposals file is
   not approved and is not part of this architecture until a reviewer approves it.
+
+## Architecture first, without being asked
+
+When someone describes a new requirement, feature or change to this system, **propose the
+architecture before writing any code**, even if they never mention architecture. They should
+not have to ask for it: asking for a feature IS asking for the design of that feature.
+
+1. Work out which elements the change needs: new ones, and existing ones that must change.
+2. Write them into the proposals file (\`proposals.puml\` at the project root, or whichever
+   proposals file this project already uses) as PROPOSED, never straight into
+   \`architecture/\`. A new element gets \`' status: proposed\`; an approved element you are
+   changing gets \`' status: modified\`. Keep each element's \`' id:\` stable.
+3. Say in one or two lines what you proposed and why, then **stop and let the reviewer
+   decide**. Do not generate code for a proposed element.
+
+The reviewer approves in Doppel, which writes \`architecture/*.puml\`, and the code is
+generated from there. That is the point: a person agrees to the design before any code
+exists, and nothing is built from a design nobody looked at.
+
+Only skip this and go straight to code when the change touches no element at all — a typo,
+a comment, a test tweak, a config value.
+
+
+## Writing the Architecture section of a spec design
+
+When you write \`design.md\` for a spec, the Architecture section is read by a person who has
+to approve it, and by Doppel, which turns it into a reviewable diagram. Both need the same
+thing: say what each part IS, not only what it is called.
+
+- Draw the architecture as a **mermaid flowchart**, one node per part, with an arrow for
+  every real dependency. A part nobody draws an arrow to or from is usually missing one.
+- **Mark the kind of each node by its shape**, because a reader cannot tell a screen from a
+  database from a third-party API by its name:
+  - \`Name[Thing]\` a process, service or module that runs
+  - \`Name[(Thing)]\` a datastore: database, cache, file, log
+  - \`Name[/Thing/]\` a screen or anything a person interacts with
+  - \`Name[[Thing]]\` a system outside this project that you do not control
+  - \`Name>Thing]\` a queue, topic or stream that buffers between two parts
+- Give every node a **Components table row** with a one-line responsibility written as a
+  verb phrase, and the requirement numbers it serves. The responsibility is shown on the
+  block in the review, so "Validates and stores deck edits" is useful and "Deck logic" is not.
+- Name the node in the diagram and the module in the table so they clearly match. If the
+  diagram says \`DeckSvc[Deck service]\`, the table row should be \`deck-service.js\` and not
+  something unrelated.
+
+Doppel imports that section the moment the design is saved and opens it for review. Nothing
+is generated from it until a person approves it, so it is worth being explicit: an element
+whose kind or responsibility is vague gets approved as a vague element.
 `;
 
 const PROPOSALS_STARTER = `@startuml proposal
@@ -125,6 +173,8 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   const serverJs = scriptPath(projectRoot, packageDir, 'mcp/server.mjs');
   const updateJs = scriptPath(projectRoot, packageDir, 'mcp/update-trace.mjs');
   const driftJs = scriptPath(projectRoot, packageDir, 'mcp/check-drift.mjs');
+  const openReviewJs = scriptPath(projectRoot, packageDir, 'bin/open-review.mjs');
+  const importDesignJs = scriptPath(projectRoot, packageDir, 'bin/import-design.mjs');
 
   // architecture/ must exist, or there is nowhere for an approval to land.
   const archDir = join(projectRoot, 'architecture');
@@ -175,6 +225,73 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
     version: '1',
     when: { type: 'fileEdited', patterns: ['architecture/*.puml', 'architecture/**/*.puml'] },
     then: { type: 'askAgent', prompt: hookPrompt },
+  }, null, 2) + '\n');
+
+  /**
+   * Open the review page the moment a proposal is written.
+   *
+   * Without this, the agent proposes an architecture and then nothing happens: the reviewer
+   * has to notice a file changed and start Doppel by hand, which is exactly the friction
+   * that makes people skip the review. The script behind it is almost always a no-op — a
+   * running Doppel already surfaces the proposal itself — and it returns immediately rather
+   * than blocking the agent's turn on a server.
+   *
+   * Written in both schemas for the same reason as the architecture hook: the IDE reads
+   * *.kiro.hook and the CLI reads the .json form, and neither reads the other.
+   */
+  const proposalPatterns = ['proposals.puml', 'doppel/proposals.puml'];
+  const openDescription = 'When the agent writes a proposal, open Doppel so the reviewer sees it without being told.';
+
+  write('.kiro/hooks/open-review-on-proposal.kiro.hook', JSON.stringify({
+    enabled: true,
+    name: 'Open review on proposal',
+    description: openDescription,
+    version: '1',
+    when: { type: 'fileEdited', patterns: proposalPatterns },
+    then: { type: 'runCommand', command: `node ${openReviewJs}` },
+  }, null, 2) + '\n');
+
+  write('.kiro/hooks/open-review-on-proposal.json', JSON.stringify({
+    version: 'v1',
+    hooks: [{
+      name: 'Open review on proposal',
+      description: openDescription,
+      enabled: true,
+      trigger: 'PostFileSave',
+      matcher: '(^|/)(doppel/)?proposals\\.puml$',
+      action: { type: 'command', command: `node ${openReviewJs}`, timeout: 20 },
+    }],
+  }, null, 2) + '\n');
+
+  /**
+   * The spec workflow's design step, handed to a reviewer.
+   *
+   * Kiro writes design.md itself, and file hooks fire reliably for saves Kiro makes — which
+   * is the one thing about hooks this project has confirmed the hard way. So this is where
+   * Doppel can join the spec flow without depending on anything subtler: the design lands,
+   * it becomes an architecture file, and the review page opens before tasks or code exist.
+   */
+  const designDescription = 'When a spec design is written, import it as architecture and open it for review before any code is generated.';
+
+  write('.kiro/hooks/import-design-on-spec.kiro.hook', JSON.stringify({
+    enabled: true,
+    name: 'Review the spec design',
+    description: designDescription,
+    version: '1',
+    when: { type: 'fileEdited', patterns: ['.kiro/specs/*/design.md', '.kiro/specs/**/design.md'] },
+    then: { type: 'runCommand', command: `node ${importDesignJs}` },
+  }, null, 2) + '\n');
+
+  write('.kiro/hooks/import-design-on-spec.json', JSON.stringify({
+    version: 'v1',
+    hooks: [{
+      name: 'Review the spec design',
+      description: designDescription,
+      enabled: true,
+      trigger: 'PostFileSave',
+      matcher: '\\.kiro/specs/[^/]+/design\\.md$',
+      action: { type: 'command', command: `node ${importDesignJs}`, timeout: 60 },
+    }],
   }, null, 2) + '\n');
 
   write('.kiro/hooks/drift-on-prompt.json', JSON.stringify({

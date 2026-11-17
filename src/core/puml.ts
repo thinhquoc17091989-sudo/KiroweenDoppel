@@ -15,7 +15,27 @@
  */
 import type { Element, ElementKind, Model, NoteSide, Status } from './model.ts';
 
-const RE_ELEMENT = /^(component|interface)\s+(?:"([^"]*)"|(\S+))(?:\s+as\s+(\w+))?\s*$/;
+/**
+ * Each kind is written with the PlantUML keyword that draws the right shape, so an approved
+ * file is still a valid diagram in any PlantUML tool rather than only inside Doppel.
+ * `rectangle` is the generic box PlantUML offers, which is the closest it has to a screen.
+ */
+const KEYWORD_OF: Record<ElementKind, string> = {
+  component: 'component',
+  interface: 'interface',
+  ui: 'rectangle',
+  store: 'database',
+  external: 'cloud',
+  queue: 'queue',
+};
+const KIND_OF: Record<string, ElementKind> = Object.fromEntries(
+  Object.entries(KEYWORD_OF).map(([kind, keyword]) => [keyword, kind as ElementKind]),
+) as Record<string, ElementKind>;
+
+// Built from the keyword list so adding a kind cannot leave the parser behind. Inside a
+// template literal every backslash has to be doubled, or \s arrives at RegExp as a plain s.
+const RE_ELEMENT = new RegExp(
+  `^(${Object.keys(KIND_OF).join('|')})\\s+(?:"([^"]*)"|(\\S+))(?:\\s+as\\s+(\\w+))?\\s*$`);
 const RE_LINK = /^(\w+)\s+(-->|\.\.>)\s+(\w+)\s*(?::\s*(.*?))?\s*$/;
 const RE_NOTE_HEAD = /^note\s+(right|left|top|bottom)\s+of\s+(\w+)\s*(?::\s*(.*?))?\s*$/;
 const RE_META = /^'\s*(id|req|status|desc)\s*:\s*(.*?)\s*$/;
@@ -78,7 +98,7 @@ export function parse(text: string): Model {
 
     let m: RegExpExecArray | null;
     if ((m = RE_ELEMENT.exec(line))) {
-      const kind = m[1] as ElementKind;
+      const kind = KIND_OF[m[1]!]!; // the keyword written in the file, not the kind name
       const name = m[2] ?? m[3] ?? '';
       const alias = m[4] ?? aliasOf(name);
       const el: Element = {
@@ -134,7 +154,7 @@ export function print(model: Model): string {
     // is ever read, and the review UI edits it through a single-line field, so e.desc can
     // never itself contain a newline that would need collapsing before printing.
     if (e.desc) out.push("' desc: " + e.desc);
-    out.push(`${e.kind} ${q(e.name)} as ${e.alias}`);
+    out.push(`${KEYWORD_OF[e.kind]} ${q(e.name)} as ${e.alias}`);
   }
 
   if (model.links.length) out.push('');

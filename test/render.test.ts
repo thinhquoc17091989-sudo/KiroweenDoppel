@@ -71,6 +71,12 @@ const svg = () => new El('svg') as unknown as SVGSVGElement;
 const ser = (s: SVGSVGElement) => serialize(s as unknown as El);
 const handlers: RenderHandlers = { onSelect() {}, onRename() {}, onDragStart() {}, onNoteDragStart() {} };
 
+/** Every node in the drawing, so a test can ask what was actually produced. */
+const all = (n: El, out: El[] = []): El[] => { out.push(n); for (const c of n.children) all(c, out); return out; };
+const tags = (s: SVGSVGElement, tag: string) => all(s as unknown as El).filter((n) => n.tagName === tag);
+const texts = (s: SVGSVGElement) => tags(s, 'text').map((t) => t.textContent);
+
+
 /** What a brand-new canvas showing this model looks like. */
 function fresh(m: Model, selected: string | null = null, style: 'free' | 'elbow' = 'free'): string {
   const s = svg();
@@ -170,5 +176,68 @@ describe('render reuses nodes without drifting from a fresh render', () => {
     const after1 = countListeners(s as unknown as El);
     for (let i = 0; i < 25; i++) render(s, base, arrangeAll(base), null, handlers);
     expect(countListeners(s as unknown as El)).toBe(after1);
+  });
+});
+
+describe('what a block says about itself', () => {
+  const build = (kind: string, desc = '') => parse([
+    '@startuml kinds',
+    "' id: thing",
+    desc ? `' desc: ${desc}` : '',
+    `${kind} "Thing" as Thing`,
+    '@enduml', '',
+  ].filter(Boolean).join('\n'));
+
+  it('names the kind in the stereotype rather than repeating the status', () => {
+    // The outline already carries proposed/approved in its colour and dashes, so spending
+    // the stereotype on "«proposed»" left nothing to say what the block actually is.
+    const cases: Array<[string, string]> = [
+      ['database', '«store»'], ['cloud', '«external»'], ['queue', '«queue»'], ['rectangle', '«ui»'],
+    ];
+    for (const [keyword, stereotype] of cases) {
+      const s = svg();
+      render(s, build(keyword), arrangeAll(build(keyword)), null, handlers);
+      expect(texts(s), `${keyword} should say ${stereotype}`).toContain(stereotype);
+    }
+  });
+
+  it('draws a store and a queue as their own outline, not as a rectangle', () => {
+    for (const keyword of ['database', 'queue']) {
+      const m = build(keyword);
+      const s = svg();
+      render(s, m, arrangeAll(m), null, handlers);
+      const shaped = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').includes('shaped'));
+      expect(shaped.length, `${keyword} needs a shaped outline`).toBe(1);
+      expect(shaped[0]!.getAttribute('display')).toBe('inline');
+      expect(tags(s, 'rect').find((r) => (r.getAttribute('class') ?? '').includes('body'))!.getAttribute('display')).toBe('none');
+    }
+  });
+
+  it('keeps a plain component on a rectangle', () => {
+    const m = build('component');
+    const s = svg();
+    render(s, m, arrangeAll(m), null, handlers);
+    const shaped = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').includes('shaped'));
+    expect(shaped[0]!.getAttribute('display')).toBe('none');
+  });
+
+  it('writes the responsibility on the block, wrapped, not only in a tooltip', () => {
+    // An architecture view whose boxes carry only names makes the reader open each one in
+    // turn to find out what the system does.
+    const m = build('component', 'Coordinates sensor readings with pump timing and the schedule');
+    const s = svg();
+    render(s, m, arrangeAll(m), null, handlers);
+    const lines = tags(s, 'text').filter((t) => (t.getAttribute('class') ?? '') === 'desc');
+    expect(lines.length, 'a long description wraps onto two lines').toBe(2);
+    expect(lines.map((l) => l.textContent).join(' ')).toContain('Coordinates sensor');
+    const tooltip = tags(s, 'title').map((t) => t.textContent).join(' ');
+    expect(tooltip, 'the untruncated text stays reachable on hover').toContain('pump timing and the schedule');
+  });
+
+  it('stays compact when nothing in the diagram has a description', () => {
+    const m = build('component');
+    const s = svg();
+    render(s, m, arrangeAll(m), null, handlers);
+    expect(tags(s, 'text').filter((t) => (t.getAttribute('class') ?? '') === 'desc').length).toBe(0);
   });
 });

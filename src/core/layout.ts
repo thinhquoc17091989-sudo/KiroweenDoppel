@@ -14,6 +14,19 @@ export type Layout = Record<string, Pos>;
 
 export const NODE_W = 170;
 export const NODE_H = 56;
+/** Extra height for the two description lines, when the diagram has any to show. */
+export const NODE_H_DESC = 88;
+
+/**
+ * How tall every block in this diagram is.
+ *
+ * One height for the whole diagram rather than per element: a grid of equal boxes reads as
+ * an architecture, while boxes of two different heights read as two kinds of thing, which
+ * is a meaning the diagram does not intend. A diagram where nobody wrote a description
+ * stays compact.
+ */
+export const nodeHeight = (m: { elements: ReadonlyArray<{ desc: string }> }): number =>
+  m.elements.some((e) => e.desc) ? NODE_H_DESC : NODE_H;
 const GAP_X = 110;
 const GAP_Y = 36;
 const MARGIN = 48;
@@ -94,6 +107,7 @@ function orderWithinColumns(columns: Map<number, string[]>, m: Model, declOrder:
 
 /** Fresh positions for every element, ignoring the current layout. */
 export function arrangeAll(m: Model): Layout {
+  const H = nodeHeight(m);
   const depth = layers(m);
   const columns = new Map<number, string[]>();
   for (const e of m.elements) {
@@ -113,13 +127,13 @@ export function arrangeAll(m: Model): Layout {
   // connect to on the left, resolving any overlap that creates. Pulling first and
   // separating afterwards is what makes a chain of linked elements come out level.
   const maxRows = Math.max(1, ...[...columns.values()].map((c) => c.length));
-  const totalH = maxRows * (NODE_H + GAP_Y) - GAP_Y;
+  const totalH = maxRows * (H + GAP_Y) - GAP_Y;
   const y = new Map<string, number>();
   for (const d of depths) {
     const ids = columns.get(d)!;
-    const colH = ids.length * (NODE_H + GAP_Y) - GAP_Y;
+    const colH = ids.length * (H + GAP_Y) - GAP_Y;
     const y0 = MARGIN + (totalH - colH) / 2;
-    ids.forEach((id, i) => y.set(id, y0 + i * (NODE_H + GAP_Y)));
+    ids.forEach((id, i) => y.set(id, y0 + i * (H + GAP_Y)));
   }
 
   const incoming = new Map<string, string[]>();
@@ -131,7 +145,7 @@ export function arrangeAll(m: Model): Layout {
   const separate = (ids: string[]) => {
     for (let i = 1; i < ids.length; i++) {
       const prev = y.get(ids[i - 1]!)!;
-      const want = prev + NODE_H + GAP_Y;
+      const want = prev + H + GAP_Y;
       if (y.get(ids[i]!)! < want) y.set(ids[i]!, want);
     }
     const first = y.get(ids[0]!)!;
@@ -176,6 +190,7 @@ export function arrangeAll(m: Model): Layout {
 
 /** Keep known positions; place only newcomers, beside their nearest linked element or at the bottom. */
 export function mergeLayout(m: Model, current: Layout): Layout {
+  const H = nodeHeight(m);
   const out: Layout = {};
   for (const e of m.elements) if (current[e.id]) out[e.id] = current[e.id]!;
   const missing = m.elements.filter((e) => !out[e.id]);
@@ -183,7 +198,7 @@ export function mergeLayout(m: Model, current: Layout): Layout {
   if (!Object.keys(out).length) return arrangeAll(m);
 
   const placed = Object.values(out);
-  let bottom = Math.max(...placed.map((p) => p.y)) + NODE_H + GAP_Y;
+  let bottom = Math.max(...placed.map((p) => p.y)) + H + GAP_Y;
   for (const e of missing) {
     const neighbour = m.links
       .filter((l) => l.from === e.id || l.to === e.id)
@@ -193,11 +208,11 @@ export function mergeLayout(m: Model, current: Layout): Layout {
       const n = out[neighbour]!;
       let y = n.y;
       const x = n.x + NODE_W + GAP_X;
-      while (Object.values(out).some((p) => Math.abs(p.x - x) < NODE_W && Math.abs(p.y - y) < NODE_H)) y += NODE_H + GAP_Y;
+      while (Object.values(out).some((p) => Math.abs(p.x - x) < NODE_W && Math.abs(p.y - y) < H)) y += H + GAP_Y;
       out[e.id] = { x, y };
     } else {
       out[e.id] = { x: MARGIN, y: bottom };
-      bottom += NODE_H + GAP_Y;
+      bottom += H + GAP_Y;
     }
   }
   return out;
