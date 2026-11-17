@@ -24,8 +24,13 @@ let project: string;
 beforeAll(() => {
   project = mkdtempSync(join(tmpdir(), 'doppel-mcp-'));
   mkdirSync(join(project, 'architecture'), { recursive: true });
-  writeFileSync(join(project, 'architecture', 'demo.puml'),
-    ['@startuml demo', "' id: widget", "' req: R99", 'component "Widget" as Widget', '@enduml', ''].join('\n'), 'utf8');
+  writeFileSync(join(project, 'architecture', 'demo.md'), [
+    '# demo', '',
+    '```mermaid', 'flowchart TD', '  Widget[Widget]', '```', '',
+    '| Element | Responsibility | Requirements | Status |',
+    '|---|---|---|---|',
+    '| Widget | Does the thing | R99 | approved |', '',
+  ].join('\n'), 'utf8');
   writeFileSync(join(project, 'trace.json'), JSON.stringify({
     widget: { id: 'widget', req: ['R99'], codePath: 'src/widget.ts', testPath: 'test/widget.test.ts', hash: 'deadbeef' },
   }, null, 2), 'utf8');

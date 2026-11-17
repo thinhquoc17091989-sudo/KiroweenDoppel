@@ -154,19 +154,19 @@ describe('round trip (property, trace)', () => {
 
 describe('isApprovedArchitectureFile', () => {
   it('accepts ordinary architecture files', () => {
-    expect(isApprovedArchitectureFile('plant-watering.puml')).toBe(true);
-    expect(isApprovedArchitectureFile('topology.puml')).toBe(true);
+    expect(isApprovedArchitectureFile('plant-watering.md')).toBe(true);
+    expect(isApprovedArchitectureFile('topology.md')).toBe(true);
   });
 
   it('rejects a proposals file, whatever the casing', () => {
     // architecture/ is fed to Kiro as approved truth via steering; a proposals file in
     // there would be read as settled design and double-count shared elements.
-    expect(isApprovedArchitectureFile('proposals.puml')).toBe(false);
-    expect(isApprovedArchitectureFile('Proposals.puml')).toBe(false);
-    expect(isApprovedArchitectureFile('PROPOSALS.PUML')).toBe(false);
+    expect(isApprovedArchitectureFile('proposals.md')).toBe(false);
+    expect(isApprovedArchitectureFile('Proposals.md')).toBe(false);
+    expect(isApprovedArchitectureFile('PROPOSALS.MD')).toBe(false);
   });
 
-  it('rejects non-puml files', () => {
+  it('rejects files that are not architecture markdown', () => {
     expect(isApprovedArchitectureFile('layout.json')).toBe(false);
     expect(isApprovedArchitectureFile('README.md')).toBe(false);
   });

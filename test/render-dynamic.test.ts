@@ -52,7 +52,7 @@ beforeAll(() => {
 
 describe('state machines', () => {
   it('draws every state, with its transitions and labels', () => {
-    const d = parseState(sample('watering-controller.state.puml'));
+    const d = parseState(sample('watering-controller.state.md'));
     const s = svg();
     renderState(s, d);
 
@@ -65,12 +65,12 @@ describe('state machines', () => {
   });
 
   it('draws the start pseudostate as a circle, and only when it is used', () => {
-    const withStart = parseState('@startuml m\nstate "A" as A\n[*] --> A\n@enduml');
+    const withStart = parseState(['```mermaid', 'stateDiagram-v2', '  state "A" as A', '  [*] --> A', '```'].join('\n'));
     const s1 = svg();
     renderState(s1, withStart);
     expect(tags(s1, 'circle').length).toBeGreaterThan(0);
 
-    const noStart = parseState('@startuml m\nstate "A" as A\nstate "B" as B\nA --> B\n@enduml');
+    const noStart = parseState(['```mermaid', 'stateDiagram-v2', '  state "A" as A', '  state "B" as B', '  A --> B', '```'].join('\n'));
     const s2 = svg();
     renderState(s2, noStart);
     expect(tags(s2, 'circle').length, 'no pseudostate should be invented').toBe(0);
@@ -79,7 +79,7 @@ describe('state machines', () => {
 
 describe('sequences', () => {
   it('gives every participant a head and a lifeline, and every message an arrow', () => {
-    const d = parseSequence(sample('skip-watering-on-rain.seq.puml'));
+    const d = parseSequence(sample('skip-watering-on-rain.seq.md'));
     const s = svg();
     renderSequence(s, d);
 
@@ -91,7 +91,7 @@ describe('sequences', () => {
   });
 
   it('draws a self-message as a loop rather than a zero-length arrow', () => {
-    const d = parseSequence('@startuml s\nparticipant "A" as A\nA -> A : retry\n@enduml');
+    const d = parseSequence(['```mermaid', 'sequenceDiagram', '  participant A as A', '  A ->> A: retry', '```'].join('\n'));
     const s = svg();
     renderSequence(s, d);
     const loop = tags(s, 'path').find((p) => (p.getAttribute('class') ?? '').includes('dynEdge'));
@@ -102,7 +102,7 @@ describe('sequences', () => {
 
 describe('activities', () => {
   it('draws actions as boxes and decisions as diamonds', () => {
-    const d = parseActivity(sample('skip-watering-decision.activity.puml'));
+    const d = parseActivity(sample('skip-watering-decision.activity.md'));
     const s = svg();
     renderActivity(s, d);
 
@@ -120,21 +120,21 @@ describe('renderDynamic', () => {
     // Each dynamic dialect answers with the positions it drew at — that is what lets the
     // page pick a node up from where it can actually be seen. Static answers null: it has
     // its own renderer, and an empty map would read as "drawn, with nothing in it".
-    expect(renderDynamic(svg(), 'state', sample('watering-controller.state.puml'))).toBeTruthy();
-    expect(renderDynamic(svg(), 'seq', sample('skip-watering-on-rain.seq.puml'))).toBeTruthy();
-    expect(renderDynamic(svg(), 'activity', sample('skip-watering-decision.activity.puml'))).toBeTruthy();
-    expect(renderDynamic(svg(), 'static', '@startuml x\n@enduml'), 'static has its own renderer').toBeNull();
+    expect(renderDynamic(svg(), 'state', sample('watering-controller.state.md'))).toBeTruthy();
+    expect(renderDynamic(svg(), 'seq', sample('skip-watering-on-rain.seq.md'))).toBeTruthy();
+    expect(renderDynamic(svg(), 'activity', sample('skip-watering-decision.activity.md'))).toBeTruthy();
+    expect(renderDynamic(svg(), 'static', '# x'), 'static has its own renderer').toBeNull();
   });
 
   it('reports a position for every node it drew, keyed by the id the layout is saved under', () => {
-    const d = parseActivity(sample('skip-watering-decision.activity.puml'));
+    const d = parseActivity(sample('skip-watering-decision.activity.md'));
     const drawn = renderActivity(svg(), d);
     for (const n of d.nodes) expect(drawn[n.id], `no position for "${n.id}"`).toBeTruthy();
     expect(drawn['start'], 'the start pseudostate is draggable too').toBeTruthy();
   });
 
   it('honours a hand-placed position and lays the rest out around it', () => {
-    const d = parseActivity(sample('skip-watering-decision.activity.puml'));
+    const d = parseActivity(sample('skip-watering-decision.activity.md'));
     const loose = renderActivity(svg(), d);
     const put = { x: loose['run-pump']!.x + 400, y: loose['run-pump']!.y + 120 };
     const withPin = renderActivity(svg(), d, { pinned: { 'run-pump': put } });
@@ -147,7 +147,7 @@ describe('renderDynamic', () => {
     // This is what makes dragging smooth. Recomputing the layout is cheap (~0.15ms for a
     // diagram this size); throwing away every element and making the browser re-shape all
     // the caption text sixty times a second is not. A redraw of the same file is a MOVE.
-    const text = sample('skip-watering-decision.activity.puml');
+    const text = sample('skip-watering-decision.activity.md');
     const s = svg();
     renderDynamic(s, 'activity', text);
     const before = nodes(s);
@@ -161,8 +161,8 @@ describe('renderDynamic', () => {
     expect(drawn['run-pump']).toEqual({ x: 900, y: 700 });
   });
 
-  const ONE_STATE = ['@startuml a', 'state "A" as A', '[*] --> A', '@enduml'].join('\n');
-  const TWO_STATES = ['@startuml a', 'state "A" as A', 'state "B" as B', '[*] --> A', 'A --> B', '@enduml'].join('\n');
+  const ONE_STATE = ['```mermaid', 'stateDiagram-v2', '  state "A" as A', '  [*] --> A', '```'].join('\n');
+  const TWO_STATES = ['```mermaid', 'stateDiagram-v2', '  state "A" as A', '  state "B" as B', '  [*] --> A', '  A --> B', '```'].join('\n');
 
   it('rebuilds when the file itself has changed', () => {
     const s = svg();
@@ -175,7 +175,7 @@ describe('renderDynamic', () => {
   });
 
   it('moves a sequence participant sideways only, however far down the drag goes', () => {
-    const d = parseSequence(sample('skip-watering-on-rain.seq.puml'));
+    const d = parseSequence(sample('skip-watering-on-rain.seq.md'));
     const loose = renderSequence(svg(), d);
     const id = d.participants[2]!.id;
     const put = { x: loose[id]!.x - 260, y: loose[id]!.y + 300 };
@@ -186,8 +186,8 @@ describe('renderDynamic', () => {
 
   it('draws an empty diagram without throwing', () => {
     // The agent can write a file with nothing in it; that must read as empty, not crash.
-    expect(() => renderDynamic(svg(), 'state', '@startuml empty\n@enduml')).not.toThrow();
-    expect(() => renderDynamic(svg(), 'seq', '@startuml empty\n@enduml')).not.toThrow();
-    expect(() => renderDynamic(svg(), 'activity', '@startuml empty\n@enduml')).not.toThrow();
+    expect(() => renderDynamic(svg(), 'state', ['```mermaid', 'stateDiagram-v2', '```'].join('\n'))).not.toThrow();
+    expect(() => renderDynamic(svg(), 'seq', ['```mermaid', 'sequenceDiagram', '```'].join('\n'))).not.toThrow();
+    expect(() => renderDynamic(svg(), 'activity', ['```mermaid', 'flowchart TD', '```'].join('\n'))).not.toThrow();
   });
 });

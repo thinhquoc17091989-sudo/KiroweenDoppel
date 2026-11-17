@@ -1,5 +1,5 @@
 /**
- * Positions for a Model. PlantUML has no coordinates, so they live in a sidecar
+ * Positions for a Model. The diagram format has no coordinates, so they live in a sidecar
  * (architecture/layout.json), keyed by element id.
  *
  * Merge rule (design.md): an id that already has a position keeps it. Only ids
@@ -30,6 +30,12 @@ export const nodeHeight = (m: { elements: ReadonlyArray<{ desc: string }> }): nu
 const GAP_X = 110;
 const GAP_Y = 36;
 const MARGIN = 48;
+/**
+ * Vertical room between two subsystem bands: enough for both frames plus their captions,
+ * so neither frame touches the other and each one's name has somewhere to sit.
+ * The renderer's own padding and title height are the reason for the number.
+ */
+const BAND_GAP = 76;
 
 export function nodeWidth(name: string): number {
   return Math.max(NODE_W, 24 + name.length * 8.2);
@@ -66,7 +72,167 @@ function labelWidth(label: string): number {
  * diagram that shuffled itself between openings would make the saved-position merge and
  * any visual diff worthless.
  */
-function orderWithinColumns(columns: Map<number, string[]>, m: Model, declOrder: Map<string, number>): void {
+/**
+ * Counts how many pairs of links cross, using each element's column and its position
+ * within that column as coordinates.
+ *
+ * Deliberately geometric rather than the textbook layer-by-layer count, because a link
+ * that skips a column is invisible to the textbook version and is exactly the kind that
+ * cuts across a diagram. Two links that share an endpoint are not counted: they meet at a
+ * block, which reads as a join rather than a crossing.
+ */
+function countCrossings(columns: Map<number, string[]>, m: Model, depth: Map<string, number>): number {
+  const at = new Map<string, { x: number; y: number }>();
+  for (const [d, ids] of columns) ids.forEach((id, i) => at.set(id, { x: d, y: i }));
+
+  const side = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) =>
+    (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+
+  const segments = m.links
+    .filter((l) => l.from !== l.to && at.has(l.from) && at.has(l.to))
+    .map((l) => ({ a: at.get(l.from)!, b: at.get(l.to)!, from: l.from, to: l.to }));
+
+  let total = 0;
+  for (let i = 0; i < segments.length; i++) {
+    for (let j = i + 1; j < segments.length; j++) {
+      const p = segments[i]!, q = segments[j]!;
+      if (p.from === q.from || p.from === q.to || p.to === q.from || p.to === q.to) continue;
+      const d1 = side(p.a.x, p.a.y, p.b.x, p.b.y, q.a.x, q.a.y);
+      const d2 = side(p.a.x, p.a.y, p.b.x, p.b.y, q.b.x, q.b.y);
+      const d3 = side(q.a.x, q.a.y, q.b.x, q.b.y, p.a.x, p.a.y);
+      const d4 = side(q.a.x, q.a.y, q.b.x, q.b.y, p.b.x, p.b.y);
+      if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) total++;
+    }
+  }
+  void depth;
+  return total;
+}
+
+const snapshot = (columns: Map<number, string[]>): Map<number, string[]> =>
+  new Map([...columns].map(([d, ids]) => [d, [...ids]]));
+
+const restore = (columns: Map<number, string[]>, saved: Map<number, string[]>) => {
+  for (const [d, ids] of saved) columns.set(d, [...ids]);
+};
+
+/**
+ * Swaps neighbouring blocks while that removes crossings.
+ *
+ * Barycentre ordering alone leaves a lot on the table — on a real imported design it took
+ * 18 crossings to 16 — because averaging a block's neighbours is a guess at a good position
+ * rather than a check of the result. This checks: a swap is kept only when the diagram
+ * measurably improves, so it can never make one worse.
+ */
+function transpose(columns: Map<number, string[]>, m: Model, depth: Map<string, number>): void {
+  let best = countCrossings(columns, m, depth);
+  for (let pass = 0; pass < 8; pass++) {
+    let improved = false;
+    for (const d of [...columns.keys()].sort((a, b) => a - b)) {
+      const here = columns.get(d)!;
+      for (let i = 0; i + 1 < here.length; i++) {
+        [here[i], here[i + 1]] = [here[i + 1]!, here[i]!];
+        const after = countCrossings(columns, m, depth);
+        if (after < best) {
+          best = after;
+          improved = true;
+        } else {
+          [here[i], here[i + 1]] = [here[i + 1]!, here[i]!]; // put it back
+        }
+      }
+    }
+    if (!improved) return; // nothing left to win
+  }
+}
+
+/**
+ * Which band each element belongs to: its declared subsystem, or the shared band of
+ * everything the design left ungrouped.
+ *
+ * The empty string is that shared band. It is not a subsystem and gets no frame — it is
+ * where a block sits when the design did not say it belonged anywhere, which is a real and
+ * common answer.
+ */
+const UNGROUPED = '';
+
+function bandOf(m: Model): Map<string, string> {
+  const band = new Map<string, string>(m.elements.map((e) => [e.id, UNGROUPED] as const));
+  for (const g of m.groups) for (const id of g.members) if (band.has(id)) band.set(id, g.id);
+  return band;
+}
+
+/**
+ * Puts the bands in a vertical order, so a subsystem occupies the same rows in every column
+ * it reaches.
+ *
+ * Trying to fit frames around whatever order the crossing-reduction produced does not work:
+ * two subsystems that share columns need disjoint rows, and no amount of local nudging makes
+ * seven of them disjoint at once. Giving each band its own rows makes that impossible by
+ * construction — bands cannot overlap, so a frame can never cover a block from another
+ * subsystem — and the only thing left to decide is their order.
+ *
+ * That order is chosen the same way element order is: barycentre over the graph BETWEEN
+ * bands, so subsystems that talk to each other end up near each other. Ties break on
+ * declaration order, so the file still decides.
+ */
+function orderBands(m: Model, band: Map<string, string>): Map<string, number> {
+  const keys = [...new Set([...band.values()])];
+  // Declaration order, with the ungrouped band last: it is a remainder, not a subsystem.
+  const declared = new Map(m.groups.map((g, i) => [g.id, i] as const));
+  keys.sort((a, b) => (declared.get(a) ?? m.groups.length) - (declared.get(b) ?? m.groups.length));
+
+  const neighbours = new Map<string, string[]>(keys.map((k) => [k, []] as const));
+  for (const l of m.links) {
+    const a = band.get(l.from), b = band.get(l.to);
+    if (a === undefined || b === undefined || a === b) continue;
+    neighbours.get(a)!.push(b);
+    neighbours.get(b)!.push(a);
+  }
+
+  let order = [...keys];
+  for (let pass = 0; pass < 4; pass++) {
+    const at = new Map(order.map((k, i) => [k, i] as const));
+    const key = new Map<string, number>();
+    for (const k of order) {
+      const near = neighbours.get(k)!.map((n) => at.get(n)!);
+      key.set(k, near.length ? near.reduce((s, v) => s + v, 0) / near.length : at.get(k)!);
+    }
+    order = [...order].sort((a, b) => (key.get(a)! - key.get(b)!) || (at.get(a)! - at.get(b)!));
+  }
+  return new Map(order.map((k, i) => [k, i] as const));
+}
+
+/**
+ * Pulls each band's members together inside every column they share, in band order.
+ *
+ * Contiguity alone is not enough — the bands also have to appear in the SAME order in every
+ * column, or a frame drawn across two columns would have to dodge around another subsystem.
+ * So this does not use a per-column average: it sorts by the one global band order, which is
+ * what turns the diagram into subsystem rows crossed by flow columns.
+ */
+function groupify(columns: Map<number, string[]>, band: Map<string, string>, bandRank: Map<string, number>): void {
+  // Sorting on the band alone, and nothing else: the sort is stable, so whatever order the
+  // crossing-reduction chose inside a band is exactly what survives.
+  const rank = (id: string) => bandRank.get(band.get(id) ?? UNGROUPED) ?? 0;
+  for (const [d, ids] of columns) columns.set(d, [...ids].sort((a, b) => rank(a) - rank(b)));
+}
+
+/**
+ * Reorders the elements inside each column so that connected things line up and fewer
+ * links cross. This is the ordering phase of the standard layered-graph method (Sugiyama),
+ * and it now has all three of its parts rather than only the first:
+ *
+ *   barycentre  put each block near the average position of its neighbours — a good guess
+ *   transpose   swap neighbouring blocks while that measurably removes crossings — a check
+ *   restarts    run the above from several starting orders and keep the best result
+ *
+ * The guess alone was worth little: on a real imported design it took 18 crossings to 16,
+ * which is why a from-scratch engine beat us on the one thing a reader notices.
+ *
+ * Determinism matters as much as the result. Ties break by declaration order, a swap is
+ * kept only on a strict improvement, and the restarts are a fixed list — so the same file
+ * always lays out identically and a saved layout never fights the automatic one.
+ */
+function orderWithinColumns(columns: Map<number, string[]>, m: Model, declOrder: Map<string, number>, depth: Map<string, number>, bandRank?: Map<string, number>): void {
   const neighbours = new Map<string, string[]>();
   for (const e of m.elements) neighbours.set(e.id, []);
   for (const l of m.links) {
@@ -80,33 +246,75 @@ function orderWithinColumns(columns: Map<number, string[]>, m: Model, declOrder:
   const reindex = () => {
     for (const d of depths) columns.get(d)!.forEach((id, i) => indexOf.set(id, i));
   };
-  reindex();
 
-  for (let sweep = 0; sweep < 4; sweep++) {
-    const order = sweep % 2 ? [...depths].reverse() : depths;
-    const towards = sweep % 2 ? 1 : -1;
-    for (const d of order) {
-      const adjacent = columns.get(d + towards);
-      if (!adjacent) continue;
-      const here = columns.get(d)!;
-      const key = new Map<string, number>();
-      for (const id of here) {
-        const positions = (neighbours.get(id) ?? [])
-          .filter((n) => adjacent.includes(n))
-          .map((n) => indexOf.get(n) ?? 0);
-        // No neighbour in that direction: keep where it is rather than drifting to the top.
-        key.set(id, positions.length
-          ? positions.reduce((a, b) => a + b, 0) / positions.length
-          : (indexOf.get(id) ?? 0));
+  /** One barycentre sweep in each direction, as before. */
+  const barycentreSweeps = () => {
+    reindex();
+    for (let sweep = 0; sweep < 4; sweep++) {
+      const order = sweep % 2 ? [...depths].reverse() : depths;
+      const towards = sweep % 2 ? 1 : -1;
+      for (const d of order) {
+        const adjacent = columns.get(d + towards);
+        if (!adjacent) continue;
+        const here = columns.get(d)!;
+        const key = new Map<string, number>();
+        for (const id of here) {
+          const positions = (neighbours.get(id) ?? [])
+            .filter((n) => adjacent.includes(n))
+            .map((n) => indexOf.get(n) ?? 0);
+          // No neighbour in that direction: keep where it is rather than drifting to the top.
+          key.set(id, positions.length
+            ? positions.reduce((a, b) => a + b, 0) / positions.length
+            : (indexOf.get(id) ?? 0));
+        }
+        here.sort((a, b) => (key.get(a)! - key.get(b)!) || (declOrder.get(a)! - declOrder.get(b)!));
+        reindex();
       }
-      here.sort((a, b) => (key.get(a)! - key.get(b)!) || (declOrder.get(a)! - declOrder.get(b)!));
-      reindex();
+    }
+  };
+
+  // A few fixed starting orders. Barycentre is a local method, so where it begins decides
+  // which arrangement it settles into; trying the obvious handful costs nothing at these
+  // sizes and regularly finds a better one than declaration order alone.
+  const byDeclaration = (ids: string[]) => [...ids].sort((a, b) => declOrder.get(a)! - declOrder.get(b)!);
+  const byDegree = (ids: string[]) => [...ids].sort((a, b) =>
+    ((neighbours.get(b)?.length ?? 0) - (neighbours.get(a)?.length ?? 0)) || (declOrder.get(a)! - declOrder.get(b)!));
+  const starts: Array<(ids: string[]) => string[]> = [
+    byDeclaration,
+    (ids) => byDeclaration(ids).reverse(),
+    byDegree,
+  ];
+
+  let best = snapshot(columns);
+  let bestCount = Number.POSITIVE_INFINITY;
+
+  const band = bandRank ? bandOf(m) : null;
+  const toBands = () => {
+    if (band && bandRank) groupify(columns, band, bandRank);
+  };
+
+  for (const start of starts) {
+    for (const d of depths) columns.set(d, start(columns.get(d)!));
+    toBands();
+    barycentreSweeps();
+    toBands();
+    transpose(columns, m, depth);
+    // Transpose optimises crossings alone and will happily split a subsystem to win one, so
+    // the band order is restored before the arrangement is scored.
+    toBands();
+
+    const count = countCrossings(columns, m, depth);
+    if (count < bestCount) {
+      bestCount = count;
+      best = snapshot(columns);
     }
   }
+
+  restore(columns, best);
 }
 
 /** Fresh positions for every element, ignoring the current layout. */
-export function arrangeAll(m: Model): Layout {
+function place(m: Model, resortByPull: boolean): Layout {
   const H = nodeHeight(m);
   const depth = layers(m);
   const columns = new Map<number, string[]>();
@@ -117,7 +325,11 @@ export function arrangeAll(m: Model): Layout {
   }
 
   const declOrder = new Map(m.elements.map((e, i) => [e.id, i] as const));
-  orderWithinColumns(columns, m, declOrder);
+  // Bands only exist when the design declared subsystems. Without them this is the plain
+  // layered layout it has always been, which is why an ungrouped file is unaffected.
+  const band = m.groups.length ? bandOf(m) : null;
+  const bandRank = band ? orderBands(m, band) : undefined;
+  orderWithinColumns(columns, m, declOrder, depth, bandRank);
 
   const out: Layout = {};
   const nameOf = (id: string) => m.elements.find((e) => e.id === id)?.name ?? '';
@@ -126,11 +338,50 @@ export function arrangeAll(m: Model): Layout {
   // --- y: start each column stacked and centred, then pull nodes towards the things they
   // connect to on the left, resolving any overlap that creates. Pulling first and
   // separating afterwards is what makes a chain of linked elements come out level.
+  const y = new Map<string, number>();
+
+  // Each band gets its own slice of rows, tall enough for the column in which it has the
+  // most members. Those slices do not overlap, which is the whole point: a frame drawn round
+  // one band can never reach into another, whatever the pull step does afterwards.
+  const bandTop = new Map<string, number>();
+  const bandBottom = new Map<string, number>();
+  if (band && bandRank) {
+    const rows = new Map<string, number>();
+    for (const key of bandRank.keys()) rows.set(key, 0);
+    for (const ids of columns.values()) {
+      const here = new Map<string, number>();
+      for (const id of ids) {
+        const k = band.get(id) ?? UNGROUPED;
+        here.set(k, (here.get(k) ?? 0) + 1);
+      }
+      for (const [k, n] of here) rows.set(k, Math.max(rows.get(k) ?? 0, n));
+    }
+    let top = MARGIN;
+    for (const key of [...bandRank.keys()].sort((a, b) => bandRank.get(a)! - bandRank.get(b)!)) {
+      const h = Math.max(1, rows.get(key) ?? 1) * (H + GAP_Y) - GAP_Y;
+      bandTop.set(key, top);
+      bandBottom.set(key, top + h);
+      // A named subsystem needs room for its frame and its caption; the ungrouped remainder
+      // has no frame, so it only needs the ordinary gap.
+      top += h + (key === UNGROUPED ? GAP_Y : BAND_GAP);
+    }
+  }
+
   const maxRows = Math.max(1, ...[...columns.values()].map((c) => c.length));
   const totalH = maxRows * (H + GAP_Y) - GAP_Y;
-  const y = new Map<string, number>();
   for (const d of depths) {
     const ids = columns.get(d)!;
+    if (band) {
+      // Within a band, stack from its top: an element sits in its subsystem's rows.
+      const seen = new Map<string, number>();
+      for (const id of ids) {
+        const k = band.get(id) ?? UNGROUPED;
+        const n = seen.get(k) ?? 0;
+        seen.set(k, n + 1);
+        y.set(id, bandTop.get(k)! + n * (H + GAP_Y));
+      }
+      continue;
+    }
     const colH = ids.length * (H + GAP_Y) - GAP_Y;
     const y0 = MARGIN + (totalH - colH) / 2;
     ids.forEach((id, i) => y.set(id, y0 + i * (H + GAP_Y)));
@@ -164,8 +415,41 @@ export function arrangeAll(m: Model): Layout {
           y.set(id, parents.reduce((s, p) => s + y.get(p)!, 0) / parents.length);
         }
       }
-      ids.sort((a, b) => (y.get(a)! - y.get(b)!) || (declOrder.get(a)! - declOrder.get(b)!));
-      separate(ids);
+      // Re-sorting here rebuilds the sequence the ordering phase chose, using the pull
+      // towards each block's parents. That is destructive on some diagrams and better on
+      // others, so it is not a decision to make in the abstract: arrangeAll runs both and
+      // keeps whichever actually draws fewer crossings.
+      if (resortByPull) {
+        ids.sort((a, b) => (y.get(a)! - y.get(b)!) || (declOrder.get(a)! - declOrder.get(b)!));
+        // Sorting by pull can reshuffle the bands, so the band order is restored each time.
+        if (band && bandRank) groupify(columns, band, bandRank);
+      }
+      if (band) {
+        // Alignment is allowed, leaving the band is not: a block pulled past its subsystem's
+        // rows would be drawn outside the frame that is supposed to contain it.
+        for (const [k, top] of bandTop) {
+          const here = columns.get(d)!.filter((id) => (band.get(id) ?? UNGROUPED) === k);
+          if (!here.length) continue;
+          separate(here);
+          // Separating only ever pushes down, so a run can end up spread wider than the band
+          // and no single shift would fit it back in — the first attempt at this oscillated
+          // between passes, parking a block in the band below. Squeezing from the bottom and
+          // then from the top instead cannot oscillate: each pass only tightens, and the band
+          // is tall enough for the column that holds the most of its members.
+          let ceiling = bandBottom.get(k)! - H;
+          for (let i = here.length - 1; i >= 0; i--) {
+            if (y.get(here[i]!)! > ceiling) y.set(here[i]!, ceiling);
+            ceiling -= H + GAP_Y;
+          }
+          let floor = top;
+          for (const id of here) {
+            if (y.get(id)! < floor) y.set(id, floor);
+            floor = y.get(id)! + H + GAP_Y;
+          }
+        }
+        continue;
+      }
+      separate(columns.get(d)!);
     }
   }
 
@@ -186,6 +470,56 @@ export function arrangeAll(m: Model): Layout {
     x += colW + gap;
   }
   return out;
+}
+
+/** Crossings in a finished layout, measured on the lines a reader actually sees. */
+function crossingsOfLayout(m: Model, layout: Layout): number {
+  const H = nodeHeight(m);
+  const centre = (id: string) => {
+    const p = layout[id];
+    const e = m.elements.find((x) => x.id === id);
+    return p && e ? { x: p.x + nodeWidth(e.name) / 2, y: p.y + H / 2 } : null;
+  };
+  const side = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) =>
+    (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+
+  const lines = m.links
+    .filter((l) => l.from !== l.to)
+    .map((l) => ({ a: centre(l.from), b: centre(l.to), from: l.from, to: l.to }))
+    .filter((l): l is { a: Pos; b: Pos; from: string; to: string } => !!l.a && !!l.b);
+
+  let total = 0;
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const p = lines[i]!, q = lines[j]!;
+      if (p.from === q.from || p.from === q.to || p.to === q.from || p.to === q.to) continue;
+      const d1 = side(p.a.x, p.a.y, p.b.x, p.b.y, q.a.x, q.a.y);
+      const d2 = side(p.a.x, p.a.y, p.b.x, p.b.y, q.b.x, q.b.y);
+      const d3 = side(q.a.x, q.a.y, q.b.x, q.b.y, p.a.x, p.a.y);
+      const d4 = side(q.a.x, q.a.y, q.b.x, q.b.y, p.b.x, p.b.y);
+      if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) total++;
+    }
+  }
+  return total;
+}
+
+/**
+ * Fresh positions for every element, ignoring the current layout.
+ *
+ * Two arrangements are computed and the one that draws fewer crossings wins. The second
+ * lets the coordinate pass rebuild each column's order from the pull towards its parents,
+ * which contradicts the ordering phase on purpose: measured on real diagrams it is much
+ * better on some and much worse on others (10 against 31 on one, 25 against 31 on
+ * another), and neither rule wins often enough to be the only one. Counting is cheap at
+ * these sizes and settles it per diagram instead of by argument.
+ *
+ * A tie keeps the ordering-respecting layout, so the cheaper, more predictable arrangement
+ * is the default.
+ */
+export function arrangeAll(m: Model): Layout {
+  const respected = place(m, false);
+  const rebuilt = place(m, true);
+  return crossingsOfLayout(m, rebuilt) < crossingsOfLayout(m, respected) ? rebuilt : respected;
 }
 
 /** Keep known positions; place only newcomers, beside their nearest linked element or at the bottom. */

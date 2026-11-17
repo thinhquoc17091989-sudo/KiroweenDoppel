@@ -14,7 +14,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parse as parsePuml } from '../dist-node/core/puml.js';
+import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { readArchitectureFiles } from './arch-files.mjs';
 import { emptyTrace, hashElement, parseTrace, pathsFor, printTrace, upsertRow } from '../dist-node/core/trace.js';
 
@@ -30,10 +30,10 @@ export function recordGeneration(elementId, opts = {}) {
 
   let found;
   for (const f of readArchitectureFiles(archDir)) {
-    const e = parsePuml(f.text).elements.find((x) => x.id === elementId);
+    const e = parseArch(f.text).elements.find((x) => x.id === elementId);
     if (e) { found = e; break; }
   }
-  if (!found) return { ok: false, error: `No element with id "${elementId}" found in architecture/*.puml` };
+  if (!found) return { ok: false, error: `No element with id "${elementId}" found in architecture/*.md` };
 
   const trace = existsSync(tracePath)
     ? (() => { try { return parseTrace(readFileSync(tracePath, 'utf8')); } catch { return emptyTrace(); } })()

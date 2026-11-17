@@ -1,12 +1,12 @@
 /**
  * Dev console front end. Imports the SAME core and UI modules the real product uses
- * (src/core/puml.ts, src/core/layout.ts, src/ui/render.ts) rather than re-implementing any
+ * (src/core/mermaid.ts, src/core/layout.ts, src/ui/render.ts) rather than re-implementing any
  * parsing or drawing — the whole point is that what you see here is provably what Doppel's
  * own code thinks the architecture is, not a second opinion that could drift from it.
  * Read-only: no accept/rename/reject here, that is the real review page's job
  * (run-doppel.bat / index.html). This page is for a fast glance after a Kiro run.
  */
-import { parse } from '../src/core/puml';
+import { parse } from '../src/core/mermaid';
 import { arrangeAll } from '../src/core/layout';
 import { refreshLinkStatus } from '../src/core/review';
 import { render } from '../src/ui/render';
@@ -31,7 +31,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
 const noHandlers = { onSelect() {}, onRename() {}, onDragStart() {} };
 
-/** Everything in proposals.puml reads as a pending decision, the same convention
+/** Everything in proposals.md reads as a pending decision, the same convention
  *  src/main.ts's loadSample() uses for the real review page. */
 function asProposals(m: Model): Model {
   return refreshLinkStatus({ ...m, elements: m.elements.map((e) => ({ ...e, status: 'proposed' as const })) });
@@ -41,7 +41,7 @@ function asProposals(m: Model): Model {
  *  element spanning files, a shared layout) is tracked as its own task (11b) for the real
  *  review page; this is only ever a read-only glance, so concatenation is enough here. */
 function mergeArchitecture(files: ApiFile[]): Model {
-  const merged: Model = { title: files.map((f) => f.name).join(' + ') || 'architecture', elements: [], links: [], notes: [] };
+  const merged: Model = { title: files.map((f) => f.name).join(' + ') || 'architecture', elements: [], links: [], notes: [], groups: [] };
   for (const f of files) {
     const m = parse(f.text);
     merged.elements.push(...m.elements);

@@ -1,33 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
+import { readFileSync } from 'node:fs';
 import { parse, print, type SeqMessage, type SeqParticipant, type SequenceDiagram } from '../src/core/sequence';
-import { idOf } from '../src/core/dsl';
+import { idOf } from '../src/core/mermaid-dsl';
 
-const SAMPLE = `@startuml skip-watering-on-rain
-participant "Scheduler" as Scheduler
-participant "WateringController" as WateringController
-participant "WeatherForecast" as WeatherForecast
-participant "PumpDriver" as PumpDriver
-
-' id: tick
-' req: R3
-Scheduler -> WateringController : tick
-
-' id: get-forecast
-' req: R7
-' status: proposed
-WateringController ..> WeatherForecast : getForecast
-
-' id: forecast-reply
-' req: R7
-' status: proposed
-WeatherForecast ..> WateringController : rain within 12h true
-
-' id: run-pump
-' req: R2
-WateringController -> PumpDriver : run
-@enduml
-`;
+const SAMPLE = readFileSync('samples/plant-watering/skip-watering-on-rain.seq.md', 'utf8');
 
 describe('parse (sequence)', () => {
   it('reads the skip-watering-on-rain sample', () => {
@@ -36,16 +13,19 @@ describe('parse (sequence)', () => {
     expect(d.participants.map((p) => p.alias)).toEqual(['Scheduler', 'WateringController', 'WeatherForecast', 'PumpDriver']);
     expect(d.messages).toHaveLength(4);
     expect(d.messages[0]).toMatchObject({ id: 'tick', label: 'tick', status: 'approved' });
-    expect(d.messages[1]).toMatchObject({ id: 'get-forecast', status: 'proposed', req: ['R7'] });
+    expect(d.messages[1]).toMatchObject({ id: 'get-forecast', status: 'proposed', req: ['R8'] });
   });
 
-  it('drops a message between an undeclared participant', () => {
-    const d = parse('@startuml\nparticipant "A" as A\nA -> Ghost : x\n@enduml');
-    expect(d.messages).toHaveLength(0);
+  it('creates a participant a message names but never declares', () => {
+    // Mermaid renders `A ->> Ghost` with Ghost as a lifeline of its own, so dropping the
+    // message would hide part of a diagram that renders fine everywhere else.
+    const d = parse(['```mermaid', 'sequenceDiagram', '  participant A as A', '  A ->> Ghost: x', '```'].join('\n'));
+    expect(d.participants.map((p) => p.id)).toEqual(['a', 'ghost']);
+    expect(d.messages).toHaveLength(1);
   });
 
   it('numbers messages without an explicit id sequentially', () => {
-    const d = parse('@startuml\nparticipant "A" as A\nparticipant "B" as B\nA -> B : one\nA -> B : two\n@enduml');
+    const d = parse(['```mermaid', 'sequenceDiagram', '  participant A as A', '  participant B as B', '  A ->> B: one', '  A ->> B: two', '```'].join('\n'));
     expect(d.messages.map((m) => m.id)).toEqual(['msg-1', 'msg-2']);
   });
 });

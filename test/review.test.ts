@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parse } from '../src/core/puml';
+import { parse } from '../src/core/mermaid';
 import { accept, acceptAll, approvedOnly, refreshLinkStatus, reject, rename, setDescription } from '../src/core/review';
 import { arrangeAll, mergeLayout } from '../src/core/layout';
 
 const base = () => {
-  const m = parse(readFileSync('samples/plant-watering/proposals.puml', 'utf8'));
+  const m = parse(readFileSync('samples/plant-watering/proposals.md', 'utf8'));
   return refreshLinkStatus({ ...m, elements: m.elements.map((e) => ({ ...e, status: 'proposed' as const })) });
 };
 
@@ -124,3 +124,4 @@ describe('layout quality', () => {
     }
   });
 });
+

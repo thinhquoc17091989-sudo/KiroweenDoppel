@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Doppel clustering — Computed from the diagram</title>
+<style>
+ :root{--chrome:#15181f;--panel:#1d212b;--line:#2d3342;--muted:#9aa3b8;--accent:#ff7a1a;--paper:#f5f3ec;
+  --mono:ui-monospace,Consolas,monospace;--sans:-apple-system,"Segoe UI",Inter,Roboto,sans-serif}
+ *{box-sizing:border-box} body{margin:0;background:var(--chrome);color:#e6e9f0;font-family:var(--sans);line-height:1.6}
+ header{display:flex;align-items:center;gap:12px;padding:0 18px;height:54px;border-bottom:1px solid var(--line)}
+ .brand{font-weight:700;color:var(--accent)}
+ .tag{font:600 10px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:20px;background:rgba(255,122,26,.16);color:#ffb77a}
+ .wrap{display:flex;height:calc(100vh - 54px)}
+ aside{width:350px;flex:0 0 350px;border-right:1px solid var(--line);padding:20px;overflow:auto;background:var(--panel)}
+ aside h2{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px} aside h2:first-child{margin-top:0}
+ aside p{font-size:13.5px;margin:0 0 10px} ul{padding-left:18px;margin:0} li{font-size:13px;margin:5px 0} b{color:#ffb77a}
+ .who{border-left:3px solid var(--accent);background:#ff7a1a14;padding:10px 12px;border-radius:0 7px 7px 0;font-size:13px;margin-bottom:6px}
+ .canvas{flex:1;overflow:auto;background:var(--paper)}
+ .zoombar{position:sticky;top:0;z-index:5;display:flex;gap:6px;padding:8px 10px;background:#f5f3ecdd;border-bottom:1px solid #e6e2d6}
+ .zoombar button{font:600 12px var(--sans);padding:5px 11px;border:1px solid #cfc9b8;background:#fff;border-radius:6px;cursor:pointer;color:#1f232c}
+ .zoombar span{font:12px var(--mono);color:#6b7488;align-self:center;margin-left:6px}
+ svg{display:block}
+</style></head><body>
+<header><span class="brand">Doppel</span><span class="tag">variant 2</span><span style="color:var(--muted);font-size:12.5px">Computed from the diagram</span></header>
+<div class="wrap">
+ <aside>
+  <h2>Who decides the clusters</h2><div class="who"><b>Nobody.</b> A rule derives them: a store, queue or outside system belongs with the component that uses it most.</div>
+  <h2>The idea</h2><p>No prompt, no interface, works on any diagram including one imported from an old design. What you see here is the real output of that rule on this diagram, not a tidied version of it.</p>
+  <h2>What it gives you</h2><ul><li>Six sensible groups appear with no input at all: a provider sits with its service, a cache with its auth.</li><li>It cannot rot, because it is recomputed from whatever the diagram currently says.</li><li>It is a good fallback underneath variant 1 when a design has no subgraphs.</li></ul>
+  <h2>Where it breaks</h2><p>Measured honestly it leaves 8 of 24 elements ungrouped, because services have no owner to attach to. And "used most" is not "owned by": the order store lands under Fulfilment because fulfilment touches it more often, which is wrong and a reader would notice.</p>
+ </aside>
+ <div class="canvas">
+  <div class="zoombar">
+   <button onclick="z(0.1)">+</button><button onclick="z(-0.1)">&minus;</button>
+   <button onclick="fit()">Fit</button><button onclick="set(1)">100%</button><span id="pct">fit</span>
+  </div>
+  <svg id="art" width="1340" height="718" viewBox="0 0 1340 718" xmlns="http://www.w3.org/2000/svg">
+   <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0L10,5L0,10z" fill="#4a4f5c"/></marker></defs>
+   <rect x="36" y="64" width="374" height="256" rx="11" fill="#ffffff66" stroke="#c0504d" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="47" y="83" font-size="11" font-weight="700" fill="#c0504d">Fulfilment service</text>
+<text x="400" y="83" font-size="9.5" text-anchor="end" fill="#c0504d">order store belongs to Ordering</text>
+<rect x="436" y="64" width="194" height="256" rx="11" fill="#ffffff66" stroke="#2a6fb8" stroke-width="1.6"/>
+<text x="447" y="83" font-size="11" font-weight="700" fill="#2a6fb8">Notification service</text>
+<rect x="656" y="64" width="194" height="184" rx="11" fill="#ffffff66" stroke="#2a6fb8" stroke-width="1.6"/>
+<text x="667" y="83" font-size="11" font-weight="700" fill="#2a6fb8">Catalog service</text>
+<rect x="876" y="64" width="194" height="184" rx="11" fill="#ffffff66" stroke="#2a6fb8" stroke-width="1.6"/>
+<text x="887" y="83" font-size="11" font-weight="700" fill="#2a6fb8">Auth service</text>
+<rect x="1096" y="64" width="194" height="184" rx="11" fill="#ffffff66" stroke="#2a6fb8" stroke-width="1.6"/>
+<text x="1107" y="83" font-size="11" font-weight="700" fill="#2a6fb8">Order service</text>
+<rect x="36" y="350" width="194" height="184" rx="11" fill="#ffffff66" stroke="#2a6fb8" stroke-width="1.6"/>
+<text x="47" y="369" font-size="11" font-weight="700" fill="#2a6fb8">Payment service</text>
+<rect x="256" y="350" width="374" height="328" rx="11" fill="#ffffff66" stroke="#c0504d" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="267" y="369" font-size="11" font-weight="700" fill="#c0504d">ungrouped</text>
+<text x="620" y="369" font-size="9.5" text-anchor="end" fill="#c0504d">8 left over</text>
+<path d="M350,438 L350,438 L350,452 L530,452" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M530,438 L530,438 L530,452 L530,452" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M350,510 L350,510 L350,452 L530,452" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M614,481 L750,481 L750,123 L886,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,481 L640,481 L640,123 L666,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M530,510 L530,510 L530,524 L350,524" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M530,510 L530,510 L530,524 L530,524" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M614,481 L860,481 L860,123 L1106,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M530,510 L530,510 L530,596 L530,596" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M970,152 L970,152 L970,166 L970,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M750,152 L750,152 L750,166 L750,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M434,553 L550,553 L550,195 L666,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M834,123 L550,123 L550,625 L266,625" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M530,582 L530,582 L530,596 L350,596" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M614,553 L750,553 L750,195 L886,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,553 L860,553 L860,123 L1106,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M434,625 L550,625 L550,195 L666,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M1274,123 L660,123 L660,195 L46,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M1274,123 L660,123 L660,409 L46,409" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M1274,123 L750,123 L750,123 L226,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M1274,123 L860,123 L860,267 L446,267" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M130,438 L130,438 L130,452 L130,452" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M214,409 L660,409 L660,195 L1106,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M1190,224 L1190,224 L1190,94 L1190,94" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M310,152 L310,152 L310,94 L130,94" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M394,123 L420,123 L420,123 L446,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M130,152 L130,152 L130,166 L310,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M130,152 L130,152 L130,238 L130,238" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M130,152 L130,152 L130,166 L130,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M530,152 L530,152 L530,166 L530,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M530,152 L530,152 L530,238 L530,238" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M614,625 L330,625 L330,195 L46,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,625 L420,625 L420,195 L226,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,625 L640,625 L640,195 L666,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M350,510 L350,510 L350,596 L530,596" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M434,553 L660,553 L660,195 L886,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,553 L640,553 L640,123 L666,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M214,123 L330,123 L330,123 L446,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<g><rect x="266" y="380" width="168" height="58" rx="7" fill="#fffaf0" stroke="#b7791f" stroke-width="2"/><text x="273" y="394" font-size="9" fill="#7a7f8c">«ui»</text><text x="350" y="414" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Storefront</text><text x="350" y="428" font-size="9.5" text-anchor="middle" fill="#5b6270">Browse, search and buy as a cu</text></g>
+<g><rect x="266" y="452" width="168" height="58" rx="7" fill="#fffaf0" stroke="#b7791f" stroke-width="2"/><text x="273" y="466" font-size="9" fill="#7a7f8c">«ui»</text><text x="350" y="486" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Admin console</text><text x="350" y="500" font-size="9.5" text-anchor="middle" fill="#5b6270">Inspect orders and stock as st</text></g>
+<g><rect x="446" y="380" width="168" height="58" rx="7" fill="#fffaf0" stroke="#b7791f" stroke-width="2"/><text x="453" y="394" font-size="9" fill="#7a7f8c">«ui»</text><text x="530" y="414" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Mobile app</text><text x="530" y="428" font-size="9.5" text-anchor="middle" fill="#5b6270">The same journey on a phone</text></g>
+<g><rect x="446" y="452" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="453" y="466" font-size="9" fill="#7a7f8c">«component»</text><text x="530" y="486" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">API gateway</text><text x="530" y="500" font-size="9.5" text-anchor="middle" fill="#5b6270">Route every call and enforce a</text></g>
+<g><rect x="886" y="94" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="893" y="108" font-size="9" fill="#7a7f8c">«component»</text><text x="970" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Auth service</text><text x="970" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Issue and check sessions</text></g>
+<g><rect x="666" y="94" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="673" y="108" font-size="9" fill="#7a7f8c">«component»</text><text x="750" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Catalog service</text><text x="750" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Serve product detail and stock</text></g>
+<g><rect x="266" y="524" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="273" y="538" font-size="9" fill="#7a7f8c">«component»</text><text x="350" y="558" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Search service</text><text x="350" y="572" font-size="9.5" text-anchor="middle" fill="#5b6270">Answer free text product queri</text></g>
+<g><rect x="446" y="524" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="453" y="538" font-size="9" fill="#7a7f8c">«component»</text><text x="530" y="558" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Cart service</text><text x="530" y="572" font-size="9.5" text-anchor="middle" fill="#5b6270">Hold a basket until it is orde</text></g>
+<g><rect x="266" y="596" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="273" y="610" font-size="9" fill="#7a7f8c">«component»</text><text x="350" y="630" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Pricing service</text><text x="350" y="644" font-size="9.5" text-anchor="middle" fill="#5b6270">Work out price, tax and discou</text></g>
+<g><rect x="1106" y="94" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="1113" y="108" font-size="9" fill="#7a7f8c">«component»</text><text x="1190" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Order service</text><text x="1190" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Own an order through its whole</text></g>
+<g><rect x="46" y="380" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="53" y="394" font-size="9" fill="#7a7f8c">«component»</text><text x="130" y="414" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Payment service</text><text x="130" y="428" font-size="9.5" text-anchor="middle" fill="#5b6270">Take money and record the resu</text></g>
+<g><rect x="46" y="94" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="53" y="108" font-size="9" fill="#7a7f8c">«component»</text><text x="130" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Fulfilment service</text><text x="130" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Pick, pack and hand to a carri</text></g>
+<g><rect x="446" y="94" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="453" y="108" font-size="9" fill="#7a7f8c">«component»</text><text x="530" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Notification service</text><text x="530" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Tell the customer what happene</text></g>
+<g><rect x="446" y="596" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="453" y="610" font-size="9" fill="#7a7f8c">«component»</text><text x="530" y="630" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Reporting service</text><text x="530" y="644" font-size="9.5" text-anchor="middle" fill="#5b6270">Answer questions about past or</text></g>
+<g><rect x="226" y="94" width="168" height="58" rx="7" fill="#f3fbf6" stroke="#1f6f4a" stroke-width="2"/><text x="233" y="108" font-size="9" fill="#7a7f8c">«queue»</text><text x="310" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Order placed events</text><text x="310" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Buffers orders awaiting fulfil</text></g>
+<g><rect x="1106" y="166" width="168" height="58" rx="7" fill="#f3fbf6" stroke="#1f6f4a" stroke-width="2"/><text x="1113" y="180" font-size="9" fill="#7a7f8c">«queue»</text><text x="1190" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Payment events</text><text x="1190" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Carries payment results back</text></g>
+<g><rect x="666" y="166" width="168" height="58" rx="7" fill="#eef6ff" stroke="#2a6fb8" stroke-width="2"/><text x="673" y="180" font-size="9" fill="#7a7f8c">«store»</text><text x="750" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Catalog store</text><text x="750" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Products, stock levels and pri</text></g>
+<g><rect x="46" y="166" width="168" height="58" rx="7" fill="#eef6ff" stroke="#2a6fb8" stroke-width="2"/><text x="53" y="180" font-size="9" fill="#7a7f8c">«store»</text><text x="130" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Order store</text><text x="130" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Orders and their history</text></g>
+<g><rect x="886" y="166" width="168" height="58" rx="7" fill="#eef6ff" stroke="#2a6fb8" stroke-width="2"/><text x="893" y="180" font-size="9" fill="#7a7f8c">«store»</text><text x="970" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Session cache</text><text x="970" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Sessions and in-flight baskets</text></g>
+<g><rect x="226" y="166" width="168" height="58" rx="7" fill="#eef6ff" stroke="#2a6fb8" stroke-width="2"/><text x="233" y="180" font-size="9" fill="#7a7f8c">«store»</text><text x="310" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Warehouse ledger</text><text x="310" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">What is physically where</text></g>
+<g><rect x="46" y="452" width="168" height="58" rx="7" fill="#f4f4f6" stroke="#8b93a7" stroke-width="2" stroke-dasharray="4 4"/><text x="53" y="466" font-size="9" fill="#7a7f8c">«external»</text><text x="130" y="486" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Payment provider</text><text x="130" y="500" font-size="9.5" text-anchor="middle" fill="#5b6270">The provider that moves the mo</text></g>
+<g><rect x="46" y="238" width="168" height="58" rx="7" fill="#f4f4f6" stroke="#8b93a7" stroke-width="2" stroke-dasharray="4 4"/><text x="53" y="252" font-size="9" fill="#7a7f8c">«external»</text><text x="130" y="272" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Carrier API</text><text x="130" y="286" font-size="9.5" text-anchor="middle" fill="#5b6270">The courier that ships the par</text></g>
+<g><rect x="446" y="166" width="168" height="58" rx="7" fill="#f4f4f6" stroke="#8b93a7" stroke-width="2" stroke-dasharray="4 4"/><text x="453" y="180" font-size="9" fill="#7a7f8c">«external»</text><text x="530" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Email provider</text><text x="530" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Sends the mail we compose</text></g>
+<g><rect x="446" y="238" width="168" height="58" rx="15" fill="#ffffff" stroke="#2a6fb8" stroke-width="2"/><text x="453" y="252" font-size="9" fill="#7a7f8c">«interface»</text><text x="530" y="272" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Order snapshot</text><text x="530" y="286" font-size="9.5" text-anchor="middle" fill="#5b6270">The shape other services read </text></g>
+  </svg>
+ </div></div>
+<script>
+ const W=1340,H=718,el=document.getElementById('art'),pct=document.getElementById('pct');let s=1;
+ function set(v){s=Math.min(3,Math.max(0.2,v));el.setAttribute('width',W*s);el.setAttribute('height',H*s);pct.textContent=Math.round(s*100)+'%';}
+ function z(d){set(s+d);} function fit(){const b=el.parentElement.getBoundingClientRect();set(Math.min((b.width-24)/W,(b.height-60)/H));}
+ fit();addEventListener('resize',fit);
+</script></body></html>

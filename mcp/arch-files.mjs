@@ -2,7 +2,7 @@
  * Finding the approved architecture on disk, in one place.
  *
  * `architecture/` is a hierarchy: a folder per feature, and dialects named by a suffix
- * before `.puml`. Every reader that scans it — the dev API, the MCP server, the drift
+ * before `.md`. Every reader that scans it — the dev API, the MCP server, the drift
  * check, the trace recorder — has to walk it the same way, because a reader that only
  * looks at the top level silently ignores most of a real project's diagrams and then
  * reports drift it cannot see. That bug is easy to reintroduce separately in four files
@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isApprovedArchitectureFile } from '../dist-node/core/trace.js';
 
-/** Every approved .puml under `dir`, at any depth, as sorted paths relative to it. */
+/** Every approved .md under `dir`, at any depth, as sorted paths relative to it. */
 export function listArchitectureFiles(dir, prefix = '') {
   if (!existsSync(dir)) return [];
   const out = [];

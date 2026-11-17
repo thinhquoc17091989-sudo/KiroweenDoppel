@@ -16,13 +16,15 @@
  * point of Doppel is that a person looks at the design before code exists.
  */
 import type { Element, ElementKind, Model, Link } from './model.ts';
-import { aliasOf } from './puml.ts';
+import { aliasOf } from './mermaid-dsl.ts';
 
 /** A node as Mermaid declares it, before anything is known about its meaning. */
 /** A node as Mermaid declares it. The bracket style is the author's own statement of what
  *  the thing is, and is worth far more than guessing from its name. */
 type NodeShape = 'box' | 'store' | 'ui' | 'external' | 'queue';
 interface FlowNode { key: string; label: string; shape: NodeShape }
+/** A `subgraph` as Mermaid declares it, before its members are mapped to element ids. */
+interface FlowGroup { key: string; name: string; members: string[] }
 
 const SHAPE_OF: Record<string, NodeShape> = {
   '[[': 'external', // a system this project does not control
@@ -39,6 +41,8 @@ const RE_EDGE = /^\s*([A-Za-z0-9_]+)\s*(?:\[[^\]]*\]|\([^)]*\))?\s*-->\s*(?:\|([
 // Longest opener first, or `[[` would be read as `[` and an external system would
 // silently become an ordinary box.
 const RE_NODE = /([A-Za-z0-9_]+)\s*(\[\[|\[\(|\[\/|>|\[)([^\]]*?)(\]\]|\)\]|\/\]|\])/g;
+// `subgraph Ordering [Order handling]`, or `subgraph Ordering` when the key reads well enough.
+const RE_SUBGRAPH = /^subgraph\s+([A-Za-z0-9_]+)\s*(?:\[([^\]]*)\])?\s*$/;
 
 const clean = (s: string) => s.trim().replace(/^["']|["']$/g, '').trim();
 
@@ -107,15 +111,27 @@ const idFor = (key: string) =>
 
 /** Every Mermaid flowchart in the document, flattened. The design has one, but a spec is
  *  free to draw more and dropping the extras silently would lose components. */
-export function parseMermaid(markdown: string): { nodes: FlowNode[]; edges: Link[] } {
+export function parseMermaid(markdown: string): { nodes: FlowNode[]; edges: Link[]; groups: FlowGroup[] } {
   const nodes = new Map<string, FlowNode>();
   const edges: Link[] = [];
+  const groups: FlowGroup[] = [];
+  const open: FlowGroup[] = [];
 
   for (const fence of markdown.matchAll(RE_FENCE)) {
     const body = fence[1] ?? '';
     for (const raw of body.split('\n')) {
       const line = raw.trim();
-      if (!line || /^(flowchart|graph|subgraph|end|classDef|class |style |%%)/.test(line)) {
+      // A subgraph is the design's own statement of which parts form one subsystem, and so
+      // the one piece of grouping Doppel never has to guess at.
+      const sub = RE_SUBGRAPH.exec(line);
+      if (sub) {
+        const g: FlowGroup = { key: sub[1]!, name: clean(sub[2] ?? sub[1]!), members: [] };
+        groups.push(g);
+        open.push(g);
+        continue;
+      }
+      if (/^end$/i.test(line)) { open.pop(); continue; }
+      if (!line || /^(flowchart|graph|classDef|class |style |%%)/.test(line)) {
         // the direction header and styling carry no components
         if (!/^(flowchart|graph)/.test(line)) continue;
         continue;
@@ -125,6 +141,8 @@ export function parseMermaid(markdown: string): { nodes: FlowNode[]; edges: Link
         const key = n[1]!;
         if (nodes.has(key)) continue;
         nodes.set(key, { key, label: clean(n[3] ?? key), shape: SHAPE_OF[n[2] ?? '['] ?? 'box' });
+        // First mention decides the owner, so an edge drawn later cannot steal a member.
+        open[open.length - 1]?.members.push(key);
       }
       const e = RE_EDGE.exec(line);
       if (e) {
@@ -135,7 +153,7 @@ export function parseMermaid(markdown: string): { nodes: FlowNode[]; edges: Link
       }
     }
   }
-  return { nodes: [...nodes.values()], edges };
+  return { nodes: [...nodes.values()], edges, groups: groups.filter((g) => g.members.length) };
 }
 
 /**
@@ -244,7 +262,7 @@ export function parseComponentsTable(markdown: string): TableRow[] {
  * omitted is a real part of the design, not noise to drop.
  */
 export function modelFromDesign(markdown: string, title = 'proposals'): Model {
-  const { nodes, edges } = parseMermaid(markdown);
+  const { nodes, edges, groups: flowGroups } = parseMermaid(markdown);
   const rows = parseComponentsTable(markdown);
 
   // Each table row joins the node it names best. Several rows can land on one node: a
@@ -304,5 +322,10 @@ export function modelFromDesign(markdown: string, title = 'proposals'): Model {
     elements,
     links: edges.filter((l) => ids.has(l.from) && ids.has(l.to)),
     notes: [],
+    // A row the diagram never drew joins no subsystem, which is honest: the design did not
+    // say where it belongs.
+    groups: flowGroups
+      .map((g) => ({ id: idFor(g.key), name: g.name, members: g.members.map(idFor).filter((id) => ids.has(id)) }))
+      .filter((g) => g.members.length),
   };
 }

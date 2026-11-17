@@ -3,8 +3,8 @@ import { archPath, defaultTarget, layoutPathFor, normaliseTarget, slug } from '.
 
 describe('archPath', () => {
   it('reads the feature from the folder and the dialect from the suffix', () => {
-    expect(archPath('architecture/irrigation/watering-cycle.seq.puml')).toEqual({
-      rel: 'irrigation/watering-cycle.seq.puml',
+    expect(archPath('architecture/irrigation/watering-cycle.seq.md')).toEqual({
+      rel: 'irrigation/watering-cycle.seq.md',
       feature: 'irrigation',
       dialect: 'seq',
       label: 'watering-cycle',
@@ -12,16 +12,16 @@ describe('archPath', () => {
   });
 
   it('treats a file sitting directly in architecture/ as having no feature', () => {
-    expect(archPath('architecture/plant-watering.puml')).toMatchObject({ feature: '', dialect: 'static', label: 'plant-watering' });
+    expect(archPath('architecture/plant-watering.md')).toMatchObject({ feature: '', dialect: 'static', label: 'plant-watering' });
   });
 
   it('works with or without the leading architecture/, and with backslashes', () => {
-    expect(archPath('irrigation/pump-driver.state.puml').feature).toBe('irrigation');
-    expect(archPath('architecture\\irrigation\\pump-driver.state.puml')).toMatchObject({ feature: 'irrigation', dialect: 'state', label: 'pump-driver' });
+    expect(archPath('irrigation/pump-driver.state.md').feature).toBe('irrigation');
+    expect(archPath('architecture\\irrigation\\pump-driver.state.md')).toMatchObject({ feature: 'irrigation', dialect: 'state', label: 'pump-driver' });
   });
 
   it('only takes the FIRST folder as the feature, however deep the file sits', () => {
-    expect(archPath('architecture/irrigation/zone-a/valve.activity.puml')).toMatchObject({
+    expect(archPath('architecture/irrigation/zone-a/valve.activity.md')).toMatchObject({
       feature: 'irrigation',
       dialect: 'activity',
       label: 'valve',
@@ -29,35 +29,35 @@ describe('archPath', () => {
   });
 
   it('leaves a name alone when the suffix is not a dialect', () => {
-    // "plant.watering.puml" is one name with a dot in it, not an unknown dialect.
-    expect(archPath('architecture/plant.watering.puml')).toMatchObject({ dialect: 'static', label: 'plant.watering' });
+    // "plant.watering.md" is one name with a dot in it, not an unknown dialect.
+    expect(archPath('architecture/plant.watering.md')).toMatchObject({ dialect: 'static', label: 'plant.watering' });
   });
 });
 
 describe('normaliseTarget', () => {
   it('accepts a plain name and a nested one, with or without the architecture/ prefix', () => {
-    expect(normaliseTarget('irrigation.puml')).toBe('irrigation.puml');
-    expect(normaliseTarget('irrigation/irrigation.puml')).toBe('irrigation/irrigation.puml');
-    expect(normaliseTarget('architecture/irrigation/irrigation.puml')).toBe('irrigation/irrigation.puml');
+    expect(normaliseTarget('irrigation.md')).toBe('irrigation.md');
+    expect(normaliseTarget('irrigation/irrigation.md')).toBe('irrigation/irrigation.md');
+    expect(normaliseTarget('architecture/irrigation/irrigation.md')).toBe('irrigation/irrigation.md');
   });
 
   it('tidies separators, leading slashes and empty segments', () => {
-    expect(normaliseTarget('  /irrigation//irrigation.puml  ')).toBe('irrigation/irrigation.puml');
-    expect(normaliseTarget('./irrigation\\irrigation.puml')).toBe('irrigation/irrigation.puml');
+    expect(normaliseTarget('  /irrigation//irrigation.md  ')).toBe('irrigation/irrigation.md');
+    expect(normaliseTarget('./irrigation\\irrigation.md')).toBe('irrigation/irrigation.md');
   });
 
   it('refuses to climb out of architecture/', () => {
     // The write runs against a directory handle granted for the project, so a path that
     // escapes architecture/ would write somewhere the reviewer never agreed to.
-    expect(normaliseTarget('../secrets.puml')).toBeNull();
-    expect(normaliseTarget('irrigation/../../escape.puml')).toBeNull();
+    expect(normaliseTarget('../secrets.md')).toBeNull();
+    expect(normaliseTarget('irrigation/../../escape.md')).toBeNull();
   });
 
-  it('refuses anything that is not a .puml, and refuses to overwrite a proposals file', () => {
+  it('refuses anything that is not a diagram, and refuses to overwrite a proposals file', () => {
     expect(normaliseTarget('irrigation')).toBeNull();
-    expect(normaliseTarget('notes.md')).toBeNull();
+    expect(normaliseTarget('notes.txt')).toBeNull();
     expect(normaliseTarget('')).toBeNull();
-    expect(normaliseTarget('proposals.puml')).toBeNull();
+    expect(normaliseTarget('proposals.md')).toBeNull();
     expect(normaliseTarget('irrigation/PROPOSALS.PUML')).toBeNull();
   });
 });
@@ -74,28 +74,28 @@ describe('slug and defaultTarget', () => {
   });
 
   it('defaults to a flat file, so approving never invents a folder on its own', () => {
-    expect(defaultTarget('Irrigation')).toBe('irrigation.puml');
-    expect(normaliseTarget(defaultTarget('Irrigation'))).toBe('irrigation.puml');
+    expect(defaultTarget('Irrigation')).toBe('irrigation.md');
+    expect(normaliseTarget(defaultTarget('Irrigation'))).toBe('irrigation.md');
   });
 });
 
 describe('layoutPathFor', () => {
   it('mirrors the diagram path under .doppel/layout, as json', () => {
-    expect(layoutPathFor('architecture/plant-watering.puml')).toBe('architecture/plant-watering.json');
-    expect(layoutPathFor('architecture/irrigation/watering-cycle.seq.puml')).toBe('architecture/irrigation/watering-cycle.seq.json');
-    expect(layoutPathFor('proposals.puml')).toBe('proposals.json');
+    expect(layoutPathFor('architecture/plant-watering.md')).toBe('architecture/plant-watering.json');
+    expect(layoutPathFor('architecture/irrigation/watering-cycle.seq.md')).toBe('architecture/irrigation/watering-cycle.seq.json');
+    expect(layoutPathFor('proposals.md')).toBe('proposals.json');
   });
 
   it('gives a proposal and the file it is approved into DIFFERENT keys', () => {
     // The bug this exists to prevent is the opposite one: they must not collide, but the
     // approve step has to copy one to the other deliberately, not rely on a shared key.
-    expect(layoutPathFor('proposals.puml')).not.toBe(layoutPathFor('architecture/plant-watering.puml'));
+    expect(layoutPathFor('proposals.md')).not.toBe(layoutPathFor('architecture/plant-watering.md'));
   });
 
   it('refuses anything that is not a diagram, or that climbs out', () => {
-    expect(layoutPathFor('../escape.puml')).toBeNull();
-    expect(layoutPathFor('architecture/../../escape.puml')).toBeNull();
-    expect(layoutPathFor('notes.md')).toBeNull();
+    expect(layoutPathFor('../escape.md')).toBeNull();
+    expect(layoutPathFor('architecture/../../escape.md')).toBeNull();
+    expect(layoutPathFor('notes.txt')).toBeNull();
     expect(layoutPathFor('')).toBeNull();
   });
 });

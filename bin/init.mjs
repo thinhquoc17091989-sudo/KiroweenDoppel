@@ -26,7 +26,7 @@ import { dirname, join, relative, resolve } from 'node:path';
  * you never wrote, and the drift checker cheerfully reports no drift about all of it.
  */
 const DEMO_CONTENT = [
-  'architecture/plant-watering.puml',
+  'architecture/plant-watering.md',
   'architecture/layout.json',
   'trace.json',
   'src/moisture-sensor.ts',
@@ -39,10 +39,10 @@ const DEMO_CONTENT = [
   'test/scheduler.test.ts',
   'test/watering-controller.test.ts',
   'test/samples.test.ts',
-  'samples/plant-watering/proposals.puml',
-  'samples/plant-watering/watering-controller.state.puml',
-  'samples/plant-watering/skip-watering-decision.activity.puml',
-  'samples/plant-watering/skip-watering-on-rain.seq.puml',
+  'samples/plant-watering/proposals.md',
+  'samples/plant-watering/watering-controller.state.md',
+  'samples/plant-watering/skip-watering-decision.activity.md',
+  'samples/plant-watering/skip-watering-on-rain.seq.md',
 ];
 
 export function cleanDemoContent(projectRoot) {
@@ -70,21 +70,22 @@ inclusion: always
 ---
 # Approved architecture
 
-The approved architecture for this project is in \`architecture/*.puml\`. Read it before you
+The approved architecture for this project is in \`architecture/*.md\`. Read it before you
 write or change any code.
 
 #[[folder:architecture]]
 
 ## Rules
 
-- Element ids are the stable identity. Each element carries an \`' id:\` comment.
+- Element ids are the stable identity. An element carries a \`%% id:\` comment whenever its
+  id is not simply its mermaid key, lower-cased and hyphenated.
   Refer to an element by its id in code, tests, comments and trace.json — never by its
   display name or alias, because a reviewer may rename those and the id will not change.
 - Code for an element goes in \`src/<element-id>.ts\`; its test in \`test/<element-id>.test.ts\`.
 - After writing or changing an element's files, record it by running the update-trace script
   (see .kiro/hooks/on-architecture-change.json for the exact command). Never hand-write a
   hash into trace.json — it must come from the script, or drift reporting becomes wrong.
-- Do not write code for anything that is not in \`architecture/*.puml\`. A proposals file is
+- Do not write code for anything that is not in \`architecture/*.md\`. A proposals file is
   not approved and is not part of this architecture until a reviewer approves it.
 
 ## Architecture first, without being asked
@@ -94,14 +95,15 @@ architecture before writing any code**, even if they never mention architecture.
 not have to ask for it: asking for a feature IS asking for the design of that feature.
 
 1. Work out which elements the change needs: new ones, and existing ones that must change.
-2. Write them into the proposals file (\`proposals.puml\` at the project root, or whichever
+2. Write them into the proposals file (\`proposals.md\` at the project root, or whichever
    proposals file this project already uses) as PROPOSED, never straight into
-   \`architecture/\`. A new element gets \`' status: proposed\`; an approved element you are
-   changing gets \`' status: modified\`. Keep each element's \`' id:\` stable.
+   \`architecture/\`. Status lives in the Status column of the attributes table: a new element
+   is \`proposed\`, and an approved element you are changing becomes \`modified\`. Keep each
+   element's id stable.
 3. Say in one or two lines what you proposed and why, then **stop and let the reviewer
    decide**. Do not generate code for a proposed element.
 
-The reviewer approves in Doppel, which writes \`architecture/*.puml\`, and the code is
+The reviewer approves in Doppel, which writes \`architecture/*.md\`, and the code is
 generated from there. That is the point: a person agrees to the design before any code
 exists, and nothing is built from a design nobody looked at.
 
@@ -124,6 +126,23 @@ thing: say what each part IS, not only what it is called.
   - \`Name[/Thing/]\` a screen or anything a person interacts with
   - \`Name[[Thing]]\` a system outside this project that you do not control
   - \`Name>Thing]\` a queue, topic or stream that buffers between two parts
+- **Put each subsystem in its own \`subgraph\`**, once there is more than a handful of parts.
+  A reader understands "five subsystems, and this is how they talk" long before they can
+  understand twenty-four boxes, and the grouping is something only the design knows — it
+  cannot be worked out from the arrows afterwards. Give the subgraph a key and a name:
+
+  \`\`\`
+  subgraph ordering[Order handling]
+    OrderApi[Order API]
+    OrderStore[(Order store)]
+  end
+  \`\`\`
+
+  Group by what the parts are FOR, not by what they are made of: "Ordering" is a subsystem,
+  "Services" and "Databases" are not. Put a part in at most one subgraph, and leave it out
+  of all of them rather than forcing it somewhere it does not belong. Doppel draws a frame
+  per subgraph and gives each one its own band of the diagram, so a grouping that reflects
+  the real system reads as rows of subsystems crossed by the flow through them.
 - Give every node a **Components table row** with a one-line responsibility written as a
   verb phrase, and the requirement numbers it serves. The responsibility is shown on the
   block in the review, so "Validates and stores deck edits" is useful and "Deck logic" is not.
@@ -136,21 +155,26 @@ is generated from it until a person approves it, so it is worth being explicit: 
 whose kind or responsibility is vague gets approved as a vague element.
 `;
 
-const PROPOSALS_STARTER = `@startuml proposal
-' Proposals awaiting review. Dashed links (..>) are proposed.
-' Each element carries a stable id; renaming the display name never changes it.
-' Approve these in Doppel and they become architecture/*.puml.
+const PROPOSALS_STARTER = `# proposals
 
-' id: example-service
-' req: R1
-component "ExampleService" as ExampleService
+Proposals awaiting review. Dashed links (\`-.->\`) are proposed. Each element carries a
+stable id, so renaming its display name never changes what the code and trace refer to.
+Approve these in Doppel and they become \`architecture/*.md\`.
 
-' id: example-store
-' req: R1
-component "ExampleStore" as ExampleStore
+\`\`\`mermaid
+flowchart TD
+  subgraph example[Example subsystem]
+    ExampleService[Example service]
+    ExampleStore[(Example store)]
+  end
 
-ExampleService ..> ExampleStore : reads and writes
-@enduml
+  ExampleService -.-> ExampleStore
+\`\`\`
+
+| Element | Responsibility | Requirements | Status |
+|---|---|---|---|
+| ExampleService | Replace this with what the service actually does | R1 | proposed |
+| ExampleStore | Replace this with what the store actually holds | R1 | proposed |
 `;
 
 export function runInit(projectRoot, packageDir, { clean = false } = {}) {
@@ -158,7 +182,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   const skipped = [];
   const merged = [];
   const failed = [];
-  // Clear first, so the starter proposals.puml and architecture/ below are written into a
+  // Clear first, so the starter proposals.md and architecture/ below are written into a
   // project with no leftover demo content rather than alongside it.
   const removed = clean ? cleanDemoContent(projectRoot) : [];
 
@@ -181,7 +205,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   if (!existsSync(archDir)) { mkdirSync(archDir, { recursive: true }); created.push('architecture/'); }
   else skipped.push('architecture/');
 
-  write('proposals.puml', PROPOSALS_STARTER);
+  write('proposals.md', PROPOSALS_STARTER);
   write('.kiro/steering/architecture.md', STEERING);
 
   // One prompt, written into both hook files below, so the two can never say different
@@ -203,7 +227,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
       description: hookDescription,
       enabled: true,
       trigger: 'PostFileSave',
-      matcher: 'architecture/.*\\.puml$',
+      matcher: 'architecture/.*\\.md$',
       action: { type: 'agent', prompt: hookPrompt },
     }],
   }, null, 2) + '\n');
@@ -223,7 +247,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
     name: 'On architecture change',
     description: hookDescription,
     version: '1',
-    when: { type: 'fileEdited', patterns: ['architecture/*.puml', 'architecture/**/*.puml'] },
+    when: { type: 'fileEdited', patterns: ['architecture/*.md', 'architecture/**/*.md'] },
     then: { type: 'askAgent', prompt: hookPrompt },
   }, null, 2) + '\n');
 
@@ -239,7 +263,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
    * Written in both schemas for the same reason as the architecture hook: the IDE reads
    * *.kiro.hook and the CLI reads the .json form, and neither reads the other.
    */
-  const proposalPatterns = ['proposals.puml', 'doppel/proposals.puml'];
+  const proposalPatterns = ['proposals.md', 'doppel/proposals.md'];
   const openDescription = 'When the agent writes a proposal, open Doppel so the reviewer sees it without being told.';
 
   write('.kiro/hooks/open-review-on-proposal.kiro.hook', JSON.stringify({
@@ -258,7 +282,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
       description: openDescription,
       enabled: true,
       trigger: 'PostFileSave',
-      matcher: '(^|/)(doppel/)?proposals\\.puml$',
+      matcher: '(^|/)(doppel/)?proposals\\.md$',
       action: { type: 'command', command: `node ${openReviewJs}`, timeout: 20 },
     }],
   }, null, 2) + '\n');
@@ -377,8 +401,8 @@ export function reportInit({ created, skipped, removed = [], merged = [], failed
     for (const f of failed) console.log(`    ! ${f}`);
   }
   console.log('\n  Next:');
-  console.log('    1. Edit proposals.puml, or ask Kiro to propose an architecture for this project.');
-  console.log('    2. Run the tool and approve what you want: elements become architecture/*.puml.');
+  console.log('    1. Edit proposals.md, or ask Kiro to propose an architecture for this project.');
+  console.log('    2. Run the tool and approve what you want: elements become architecture/*.md.');
   console.log('    3. Kiro then has steering, a hook, and the check_drift MCP tool for this project.\n');
 }
 

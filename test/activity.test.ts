@@ -1,34 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
+import { readFileSync } from 'node:fs';
 import { END, START, parse, print, type ActivityDiagram, type ActivityEdge, type ActivityNode } from '../src/core/activity';
 
-const SAMPLE = `@startuml skip-watering-decision
-' id: check-moisture
-' req: R1
-state "Check moisture" as CheckMoisture
-
-' id: rain-decision
-' req: R7
-' status: proposed
-state "Rain forecast?" as RainDecision <<decision>>
-
-' id: skip-watering
-' req: R7
-' status: proposed
-state "Skip and log reason" as SkipWatering
-
-' id: run-pump
-' req: R2
-state "Run pump" as RunPump
-
-[*] --> CheckMoisture
-CheckMoisture -[dashed]-> RainDecision
-RainDecision -[dashed]-> SkipWatering : yes
-RainDecision --> RunPump : no
-SkipWatering --> [*]
-RunPump --> [*]
-@enduml
-`;
+const SAMPLE = readFileSync('samples/plant-watering/skip-watering-decision.activity.md', 'utf8');
 
 describe('parse (activity)', () => {
   it('reads the skip-watering-decision sample', () => {
@@ -42,13 +17,24 @@ describe('parse (activity)', () => {
     expect(d.edges.find((e) => e.label === 'yes')).toMatchObject({ proposed: true });
   });
 
-  it('drops an edge to an undeclared node', () => {
-    const d = parse('@startuml\naction "A" as A\nA --> Ghost\n@enduml');
-    expect(d.edges).toHaveLength(0);
+  it('creates a node an edge mentions but never declares, as mermaid does', () => {
+    // The PlantUML dialect dropped such an edge. Mermaid renders `A --> Ghost` as two
+    // boxes, so dropping it would hide part of a diagram that renders fine elsewhere.
+    const d = parse(['```mermaid', 'flowchart TD', '  A[A]', '  A --> Ghost', '```'].join('\n'));
+    expect(d.edges).toHaveLength(1);
+    expect(d.nodes.map((n) => n.id)).toEqual(['a', 'ghost']);
   });
 });
 
 describe('print (activity)', () => {
+  it('never writes a lower-case `end` node, which stock Mermaid refuses to parse', () => {
+    const t = print(parse(SAMPLE));
+    expect(t).toContain('End((end))');
+    expect(t).not.toMatch(/(^|[^\w])end\(\(/m);
+    // The old spelling still reads, so files written before the change keep working.
+    expect(parse(t.replace('End((end))', 'end((end))')).edges).toEqual(parse(t).edges);
+  });
+
   it('is stable', () => {
     const once = print(parse(SAMPLE));
     expect(print(parse(once))).toBe(once);

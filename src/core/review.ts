@@ -1,6 +1,94 @@
 /** Review actions on a Model. Pure: each returns a new Model. */
-import type { Model } from './model.ts';
-import { aliasOf } from './puml.ts';
+import type { Element, ElementKind, Link, Model } from './model.ts';
+import { aliasOf } from './mermaid-dsl.ts';
+import { idFromKey } from './mermaid.ts';
+
+/**
+ * Lays a proposal over the approved diagram it changes, so the change is reviewed where it
+ * will live rather than in a separate file.
+ *
+ * Kiro writes only what a change needs: new elements, and existing ones that must change.
+ * So a proposal is a delta, never a replacement. An approved element it does not mention
+ * stays exactly as it is, and approving can never quietly drop one.
+ *
+ * Everything a proposal says is a pending decision, whatever its Status column claims,
+ * except where it repeats the approved diagram unchanged: naming an existing element to
+ * draw a link to it is not changing it. A field the proposal leaves empty, a name that is
+ * only the mermaid key, and the default `component` kind are read as saying nothing.
+ */
+export function overlay(base: Model, proposal: Model): Model {
+  const remap = new Map<string, string>(); // proposal id -> the approved element it names
+  const sameReq = (a: string[], b: string[]) => a.join(' ') === b.join(' ');
+
+  const elements: Element[] = base.elements.map((e) => {
+    const p = proposal.elements.find((x) => x.id === e.id) ?? proposal.elements.find((x) => x.alias === e.alias);
+    if (!p) return e;
+    remap.set(p.id, e.id);
+    const next: Element = {
+      ...e,
+      name: p.name !== p.alias ? p.name : e.name,
+      kind: p.kind === 'component' ? e.kind : p.kind,
+      desc: p.desc || e.desc,
+      req: p.req.length ? p.req : e.req,
+    };
+    const changed = next.name !== e.name || next.kind !== e.kind || next.desc !== e.desc || !sameReq(next.req, e.req);
+    return changed ? { ...next, status: e.status === 'approved' ? 'modified' : e.status } : e;
+  });
+  for (const p of proposal.elements) if (!remap.has(p.id)) elements.push({ ...p, status: 'proposed' });
+
+  const idOf = (id: string) => remap.get(id) ?? id;
+  const key = (l: Link) => `${l.from}\u0000${l.to}\u0000${l.label}`;
+  const links = [...base.links];
+  const seen = new Set(links.map(key));
+  const known = new Set(base.elements.map((e) => e.id));
+  for (const l of proposal.links) {
+    const next = { ...l, from: idOf(l.from), to: idOf(l.to) };
+    if (seen.has(key(next))) continue;
+    seen.add(key(next));
+    links.push(next);
+    // A new link between two approved elements changes what the first one does, so it is
+    // marked for review. Otherwise the change would arrive drawn solid, looking settled.
+    if (known.has(next.from) && known.has(next.to)) {
+      const from = elements.find((e) => e.id === next.from);
+      if (from?.status === 'approved') from.status = 'modified';
+    }
+  }
+
+  const noteKey = (n: Model['notes'][number]) => `${n.target}\u0000${n.side}\u0000${n.lines.join('\n')}`;
+  const notes = [...base.notes];
+  const seenNotes = new Set(notes.map(noteKey));
+  for (const n of proposal.notes) {
+    const next = { ...n, target: idOf(n.target) };
+    if (!seenNotes.has(noteKey(next))) { seenNotes.add(noteKey(next)); notes.push(next); }
+  }
+
+  // An element belongs to at most one group, and an approved grouping wins.
+  const groups = base.groups.map((g) => ({ ...g, members: [...g.members] }));
+  const grouped = new Set(groups.flatMap((g) => g.members));
+  for (const pg of proposal.groups) {
+    const members = pg.members.map(idOf).filter((id) => !grouped.has(id));
+    members.forEach((id) => grouped.add(id));
+    const into = groups.find((g) => g.id === pg.id);
+    if (into) into.members.push(...members);
+    else if (members.length) groups.push({ ...pg, members });
+  }
+
+  return refreshLinkStatus({ title: base.title || proposal.title, elements, links, notes, groups });
+}
+
+/** An element the reviewer draws in themselves. It is proposed until approved, exactly like
+ *  anything Kiro proposes, so the file only changes when someone presses Approve. */
+export function addElement(m: Model, name: string, kind: ElementKind = 'component'): Model {
+  const clean = name.trim();
+  if (!clean) return m;
+  const aliases = new Set(m.elements.map((e) => e.alias));
+  const ids = new Set(m.elements.map((e) => e.id));
+  let alias = aliasOf(clean);
+  for (let n = 2; aliases.has(alias); n++) alias = `${aliasOf(clean)}${n}`;
+  let id = idFromKey(alias);
+  for (let n = 2; ids.has(id); n++) id = `${idFromKey(alias)}-${n}`;
+  return { ...m, elements: [...m.elements, { id, kind, name: clean, alias, req: [], desc: '', status: 'proposed' }] };
+}
 
 /** A link is a proposal while either end is still proposed. */
 export function refreshLinkStatus(m: Model): Model {
@@ -69,5 +157,7 @@ export function approvedOnly(m: Model): Model {
     elements: m.elements.filter((e) => keep.has(e.id)),
     links: m.links.filter((l) => keep.has(l.from) && keep.has(l.to)).map((l) => ({ ...l, proposed: false })),
     notes: m.notes.filter((n) => keep.has(n.target)),
+    // A subsystem whose every member is still proposed has nothing left to frame.
+    groups: m.groups.map((g) => ({ ...g, members: g.members.filter((id) => keep.has(id)) })).filter((g) => g.members.length),
   };
 }

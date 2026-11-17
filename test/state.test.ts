@@ -1,50 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
+import { readFileSync } from 'node:fs';
 import { END, START, parse, print, type StateDiagram, type StateNode, type StateTransition } from '../src/core/state';
 
-const SAMPLE = `@startuml watering-controller
-' id: idle
-' req: R1
-state "Idle" as Idle
-
-' id: watering
-' req: R1, R2
-state "Watering" as Watering
-
-' id: skipped
-' req: R7
-' status: proposed
-state "Skipped" as Skipped
-
-[*] --> Idle
-Idle --> Watering : moisture low
-Watering --> Idle : moisture ok
-Idle ..> Skipped : rain forecast
-Skipped --> Idle : window passed
-Watering --> [*]
-@enduml
-`;
+const SAMPLE = readFileSync('samples/plant-watering/watering-controller.state.md', 'utf8');
 
 describe('parse (state)', () => {
   it('reads the watering-controller sample', () => {
     const d = parse(SAMPLE);
     expect(d.title).toBe('watering-controller');
     expect(d.states.map((s) => s.id)).toEqual(['idle', 'watering', 'skipped']);
-    expect(d.states[2]).toMatchObject({ status: 'proposed', req: ['R7'] });
+    expect(d.states[2]).toMatchObject({ status: 'proposed', req: ['R8'] });
     expect(d.transitions).toHaveLength(6);
     expect(d.transitions[0]).toEqual({ from: START, to: 'idle', label: '', proposed: false });
     expect(d.transitions.find((t) => t.to === END)).toMatchObject({ from: 'watering' });
     expect(d.transitions.find((t) => t.to === 'skipped')).toMatchObject({ proposed: true, label: 'rain forecast' });
   });
 
-  it('drops a transition between two [*] tokens', () => {
-    const d = parse('@startuml\nstate "A" as A\n[*] --> [*]\n@enduml');
-    expect(d.transitions).toHaveLength(0);
+  it('reads a transition straight from start to end', () => {
+    // Mermaid draws `[*] --> [*]` as a flow that begins and ends, so reading it is more
+    // faithful than the old dialect's choice to drop it.
+    const d = parse(['```mermaid', 'stateDiagram-v2', '  state "A" as A', '  [*] --> [*]', '```'].join('\n'));
+    expect(d.transitions).toEqual([{ from: START, to: END, label: '', proposed: false }]);
   });
 
-  it('drops a transition to an undeclared state', () => {
-    const d = parse('@startuml\nstate "A" as A\nA --> Ghost\n@enduml');
-    expect(d.transitions).toHaveLength(0);
+  it('creates a state a transition names but never declares', () => {
+    const d = parse(['```mermaid', 'stateDiagram-v2', '  state "A" as A', '  A --> Ghost', '```'].join('\n'));
+    expect(d.states.map((x) => x.id)).toEqual(['a', 'ghost']);
+    expect(d.transitions).toHaveLength(1);
   });
 });
 

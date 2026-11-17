@@ -10,8 +10,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parse } from '../src/core/puml';
-import { arrangeAll } from '../src/core/layout';
+import { parse } from '../src/core/mermaid';
+import { arrangeAll, nodeHeight, nodeWidth } from '../src/core/layout';
 import { render, type RenderHandlers } from '../src/ui/render';
 import type { Model } from '../src/core/model';
 
@@ -33,6 +33,7 @@ class El {
   get parentNode(): El | null { return this.parent; }
   setAttribute(k: string, v: string) { this.attrs.set(k, String(v)); }
   getAttribute(k: string) { return this.attrs.has(k) ? this.attrs.get(k)! : null; }
+  removeAttribute(k: string) { this.attrs.delete(k); }
   addEventListener(type: string, fn: unknown) { this.listeners.push([type, fn]); }
   append(...kids: El[]) {
     for (const k of kids) {
@@ -90,7 +91,7 @@ beforeAll(() => {
 
 describe('render reuses nodes without drifting from a fresh render', () => {
   let base: Model;
-  beforeAll(() => { base = parse(readFileSync('samples/plant-watering/proposals.puml', 'utf8')); });
+  beforeAll(() => { base = parse(readFileSync('samples/plant-watering/proposals.md', 'utf8')); });
 
   it('is idempotent: rendering the same model twice changes nothing', () => {
     const s = svg();
@@ -128,7 +129,7 @@ describe('render reuses nodes without drifting from a fresh render', () => {
   });
 
   it('matches a fresh render after switching to an unrelated diagram and back', () => {
-    const other = parse('@startuml other\n\' id: solo\ncomponent "Solo" as Solo\n@enduml');
+    const other = parse(['# other', '', '```mermaid', 'flowchart TD', '  Solo[Solo]', '```', ''].join('\n'));
     const s = svg();
     render(s, base, arrangeAll(base), null, handlers);
     render(s, other, arrangeAll(other), null, handlers);
@@ -180,34 +181,44 @@ describe('render reuses nodes without drifting from a fresh render', () => {
 });
 
 describe('what a block says about itself', () => {
-  const build = (kind: string, desc = '') => parse([
-    '@startuml kinds',
-    "' id: thing",
-    desc ? `' desc: ${desc}` : '',
-    `${kind} "Thing" as Thing`,
-    '@enduml', '',
-  ].filter(Boolean).join('\n'));
+  const SHAPES: Record<string, [string, string]> = {
+    component: ['[', ']'], interface: ['([', '])'], ui: ['[/', '/]'],
+    store: ['[(', ')]'], external: ['[[', ']]'], queue: ['>', ']'],
+  };
+
+  /** A one-element diagram of the given kind, written in the architecture format. */
+  const build = (kind: string, desc = '') => {
+    const [open, close] = SHAPES[kind]!;
+    return parse([
+      '# kinds', '',
+      '```mermaid', 'flowchart TD', `  Thing${open}Thing${close}`, '```', '',
+      '| Element | Responsibility | Requirements | Status |',
+      '|---|---|---|---|',
+      `| Thing | ${desc} |  | proposed |`, '',
+    ].join('\n'));
+  };
 
   it('names the kind in the stereotype rather than repeating the status', () => {
     // The outline already carries proposed/approved in its colour and dashes, so spending
     // the stereotype on "«proposed»" left nothing to say what the block actually is.
     const cases: Array<[string, string]> = [
-      ['database', '«store»'], ['cloud', '«external»'], ['queue', '«queue»'], ['rectangle', '«ui»'],
+      ['store', '«store»'], ['external', '«external»'], ['queue', '«queue»'], ['ui', '«ui»'],
     ];
-    for (const [keyword, stereotype] of cases) {
+    for (const [kind, stereotype] of cases) {
       const s = svg();
-      render(s, build(keyword), arrangeAll(build(keyword)), null, handlers);
-      expect(texts(s), `${keyword} should say ${stereotype}`).toContain(stereotype);
+      const m = build(kind);
+      render(s, m, arrangeAll(m), null, handlers);
+      expect(texts(s), `${kind} should say ${stereotype}`).toContain(stereotype);
     }
   });
 
   it('draws a store and a queue as their own outline, not as a rectangle', () => {
-    for (const keyword of ['database', 'queue']) {
-      const m = build(keyword);
+    for (const kind of ['store', 'queue']) {
+      const m = build(kind);
       const s = svg();
       render(s, m, arrangeAll(m), null, handlers);
       const shaped = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').includes('shaped'));
-      expect(shaped.length, `${keyword} needs a shaped outline`).toBe(1);
+      expect(shaped.length, `${kind} needs a shaped outline`).toBe(1);
       expect(shaped[0]!.getAttribute('display')).toBe('inline');
       expect(tags(s, 'rect').find((r) => (r.getAttribute('class') ?? '').includes('body'))!.getAttribute('display')).toBe('none');
     }
@@ -239,5 +250,117 @@ describe('what a block says about itself', () => {
     const s = svg();
     render(s, m, arrangeAll(m), null, handlers);
     expect(tags(s, 'text').filter((t) => (t.getAttribute('class') ?? '') === 'desc').length).toBe(0);
+  });
+});
+
+/**
+ * Subsystem frames and bus lines.
+ *
+ * Both are drawn from the model and the layout and nothing else, so they are worth checking
+ * here rather than only by eye: a frame is a claim about which blocks belong together, and a
+ * bus replaces real links with one line. If either is drawn when it should not be, the
+ * picture says something the file does not.
+ */
+describe('frames and buses', () => {
+  const grouped = parse([
+    '# grouped', '', '```mermaid', 'flowchart TD',
+    '  subgraph ordering[Order handling]',
+    '    OrderApi[Order API]',
+    '    OrderStore[(Order store)]',
+    '  end',
+    '  Shell[/Shell/]',
+    '  Shell --> OrderApi',
+    '  OrderApi --> OrderStore',
+    '```', '',
+  ].join('\n'));
+
+  const fanned = parse([
+    '# fan', '', '```mermaid', 'flowchart TD',
+    '  Hub[Gateway]', '  A[A]', '  B[B]', '  C[C]', '  D[D]',
+    '  Hub --> A', '  Hub --> B', '  Hub --> C', '  Hub --> D',
+    '```', '',
+  ].join('\n'));
+
+  it('draws one frame per subsystem, captioned with its name', () => {
+    const s = svg();
+    render(s, grouped, arrangeAll(grouped), null, handlers);
+    const frames = tags(s, 'rect').filter((r) => r.getAttribute('class') === 'frame');
+    expect(frames).toHaveLength(1);
+    expect(texts(s)).toContain('Order handling');
+  });
+
+  it('draws no frame for a file that declared no subsystem', () => {
+    const s = svg();
+    render(s, fanned, arrangeAll(fanned), null, handlers);
+    expect(tags(s, 'rect').filter((r) => r.getAttribute('class') === 'frame')).toHaveLength(0);
+  });
+
+  it('frames the members and nothing else', () => {
+    const s = svg();
+    const layout = arrangeAll(grouped);
+    render(s, grouped, layout, null, handlers);
+    const frame = tags(s, 'rect').find((r) => r.getAttribute('class') === 'frame')!;
+    const fx = Number(frame.getAttribute('x')), fy = Number(frame.getAttribute('y'));
+    const fw = Number(frame.getAttribute('width')), fh = Number(frame.getAttribute('height'));
+    const H = nodeHeight(grouped);
+    for (const e of grouped.elements) {
+      const p = layout[e.id]!;
+      const inside = p.x >= fx && p.x + nodeWidth(e.name) <= fx + fw && p.y >= fy && p.y + H <= fy + fh;
+      expect(inside, `${e.id}`).toBe(grouped.groups[0]!.members.includes(e.id));
+    }
+  });
+
+  it('replaces a fan of links with one trunk and a stub each', () => {
+    const s = svg();
+    render(s, fanned, arrangeAll(fanned), null, handlers);
+    const bus = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').startsWith('bus'));
+    // One trunk, one stem from the hub, and a stub per peer.
+    expect(bus).toHaveLength(2 + 4);
+    // The trunk is the part that has to read as a shared rail rather than another line.
+    expect(bus.filter((p) => (p.getAttribute('class') ?? '').includes('trunk'))).toHaveLength(1);
+    // A dot wherever a line joins it: one per peer, plus the hub's own.
+    expect(tags(s, 'circle').filter((c) => (c.getAttribute('class') ?? '').startsWith('busjoint'))).toHaveLength(5);
+    // None of the four links is drawn as an ordinary line as well.
+    expect(tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').startsWith('link'))).toHaveLength(0);
+  });
+
+  it('draws the plain links instead when buses are turned off', () => {
+    const s = svg();
+    render(s, fanned, arrangeAll(fanned), null, handlers, 'free', false);
+    expect(tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').startsWith('bus'))).toHaveLength(0);
+    expect(tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').startsWith('link'))).toHaveLength(4);
+  });
+
+  it('switching buses off and on again lands back where it started', () => {
+    const s = svg();
+    render(s, fanned, arrangeAll(fanned), null, handlers);
+    const once = ser(s);
+    render(s, fanned, arrangeAll(fanned), null, handlers, 'free', false);
+    render(s, fanned, arrangeAll(fanned), null, handlers);
+    expect(ser(s)).toBe(once);
+  });
+
+  it('zooming shrinks the viewBox around the same centre', () => {
+    const s = svg();
+    const box = render(s, fanned, arrangeAll(fanned), null, handlers, 'free', true, { zoom: 1, panX: 0, panY: 0 })!;
+    const fit = (s as unknown as El).getAttribute('viewBox')!.split(' ').map(Number);
+    render(s, fanned, arrangeAll(fanned), null, handlers, 'free', true, { zoom: 2, panX: 0, panY: 0 });
+    const inner = (s as unknown as El).getAttribute('viewBox')!.split(' ').map(Number);
+    expect(inner[2]).toBeCloseTo(box.w / 2, 6);
+    expect(inner[3]).toBeCloseTo(box.h / 2, 6);
+    // Same centre: zooming looks closer at what was already in the middle.
+    expect(inner[0]! + inner[2]! / 2).toBeCloseTo(fit[0]! + fit[2]! / 2, 6);
+    expect(inner[1]! + inner[3]! / 2).toBeCloseTo(fit[1]! + fit[3]! / 2, 6);
+  });
+
+  it('panning moves the window and nothing else', () => {
+    const s = svg();
+    render(s, fanned, arrangeAll(fanned), null, handlers, 'free', true, { zoom: 2, panX: 0, panY: 0 });
+    const before = (s as unknown as El).getAttribute('viewBox')!.split(' ').map(Number);
+    render(s, fanned, arrangeAll(fanned), null, handlers, 'free', true, { zoom: 2, panX: 40, panY: -25 });
+    const after = (s as unknown as El).getAttribute('viewBox')!.split(' ').map(Number);
+    expect(after[0]! - before[0]!).toBeCloseTo(40, 6);
+    expect(after[1]! - before[1]!).toBeCloseTo(-25, 6);
+    expect(after[2]).toBeCloseTo(before[2]!, 6);
   });
 });

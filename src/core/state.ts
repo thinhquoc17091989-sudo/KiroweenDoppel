@@ -1,10 +1,10 @@
 /**
- * Parser and printer for Doppel's state-machine dialect (`*.state.puml`).
+ * Parser and printer for Doppel's state-machine dialect (`*.state.md`).
  *
- * A deliberate simplification of real PlantUML state diagrams, matching the static
+ * A deliberate simplification of real Mermaid state diagrams, matching the static
  * dialect's own "block dialect only" cut (see design.md): one flat machine, no composite
  * states, no concurrent regions, no choice/fork/history pseudostates — only `[*]` as the
- * machine's single start and end. States carry the same `' id:` / `' req:` / `' status:`
+ * machine's single start and end. States carry the same `%% id:` / `%% req:` / `%% status:`
  * triplet as static elements; transitions are secondary, like static Links, carrying only
  * `proposed` (dashed `..>`) vs not (solid `-->`) — never their own id or modified status.
  *
@@ -15,7 +15,7 @@
  * work (see tasks.md); a line using them is simply dropped, the same policy the static
  * dialect uses for anything outside its own subset.
  */
-import { aliasOf, idOf, printMeta, quote, readMeta, stripEnvelope, type Pending, type Status } from './dsl.ts';
+import { idOf, label, printMeta, readMeta, stripFence, wrapFence, type Pending, type Status } from './mermaid-dsl.ts';
 
 export interface StateNode {
   id: string;
@@ -41,83 +41,88 @@ export interface StateDiagram {
   transitions: StateTransition[];
 }
 
-/** The machine's single entry and exit, both spelled `[*]` in PlantUML; which one a given
+/** The machine's single entry and exit, both spelled `[*]` in Mermaid; which one a given
  *  `[*]` means is read off the arrow's direction (a prior in-house editor's rule, reused as an idea only). */
 export const START = 'start';
 export const END = 'end';
 
-const RE_STATE = /^state\s+(?:"([^"]*)"|(\S+))(?:\s+as\s+(\w+))?\s*$/;
+const HEADER = 'stateDiagram-v2';
+/** `state "Long name" as Key`, which is mermaid's own way to give a state a display name. */
+const RE_STATE = /^state\s+"([^"]*)"\s+as\s+(\w+)\s*$/;
+/** A bare state, named by its key alone. */
+const RE_BARE = /^(\w+)\s*$/;
 /**
- * How a proposed edge is spelled. `..>` reads naturally and is what the static (component)
- * dialect uses — but it is a COMPONENT-diagram arrow, and stock PlantUML rejects it outright
- * in a state, activity or sequence diagram. Every file in those dialects therefore failed to
- * render anywhere but in Doppel, which is the same interoperability bug the `action` /
- * `decision` keywords had. `-[dashed]->` is PlantUML's own way to say the same thing and
- * draws the dashed line a proposal is supposed to have. `..>` is still READ, so a file
- * written before this change still opens.
+ * Mermaid state diagrams have one arrow and no dashed form, so a proposed transition is
+ * marked by a `%% proposed` comment on the line before it. These views are generated from
+ * code and are therefore approved in practice; the field exists so the shape matches the
+ * other dialects, not because it is common.
  */
-const PROPOSED_ARROW = '-[dashed]->';
-const RE_TRANS = /^(\[\*\]|\w+)\s+(-\[dashed\]->|-->|->|\.\.>)\s+(\[\*\]|\w+)\s*(?::\s*(.*?))?\s*$/;
-const isProposed = (arrow: string) => arrow === '-[dashed]->' || arrow === '..>';
+const RE_TRANS = /^(\[\*\]|\w+)\s*-->\s*(\[\*\]|\w+)\s*(?::\s*(.*?))?\s*$/;
 
 export function parse(text: string): StateDiagram {
-  const { title, lines } = stripEnvelope(text);
+  const { title, lines } = stripFence(text);
   const states: StateNode[] = [];
-  const byAlias = new Map<string, StateNode>();
-  const rawTrans: Array<{ from: string; to: string; label: string; proposed: boolean }> = [];
-  let pending: Pending = {};
-
-  for (const line of lines) {
-    if (readMeta(line, pending)) continue;
-    let m: RegExpExecArray | null;
-    if ((m = RE_STATE.exec(line))) {
-      const name = m[1] ?? m[2] ?? '';
-      const alias = m[3] ?? aliasOf(name, 'S');
-      const s: StateNode = {
-        id: pending.id ?? idOf(alias),
-        name, alias,
-        req: pending.req ?? [],
-        status: pending.status ?? 'approved',
-      };
-      states.push(s);
-      byAlias.set(alias, s);
-      pending = {};
-      continue;
-    }
-    if ((m = RE_TRANS.exec(line))) {
-      rawTrans.push({ from: m[1]!, to: m[3]!, label: m[4] ?? '', proposed: isProposed(m[2]!) });
-      continue;
-    }
-    // unrecognized line (composite-state braces, concurrency bars, …): dropped by design.
-  }
-
+  const byKey = new Map<string, StateNode>();
   const transitions: StateTransition[] = [];
-  for (const t of rawTrans) {
-    if (t.from === '[*]' && t.to === '[*]') continue; // meaningless; a prior in-house editor skips it too
-    const from = t.from === '[*]' ? START : byAlias.get(t.from)?.id;
-    const to = t.to === '[*]' ? END : byAlias.get(t.to)?.id;
-    if (from && to) transitions.push({ from, to, label: t.label, proposed: t.proposed });
+  let pending: Pending = {};
+  let proposedNext = false;
+
+  const ensure = (key: string, name?: string): StateNode => {
+    const found = byKey.get(key);
+    if (found) {
+      if (name && found.name === found.alias) found.name = name;
+      return found;
+    }
+    const s: StateNode = {
+      id: pending.id ?? idOf(key),
+      name: name ?? key,
+      alias: key,
+      req: pending.req ?? [],
+      status: pending.status ?? 'approved',
+    };
+    pending = {};
+    byKey.set(key, s);
+    states.push(s);
+    return s;
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (/^%%\s*proposed\s*$/.test(line)) { proposedNext = true; continue; }
+    if (readMeta(line, pending)) continue;
+    if (!line || line.startsWith('%%')) continue;
+
+    let m: RegExpExecArray | null;
+    if ((m = RE_STATE.exec(line))) { ensure(m[2]!, m[1]!); continue; }
+    if ((m = RE_TRANS.exec(line))) {
+      const [, from, to, lbl] = m;
+      const fromId = from === '[*]' ? START : ensure(from!).id;
+      const toId = to === '[*]' ? END : ensure(to!).id;
+      transitions.push({ from: fromId, to: toId, label: (lbl ?? '').trim(), proposed: proposedNext });
+      proposedNext = false;
+      continue;
+    }
+    if ((m = RE_BARE.exec(line))) ensure(m[1]!);
   }
+
+  // A transition into [*] means the machine ends there; one out of it means it starts.
   return { title, states, transitions };
 }
 
 export function print(d: StateDiagram): string {
-  const out: string[] = [d.title ? `@startuml ${d.title}` : '@startuml'];
-  const aliasById = new Map(d.states.map((s) => [s.id, s.alias] as const));
+  const out: string[] = [HEADER];
+  const keyById = new Map(d.states.map((s) => [s.id, s.alias] as const));
 
   for (const s of d.states) {
-    out.push('');
     printMeta(s.id, s.req, s.status, out);
-    out.push(`state ${quote(s.name)} as ${s.alias}`);
+    out.push(`  state "${label(s.name)}" as ${s.alias}`);
   }
-
-  if (d.transitions.length) out.push('');
   for (const t of d.transitions) {
-    const from = t.from === START ? '[*]' : aliasById.get(t.from);
-    const to = t.to === END ? '[*]' : aliasById.get(t.to);
+    const from = t.from === START ? '[*]' : keyById.get(t.from);
+    const to = t.to === END ? '[*]' : keyById.get(t.to);
     if (!from || !to) continue;
-    out.push(`${from} ${t.proposed ? PROPOSED_ARROW : '-->'} ${to}${t.label ? ` : ${t.label}` : ''}`);
+    if (t.proposed) out.push('  %% proposed');
+    out.push(`  ${from} --> ${to}${t.label ? `: ${label(t.label)}` : ''}`);
   }
-  out.push('@enduml');
-  return out.join('\n') + '\n';
+  return wrapFence(d.title, out);
 }

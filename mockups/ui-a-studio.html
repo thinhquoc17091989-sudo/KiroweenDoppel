@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppel UI — Option A · Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+ :root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--line2:#f0eee8;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;
+  --accent:#f26a1b;--accent-soft:#fff1e8;--violet:#7354f0;--violet-soft:#f3efff;--cyan:#0f9fb3;--cyan-soft:#e7f7f9;
+  --green:#1f9d55;--green-soft:#e8f6ee;--amber:#d48a06;
+  --sans:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+ *{box-sizing:border-box} html,body{height:100%}
+ body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 var(--sans);display:flex;flex-direction:column;overflow:hidden}
+ button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+ .variant{display:flex;align-items:center;gap:10px;height:30px;padding:0 16px;background:#1b1c20;color:#c9cbd2;font-size:12px}
+ .variant b{color:#fff} .variant .sp{flex:1} .variant a{color:#c9cbd2;text-decoration:none;padding:2px 9px;border-radius:5px} .variant a.on{background:#ffffff1f;color:#fff}
+
+ /* header */
+ .top{display:flex;align-items:center;gap:10px;height:56px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+ .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;margin-right:8px}
+ .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#ff8a3d,#f25c12);color:#fff;display:grid;place-items:center;font-size:13px}
+ .crumbs{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+ .crumbs i{font-style:normal;color:var(--faint)} .crumbs b{color:var(--text);font-weight:600}
+ .chip{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;margin-left:6px}
+ .chip.review{background:var(--violet-soft);color:var(--violet)}
+ .sp{flex:1}
+ .btn{height:32px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:500;display:inline-flex;align-items:center;gap:7px}
+ .btn:hover{background:#fafaf8;border-color:#d8d5cc}
+ .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;box-shadow:0 1px 2px #f26a1b55}
+ .btn.primary .n{background:#ffffff33;padding:0 6px;border-radius:10px;font-size:11.5px}
+ .seg{display:inline-flex;align-items:center;height:32px;padding:3px;border:1px solid var(--line);border-radius:8px;background:#f7f6f2;gap:2px}
+ .field{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
+ .seg button{height:24px;padding:0 9px;border-radius:6px;font-size:12px;color:var(--muted)}
+ .seg button.on{background:#fff;color:var(--text);font-weight:600;box-shadow:0 1px 2px #0000001a}
+ .switch{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);padding:0 4px}
+ .track{width:28px;height:16px;border-radius:9px;background:var(--accent);position:relative}
+ .track::after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff}
+ .divider{width:1px;height:22px;background:var(--line);margin:0 4px}
+
+ /* body grid */
+ .app{flex:1;display:grid;grid-template-columns:264px 1fr 340px;min-height:0}
+
+ /* left */
+ .left{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+ .search{margin:14px 14px 10px;display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;color:var(--faint);background:#fbfbf9}
+ .search kbd{margin-left:auto;font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted);background:#fff}
+ .target{margin:0 14px 14px;padding:10px 12px;border:1px dashed #e4c9b4;background:var(--accent-soft);border-radius:9px}
+ .target .l{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#b4683a}
+ .target .p{font:12px var(--mono);margin-top:3px;display:flex;justify-content:space-between}
+ .target .p a{font:500 11.5px var(--sans);color:var(--accent);text-decoration:none}
+ .tree{flex:1;overflow:auto;padding:0 8px 12px}
+ .sec{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding:12px 8px 6px}
+ .item{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:7px;color:#3b3d44;font-size:13px}
+ .item:hover{background:#f6f5f1}
+ .item.on{background:var(--violet-soft);color:var(--violet);font-weight:600}
+ .item .badge{margin-left:auto;font-size:11px;font-weight:600;background:var(--violet);color:#fff;border-radius:10px;padding:0 7px}
+ .item .k{margin-left:auto;font:10.5px var(--mono);color:var(--faint)}
+ .gl{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font:600 9.5px var(--mono);flex:0 0 18px}
+ .gl.st{background:#eaf1ff;color:#3466d6} .gl.ac{background:#eaf7ee;color:#1f9d55} .gl.sm{background:#fff4e2;color:#c27a00} .gl.sq{background:#f9eaf3;color:#b8357d} .gl.pr{background:var(--violet);color:#fff}
+ .legend{border-top:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--muted)}
+ .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px}
+
+ /* centre */
+ .centre{display:flex;flex-direction:column;min-width:0;min-height:0}
+ .tabs{display:flex;align-items:flex-end;gap:2px;height:40px;padding:0 12px;background:var(--bg);border-bottom:1px solid var(--line)}
+ .tab{height:32px;padding:0 12px;display:flex;align-items:center;gap:8px;border-radius:8px 8px 0 0;color:var(--muted);font-size:12.5px}
+ .tab.on{background:#fff;border:1px solid var(--line);border-bottom-color:#fff;margin-bottom:-1px;color:var(--text);font-weight:600}
+ .tab .x{color:var(--faint);font-size:14px}
+ .canvas{flex:1;position:relative;overflow:hidden;background:#f5f3ec;background-image:linear-gradient(#e8e4d8 1px,transparent 1px),linear-gradient(90deg,#e8e4d8 1px,transparent 1px);background-size:20px 20px}
+ .stage{position:absolute;left:50%;top:46%;width:1010px;height:440px;transform-origin:center}
+ .stage svg{position:absolute;inset:0;overflow:visible}
+ .zoom{position:absolute;right:16px;bottom:16px;display:flex;align-items:center;gap:2px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 16px -6px #0000002a}
+ .zoom button{height:28px;min-width:28px;padding:0 8px;border-radius:6px;font-size:12.5px;color:#44474f}
+ .zoom button:hover{background:#f4f3ef}
+ .zoom .pct{font:12px var(--mono);color:var(--muted);padding:0 6px}
+ .zoom .div{width:1px;height:18px;background:var(--line);margin:0 3px}
+ .keys{position:absolute;left:16px;bottom:16px;display:flex;gap:12px;align-items:center;padding:6px 12px;background:#ffffffe6;border:1px solid var(--line);border-radius:10px;font-size:11.5px;color:var(--muted)}
+ .sw{display:inline-block;width:16px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+ .status{display:flex;gap:16px;align-items:center;height:28px;padding:0 14px;border-top:1px solid var(--line);background:var(--panel);font-size:11.5px;color:var(--muted)}
+ .status b{color:var(--text);font-weight:600}
+
+ /* right */
+ .right{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+ .ptabs{display:flex;gap:18px;padding:0 18px;border-bottom:1px solid var(--line);height:44px;align-items:flex-end}
+ .ptabs button{padding:0 0 11px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent}
+ .ptabs button.on{color:var(--text);border-color:var(--accent);font-weight:600}
+ .rbody{flex:1;overflow:auto;padding:18px}
+ .card{border:1px solid var(--line);border-radius:12px;padding:16px}
+ .card h3{margin:0;font-size:16px;letter-spacing:-.01em}
+ .sub{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
+ .pill{font-size:11px;font-weight:600;padding:1px 8px;border-radius:20px;background:var(--violet-soft);color:var(--violet)}
+ .h{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin:16px 0 6px}
+ .desc{margin:0;color:#3b3d44}
+ .reqrow{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-size:12.5px;color:#3b3d44}
+ .conn{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line2);font-size:12.5px}
+ .conn:first-of-type{border-top:0}
+ .conn .dir{font:10.5px var(--mono);color:var(--faint);width:28px}
+ .conn .verb{margin-left:auto;color:var(--muted);font-size:12px}
+ .acts{display:flex;gap:8px;margin-top:16px}
+ .acts .btn{flex:1;justify-content:center}
+ .btn.ok{background:var(--green-soft);border-color:#bfe3cc;color:#17713e;font-weight:600}
+ .list .row{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:7px;font-size:12.5px}
+ .list .row:hover{background:#f6f5f1}
+ .list .row.on{background:var(--violet-soft)}
+ .list .row .t{margin-left:auto;font:10.5px var(--mono);color:var(--faint)}
+ /* Doppel layout vs stock Mermaid render */
+ .mm{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:70px 40px;background:#fff}
+ body[data-view=mermaid] .mm{display:flex}
+ body[data-view=mermaid] #stage{display:none}
+ body[data-view=mermaid] .dop-only{opacity:.35;pointer-events:none}
+ .mmnote{font:12px Inter,"Segoe UI",sans-serif;color:#4b4f5b;background:#f3f1ff;border:1px solid #ddd6ff;padding:5px 14px;border-radius:20px}
+ .mmout{max-width:100%;max-height:100%;overflow:auto;font:13px Inter,"Segoe UI",sans-serif;color:#6c6f78}
+ .mmout svg{max-width:100%;height:auto}
+</style></head><body data-view="doppel">
+
+<div class="variant"><b>Option A · Studio</b><span>Calm light workspace — grouped controls, one clear primary action, an inspector that explains the selection</span><span class="sp"></span>
+ <a class="on" href="ui-a-studio.html">A Studio</a><a href="ui-b-midnight.html">B Midnight</a><a href="ui-c-review.html">C Review flow</a></div>
+
+<header class="top">
+ <div class="brand"><span class="logo">D</span>Doppel</div>
+ <div class="crumbs"><span>this project</span><i>/</i><span>architecture</span><i>/</i><b>proposals.md</b><span class="chip review">6 to review</span></div>
+ <div class="sp"></div>
+<div class="seg" title="Doppel layout: drag to reposition. Stock Mermaid: exactly what any Mermaid viewer draws."><button class="on" data-show="doppel">✥ Doppel layout</button><button data-show="mermaid">≋ Stock Mermaid</button></div>
+ <button class="btn" title="Show the last-approved architecture beside this proposal">⇆ Compare</button>
+ <span class="field dop-only">Links <span class="seg"><button class="on">Curved</button><button>Elbow</button></span></span>
+ <label class="switch dop-only"><span class="track"></span>Bus</label>
+ <span class="divider"></span>
+ <button class="btn">⟳</button>
+ <button class="btn">✦ Generate code</button>
+ <button class="btn primary">Approve <span class="n">6</span></button>
+</header>
+
+<div class="app">
+ <nav class="left">
+  <div class="search">⌕ <span>Search diagrams</span><kbd>Ctrl K</kbd></div>
+  <div class="target"><div class="l">Approve writes to</div><div class="p"><span>architecture/plant-watering.md</span><a href="#">change</a></div></div>
+  <div class="tree">
+   <div class="sec">Under review</div>
+   <div class="item on"><span class="gl pr">P</span>proposals<span class="badge">6</span></div>
+   <div class="sec">Structure <span>3</span></div>
+   <div class="item"><span class="gl st">ST</span>plant-watering</div>
+   <div class="item"><span class="gl st">ST</span>order-platform</div>
+   <div class="item"><span class="gl st">ST</span>order-platform-grouped</div>
+   <div class="sec">Behaviour <span>8</span></div>
+   <div class="item"><span class="gl ac">AC</span>forecast-fallback</div>
+   <div class="item"><span class="gl ac">AC</span>schedule-trigger-decision</div>
+   <div class="item"><span class="gl ac">AC</span>skip-watering-decision</div>
+   <div class="item"><span class="gl sm">SM</span>pump-driver</div>
+   <div class="item"><span class="gl sm">SM</span>scheduler</div>
+   <div class="item"><span class="gl sq">SQ</span>pump-safety-cutoff</div>
+   <div class="item"><span class="gl sq">SQ</span>skip-watering-on-rain</div>
+   <div class="item"><span class="gl sq">SQ</span>water-on-schedule</div>
+  </div>
+  <div class="legend">
+   <span><i class="dot" style="background:var(--green)"></i>approved</span>
+   <span><i class="dot" style="background:#3466d6"></i>generated</span>
+   <span><i class="dot" style="background:var(--amber)"></i>stale</span>
+   <span><i class="dot" style="background:var(--violet)"></i>under review</span>
+  </div>
+ </nav>
+
+ <section class="centre">
+  <div class="tabs"><div class="tab on">proposals <span class="x">×</span></div><div class="tab">plant-watering</div></div>
+  <div class="canvas" id="canvas">
+   <div class="stage" id="stage">
+    <svg viewBox="0 0 1010 440" width="1010" height="440" font-family="'Segoe UI',Inter,sans-serif">
+     <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1L9,5L0,9z" fill="#7a4bd6"/></marker></defs>
+     <g fill="none" stroke="#7a4bd6" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar)">
+      <path d="M216,96 L398,96"/><path d="M216,276 L398,276"/><path d="M478,250 L478,124"/>
+      <path d="M556,266 C668,266 668,206 778,206"/><path d="M556,286 C668,286 668,346 778,346"/>
+     </g>
+     <path d="M478,302 L478,330" stroke="#c9b458" stroke-dasharray="2 3" fill="none"/>
+     <g font-size="10.5" fill="#3a3550" text-anchor="middle" stroke="#f5f3ec" stroke-width="4" paint-order="stroke">
+      <text x="307" y="89">publishes</text><text x="307" y="269">triggers</text><text x="498" y="190">reads</text>
+      <text x="668" y="226">commands</text><text x="700" y="345">asks about rain</text>
+     </g>
+     <g stroke="#7a4bd6" stroke-width="1.5" stroke-dasharray="5 4" fill="#fff">
+      <rect x="60" y="70" width="156" height="52" rx="4"/><rect x="400" y="70" width="156" height="52" rx="12" fill="#eef5fb"/>
+      <rect x="60" y="250" width="156" height="52" rx="4"/><rect x="400" y="250" width="156" height="52" rx="4"/>
+      <rect x="780" y="180" width="156" height="52" rx="4"/><rect x="780" y="320" width="156" height="52" rx="4"/>
+     </g>
+     <rect x="395" y="245" width="166" height="62" rx="7" fill="none" stroke="#ff7a1a" stroke-width="2" opacity=".85"/>
+     <g font-size="8" fill="#8a80a8">
+      <text x="68" y="83">«component»</text><text x="408" y="83">«interface»</text><text x="68" y="263">«component»</text>
+      <text x="408" y="263">«component»</text><text x="788" y="193">«component»</text><text x="788" y="333">«component»</text>
+     </g>
+     <g font-size="8" fill="#3466d6" text-anchor="end">
+      <text x="208" y="83">R1</text><text x="208" y="263">R3</text><text x="548" y="263">R1 R2</text><text x="928" y="193">R2</text><text x="928" y="333">R8</text>
+     </g>
+     <g font-size="12" fill="#1f232c" text-anchor="middle">
+      <text x="138" y="102">MoistureSensor</text><text x="478" y="102">MoistureReading</text><text x="138" y="282">Scheduler</text>
+      <text x="478" y="282">WateringController</text><text x="858" y="212">PumpDriver</text><text x="858" y="352">RainForecast</text>
+     </g>
+     <rect x="300" y="330" width="356" height="24" fill="#fff6b8" stroke="#d9c45a"/>
+     <text x="310" y="346" font-size="10.5" fill="#3a3520">Decides when to water from moisture level and schedule.</text>
+    </svg>
+   </div>
+   <div class="mm" id="mm"><div class="mmnote">Stock Mermaid render: what GitHub or any Mermaid viewer shows. Switch to Doppel to drag and reposition.</div><div id="mmOut" class="mmout">Loading Mermaid…</div></div>
+   <div class="keys dop-only">
+    <span><i class="sw" style="border:1.5px dashed #7a4bd6"></i>proposed</span>
+    <span><i class="sw" style="border:1.5px solid var(--green)"></i>approved</span>
+    <span><i class="sw" style="border:1.5px dashed #7a4bd6;background:#eef5fb;border-radius:6px"></i>interface</span>
+    <span style="color:var(--faint)">drag to place · double-click to rename</span>
+   </div>
+   <div class="zoom"><button>−</button><span class="pct">100%</span><button>+</button><span class="div"></span><button>Fit</button><button class="dop-only">Arrange</button></div>
+  </div>
+  <div class="status"><span><b>6</b> elements</span><span><b>5</b> links</span><span><b>6</b> awaiting a decision</span><span class="sp"></span><span>Layout saved in this browser</span></div>
+ </section>
+
+ <aside class="right">
+  <div class="ptabs"><button class="on">Inspector</button><button>Source</button><button>History</button></div>
+  <div class="rbody">
+   <div class="card">
+    <h3>WateringController</h3>
+    <div class="sub">Component <span>·</span> <span class="pill">Proposed · new</span></div>
+    <div class="h">What it is</div>
+    <p class="desc">Decides when to water from moisture level and schedule.</p>
+    <div class="h">Requirements</div>
+    <div class="reqrow"><span class="req">R1</span>Keep soil moisture above the plant's threshold</div>
+    <div class="reqrow"><span class="req">R2</span>Never run the pump while rain is expected</div>
+    <div class="h">Connections</div>
+    <div class="conn"><span class="dir">in</span>Scheduler<span class="verb">triggers</span></div>
+    <div class="conn"><span class="dir">out</span>MoistureReading<span class="verb">reads</span></div>
+    <div class="conn"><span class="dir">out</span>PumpDriver<span class="verb">commands</span></div>
+    <div class="conn"><span class="dir">out</span>RainForecast<span class="verb">asks about rain</span></div>
+    <div class="acts"><button class="btn ok">✓ Accept</button><button class="btn">Reject</button><button class="btn">Edit</button></div>
+   </div>
+   <div class="h" style="margin-top:22px">All elements · 6</div>
+   <div class="list">
+    <div class="row"><span class="gl pr">C</span>MoistureSensor<span class="t">component</span></div>
+    <div class="row on"><span class="gl pr">C</span>WateringController<span class="t">component</span></div>
+    <div class="row"><span class="gl pr">C</span>PumpDriver<span class="t">component</span></div>
+    <div class="row"><span class="gl pr">C</span>Scheduler<span class="t">component</span></div>
+    <div class="row"><span class="gl" style="background:var(--cyan-soft);color:var(--cyan)">I</span>MoistureReading<span class="t">interface</span></div>
+    <div class="row"><span class="gl pr">C</span>RainForecast<span class="t">component</span></div>
+   </div>
+  </div>
+ </aside>
+</div>
+
+<script>
+ const c=document.getElementById('canvas'),s=document.getElementById('stage');
+ function fit(){const k=Math.min(1,(c.clientWidth-60)/1010,(c.clientHeight-110)/440);s.style.transform=`translate(-50%,-50%) scale(${k})`}
+ addEventListener('resize',fit);fit();
+</script>
+<script type="module">
+ const SRC=`flowchart LR
+  MoistureSensor -->|publishes| MoistureReading(["MoistureReading"])
+  Scheduler -->|triggers| WateringController
+  WateringController -->|reads| MoistureReading
+  WateringController -->|commands| PumpDriver
+  WateringController -->|asks about rain| RainForecast`;
+ const btns=document.querySelectorAll('[data-show]');
+ btns.forEach(b=>b.addEventListener('click',()=>{
+  document.body.dataset.view=b.dataset.show;
+  btns.forEach(x=>x.classList.toggle('on',x.dataset.show===b.dataset.show));
+ }));
+ try{
+  const {default:mermaid}=await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({startOnLoad:false,theme:'default'});
+  const {svg}=await mermaid.render('mmSvg',SRC);
+  document.getElementById('mmOut').innerHTML=svg;
+ }catch(e){document.getElementById('mmOut').textContent='Mermaid could not load (offline?). The real app would bundle it.'}
+</script>
+</body></html>

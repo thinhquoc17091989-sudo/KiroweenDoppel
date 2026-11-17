@@ -35,7 +35,7 @@
  * identically — a diagram that reshuffled itself between openings would make any visual
  * comparison with the approved version worthless.
  *
- * Idea borrowed from a prior in-house PlantUML editor's activity auto-layout, as an idea
+ * Idea borrowed from a prior in-house diagram editor's activity auto-layout, as an idea
  * only per the origin rule in steering/product.md; this implementation shares no code
  * with it. Pure geometry, no DOM: the drawing lives in src/ui/render-dynamic.ts.
  */
@@ -192,7 +192,7 @@ export function layoutFlow(nodes: FlowNode[], edges: ReadonlyArray<FlowEdge>, pi
   nodes.forEach((n, i) => addCell(rankOf(n.id), { ...n, dummy: false, order: i }));
 
   // A dummy id can never collide with a real one: real ids come from the dialect's
-  // kebab-case `' id:` comments, which cannot contain a NUL.
+  // kebab-case `%% id:` comments, which cannot contain a NUL.
   const chains = new Map<number, string[]>();
   live.forEach((e, ei) => {
     if (kindOf[ei] !== 'forward') return;

@@ -1,8 +1,8 @@
-import bundledSampleText from '../samples/plant-watering/proposals.puml?raw';
+import bundledSampleText from '../samples/plant-watering/proposals.md?raw';
 import { emptyModel, type Model } from './core/model.ts';
-import { parse, print } from './core/puml.ts';
+import { parse, print } from './core/mermaid.ts';
 import { arrangeAll, mergeLayout, type Layout } from './core/layout.ts';
-import { acceptAll, approvedOnly, refreshLinkStatus, rename, setDescription } from './core/review.ts';
+import { acceptAll, addElement, approvedOnly, overlay, rename, setDescription } from './core/review.ts';
 import { isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
 import { render } from './ui/render.ts';
@@ -18,20 +18,25 @@ const svgApproved = $('#canvasApproved') as unknown as SVGSVGElement;
 const inertHandlers = { onSelect() {}, onRename() {}, onDragStart() {} };
 
 /**
- * One file the reviewer can open. The proposals file is the only editable one — accept,
- * rename and reject all act on it. Approved architecture files are read-only here, because
- * editing them directly would bypass the review step this tool exists to provide.
+ * One diagram the reviewer can open. Every component diagram can be changed here: blocks
+ * moved, renamed, added, and whatever Kiro proposed for it laid over it. Nothing reaches the
+ * file on disk until Approve, so a change is tentative until a person says otherwise.
  */
 interface OpenFile {
-  name: string;   // path as the project sees it, e.g. "architecture/plant-watering.puml"
+  name: string;   // path as the project sees it, e.g. "architecture/plant-watering.md"
   label: string;  // what the tab and tree show
   model: Model;
   layout: Layout;
   /** True once the reviewer drags something. Positions are otherwise derived from the
-   *  .puml itself, so nothing needs storing — see persistLayout for why that matters. */
+   *  diagram itself, so nothing needs storing — see persistLayout for why that matters. */
   layoutDirty: boolean;
   editable: boolean;
-  kind: 'proposals' | 'approved';
+  /** The proposals file whose changes are laid over this diagram. Approving this diagram
+   *  settles them, so that file is emptied once this one is written. */
+  proposedBy?: string;
+  /** Nothing on disk yet: a proposal for a diagram that does not exist, shown where
+   *  Approve will write it. */
+  isNew?: boolean;
   /** Folder under architecture/; empty for a file sitting directly in it. */
   feature: string;
   /** static, or the dynamic view this file holds, read off the filename suffix. */
@@ -49,9 +54,18 @@ interface State {
   compareOn: boolean;
   source: string;
   routeStyle: RouteStyle;
+  /** Merge fans of plain links into bus lines. A view setting; the file is never affected. */
+  showBuses: boolean;
+  /** Doppel's own arrangement, or the file drawn by stock Mermaid exactly as any viewer would. */
+  view: 'doppel' | 'mermaid';
+  /** 1 fits the whole diagram in the pane; above that, part of it is off screen. */
+  zoom: number;
+  /** How far the view has been moved off the centre of the diagram, in diagram units. */
+  panX: number;
+  panY: number;
   /** Which of the two right-panel tabs is showing. Selecting an element always switches
    *  here to 'inspector', since that is the whole point of selecting something. */
-  rightTab: 'inspector' | 'puml';
+  rightTab: 'inspector' | 'source';
   filterText: string;
   filterStatus: StatusFilter;
   /** Group the tree by feature folder, or by literal path. Same files either way. */
@@ -65,18 +79,18 @@ interface State {
 
 type StatusFilter = 'all' | 'proposed' | 'modified' | 'approved';
 
-const state: State = { files: [], openTabs: [], activeName: null, selected: null, compareOn: false, source: 'loading…', routeStyle: 'free', rightTab: 'inspector', filterText: '', filterStatus: 'all',
+const state: State = { files: [], openTabs: [], activeName: null, selected: null, compareOn: false, source: 'loading…', routeStyle: 'elbow', showBuses: true, view: 'doppel', zoom: 1, panX: 0, panY: 0, rightTab: 'inspector', filterText: '', filterStatus: 'all',
   groupMode: 'feature', collapsed: new Set(), target: null, drift: {} };
 
 const active = (): OpenFile | undefined => state.files.find((f) => f.name === state.activeName);
 
-/** Everything in a proposals file is a pending decision, whatever the file itself says. */
-function asProposals(m: Model): Model {
-  return refreshLinkStatus({ ...m, elements: m.elements.map((e) => ({ ...e, status: 'proposed' as const })) });
-}
+/** What Kiro proposed, read from the proposals file. It is never a tab of its own: its
+ *  changes are shown inside the diagram they change. */
+interface Proposal { name: string; model: Model }
+let proposal: Proposal | null = null;
 
 /**
- * Layout is DERIVED from the .puml wherever it can be. `arrangeAll` lays a diagram out from
+ * Layout is DERIVED from the diagram wherever it can be. `arrangeAll` lays a diagram out from
  * its own elements and links, so a file nobody has dragged needs no layout data at all.
  *
  * Once a reviewer moves something by hand, that arrangement is worth keeping and worth
@@ -133,7 +147,7 @@ async function flushLayout(fileName: string, layout: Layout) {
 }
 
 function persistLayout(f: OpenFile) {
-  if (!f.layoutDirty) return; // untouched: derivable from the .puml, nothing to store
+  if (!f.layoutDirty) return; // untouched: derivable from the diagram, nothing to store
   saveLayoutFor(f.name, f.layout);
 }
 
@@ -151,29 +165,29 @@ function persistTarget(fileName: string, target: string) {
  * reviewer chose by hand, then the existing diagram of the same name wherever it already
  * lives, then a new file at the top level.
  *
- * The middle step is what stops a revision of `irrigation/irrigation.puml` from landing as
- * a second, top-level `irrigation.puml` — approving a revised diagram should replace the
+ * The middle step is what stops a revision of `irrigation/irrigation.md` from landing as
+ * a second, top-level `irrigation.md` — approving a revised diagram should replace the
  * one it revises, not fork it.
  */
-function pickTarget(files: OpenFile[], proposals: OpenFile): string {
+function pickTarget(files: OpenFile[], proposals: Proposal): string {
   const saved = savedTarget(proposals.name);
   const cleaned = saved ? normaliseTarget(saved) : null;
   if (cleaned) return cleaned;
 
   const stem = slug(proposals.model.title);
-  const existing = files.find((f) => f.kind === 'approved' && f.dialect === 'static' && f.label === stem);
+  const existing = files.find((f) => f.dialect === 'static' && f.label === stem);
   return existing ? archPath(existing.name).rel : defaultTarget(proposals.model.title);
 }
 
-function toFile(name: string, text: string, kind: OpenFile['kind']): OpenFile {
-  const parsed = parse(text);
-  const model = kind === 'proposals' ? asProposals(parsed) : parsed;
+function toFile(name: string, text: string): OpenFile {
+  const info = archPath(name);
+  const dialect = info.dialect;
+  // Only a static file is a component diagram. Read as one, a sequence's `participant` and
+  // every activity step come back as "components" awaiting review, which then fills the
+  // inspector with them and offers to Approve a file that has nothing to approve.
+  const model = dialect === 'static' ? parse(text) : emptyModel();
   const saved = savedLayout(name);
   const hadSaved = Object.keys(saved).length > 0;
-  // A proposals file is not part of the architecture hierarchy, so it is not classified
-  // by it: it has no feature folder and is always the static view under review.
-  const info = archPath(name);
-  const dialect = kind === 'proposals' ? 'static' : info.dialect;
   // A dynamic view's saved positions are keyed by ITS node ids, which the static parser
   // above knows nothing about — `model` is empty for these files. Merging against it would
   // therefore throw away every saved position as an id that no longer exists, so the
@@ -183,19 +197,36 @@ function toFile(name: string, text: string, kind: OpenFile['kind']): OpenFile {
     : hadSaved ? mergeLayout(model, saved) : arrangeAll(model);
   return {
     name,
-    label: kind === 'proposals' ? (name.split('/').pop() ?? name).replace(/\.puml$/i, '') : info.label,
+    label: info.label,
     text,
-    feature: kind === 'proposals' ? '' : info.feature,
+    feature: info.feature,
     dialect,
     model,
     layout,
     layoutDirty: hadSaved,
-    // Reviewable because something in it is still undecided, not because of where it
-    // sits: the spec import writes a whole design into architecture/ as proposed, and that
-    // file is exactly what a reviewer is meant to work through.
-    editable: kind === 'proposals' || model.elements.some((e) => e.status !== 'approved'),
-    kind,
+    // Any component diagram can be changed; the change only lands when it is approved.
+    // A generated view's content comes from the code, so only its arrangement moves.
+    editable: dialect === 'static',
   };
+}
+
+/**
+ * Lays Kiro's proposal over the diagram it is for, so it is reviewed where it will live.
+ * A proposal for a diagram that does not exist yet becomes that diagram, marked new, in the
+ * place Approve will write it.
+ */
+function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
+  const name = `architecture/${target}`;
+  let host = files.find((f) => f.name === name);
+  if (!host) {
+    host = toFile(name, '');
+    host.model = { ...emptyModel(), title: p.model.title };
+    host.isNew = true;
+    files.push(host);
+  }
+  host.model = overlay(host.model, p.model);
+  host.layout = mergeLayout(host.model, host.layout);
+  host.proposedBy = p.name;
 }
 
 /**
@@ -207,7 +238,7 @@ function toFile(name: string, text: string, kind: OpenFile['kind']): OpenFile {
  * The page says which one it is: silently showing a sample while a reviewer believes they
  * are looking at their own project would be the worst failure available here.
  */
-async function loadProject(): Promise<{ files: OpenFile[]; source: string; drift: State['drift'] }> {
+async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: string; text: string } | null; source: string; drift: State['drift'] }> {
   try {
     const res = await fetch('/api/state');
     // A static host does not 404 this: it serves index.html with a 200 (SPA fallback), so
@@ -216,6 +247,7 @@ async function loadProject(): Promise<{ files: OpenFile[]; source: string; drift
     if (res.ok && isJson) {
       const data = await res.json() as {
         ok?: boolean;
+        project?: string;
         proposalsFile?: { name: string; text: string } | null;
         architectureFiles?: { name: string; text: string }[];
         entries?: { id: string; state: 'in-sync' | 'stale' | 'no-code' }[];
@@ -225,15 +257,17 @@ async function loadProject(): Promise<{ files: OpenFile[]; source: string; drift
         // Must land before toFile runs: that is where a file picks up its arrangement.
         projectLayouts = data.layouts ?? {};
         const files: OpenFile[] = [];
-        if (data.proposalsFile) files.push(toFile(data.proposalsFile.name, data.proposalsFile.text, 'proposals'));
         for (const a of data.architectureFiles ?? []) {
           if (!isApprovedArchitectureFile(a.name)) continue;
-          files.push(toFile(`architecture/${a.name}`, a.text, 'approved'));
+          files.push(toFile(`architecture/${a.name}`, a.text));
         }
-        const source = data.proposalsFile?.name ?? (files.length ? 'approved architecture only' : 'nothing in this project yet');
+        // What this names is the PROJECT, not the open file. Naming the proposals file here
+        // read as though the canvas were showing it, which contradicted the tab and the
+        // status bar whenever an architecture file was open.
+        const source = data.project ?? 'this project';
         const drift: State['drift'] = {};
         for (const e of data.entries ?? []) drift[e.id] = e.state;
-        return { files, source, drift };
+        return { files, proposals: data.proposalsFile ?? null, source, drift };
       }
     }
   } catch {
@@ -241,7 +275,8 @@ async function loadProject(): Promise<{ files: OpenFile[]; source: string; drift
   }
   projectLayouts = {};
   return {
-    files: [toFile('samples/plant-watering/proposals.puml', bundledSampleText, 'proposals')],
+    files: [],
+    proposals: { name: 'samples/plant-watering/proposals.md', text: bundledSampleText },
     source: 'bundled sample (no project server)',
     drift: {},
   };
@@ -274,6 +309,8 @@ function openFile(name: string) {
   state.filterText = '';
   state.filterStatus = 'all';
   ($('#filterText') as HTMLInputElement).value = '';
+  // A zoom belongs to the diagram it was set on, so a new file opens showing all of itself.
+  resetView();
   draw();
 }
 
@@ -295,7 +332,7 @@ const featureTitle = (feature: string) => feature ? feature.charAt(0).toUpperCas
 /** The dot carries the file's state and nothing else; the tag beside the name carries the
  *  dialect. One job per mark, so a healthy row never says the same thing twice. */
 function statusClass(f: OpenFile): string {
-  if (f.kind === 'proposals') return 'prop';
+  if (pendingCount(f.model)) return 'prop';
   if (isStale(f)) return 'stale';
   return f.dialect === 'static' ? 'app' : 'gen';
 }
@@ -313,10 +350,10 @@ function treeRow(f: OpenFile): HTMLButtonElement {
   b.append(ic, nm);
 
   const tag = document.createElement('span');
-  if (f.kind === 'proposals') {
-    const pending = f.model.elements.filter((e) => e.status !== 'approved').length;
+  const pending = pendingCount(f.model);
+  if (pending) {
     tag.className = 'tag pending';
-    tag.textContent = pending ? `${pending} pending` : 'reviewed';
+    tag.textContent = f.isNew ? `new · ${pending}` : `${pending} pending`;
   } else {
     tag.className = 'kindTag';
     tag.textContent = f.dialect;
@@ -327,22 +364,6 @@ function treeRow(f: OpenFile): HTMLButtonElement {
   return b;
 }
 
-/** The row for a destination that has no file yet, so where Approve lands is visible
- *  before it exists rather than appearing out of nowhere after the first write. */
-function ghostRow(target: string): HTMLDivElement {
-  const g = document.createElement('div');
-  g.className = 'ghostRow';
-  g.title = `architecture/${target}`;
-  const nm = document.createElement('span');
-  nm.className = 'nm';
-  nm.textContent = archPath(target).label;
-  const tag = document.createElement('span');
-  tag.className = 'tag writing';
-  tag.textContent = 'writing here';
-  g.append(nm, tag);
-  return g;
-}
-
 /**
  * Everything the tree draws from, as one short string. draw() runs on every selection,
  * drag and filter keystroke, and the tree is identical across almost all of them — so it
@@ -350,8 +371,7 @@ function ghostRow(target: string): HTMLDivElement {
  */
 function treeSignature(): string {
   const files = state.files.map((f) => {
-    const pending = f.kind === 'proposals' ? f.model.elements.filter((e) => e.status !== 'approved').length : 0;
-    return `${f.name}|${f.kind}|${f.label}|${f.feature}|${f.dialect}|${pending}|${isStale(f) ? 1 : 0}`;
+    return `${f.name}|${f.isNew ? 1 : 0}|${f.label}|${f.feature}|${f.dialect}|${pendingCount(f.model)}|${isStale(f) ? 1 : 0}`;
   });
   return [state.activeName, state.groupMode, state.target, [...state.collapsed].sort().join(','), ...files].join('\n');
 }
@@ -370,8 +390,10 @@ function drawTree() {
     btn.classList.toggle('on', btn.dataset['mode'] === state.groupMode);
   }
 
-  const approved = state.files.filter((f) => f.kind === 'approved');
-  const proposals = state.files.filter((f) => f.kind === 'proposals');
+  // Every file is grouped the same way. There is no separate "under review" shelf any
+  // more: a diagram is reviewed where it lives, and its own elements say whether anyone
+  // has approved them, so a second place to look was just somewhere to forget to look.
+  const approved = state.files;
 
   // Feature mode groups by the folder under architecture/; folder mode shows the literal
   // containing directory. The same files, read two ways.
@@ -386,14 +408,7 @@ function drawTree() {
     groups.get(k)!.push(f);
   }
 
-  const target = state.target;
-  const targetExists = target !== null && approved.some((f) => f.name === `architecture/${target}`);
-  const targetGroup = target === null ? null : state.groupMode === 'feature'
-    ? featureTitle(archPath(target).feature)
-    : (`architecture/${target}`.split('/').slice(0, -1).join('/') || 'architecture');
-  if (targetGroup !== null && !targetExists && !groups.has(targetGroup)) groups.set(targetGroup, []);
-
-  const section = (title: string, files: OpenFile[], extra?: HTMLElement) => {
+  const section = (title: string, files: OpenFile[]) => {
     const collapsed = state.collapsed.has(title);
     const head = document.createElement('button');
     head.className = `treeGroup${collapsed ? ' closed' : ''}`;
@@ -414,7 +429,7 @@ function drawTree() {
     }
     const ct = document.createElement('span');
     ct.className = 'ct';
-    ct.textContent = String(files.length + (extra ? 1 : 0));
+    ct.textContent = String(files.length);
     head.append(ct);
     head.addEventListener('click', () => {
       if (collapsed) state.collapsed.delete(title); else state.collapsed.add(title);
@@ -423,11 +438,10 @@ function drawTree() {
     body.append(head);
     if (collapsed) return;
     for (const f of files) body.append(treeRow(f));
-    if (extra) body.append(extra);
   };
 
   for (const [title, files] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
-    section(title, files, title === targetGroup && !targetExists ? ghostRow(target!) : undefined);
+    section(title, files);
   }
   if (!groups.size) {
     const e = document.createElement('div');
@@ -436,24 +450,14 @@ function drawTree() {
     body.append(e);
   }
 
-  section('Under review', proposals);
-  if (!proposals.length) {
-    const e = document.createElement('div');
-    e.className = 'treeEmpty';
-    e.textContent = 'no proposals file';
-    body.append(e);
-  }
-
   drawCrumb();
 }
 
 /** The destination, spelled out as a path and clickable to change. */
-/** Where approving the file now open would write. An architecture file is approved in
- *  place; only a proposals file is copied to a chosen destination. */
+/** Where approving the file now open would write: always the diagram itself. */
 function approveTarget(): string | null {
   const f = active();
-  if (f?.kind === 'approved') return archPath(f.name).rel;
-  return state.target;
+  return f?.editable ? archPath(f.name).rel : null;
 }
 
 function drawCrumb() {
@@ -461,8 +465,9 @@ function drawCrumb() {
   const btn = $('#crumbPath');
   const target = approveTarget();
   const f = active();
-  bar.hidden = !f?.editable || target === null;
-  if (!f?.editable || target === null) return;
+  const show = !!f?.editable && target !== null && (f.isNew || pendingCount(f.model) > 0);
+  bar.hidden = !show;
+  if (!show) return;
 
   btn.replaceChildren();
   ['architecture', ...target.split('/')].forEach((part, i) => {
@@ -479,22 +484,25 @@ function drawCrumb() {
   });
 }
 
-/** Changing the destination by hand. Anything that would climb out of architecture/,
- *  overwrite a proposals file, or not be a diagram is refused, not quietly corrected. */
+/** Changing the destination by hand. Only a diagram that does not exist yet has one to
+ *  choose; anything else is approved where it already is. Anything that would climb out of
+ *  architecture/, overwrite a proposals file, or not be a diagram is refused. */
 function editTarget() {
-  const f = state.files.find((x) => x.kind === 'proposals');
-  // An architecture file is approved where it already is, so there is no destination to pick.
-  if (active()?.kind === 'approved') { toast('this file is approved in place'); return; }
-  if (!f || state.target === null) return;
+  const host = active();
+  if (!host?.isNew || !proposal || state.target === null) { toast('this file is approved in place'); return; }
   const input = window.prompt(
-    'Where should Approve write, relative to architecture/?\n\nUse a folder to group a feature, e.g. irrigation/irrigation.puml',
+    'Where should Approve write, relative to architecture/?\n\nUse a folder to group a feature, e.g. irrigation/irrigation.md',
     state.target);
   if (input === null) return;
   const next = normaliseTarget(input);
-  if (!next) { toast('needs to be a .puml path inside architecture/'); return; }
+  if (!next) { toast('needs to be a .md path inside architecture/'); return; }
+  // Move the proposal: the diagram it was going to create goes, and it lands on the new one.
+  state.files = state.files.filter((x) => x !== host);
+  state.openTabs = state.openTabs.filter((n) => n !== host.name);
   state.target = next;
-  persistTarget(f.name, next);
-  draw();
+  persistTarget(proposal.name, next);
+  carryProposal(state.files, proposal, next);
+  openFile(`architecture/${next}`);
   toast(`approve will write architecture/${next}`);
 }
 
@@ -504,7 +512,7 @@ let lastTabsSig: string | null = null;
 function drawTabs() {
   const sig = [state.activeName, ...state.openTabs.map((n) => {
     const f = state.files.find((x) => x.name === n);
-    return `${n}|${f?.kind ?? ''}|${f?.label ?? ''}`;
+    return `${n}|${f && pendingCount(f.model) ? 1 : 0}|${f?.label ?? ''}`;
   })].join('\n');
   if (sig === lastTabsSig) return;
   lastTabsSig = sig;
@@ -516,7 +524,7 @@ function drawTabs() {
     if (!f) continue;
     const tab = document.createElement('button');
     tab.className = `tab${name === state.activeName ? ' on' : ''}`;
-    tab.innerHTML = `<i class="ic ${f.kind === 'proposals' ? 'editing' : 'approved'}"></i><span></span><span class="x">×</span>`;
+    tab.innerHTML = `<i class="ic ${pendingCount(f.model) ? 'editing' : 'approved'}"></i><span></span><span class="x">×</span>`;
     (tab.querySelector('span') as HTMLElement).textContent = f.label;
     tab.addEventListener('click', () => openFile(name));
     (tab.querySelector('.x') as HTMLElement).addEventListener('click', (ev) => { ev.stopPropagation(); closeTab(name); });
@@ -773,11 +781,11 @@ function draw() {
     // on an approved file is changing it: renaming and dragging would edit architecture
     // that is only supposed to change by going through a review.
     svg.classList.toggle('readonly', !f.editable);
-    render(svg, m, f.layout, state.selected,
+    fitted = render(svg, m, f.layout, state.selected,
       f.editable
         ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart }
         : { onSelect, onRename() {}, onDragStart() {} },
-      state.routeStyle);
+      state.routeStyle, state.showBuses, viewOf());
   }
 
   $('#readonlyNote').hidden = !f || f.editable || f.dialect !== 'static';
@@ -789,9 +797,9 @@ function draw() {
     : 'click a block to inspect · read-only';
 
   $('#tabInspector').classList.toggle('on', state.rightTab === 'inspector');
-  $('#tabPuml').classList.toggle('on', state.rightTab === 'puml');
+  $('#tabSource').classList.toggle('on', state.rightTab === 'source');
   $('#inspectorBody').hidden = state.rightTab !== 'inspector';
-  $('#pumlBody').hidden = state.rightTab !== 'puml';
+  $('#sourceBody').hidden = state.rightTab !== 'source';
 
   const selectedEl = state.selected ? m.elements.find((e) => e.id === state.selected) : undefined;
   // Searching and filtering only make sense against the list, so the bar goes with it.
@@ -818,8 +826,8 @@ function draw() {
     drawList();
   }
   // Serialising the whole model is wasted on a tab nobody is looking at. Switching to the
-  // PlantUML tab redraws, so it is always filled by the time it becomes visible.
-  if (state.rightTab === 'puml') $('#puml').textContent = !f ? '' : f.dialect === 'static' ? print(m) : f.text;
+  // Source tab redraws, so it is always filled by the time it becomes visible.
+  if (state.rightTab === 'source') $('#sourceText').textContent = !f ? '' : f.dialect === 'static' ? print(m) : f.text;
   $('#source').textContent = state.source;
 
   const pending = m.elements.filter((e) => e.status !== 'approved').length;
@@ -830,10 +838,11 @@ function draw() {
   $('#statFile').textContent = f ? `${f.name}${f.editable ? '' : ' (read-only)'}` : 'no file open';
 
   const approve = $('#btnApprove') as HTMLButtonElement;
-  approve.disabled = !f?.editable;
-  approve.title = state.target
-    ? `Approves everything still pending and writes it to architecture/${state.target}. Click the path in the sidebar to write somewhere else.`
-    : 'Open the proposals file to approve.';
+  approve.disabled = !f?.editable || !pending;
+  approve.title = !f?.editable ? 'Open a component diagram to approve changes to it.'
+    : pending ? `Accepts the ${pending} pending change(s) and saves ${f.name}.`
+    : 'Nothing to approve: this diagram has no pending changes.';
+  $('#btnAdd').hidden = !f?.editable;
 
   // Saying how much there is to generate stops an agent run being spent on nothing.
   const pendingGen = needsCode();
@@ -853,6 +862,94 @@ function draw() {
 
   // Layout is still per-browser, so say so rather than implying the team shares it.
   $('#layoutFoot').textContent = 'Layout saved in this browser only';
+
+  $('#crumbFile').textContent = f ? f.name : 'no file open';
+  const waiting = f?.editable ? pending : 0;
+  $('#reviewChip').hidden = !waiting;
+  $('#reviewChip').textContent = `${waiting} to review`;
+  $('#approveCount').hidden = !waiting;
+  $('#approveCount').textContent = String(waiting);
+  if (state.view === 'mermaid') void drawMermaid();
+}
+
+// ---------------------------------------------------------------- stock Mermaid view
+
+/** Mermaid is large and only this view needs it, so it loads the first time it is asked for. */
+let mermaidLib: Promise<typeof import('mermaid').default> | null = null;
+let mermaidSeq = 0;
+let lastMermaidSrc: string | null | undefined;
+
+/** The diagram as Mermaid itself would read it: the fenced block, not Doppel's model of it.
+ *  A static file is reprinted first so renames made here show up in this view too. */
+function mermaidSource(f: OpenFile): string | null {
+  const md = f.dialect === 'static' ? print(f.model) : f.text;
+  const fenced = /```mermaid[^\n]*\n([\s\S]*?)```/.exec(md);
+  return (fenced ? fenced[1]! : md).trim() || null;
+}
+
+async function drawMermaid(): Promise<void> {
+  const out = $('#mermaidOut');
+  const f = active();
+  const src = f ? mermaidSource(f) : null;
+  if (src === lastMermaidSrc) return;
+  lastMermaidSrc = src;
+  const seq = ++mermaidSeq;
+  if (!src) { out.textContent = f ? 'This file has no Mermaid diagram in it.' : 'Pick a file on the left.'; return; }
+  try {
+    mermaidLib ??= import('mermaid').then(({ default: mermaid }) => {
+      mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict', suppressErrorRendering: true });
+      return mermaid;
+    });
+    const { svg: drawn } = await (await mermaidLib).render(`doppelMermaid${seq}`, src);
+    if (seq === mermaidSeq) { out.innerHTML = drawn; mermaidFit(); }
+  } catch (err) {
+    if (seq === mermaidSeq) out.textContent = `Mermaid could not draw this file: ${(err as Error).message}`;
+  }
+}
+
+/** Zoom and pan for the Mermaid picture. It is Mermaid's finished drawing, so this moves the
+ *  picture as a whole rather than laying anything out again. 1 is fitted to the pane. */
+const mmView = { k: 1, x: 0, y: 0 };
+const MM_MIN = 0.5;
+const MM_MAX = 8;
+
+function showMermaidView(): void {
+  const drawn = $('#mermaidOut').querySelector('svg');
+  if (drawn) drawn.style.transform = `translate(${mmView.x}px, ${mmView.y}px) scale(${mmView.k})`;
+  $('#mmZoomPct').textContent = `${Math.round(mmView.k * 100)}%`;
+  $('#mmZoomOut').toggleAttribute('disabled', mmView.k <= MM_MIN + 0.001);
+  $('#mmZoomIn').toggleAttribute('disabled', mmView.k >= MM_MAX - 0.001);
+}
+
+/** Zooms about the pointer, or the middle of the pane, so what you aimed at stays put.
+ *  The svg is scaled from its top-left corner, which is what makes this arithmetic hold. */
+function mermaidZoom(next: number, at?: { clientX: number; clientY: number }): void {
+  const k = Math.max(MM_MIN, Math.min(MM_MAX, next));
+  const box = $('#mermaidOut').getBoundingClientRect();
+  const px = (at ? at.clientX : box.left + box.width / 2) - box.left;
+  const py = (at ? at.clientY : box.top + box.height / 2) - box.top;
+  mmView.x = px - (k / mmView.k) * (px - mmView.x);
+  mmView.y = py - (k / mmView.k) * (py - mmView.y);
+  mmView.k = k;
+  showMermaidView();
+}
+
+function mermaidFit(): void {
+  mmView.k = 1; mmView.x = 0; mmView.y = 0;
+  showMermaidView();
+}
+
+/** Layout controls only mean something in Doppel's view, so they stand down in Mermaid's. */
+function applyView(): void {
+  const mm = state.view === 'mermaid';
+  document.body.classList.toggle('mermaidView', mm);
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#viewMode button')) {
+    b.classList.toggle('on', b.dataset['view'] === state.view);
+  }
+  $('#paneProposal').hidden = mm;
+  $('#paneApproved').hidden = mm || !state.compareOn;
+  $('#paneMermaid').hidden = !mm;
+  draw();
 }
 
 function onSelect(id: string) { selectElement(id); }
@@ -987,8 +1084,8 @@ function onDragStart(id: string, ev: PointerEvent) {
       x: Math.round((origin.x + pt.x - pt0.x) / 8) * 8,
       y: Math.round((origin.y + pt.y - pt0.y) / 8) * 8,
     };
-    render(svg, f.model, f.layout, state.selected,
-      { onSelect, onRename: doRename, onDragStart, onNoteDragStart }, state.routeStyle);
+    fitted = render(svg, f.model, f.layout, state.selected,
+      { onSelect, onRename: doRename, onDragStart, onNoteDragStart }, state.routeStyle, state.showBuses, viewOf());
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
@@ -1031,8 +1128,8 @@ function onNoteDragStart(key: string, ev: PointerEvent) {
       x: Math.round((startX + pt.x - pt0.x) / 8) * 8,
       y: Math.round((startY + pt.y - pt0.y) / 8) * 8,
     };
-    render(svg, f.model, f.layout, state.selected,
-      { onSelect, onRename: doRename, onDragStart, onNoteDragStart }, state.routeStyle);
+    fitted = render(svg, f.model, f.layout, state.selected,
+      { onSelect, onRename: doRename, onDragStart, onNoteDragStart }, state.routeStyle, state.showBuses, viewOf());
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
@@ -1044,6 +1141,85 @@ function onNoteDragStart(key: string, ev: PointerEvent) {
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+}
+
+/**
+ * Zoom and pan.
+ *
+ * The canvas has always scaled the whole diagram to fit its pane, which is the right thing
+ * to show first and the wrong thing to be stuck with: subsystem bands make an architecture
+ * tall, and a tall diagram squeezed into a short pane puts every responsibility line below
+ * reading size. So 1 means fit — there is no reason to shrink further — and above that the
+ * view shows part of the diagram at a size a person can actually read.
+ *
+ * Pan is clamped to the fitted box, so the diagram can never be scrolled off into empty
+ * space with nothing on screen to navigate back by.
+ */
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 5;
+const ZOOM_STEP = 1.25;
+
+/** The box the last render fitted the diagram into; pan and zoom are measured against it. */
+let fitted: { x: number; y: number; w: number; h: number } | null = null;
+
+const viewOf = () => ({ zoom: state.zoom, panX: state.panX, panY: state.panY });
+
+/** Keeps the visible window inside the fitted box, so panning cannot lose the diagram. */
+function clampPan(): void {
+  if (!fitted) return;
+  const slackX = (fitted.w * (1 - 1 / state.zoom)) / 2;
+  const slackY = (fitted.h * (1 - 1 / state.zoom)) / 2;
+  state.panX = Math.max(-slackX, Math.min(slackX, state.panX));
+  state.panY = Math.max(-slackY, Math.min(slackY, state.panY));
+}
+
+function showZoom(): void {
+  $('#zoomPct').textContent = `${Math.round(state.zoom * 100)}%`;
+  $('#btnZoomOut').toggleAttribute('disabled', state.zoom <= ZOOM_MIN + 0.001);
+  $('#btnZoomIn').toggleAttribute('disabled', state.zoom >= ZOOM_MAX - 0.001);
+}
+
+/**
+ * Changes the zoom while keeping one point of the diagram under the pointer.
+ *
+ * Measuring the point before and after rather than working it out from the pane size is
+ * deliberate: the svg letterboxes its viewBox to preserve the aspect ratio, so the mapping
+ * from pane to diagram has margins in it, and a calculation that ignores them drifts.
+ */
+function zoomTo(next: number, at?: { clientX: number; clientY: number }): void {
+  const want = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next));
+  if (want === state.zoom) return;
+  const before = at ? clientToSvg(at.clientX, at.clientY) : null;
+  state.zoom = want;
+  clampPan();
+  redrawCanvasOnly();
+  if (before && at) {
+    const after = clientToSvg(at.clientX, at.clientY);
+    state.panX += before.x - after.x;
+    state.panY += before.y - after.y;
+    clampPan();
+    redrawCanvasOnly();
+  }
+  showZoom();
+}
+
+/** Redraws the diagram and nothing else: zooming does not change what is selected or open. */
+function redrawCanvasOnly(): void {
+  const f = active();
+  if (!f || f.dialect !== 'static') return;
+  fitted = render(svg, f.model, f.layout, state.selected,
+    f.editable
+      ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart }
+      : { onSelect, onRename() {}, onDragStart() {} },
+    state.routeStyle, state.showBuses, viewOf());
+}
+
+/** Back to showing everything, which is where every file starts. */
+function resetView(): void {
+  state.zoom = ZOOM_MIN;
+  state.panX = 0;
+  state.panY = 0;
+  showZoom();
 }
 
 function clientToSvg(cx: number, cy: number) {
@@ -1071,7 +1247,7 @@ async function getProjectDir(): Promise<FileSystemDirectoryHandle | null> {
 }
 
 async function loadApprovedArchitecture(dir: FileSystemDirectoryHandle): Promise<Model> {
-  const merged: Model = { title: 'architecture', elements: [], links: [], notes: [] };
+  const merged: Model = { title: 'architecture', elements: [], links: [], notes: [], groups: [] };
   let archDir: FileSystemDirectoryHandle;
   try {
     archDir = await dir.getDirectoryHandle('architecture');
@@ -1108,7 +1284,7 @@ async function refreshCompare() {
     return;
   }
   empty.style.display = 'none';
-  render(svgApproved, approved, arrangeAll(approved), null, inertHandlers, state.routeStyle);
+  render(svgApproved, approved, arrangeAll(approved), null, inertHandlers, state.routeStyle, state.showBuses);
 }
 
 async function writeFile(dir: FileSystemDirectoryHandle, name: string, content: string) {
@@ -1131,16 +1307,19 @@ function download(name: string, content: string) {
 const pendingCount = (m: Model) => m.elements.filter((e) => e.status !== 'approved').length;
 
 async function reloadProject(announce = true) {
-  const { files, source, drift } = await loadProject();
+  const { files, proposals, source, drift } = await loadProject();
+  // An emptied proposals file, or one with nothing in it yet, proposes nothing.
+  const read = proposals ? parse(proposals.text) : null;
+  proposal = read?.elements.length ? { name: proposals!.name, model: read } : null;
+  state.target = proposal ? pickTarget(files, proposal) : null;
+  if (proposal && state.target) carryProposal(files, proposal, state.target);
   state.files = files;
   state.source = source;
   state.drift = drift;
-  // The write target follows the proposals file being reviewed.
-  const proposals = files.find((f) => f.kind === 'proposals');
-  state.target = proposals ? pickTarget(files, proposals) : null;
   state.openTabs = state.openTabs.filter((n) => files.some((f) => f.name === n));
   if (!state.activeName || !files.some((f) => f.name === state.activeName)) {
-    const first = files.find((f) => f.kind === 'proposals') ?? files[0];
+    // Open where the decisions are, if there are any.
+    const first = files.find((f) => f.proposedBy) ?? files[0];
     state.activeName = first?.name ?? null;
     if (first && !state.openTabs.includes(first.name)) state.openTabs.push(first.name);
   }
@@ -1183,7 +1362,7 @@ $('#btnDismissBanner').addEventListener('click', () => { $('#proposalBanner').hi
 $('#btnReset').addEventListener('click', () => void reloadProject());
 
 $('#tabInspector').addEventListener('click', () => { state.rightTab = 'inspector'; draw(); });
-$('#tabPuml').addEventListener('click', () => { state.rightTab = 'puml'; draw(); });
+$('#tabSource').addEventListener('click', () => { state.rightTab = 'source'; draw(); });
 
 $('#filterText').addEventListener('input', (ev) => {
   state.filterText = (ev.target as HTMLInputElement).value;
@@ -1205,13 +1384,114 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('#groupMode butto
   });
 }
 
-$('#btnRoute').addEventListener('click', () => {
-  state.routeStyle = state.routeStyle === 'free' ? 'elbow' : 'free';
-  $('#btnRoute').textContent = `Links: ${state.routeStyle}`;
-  $('#btnRoute').classList.toggle('on', state.routeStyle === 'elbow');
+$('#btnZoomIn').addEventListener('click', () => zoomTo(state.zoom * ZOOM_STEP));
+$('#btnZoomOut').addEventListener('click', () => zoomTo(state.zoom / ZOOM_STEP));
+$('#btnFit').addEventListener('click', () => { resetView(); redrawCanvasOnly(); });
+
+// The canvas pane does not scroll, so the wheel has nothing else to do here. `passive: false`
+// because the page would otherwise scroll behind the diagram on a trackpad.
+svg.addEventListener('wheel', (e: WheelEvent) => {
+  const f = active();
+  if (!f || f.dialect !== 'static') return;
+  e.preventDefault();
+  zoomTo(state.zoom * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), e);
+}, { passive: false });
+
+/**
+ * Dragging the background moves the view. A press that lands on a block is that block's
+ * drag, and never reaches here, so this is only ever the empty space between them.
+ */
+svg.addEventListener('pointerdown', (e: PointerEvent) => {
+  if (state.zoom <= ZOOM_MIN) return; // nothing is off screen, so there is nothing to pan to
+  if ((e.target as Element).closest('.node, .note')) return;
+  const f = active();
+  if (!f || f.dialect !== 'static') return;
+
+  // Where the pointer last was, in diagram units. It is re-read after each redraw rather
+  // than remembered from the press: the view has moved by then, and the clamp may have
+  // allowed less than was asked for, so only a fresh reading still agrees with the screen.
+  let last = clientToSvg(e.clientX, e.clientY);
+  svg.classList.add('panning');
+
+  const move = (ev: PointerEvent) => {
+    const at = clientToSvg(ev.clientX, ev.clientY);
+    state.panX += last.x - at.x;
+    state.panY += last.y - at.y;
+    clampPan();
+    redrawCanvasOnly();
+    last = clientToSvg(ev.clientX, ev.clientY);
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    svg.classList.remove('panning');
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+});
+
+$('#btnBus').addEventListener('click', () => {
+  state.showBuses = !state.showBuses;
+  $('#btnBus').classList.toggle('on', state.showBuses);
+  $('#btnBus').setAttribute('aria-checked', String(state.showBuses));
   draw();
   if (state.compareOn) void refreshCompare();
 });
+
+for (const btn of document.querySelectorAll<HTMLButtonElement>('#routeMode button')) {
+  btn.addEventListener('click', () => {
+    state.routeStyle = btn.dataset['route'] === 'free' ? 'free' : 'elbow';
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#routeMode button')) b.classList.toggle('on', b === btn);
+    draw();
+    if (state.compareOn) void refreshCompare();
+  });
+}
+
+for (const btn of document.querySelectorAll<HTMLButtonElement>('#viewMode button')) {
+  btn.addEventListener('click', () => {
+    state.view = btn.dataset['view'] === 'mermaid' ? 'mermaid' : 'doppel';
+    applyView();
+  });
+}
+
+$('#btnAdd').addEventListener('click', () => {
+  const f = active();
+  if (!f?.editable) { toast('elements can be added to a component diagram'); return; }
+  const name = window.prompt('Name of the new element', '');
+  if (!name?.trim()) return;
+  const before = new Set(f.model.elements.map((e) => e.id));
+  setModel(addElement(f.model, name));
+  const added = f.model.elements.find((e) => !before.has(e.id));
+  if (added) selectElement(added.id);
+  toast('added as proposed — Approve saves it to the file');
+});
+
+// The Mermaid view moves the same way the Doppel canvas does: wheel to zoom, drag to pan.
+const mmOut = $('#mermaidOut');
+mmOut.addEventListener('wheel', (e: WheelEvent) => {
+  e.preventDefault();
+  mermaidZoom(mmView.k * Math.exp(-e.deltaY * 0.0015), e);
+}, { passive: false });
+mmOut.addEventListener('pointerdown', (e: PointerEvent) => {
+  if (e.button !== 0) return;
+  const from = { x: e.clientX - mmView.x, y: e.clientY - mmView.y };
+  mmOut.setPointerCapture(e.pointerId);
+  mmOut.classList.add('panning');
+  const move = (ev: PointerEvent) => { mmView.x = ev.clientX - from.x; mmView.y = ev.clientY - from.y; showMermaidView(); };
+  const up = () => {
+    mmOut.classList.remove('panning');
+    mmOut.removeEventListener('pointermove', move);
+    mmOut.removeEventListener('pointerup', up);
+    mmOut.removeEventListener('pointercancel', up);
+  };
+  mmOut.addEventListener('pointermove', move);
+  mmOut.addEventListener('pointerup', up);
+  mmOut.addEventListener('pointercancel', up);
+});
+mmOut.addEventListener('dblclick', mermaidFit);
+$('#mmZoomIn').addEventListener('click', () => mermaidZoom(mmView.k * ZOOM_STEP));
+$('#mmZoomOut').addEventListener('click', () => mermaidZoom(mmView.k / ZOOM_STEP));
+$('#mmFit').addEventListener('click', mermaidFit);
 
 $('#btnArrange').addEventListener('click', () => {
   const dyn = active();
@@ -1226,7 +1506,7 @@ $('#btnArrange').addEventListener('click', () => {
   }
   const f = active();
   if (!f) return;
-  // Arrange re-derives everything from the .puml, including dropping any note a reviewer
+  // Arrange re-derives everything from the diagram, including dropping any note a reviewer
   // dragged -- leaving notes pinned beside boxes that have just moved looks broken.
   f.layout = arrangeAll(f.model);
   f.layoutDirty = true; // an explicit arrange is a choice worth keeping
@@ -1260,6 +1540,18 @@ async function writeViaServer(target: string, text: string): Promise<boolean> {
   }
 }
 
+/** Empties the proposals file once its changes are saved. Otherwise a proposal the reviewer
+ *  rejected would come back on the next load, laid over the file it was rejected from. */
+async function clearProposals(name: string): Promise<void> {
+  try {
+    await fetch('/api/proposals/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+  } catch { /* no server: nothing to clear */ }
+}
+
 /** Walks to a folder under the project, creating each level that is missing. The caller
  *  has already run the path through normaliseTarget, so no segment can be `..`. */
 async function dirFor(root: FileSystemDirectoryHandle, segments: string[]): Promise<FileSystemDirectoryHandle> {
@@ -1270,8 +1562,8 @@ async function dirFor(root: FileSystemDirectoryHandle, segments: string[]): Prom
 
 $('#btnApprove').addEventListener('click', async () => {
   const f = active();
-  if (!f?.editable) { toast('open the proposals file to approve'); return; }
-  if (!f.model.elements.length) { toast('nothing to approve — the diagram is empty'); return; }
+  if (!f?.editable) { toast('open a component diagram to approve'); return; }
+  if (!pendingCount(f.model)) { toast('nothing to approve — no pending changes'); return; }
 
   // One button: edit the diagram into the shape you want, then this accepts everything
   // still pending and writes it. setModel mutates the SAME OpenFile object `f` points at,
@@ -1280,22 +1572,19 @@ $('#btnApprove').addEventListener('click', async () => {
   const approved = approvedOnly(f.model);
 
   const text = print(approved);
-  // A file already under architecture/ is approved in place. Writing somewhere else would
-  // leave the reviewed copy behind as a second, stale version of the same design.
-  const target = f.kind === 'approved' ? archPath(f.name).rel : (state.target ?? defaultTarget(f.model.title));
+  // Approved in place: the diagram on screen is the file it saves.
+  const target = archPath(f.name).rel;
   const segments = target.split('/');
   const fileName = segments[segments.length - 1]!;
 
-  // The arrangement travels with the approval. Without this the approved file opens under
-  // a layout key of its own, finds nothing, and re-arranges itself from scratch -- so the
-  // diagram a reviewer carefully laid out comes back looking like a different drawing.
-  // Only a hand-arranged proposal has anything worth carrying; an untouched one is
-  // re-derivable by arrangeAll and is left to do exactly that.
-  if (f.layoutDirty) await flushLayout(`architecture/${target}`, f.layout);
+  // The arrangement is saved before the reload reads it back, so the diagram comes back
+  // exactly as it was laid out rather than re-arranged from scratch.
+  if (f.layoutDirty || f.isNew) await flushLayout(f.name, f.layout);
 
   // The project server already holds the project root, so when it is there it writes
   // straight into the hierarchy -- no folder picker, no permission prompt, any browser.
   if (await writeViaServer(target, text)) {
+    if (f.proposedBy) await clearProposals(f.proposedBy);
     toast(`wrote architecture/${target}`);
     await reloadProject(false); // the new file joins the tree where it was written
     if (state.compareOn) await refreshCompare();
@@ -1361,8 +1650,9 @@ function showRun(text: string, running: boolean) {
 function needsCode(): number {
   const ids = new Set<string>();
   for (const f of state.files) {
-    if (f.kind !== 'approved') continue;
     for (const e of f.model.elements) {
+      // A pending change has no approved design to build from yet.
+      if (e.status !== 'approved') continue;
       const d = state.drift[e.id];
       if (d === 'no-code' || d === 'stale') ids.add(e.id);
     }

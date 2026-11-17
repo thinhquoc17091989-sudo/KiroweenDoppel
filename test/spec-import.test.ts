@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { modelFromDesign, parseComponentsTable, parseMermaid, parseRequirements } from '../src/core/spec-import';
-import { parse, print } from '../src/core/puml';
+import { parse, print } from '../src/core/mermaid';
 
 const design = () => readFileSync('samples/spec-import/design.md', 'utf8');
 
@@ -120,7 +120,7 @@ describe('modelFromDesign', () => {
     }
   });
 
-  it('produces a proposal that survives a round trip through the .puml printer', () => {
+  it('produces a proposal that survives a round trip through the architecture printer', () => {
     // The import is only useful if Doppel can then read back what it wrote.
     const m = modelFromDesign(design(), 'reading-room');
     const reparsed = parse(print(m));

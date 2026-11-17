@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { modelFromDesign } from '../dist-node/core/spec-import.js';
-import { parse as parsePuml, print as printPuml } from '../dist-node/core/puml.js';
+import { parse as parseArch, print as printArch } from '../dist-node/core/mermaid.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -37,20 +37,20 @@ if (!model.elements.length) {
   process.exit(0);
 }
 
-const outPath = join(projectRoot, 'architecture', `${feature}.puml`);
+const outPath = join(projectRoot, 'architecture', `${feature}.md`);
 if (existsSync(outPath)) {
-  const existing = parsePuml(readFileSync(outPath, 'utf8'));
+  const existing = parseArch(readFileSync(outPath, 'utf8'));
   const decided = existing.elements.filter((e) => e.status !== 'proposed');
   if (decided.length) {
-    console.log(`import-design: architecture/${feature}.puml already has ${decided.length} approved element(s).`);
+    console.log(`import-design: architecture/${feature}.md already has ${decided.length} approved element(s).`);
     console.log('Leaving it alone so no decision is lost. Re-import by hand if you want to start over.');
     process.exit(0);
   }
 }
 
 mkdirSync(dirname(outPath), { recursive: true });
-writeFileSync(outPath, printPuml(model), 'utf8');
-console.log(`import-design: wrote architecture/${feature}.puml — ${model.elements.length} element(s), all proposed.`);
+writeFileSync(outPath, printArch(model), 'utf8');
+console.log(`import-design: wrote architecture/${feature}.md — ${model.elements.length} element(s), all proposed.`);
 
 // Opening the page is a convenience: if it fails, the file is still written and the next
 // `doppel` run shows it. So this never decides whether the import succeeded.

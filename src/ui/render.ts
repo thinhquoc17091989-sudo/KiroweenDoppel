@@ -15,6 +15,7 @@
  *    the set of keys has actually changed.
  */
 import type { Model } from '../core/model.ts';
+import { bundled, buses, type Bus } from '../core/bus.ts';
 import { NODE_H_DESC, NOTE_GAP, nodeHeight, noteWidth, nodeWidth, type Layout, type Pos } from '../core/layout.ts';
 import { elbowRoute, freeRoute, toCurve, toPath, type Rect, type RouteStyle } from '../core/route.ts';
 
@@ -92,6 +93,10 @@ function wrapText(text: string, width: number, max: number): string[] {
   return lines;
 }
 
+/** Breathing room between a subsystem's frame and the blocks inside it, and for its name. */
+const FRAME_PAD = 18;
+const FRAME_TITLE = 22;
+
 interface Box { x: number; y: number; w: number; h: number }
 
 /**
@@ -101,10 +106,25 @@ interface Box { x: number; y: number; w: number; h: number }
  * minimum is drawn hard against the left edge of the canvas with all the empty space piled
  * up on its right. The same for a short one and the bottom.
  */
-export function fitBox(x: number, y: number, w: number, h: number, minW: number, minH: number): string {
+export function fitRect(x: number, y: number, w: number, h: number, minW: number, minH: number): Box {
   const fw = Math.max(minW, w), fh = Math.max(minH, h);
-  return `${x - (fw - w) / 2} ${y - (fh - h) / 2} ${fw} ${fh}`;
+  return { x: x - (fw - w) / 2, y: y - (fh - h) / 2, w: fw, h: fh };
 }
+
+export function fitBox(x: number, y: number, w: number, h: number, minW: number, minH: number): string {
+  const b = fitRect(x, y, w, h, minW, minH);
+  return `${b.x} ${b.y} ${b.w} ${b.h}`;
+}
+
+/**
+ * How much of the diagram to show, and from where.
+ *
+ * The svg has always scaled its whole content to fit the pane, which is the right default
+ * and the wrong only option: a grouped architecture is tall, and fitting a tall diagram into
+ * a short pane shrinks the words on every block past reading. Zoom divides the fitted box,
+ * and the pan moves its centre, both in diagram units so neither depends on the pane size.
+ */
+export interface View { zoom: number; panX: number; panY: number }
 
 function boxOf(m: Model, layout: Layout, id: string): Box | undefined {
   const e = m.elements.find((x) => x.id === id);
@@ -142,20 +162,28 @@ interface NodeParts {
   descLines: SVGTextElement[];
 }
 interface LinkParts { path: SVGPathElement; label?: SVGTextElement }
+interface FrameParts { rect: SVGRectElement; label: SVGTextElement }
+interface BusParts { trunk: SVGPathElement; stem: SVGPathElement; stubs: SVGPathElement[]; joints: SVGCircleElement[] }
 interface NoteParts { g: SVGGElement; line: SVGLineElement; rect: SVGRectElement; texts: SVGTextElement[] }
 
 interface RenderState {
+  gFrames: SVGGElement;
   gLinks: SVGGElement;
+  gBuses: SVGGElement;
   gNotes: SVGGElement;
   gNodes: SVGGElement;
   nodes: Map<string, NodeParts>;
   links: Map<string, LinkParts>;
   notes: Map<string, NoteParts>;
+  frames: Map<string, FrameParts>;
+  buses: Map<string, BusParts>;
   /** The latest handlers, read by listeners that were attached once at creation. */
   h: RenderHandlers;
   nodeOrder: string;
   linkOrder: string;
   noteOrder: string;
+  frameOrder: string;
+  busOrder: string;
 }
 
 const states = new WeakMap<SVGSVGElement, RenderState>();
@@ -168,13 +196,15 @@ function init(svg: SVGSVGElement, h: RenderHandlers): RenderState {
     mk.append(el('path', { d: 'M0,0 L10,5 L0,10 z', fill: color }));
     defs.append(mk);
   }
-  const gLinks = el('g'), gNotes = el('g'), gNodes = el('g');
-  svg.append(defs, gLinks, gNotes, gNodes);
+  // Frames go in first so they sit behind everything: a subsystem is the backdrop its
+  // members stand on, not something drawn over them.
+  const gFrames = el('g'), gLinks = el('g'), gBuses = el('g'), gNotes = el('g'), gNodes = el('g');
+  svg.append(defs, gFrames, gLinks, gBuses, gNotes, gNodes);
 
   const st: RenderState = {
-    gLinks, gNotes, gNodes,
-    nodes: new Map(), links: new Map(), notes: new Map(),
-    h, nodeOrder: '', linkOrder: '', noteOrder: '',
+    gFrames, gLinks, gBuses, gNotes, gNodes,
+    nodes: new Map(), links: new Map(), notes: new Map(), frames: new Map(), buses: new Map(),
+    h, nodeOrder: '', linkOrder: '', noteOrder: '', frameOrder: '', busOrder: '',
   };
   states.set(svg, st);
   return st;
@@ -192,7 +222,7 @@ function reconcile<T>(
   group: SVGGElement,
   map: Map<string, T>,
   seen: string[],
-  orderKey: 'nodeOrder' | 'linkOrder' | 'noteOrder',
+  orderKey: 'nodeOrder' | 'linkOrder' | 'noteOrder' | 'frameOrder' | 'busOrder',
   st: RenderState,
   nodesOf: (v: T) => (Element | undefined)[],
 ): void {
@@ -219,13 +249,15 @@ export function render(
   selected: string | null,
   h: RenderHandlers,
   style: RouteStyle = 'free',
-): void {
+  showBuses = true,
+  view?: View,
+): Box | null {
   // The cached state is only usable while the groups it holds are still IN this svg. The
   // dynamic renderer (render-dynamic.ts) clears the same element and draws its own content,
   // which leaves this map pointing at detached groups — reconciling into those puts every
   // node of the static diagram somewhere the document cannot see, so the canvas kept
   // showing whichever generated view was open last while the status bar, inspector and
-  // PlantUML tab all described the static file that had just been selected.
+  // Mermaid tab all described the static file that had just been selected.
   const cached = states.get(svg);
   const st = cached && cached.gNodes.parentNode === svg ? cached : init(svg, h);
   st.h = h; // listeners attached at creation always call through to the current handlers
@@ -237,8 +269,122 @@ export function render(
     if (b) boxById.set(e.id, b);
   }
 
+  // ---------------------------------------------------------------- subsystem frames
+  // Drawn from the boxes of the members, which is why the layout keeps a group's members
+  // together: a frame is a claim that everything inside it belongs to that subsystem.
+  const frameKeys: string[] = [];
+  m.groups.forEach((g) => {
+    const boxes = g.members.map((id) => boxById.get(id)).filter((b): b is Rect => !!b);
+    if (!boxes.length) return;
+    frameKeys.push(g.id);
+    const x = Math.min(...boxes.map((b) => b.x)) - FRAME_PAD;
+    const y = Math.min(...boxes.map((b) => b.y)) - FRAME_PAD - FRAME_TITLE;
+    const w = Math.max(...boxes.map((b) => b.x + b.w)) + FRAME_PAD - x;
+    const h = Math.max(...boxes.map((b) => b.y + b.h)) + FRAME_PAD - y;
+
+    let parts = st.frames.get(g.id);
+    if (!parts) {
+      parts = {
+        rect: el('rect', { class: 'frame', rx: 10, ry: 10 }),
+        label: el('text', { class: 'framelabel' }),
+      };
+      st.gFrames.append(parts.rect, parts.label);
+      st.frames.set(g.id, parts);
+    }
+    attr(parts.rect, 'x', x);
+    attr(parts.rect, 'y', y);
+    attr(parts.rect, 'width', w);
+    attr(parts.rect, 'height', h);
+    attr(parts.label, 'x', x + 12);
+    attr(parts.label, 'y', y + 18);
+    setText(parts.label, g.name);
+  });
+  reconcile(st.gFrames, st.frames, frameKeys, 'frameOrder', st, (v) => [v.rect, v.label]);
+
+  // ---------------------------------------------------------------- buses
+  // A fan of plain links across one gap becomes a trunk with a stub per peer. The model is
+  // not touched: these are the same links, drawn as the one thing they are.
+  const busList = showBuses ? buses(m, layout) : [];
+  const inBus = bundled(busList);
+
+  const busKeys: string[] = [];
+  busList.forEach((bus, n) => {
+    const hub = boxById.get(bus.hub);
+    const peers = bus.peers.map((id) => boxById.get(id)).filter((r): r is Rect => !!r);
+    if (!hub || peers.length !== bus.peers.length) return;
+    const key = `${bus.direction}:${bus.hub}:${n}`;
+    busKeys.push(key);
+    const cls = bus.proposed ? 'proposed' : 'approved';
+
+    let parts = st.buses.get(key);
+    if (!parts) {
+      parts = { trunk: el('path'), stem: el('path'), stubs: [], joints: [] };
+      st.gBuses.append(parts.trunk, parts.stem);
+      st.buses.set(key, parts);
+    }
+    while (parts.stubs.length > peers.length) parts.stubs.pop()!.remove();
+    while (parts.stubs.length < peers.length) {
+      const stub = el('path');
+      parts.stubs.push(stub);
+      st.gBuses.append(stub);
+    }
+    // One dot per place a line joins the trunk, plus one where the hub's own line does.
+    // Without them a bus is just some lines that happen to touch, and the thing a reader is
+    // supposed to see — that these connections travel together — is not drawn at all.
+    const joints = peers.length + 1;
+    while (parts.joints.length > joints) parts.joints.pop()!.remove();
+    while (parts.joints.length < joints) {
+      const dot = el('circle', { class: 'busjoint', r: 3.2 });
+      parts.joints.push(dot);
+      st.gBuses.append(dot);
+    }
+
+    // The trunk sits halfway across the gap the links cross; which side of the hub that is
+    // depends on the direction of the flow, since a link can also point back up it.
+    const rightwards = peers[0]!.x > hub.x;
+    const hubEdge = rightwards ? hub.x + hub.w : hub.x;
+    const peerEdge = rightwards ? Math.min(...peers.map((r) => r.x)) : Math.max(...peers.map((r) => r.x + r.w));
+    const trunkX = Math.round((hubEdge + peerEdge) / 2);
+    const midY = (r: Rect) => Math.round(r.y + r.h / 2);
+    const ys = [...peers.map(midY), midY(hub)];
+
+    attr(parts.trunk, 'd', `M${trunkX},${Math.min(...ys)} L${trunkX},${Math.max(...ys)}`);
+    attr(parts.trunk, 'class', `bus trunk ${cls}`);
+
+    // Arrowheads go on whichever end the links actually arrive at, so a bus reads the same
+    // way round as the lines it replaced.
+    const stemIn = bus.direction === 'in';
+    attr(parts.stem, 'd', stemIn
+      ? `M${trunkX},${midY(hub)} L${hubEdge},${midY(hub)}`
+      : `M${hubEdge},${midY(hub)} L${trunkX},${midY(hub)}`);
+    attr(parts.stem, 'class', `bus ${cls}`);
+    if (stemIn) attr(parts.stem, 'marker-end', `url(#arrow-${cls})`);
+    else parts.stem.removeAttribute('marker-end');
+
+    const dotAt = (dot: SVGCircleElement, cy: number) => {
+      attr(dot, 'cx', trunkX);
+      attr(dot, 'cy', cy);
+      attr(dot, 'class', `busjoint ${cls}`);
+    };
+    dotAt(parts.joints[0]!, midY(hub));
+
+    peers.forEach((r, j) => {
+      dotAt(parts!.joints[j + 1]!, midY(r));
+      const stub = parts!.stubs[j]!;
+      const edge = rightwards ? r.x : r.x + r.w;
+      attr(stub, 'd', stemIn
+        ? `M${edge},${midY(r)} L${trunkX},${midY(r)}`
+        : `M${trunkX},${midY(r)} L${edge},${midY(r)}`);
+      attr(stub, 'class', `bus ${cls}`);
+      if (stemIn) stub.removeAttribute('marker-end');
+      else attr(stub, 'marker-end', `url(#arrow-${cls})`);
+    });
+  });
+  reconcile(st.gBuses, st.buses, busKeys, 'busOrder', st, (v) => [v.trunk, v.stem, ...v.stubs, ...v.joints]);
+
   const linkKeys: string[] = [];
   m.links.forEach((l, i) => {
+    if (inBus.has(i)) return; // drawn as part of a trunk instead
     const a = boxById.get(l.from), b = boxById.get(l.to);
     if (!a || !b) return;
     const key = String(i);
@@ -301,7 +447,7 @@ export function render(
     if (!b) return;
     const w = noteWidth(n.lines), hh = 14 * n.lines.length + 12;
 
-    // Default position comes from the side the .puml declared; a dragged note overrides it.
+    // Default position comes from the side the .md declared; a dragged note overrides it.
     let x = b.x + b.w + NOTE_GAP, y = b.y + (b.h - hh) / 2;
     if (n.side === 'left') x = b.x - w - NOTE_GAP;
     if (n.side === 'top') { x = b.x + (b.w - w) / 2; y = b.y - hh - 24; }
@@ -418,9 +564,23 @@ export function render(
 
   // ---------------------------------------------------------------- viewBox
   const boxes = m.elements.map((e) => boxOf(m, layout, e.id)).filter((x): x is Box => !!x);
-  if (boxes.length) {
-    const minX = Math.min(...boxes.map((b) => b.x)) - 60, minY = Math.min(...boxes.map((b) => b.y)) - 60;
-    const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + 260, maxY = Math.max(...boxes.map((b) => b.y + b.h)) + 60;
-    attr(svg, 'viewBox', fitBox(minX, minY, maxX - minX, maxY - minY, 600, 400));
-  }
+  if (!boxes.length) return null;
+
+  // Frames stand outside the blocks they hold, so the extent has to include them or a
+  // subsystem's outline would be cropped at the edge of the canvas.
+  const pad = m.groups.length ? FRAME_PAD + FRAME_TITLE : 0;
+  const minX = Math.min(...boxes.map((b) => b.x)) - 60 - pad;
+  const minY = Math.min(...boxes.map((b) => b.y)) - 60 - pad;
+  const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + 260 + pad;
+  const maxY = Math.max(...boxes.map((b) => b.y + b.h)) + 60 + pad;
+  const fitted = fitRect(minX, minY, maxX - minX, maxY - minY, 600, 400);
+
+  const zoom = view?.zoom ?? 1;
+  const vw = fitted.w / zoom, vh = fitted.h / zoom;
+  const cx = fitted.x + fitted.w / 2 + (view?.panX ?? 0);
+  const cy = fitted.y + fitted.h / 2 + (view?.panY ?? 0);
+  attr(svg, 'viewBox', `${cx - vw / 2} ${cy - vh / 2} ${vw} ${vh}`);
+  // The fitted box is what zoom and pan are measured against, so the caller gets it back
+  // rather than having to work out the extent of the diagram a second time.
+  return fitted;
 }

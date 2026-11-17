@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Doppel clustering — The reviewer draws them</title>
+<style>
+ :root{--chrome:#15181f;--panel:#1d212b;--line:#2d3342;--muted:#9aa3b8;--accent:#ff7a1a;--paper:#f5f3ec;
+  --mono:ui-monospace,Consolas,monospace;--sans:-apple-system,"Segoe UI",Inter,Roboto,sans-serif}
+ *{box-sizing:border-box} body{margin:0;background:var(--chrome);color:#e6e9f0;font-family:var(--sans);line-height:1.6}
+ header{display:flex;align-items:center;gap:12px;padding:0 18px;height:54px;border-bottom:1px solid var(--line)}
+ .brand{font-weight:700;color:var(--accent)}
+ .tag{font:600 10px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:20px;background:rgba(255,122,26,.16);color:#ffb77a}
+ .wrap{display:flex;height:calc(100vh - 54px)}
+ aside{width:350px;flex:0 0 350px;border-right:1px solid var(--line);padding:20px;overflow:auto;background:var(--panel)}
+ aside h2{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px} aside h2:first-child{margin-top:0}
+ aside p{font-size:13.5px;margin:0 0 10px} ul{padding-left:18px;margin:0} li{font-size:13px;margin:5px 0} b{color:#ffb77a}
+ .who{border-left:3px solid var(--accent);background:#ff7a1a14;padding:10px 12px;border-radius:0 7px 7px 0;font-size:13px;margin-bottom:6px}
+ .canvas{flex:1;overflow:auto;background:var(--paper)}
+ .zoombar{position:sticky;top:0;z-index:5;display:flex;gap:6px;padding:8px 10px;background:#f5f3ecdd;border-bottom:1px solid #e6e2d6}
+ .zoombar button{font:600 12px var(--sans);padding:5px 11px;border:1px solid #cfc9b8;background:#fff;border-radius:6px;cursor:pointer;color:#1f232c}
+ .zoombar span{font:12px var(--mono);color:#6b7488;align-self:center;margin-left:6px}
+ svg{display:block}
+</style></head><body>
+<header><span class="brand">Doppel</span><span class="tag">variant 3</span><span style="color:var(--muted);font-size:12.5px">The reviewer draws them</span></header>
+<div class="wrap">
+ <aside>
+  <h2>Who decides the clusters</h2><div class="who"><b>The person reviewing.</b> Drag a lasso, name the group. It is stored beside the hand-placed positions, in <code>.doppel/layout/</code>.</div>
+  <h2>The idea</h2><p>Grouping is a judgement about what belongs together, which is the kind of thing a person is better at than either an agent or a rule. It goes where hand-placed positions already go, so it is shared with the team and survives a re-import.</p>
+  <h2>What it gives you</h2><ul><li>Always correct, because it is the mental model of the person reading it.</li><li>Survives the diagram changing: a new element simply arrives unfiled.</li><li>It needs no agreement from the agent, so an imported legacy design works the same.</li></ul>
+  <h2>Where it breaks</h2><p>Somebody has to do it, and nothing is grouped until they do. On a diagram nobody has touched it is exactly variant 2 with more steps, so it only makes sense layered on top of a rule that gives a decent starting point.</p>
+ </aside>
+ <div class="canvas">
+  <div class="zoombar">
+   <button onclick="z(0.1)">+</button><button onclick="z(-0.1)">&minus;</button>
+   <button onclick="fit()">Fit</button><button onclick="set(1)">100%</button><span id="pct">fit</span>
+  </div>
+  <svg id="art" width="1340" height="718" viewBox="0 0 1340 718" xmlns="http://www.w3.org/2000/svg">
+   <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0L10,5L0,10z" fill="#4a4f5c"/></marker></defs>
+   <rect x="36" y="64" width="374" height="256" rx="11" fill="#ffffff66" stroke="#1f6f4a" stroke-width="1.6"/>
+<text x="47" y="83" font-size="11" font-weight="700" fill="#1f6f4a">Shopfront  (drawn)</text>
+<rect x="436" y="64" width="194" height="328" rx="11" fill="#ffffff66" stroke="#1f6f4a" stroke-width="1.6"/>
+<text x="447" y="83" font-size="11" font-weight="700" fill="#1f6f4a">Browse  (drawn)</text>
+<rect x="656" y="64" width="374" height="328" rx="11" fill="#ffffff66" stroke="#1f6f4a" stroke-width="1.6"/>
+<text x="667" y="83" font-size="11" font-weight="700" fill="#1f6f4a">Buy  (drawn)</text>
+<rect x="36" y="422" width="374" height="256" rx="11" fill="#ffffff66" stroke="#1f6f4a" stroke-width="1.6"/>
+<text x="47" y="441" font-size="11" font-weight="700" fill="#1f6f4a">After the sale  (drawn)</text>
+<rect x="436" y="422" width="194" height="112" rx="11" fill="#ffffff66" stroke="#c0504d" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="447" y="441" font-size="11" font-weight="700" fill="#c0504d">not filed yet</text>
+<text x="620" y="441" font-size="9.5" text-anchor="end" fill="#c0504d">drag me somewhere</text>
+<path d="M130,152 L130,152 L130,166 L310,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M310,152 L310,152 L310,166 L310,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M130,224 L130,224 L130,166 L310,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M310,224 L310,224 L310,238 L130,238" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M394,195 L420,195 L420,123 L446,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M394,195 L420,195 L420,195 L446,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M394,195 L530,195 L530,123 L666,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M394,195 L620,195 L620,123 L846,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M394,195 L420,195 L420,481 L446,481" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M130,296 L130,296 L130,238 L310,238" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M530,152 L530,152 L530,310 L530,310" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M530,224 L530,224 L530,310 L530,310" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M530,152 L530,152 L530,238 L530,238" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M834,123 L640,123 L640,267 L446,267" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M834,123 L530,123 L530,267 L226,267" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M750,152 L750,152 L750,94 L930,94" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M530,296 L530,296 L530,310 L530,310" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M930,152 L930,152 L930,166 L750,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M930,152 L930,152 L930,238 L930,238" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M930,152 L930,152 L930,238 L750,238" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M930,152 L930,152 L930,166 L930,166" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M930,296 L930,296 L930,310 L930,310" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M930,296 L930,296 L930,310 L750,310" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M750,368 L750,368 L750,94 L930,94" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M834,267 L440,267 L440,481 L46,481" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M834,267 L530,267 L530,553 L226,553" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M130,510 L130,510 L130,452 L310,452" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M130,510 L130,510 L130,524 L130,524" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M214,481 L440,481 L440,195 L666,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M310,582 L310,582 L310,596 L130,596" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<path d="M394,553 L620,553 L620,195 L846,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,481 L640,481 L640,195 L666,195" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,481 L420,481 L420,481 L226,481" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,481 L530,481 L530,339 L446,339" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M214,195 L330,195 L330,481 L446,481" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M614,195 L420,195 L420,267 L226,267" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M834,123 L640,123 L640,123 L446,123" fill="none" stroke="#2a6fb8" stroke-width="1.7" marker-end="url(#ar)" opacity="0.8"/>
+<path d="M130,510 L130,510 L130,524 L310,524" fill="none" stroke="#4a4f5c" stroke-width="1.2" marker-end="url(#ar)" opacity="0.9"/>
+<g><rect x="46" y="94" width="168" height="58" rx="7" fill="#fffaf0" stroke="#b7791f" stroke-width="2"/><text x="53" y="108" font-size="9" fill="#7a7f8c">«ui»</text><text x="130" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Storefront</text><text x="130" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Browse, search and buy as a cu</text></g>
+<g><rect x="46" y="166" width="168" height="58" rx="7" fill="#fffaf0" stroke="#b7791f" stroke-width="2"/><text x="53" y="180" font-size="9" fill="#7a7f8c">«ui»</text><text x="130" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Admin console</text><text x="130" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Inspect orders and stock as st</text></g>
+<g><rect x="226" y="94" width="168" height="58" rx="7" fill="#fffaf0" stroke="#b7791f" stroke-width="2"/><text x="233" y="108" font-size="9" fill="#7a7f8c">«ui»</text><text x="310" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Mobile app</text><text x="310" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">The same journey on a phone</text></g>
+<g><rect x="226" y="166" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="233" y="180" font-size="9" fill="#7a7f8c">«component»</text><text x="310" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">API gateway</text><text x="310" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Route every call and enforce a</text></g>
+<g><rect x="46" y="238" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="53" y="252" font-size="9" fill="#7a7f8c">«component»</text><text x="130" y="272" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Auth service</text><text x="130" y="286" font-size="9.5" text-anchor="middle" fill="#5b6270">Issue and check sessions</text></g>
+<g><rect x="446" y="94" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="453" y="108" font-size="9" fill="#7a7f8c">«component»</text><text x="530" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Catalog service</text><text x="530" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Serve product detail and stock</text></g>
+<g><rect x="446" y="166" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="453" y="180" font-size="9" fill="#7a7f8c">«component»</text><text x="530" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Search service</text><text x="530" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Answer free text product queri</text></g>
+<g><rect x="666" y="94" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="673" y="108" font-size="9" fill="#7a7f8c">«component»</text><text x="750" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Cart service</text><text x="750" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Hold a basket until it is orde</text></g>
+<g><rect x="446" y="238" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="453" y="252" font-size="9" fill="#7a7f8c">«component»</text><text x="530" y="272" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Pricing service</text><text x="530" y="286" font-size="9.5" text-anchor="middle" fill="#5b6270">Work out price, tax and discou</text></g>
+<g><rect x="846" y="94" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="853" y="108" font-size="9" fill="#7a7f8c">«component»</text><text x="930" y="128" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Order service</text><text x="930" y="142" font-size="9.5" text-anchor="middle" fill="#5b6270">Own an order through its whole</text></g>
+<g><rect x="846" y="238" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="853" y="252" font-size="9" fill="#7a7f8c">«component»</text><text x="930" y="272" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Payment service</text><text x="930" y="286" font-size="9.5" text-anchor="middle" fill="#5b6270">Take money and record the resu</text></g>
+<g><rect x="46" y="452" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="53" y="466" font-size="9" fill="#7a7f8c">«component»</text><text x="130" y="486" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Fulfilment service</text><text x="130" y="500" font-size="9.5" text-anchor="middle" fill="#5b6270">Pick, pack and hand to a carri</text></g>
+<g><rect x="226" y="524" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="233" y="538" font-size="9" fill="#7a7f8c">«component»</text><text x="310" y="558" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Notification service</text><text x="310" y="572" font-size="9.5" text-anchor="middle" fill="#5b6270">Tell the customer what happene</text></g>
+<g><rect x="446" y="452" width="168" height="58" rx="7" fill="#ffffff" stroke="#7a4bd6" stroke-width="2"/><text x="453" y="466" font-size="9" fill="#7a7f8c">«component»</text><text x="530" y="486" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Reporting service</text><text x="530" y="500" font-size="9.5" text-anchor="middle" fill="#5b6270">Answer questions about past or</text></g>
+<g><rect x="666" y="238" width="168" height="58" rx="7" fill="#f3fbf6" stroke="#1f6f4a" stroke-width="2"/><text x="673" y="252" font-size="9" fill="#7a7f8c">«queue»</text><text x="750" y="272" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Order placed events</text><text x="750" y="286" font-size="9.5" text-anchor="middle" fill="#5b6270">Buffers orders awaiting fulfil</text></g>
+<g><rect x="666" y="310" width="168" height="58" rx="7" fill="#f3fbf6" stroke="#1f6f4a" stroke-width="2"/><text x="673" y="324" font-size="9" fill="#7a7f8c">«queue»</text><text x="750" y="344" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Payment events</text><text x="750" y="358" font-size="9.5" text-anchor="middle" fill="#5b6270">Carries payment results back</text></g>
+<g><rect x="446" y="310" width="168" height="58" rx="7" fill="#eef6ff" stroke="#2a6fb8" stroke-width="2"/><text x="453" y="324" font-size="9" fill="#7a7f8c">«store»</text><text x="530" y="344" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Catalog store</text><text x="530" y="358" font-size="9.5" text-anchor="middle" fill="#5b6270">Products, stock levels and pri</text></g>
+<g><rect x="666" y="166" width="168" height="58" rx="7" fill="#eef6ff" stroke="#2a6fb8" stroke-width="2"/><text x="673" y="180" font-size="9" fill="#7a7f8c">«store»</text><text x="750" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Order store</text><text x="750" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">Orders and their history</text></g>
+<g><rect x="226" y="238" width="168" height="58" rx="7" fill="#eef6ff" stroke="#2a6fb8" stroke-width="2"/><text x="233" y="252" font-size="9" fill="#7a7f8c">«store»</text><text x="310" y="272" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Session cache</text><text x="310" y="286" font-size="9.5" text-anchor="middle" fill="#5b6270">Sessions and in-flight baskets</text></g>
+<g><rect x="226" y="452" width="168" height="58" rx="7" fill="#eef6ff" stroke="#2a6fb8" stroke-width="2"/><text x="233" y="466" font-size="9" fill="#7a7f8c">«store»</text><text x="310" y="486" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Warehouse ledger</text><text x="310" y="500" font-size="9.5" text-anchor="middle" fill="#5b6270">What is physically where</text></g>
+<g><rect x="846" y="310" width="168" height="58" rx="7" fill="#f4f4f6" stroke="#8b93a7" stroke-width="2" stroke-dasharray="4 4"/><text x="853" y="324" font-size="9" fill="#7a7f8c">«external»</text><text x="930" y="344" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Payment provider</text><text x="930" y="358" font-size="9.5" text-anchor="middle" fill="#5b6270">The provider that moves the mo</text></g>
+<g><rect x="46" y="524" width="168" height="58" rx="7" fill="#f4f4f6" stroke="#8b93a7" stroke-width="2" stroke-dasharray="4 4"/><text x="53" y="538" font-size="9" fill="#7a7f8c">«external»</text><text x="130" y="558" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Carrier API</text><text x="130" y="572" font-size="9.5" text-anchor="middle" fill="#5b6270">The courier that ships the par</text></g>
+<g><rect x="46" y="596" width="168" height="58" rx="7" fill="#f4f4f6" stroke="#8b93a7" stroke-width="2" stroke-dasharray="4 4"/><text x="53" y="610" font-size="9" fill="#7a7f8c">«external»</text><text x="130" y="630" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Email provider</text><text x="130" y="644" font-size="9.5" text-anchor="middle" fill="#5b6270">Sends the mail we compose</text></g>
+<g><rect x="846" y="166" width="168" height="58" rx="15" fill="#ffffff" stroke="#2a6fb8" stroke-width="2"/><text x="853" y="180" font-size="9" fill="#7a7f8c">«interface»</text><text x="930" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#1f232c">Order snapshot</text><text x="930" y="214" font-size="9.5" text-anchor="middle" fill="#5b6270">The shape other services read </text></g>
+  </svg>
+ </div></div>
+<script>
+ const W=1340,H=718,el=document.getElementById('art'),pct=document.getElementById('pct');let s=1;
+ function set(v){s=Math.min(3,Math.max(0.2,v));el.setAttribute('width',W*s);el.setAttribute('height',H*s);pct.textContent=Math.round(s*100)+'%';}
+ function z(d){set(s+d);} function fit(){const b=el.parentElement.getBoundingClientRect();set(Math.min((b.width-24)/W,(b.height-60)/H));}
+ fit();addEventListener('resize',fit);
+</script></body></html>

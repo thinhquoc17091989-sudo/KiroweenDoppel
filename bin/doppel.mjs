@@ -30,7 +30,7 @@ import { spawn } from 'node:child_process';
 import { doppelDevApi } from '../dev/api-plugin.mjs';
 import { reportInit, runInit } from './init.mjs';
 import { modelFromDesign } from '../dist-node/core/spec-import.js';
-import { print as printPuml } from '../dist-node/core/puml.js';
+import { print as printArch } from '../dist-node/core/mermaid.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -49,7 +49,7 @@ if (process.argv[2] === 'import') {
   // never approved, because the whole point is that a person looks at it before code exists.
   const specArg = arg('--spec', process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : null);
   if (!specArg) {
-    console.log('Usage: doppel import <path-to-spec-folder-or-design.md> [--out proposals.puml]');
+    console.log('Usage: doppel import <path-to-spec-folder-or-design.md> [--out proposals.md]');
     console.log('       the spec folder is the one holding design.md, under .kiro/specs/<feature>/');
     process.exit(1);
   }
@@ -73,7 +73,7 @@ if (process.argv[2] === 'import') {
   // One file per feature, living where the architecture lives. Approving flips its
   // elements in place rather than copying them to a second file, so there is one artifact
   // to look at and one path to talk about.
-  const outRel = arg('--out', `architecture/${feature}.puml`);
+  const outRel = arg('--out', `architecture/${feature}.md`);
   const outPath = resolve(projectRoot, outRel);
   if (existsSync(outPath) && !process.argv.includes('--force')) {
     console.log(`${outRel} already exists. Re-run with --force to replace it, or pass --out <file>.`);
@@ -82,7 +82,7 @@ if (process.argv[2] === 'import') {
   }
 
   mkdirSync(dirname(outPath), { recursive: true });
-  writeFileSync(outPath, printPuml(model), 'utf8');
+  writeFileSync(outPath, printArch(model), 'utf8');
 
   const described = model.elements.filter((e) => e.desc).length;
   const withReq = model.elements.filter((e) => e.req.length).length;
@@ -120,9 +120,9 @@ if (!hasKiro) console.log('  note: no .kiro/ folder here yet — Kiro will not h
 // Nothing Doppel-shaped at all usually means the wrong folder rather than a new project,
 // and on Windows there is one way to land in the wrong folder without noticing: `cd` alone
 // does not change drive, so `cd C:\somewhere` typed at a U:\ prompt silently stays on U:\.
-const hasProposals = ['proposals.puml', 'doppel/proposals.puml'].some((p) => existsSync(resolve(projectRoot, p)));
+const hasProposals = ['proposals.md', 'doppel/proposals.md'].some((p) => existsSync(resolve(projectRoot, p)));
 if (!hasArch && !hasKiro && !hasProposals) {
-  console.log('\n  This folder has no architecture/, no .kiro/ and no proposals.puml.');
+  console.log('\n  This folder has no architecture/, no .kiro/ and no proposals.md.');
   console.log(`  If you meant somewhere else, check the path above: it is ${projectRoot}`);
   console.log('  On Windows, cd does not switch drive — use "cd /d C:\\path" to leave U:\\.');
 }

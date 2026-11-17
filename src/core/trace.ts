@@ -68,12 +68,16 @@ export function pathsFor(id: string): { codePath: string; testPath: string } {
  * Defined once here because five separate readers glob that folder (the dev API, the MCP
  * server, both mcp/ scripts and the review page) and they must agree exactly: anything they
  * accept is handed to Kiro as settled design via `.kiro/steering/architecture.md`, which
- * includes `architecture/*.puml` wholesale. A proposals file that slipped into that folder
+ * includes `architecture/*.md` wholesale. A proposals file that slipped into that folder
  * would be read as approved and double-count every element it shares with the real
  * architecture — observed for real before this guard existed.
  */
 export function isApprovedArchitectureFile(name: string): boolean {
-  return name.endsWith('.puml') && name.toLowerCase() !== 'proposals.puml';
+  // Markdown, because an architecture file should render for someone without Doppel.
+  // README and other notes are not architecture, so only files Doppel writes count: it
+  // writes every element table and every mermaid fence itself.
+  const lower = name.toLowerCase();
+  return lower.endsWith('.md') && lower !== 'proposals.md' && lower !== 'readme.md';
 }
 
 export function emptyTrace(): TraceFile {
@@ -109,7 +113,7 @@ export function removeRow(trace: TraceFile, id: string): TraceFile {
  * trace.json — 'no-code' when nothing was ever generated for it (a brand-new approval, or
  * trace.json has simply never been written), 'stale' when generated code exists but the
  * element's content has changed since, 'in-sync' otherwise. Interface elements, which
- * never get a test file by convention (see samples/plant-watering/proposals.puml), still
+ * never get a test file by convention (see samples/plant-watering/proposals.md), still
  * get a row and a state the same way; a missing testPath is not itself staleness.
  */
 /**

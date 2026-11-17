@@ -22,7 +22,7 @@ const MCP = '.kiro/settings/mcp.json';
 describe('doppel init, fresh project', () => {
   it('creates the files Kiro needs and a place for approvals to land', () => {
     runInit(project, PACKAGE_DIR);
-    for (const f of ['architecture', 'proposals.puml', '.kiro/steering/architecture.md',
+    for (const f of ['architecture', 'proposals.md', '.kiro/steering/architecture.md',
       '.kiro/hooks/on-architecture-change.json', '.kiro/hooks/drift-on-prompt.json', MCP]) {
       expect(existsSync(join(project, f)), `${f} should exist`).toBe(true);
     }
@@ -90,15 +90,15 @@ describe('cleanDemoContent', () => {
     mkdirSync(join(project, 'architecture'), { recursive: true });
     writeFileSync(join(project, 'src/moisture-sensor.ts'), 'demo');
     writeFileSync(join(project, 'src/my-own-code.ts'), 'mine');
-    writeFileSync(join(project, 'architecture/plant-watering.puml'), 'demo');
-    writeFileSync(join(project, 'architecture/my-system.puml'), 'mine');
+    writeFileSync(join(project, 'architecture/plant-watering.md'), 'demo');
+    writeFileSync(join(project, 'architecture/my-system.md'), 'mine');
 
     const removed = cleanDemoContent(project);
 
     expect(existsSync(join(project, 'src/moisture-sensor.ts'))).toBe(false);
-    expect(existsSync(join(project, 'architecture/plant-watering.puml'))).toBe(false);
+    expect(existsSync(join(project, 'architecture/plant-watering.md'))).toBe(false);
     expect(existsSync(join(project, 'src/my-own-code.ts')), 'must not touch the user\'s own code').toBe(true);
-    expect(existsSync(join(project, 'architecture/my-system.puml')), 'must not touch their architecture').toBe(true);
+    expect(existsSync(join(project, 'architecture/my-system.md')), 'must not touch their architecture').toBe(true);
     expect(removed).toContain('src/moisture-sensor.ts');
   });
 });
@@ -106,7 +106,7 @@ describe('cleanDemoContent', () => {
 describe('the steering it installs is valid for Kiro', () => {
   it('includes the architecture folder, never a file glob', () => {
     // Kiro's #[[file:...]] include takes one path and does NOT expand globs: a project
-    // scaffolded with "#[[file:architecture/*.puml]]" shows "1 problem" against its
+    // scaffolded with "#[[file:architecture/*.md]]" shows "1 problem" against its
     // steering and the agent is fed no architecture at all. Only #[[folder:...]] recurses.
     // This repo's own steering was fixed once; the template that ships to every user was
     // not, so the bug reappeared in each project doppel init touched.
@@ -149,7 +149,7 @@ describe('the hooks it installs can actually fire', () => {
     try {
       runInit(dir, PACKAGE_DIR, {});
       const ide = JSON.parse(readFileSync(join(dir, '.kiro', 'hooks', 'on-architecture-change.kiro.hook'), 'utf8'));
-      expect(ide.when.patterns).toContain('architecture/**/*.puml');
+      expect(ide.when.patterns).toContain('architecture/**/*.md');
       // A regex here matches nothing: the IDE expects globs.
       for (const p of ide.when.patterns) expect(p).not.toContain('.*');
     } finally {
@@ -190,7 +190,7 @@ describe('the proposal opens the review page by itself', () => {
       const ide = JSON.parse(readFileSync(join(hooks, 'open-review-on-proposal.kiro.hook'), 'utf8'));
       const cli = JSON.parse(readFileSync(join(hooks, 'open-review-on-proposal.json'), 'utf8'));
 
-      expect(ide.when.patterns).toContain('proposals.puml');
+      expect(ide.when.patterns).toContain('proposals.md');
       expect(ide.then.type).toBe('runCommand');
       expect(cli.hooks[0].trigger).toBe('PostFileSave');
 
@@ -241,5 +241,43 @@ describe('joining the spec workflow', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/**
+ * What init writes has to be readable by the tool that reads it.
+ *
+ * This is here because it was not, and nothing noticed: the starter proposals file survived
+ * the move to mermaid as PlantUML, so a fresh `doppel init` produced a file the viewer could
+ * not parse and the reviewer saw an empty diagram. Asserting that the templates round-trip
+ * through the real parser is the only check that would have caught it.
+ */
+describe('the files init writes are readable by Doppel itself', () => {
+  it('writes a proposals file the architecture parser understands', async () => {
+    const { parse } = await import('../src/core/mermaid');
+    runInit(project, PACKAGE_DIR);
+    const m = parse(readFileSync(join(project, 'proposals.md'), 'utf8'));
+    expect(m.elements.length, 'the starter has elements').toBeGreaterThan(0);
+    expect(m.links.length, 'the starter has a link between them').toBeGreaterThan(0);
+    expect(m.elements.every((e) => e.status === 'proposed'), 'nothing starts approved').toBe(true);
+    expect(m.elements.every((e) => e.desc), 'every starter element says what it is for').toBe(true);
+    // The starter is also the worked example of a subsystem, so it must declare one.
+    expect(m.groups.length).toBeGreaterThan(0);
+  });
+
+  it('leaves no PlantUML behind in anything it writes', () => {
+    runInit(project, PACKAGE_DIR);
+    for (const rel of ['proposals.md', '.kiro/steering/architecture.md']) {
+      const text = readFileSync(join(project, rel), 'utf8');
+      for (const dead of ['@startuml', '@enduml', "' id:", "' status:", '.puml']) {
+        expect(text, `${rel} still mentions ${dead}`).not.toContain(dead);
+      }
+    }
+  });
+
+  it('tells Kiro to group subsystems, since nothing else can work that out', () => {
+    runInit(project, PACKAGE_DIR);
+    const steering = readFileSync(join(project, '.kiro/steering/architecture.md'), 'utf8');
+    expect(steering).toContain('subgraph');
   });
 });

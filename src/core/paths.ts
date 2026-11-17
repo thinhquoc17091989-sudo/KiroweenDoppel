@@ -1,8 +1,8 @@
 /**
  * How an architecture file is classified from its path alone.
  *
- * The folder under `architecture/` is the feature, and a suffix before `.puml` names the
- * dialect: `watering-cycle.seq.puml` is the sequence view of the irrigation feature. That
+ * The folder under `architecture/` is the feature, and a suffix before `.md` names the
+ * dialect: `watering-cycle.seq.md` is the sequence view of the irrigation feature. That
  * convention is the whole classifier — no file needs to be opened and parsed to decide
  * where it belongs in the tree, which is what keeps a large project's tree cheap to draw.
  */
@@ -12,15 +12,15 @@ export type Dialect = 'static' | 'seq' | 'state' | 'activity';
 const DIALECT_SUFFIX = /^(.*)\.(seq|state|activity)$/i;
 
 /** Never a diagram to approve into, wherever someone puts it. */
-const PROPOSALS_BASENAME = 'proposals.puml';
+const PROPOSALS_BASENAME = 'proposals.md';
 
 export interface ArchPath {
-  /** Path relative to `architecture/`, e.g. "irrigation/watering-cycle.seq.puml". */
+  /** Path relative to `architecture/`, e.g. "irrigation/watering-cycle.seq.md". */
   rel: string;
   /** First folder under `architecture/`; empty for a file sitting directly in it. */
   feature: string;
   dialect: Dialect;
-  /** What the tree shows: no folder, no `.puml`, no dialect suffix. */
+  /** What the tree shows: no folder, no `.md`, no dialect suffix. */
   label: string;
 }
 
@@ -31,7 +31,7 @@ export function archPath(name: string): ArchPath {
   const base = segments[segments.length - 1] ?? '';
   const feature = segments.length > 1 ? segments[0]! : '';
 
-  const noExt = base.replace(/\.puml$/i, '');
+  const noExt = base.replace(/\.md$/i, '');
   const m = DIALECT_SUFFIX.exec(noExt);
   return {
     rel,
@@ -54,7 +54,7 @@ export function normaliseTarget(input: string): string | null {
   if (segments.some((s) => s === '..')) return null;
 
   const base = segments[segments.length - 1]!;
-  if (!/\.puml$/i.test(base)) return null;
+  if (!/\.md$/i.test(base)) return null;
   if (base.toLowerCase() === PROPOSALS_BASENAME) return null;
   return segments.join('/');
 }
@@ -67,7 +67,7 @@ export function slug(title: string): string {
 
 /** Where approving a proposals file writes by default: flat, beside the other diagrams.
  *  A folder is only ever created because a reviewer asked for one by editing the path. */
-export const defaultTarget = (title: string): string => `${slug(title)}.puml`;
+export const defaultTarget = (title: string): string => `${slug(title)}.md`;
 
 /**
  * Where a diagram's hand-placed positions live, as a path under `.doppel/layout/`.
@@ -83,7 +83,7 @@ export function layoutPathFor(diagramPath: string): string | null {
   if (!segments.length || segments.some((s) => s === '..')) return null;
 
   const base = segments[segments.length - 1]!;
-  if (!/\.puml$/i.test(base)) return null;
-  segments[segments.length - 1] = base.replace(/\.puml$/i, '.json');
+  if (!/\.md$/i.test(base)) return null;
+  segments[segments.length - 1] = base.replace(/\.md$/i, '.json');
   return segments.join('/');
 }

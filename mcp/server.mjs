@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { parse as parsePuml } from '../dist-node/core/puml.js';
+import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
 
@@ -43,7 +43,7 @@ const UPDATE_TRACE_CMD = (() => {
 })();
 
 function loadArchitecture() {
-  return approvedElements(readArchitectureFiles(join(ROOT, 'architecture')).flatMap((f) => parsePuml(f.text).elements));
+  return approvedElements(readArchitectureFiles(join(ROOT, 'architecture')).flatMap((f) => parseArch(f.text).elements));
 }
 
 function loadTrace() {
@@ -63,7 +63,7 @@ server.registerTool(
   {
     title: 'Check architecture drift',
     description:
-      'Compare the approved architecture (architecture/*.puml) against trace.json and report ' +
+      'Compare the approved architecture (architecture/*.md) against trace.json and report ' +
       'elements with no generated code, elements whose code is stale because the element changed ' +
       'after generation, and orphaned trace rows whose element no longer exists. Call this before ' +
       'claiming the code matches the design, and after generating or changing any element.',
@@ -71,7 +71,7 @@ server.registerTool(
   },
   async () => {
     const elements = loadArchitecture();
-    if (!elements.length) return text('No architecture/*.puml files found — nothing to check yet.');
+    if (!elements.length) return text('No architecture/*.md files found — nothing to check yet.');
 
     const trace = loadTrace();
     const entries = computeStatus(elements, trace);
@@ -118,7 +118,7 @@ server.registerTool(
   },
   async ({ requirement }) => {
     const elements = loadArchitecture();
-    if (!elements.length) return text('No architecture/*.puml files found — nothing to list yet.');
+    if (!elements.length) return text('No architecture/*.md files found — nothing to list yet.');
 
     const trace = loadTrace();
     let entries = computeStatus(elements, trace);

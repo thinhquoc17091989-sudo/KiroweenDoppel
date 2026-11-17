@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Drift checker: compares architecture/*.puml (static dialect only, see scope note below)
+ * Drift checker: compares architecture/*.md (static dialect only, see scope note below)
  * against trace.json and reports what has no code yet, what has gone stale since its code
  * was generated, and which trace rows are orphaned (their element was removed). This is a
  * plain Node script today, task 10's first half; the second half wraps this same logic as
@@ -8,7 +8,7 @@
  * strips TypeScript types natively, so this imports src/core/*.ts straight from source —
  * no build step, no duplicated parsing logic.
  *
- * Scope: static (.puml) only. The dynamic dialects (state/activity/sequence) are not yet
+ * Scope: static (.md) only. The dynamic dialects (state/activity/sequence) are not yet
  * written into architecture/ by anything real (see design.md's "Not done this pass"), so
  * there is nothing to scan there yet. "Orphan" here means a trace.json row whose element
  * no longer exists — not a filesystem scan for an unreferenced source file, which would
@@ -23,7 +23,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { parse as parsePuml } from '../dist-node/core/puml.js';
+import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
 
@@ -37,7 +37,7 @@ const brief = process.argv.includes('--brief');
 
 function loadArchitectureElements() {
   // Only what a reviewer approved: a diagram here may still hold proposed elements.
-  return approvedElements(readArchitectureFiles(archDir).flatMap((f) => parsePuml(f.text).elements));
+  return approvedElements(readArchitectureFiles(archDir).flatMap((f) => parseArch(f.text).elements));
 }
 
 function loadTrace() {
@@ -57,7 +57,7 @@ const noCode = entries.filter((e) => e.state === 'no-code');
 const stale = entries.filter((e) => e.state === 'stale');
 
 if (!elements.length) {
-  console.log(brief ? 'drift: no architecture files yet.' : 'No architecture/*.puml files found yet — nothing to check.');
+  console.log(brief ? 'drift: no architecture files yet.' : 'No architecture/*.md files found yet — nothing to check.');
 } else if (!noCode.length && !stale.length && !orphans.length) {
   console.log(brief ? 'drift: none.' : 'No drift: every element is in sync, no orphan trace rows.');
 } else if (brief) {

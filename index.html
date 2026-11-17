@@ -8,15 +8,32 @@
 </head>
 <body>
   <header>
-    <div class="brand"><b>Doppel</b><span>you draw the architecture, Kiro writes the code and keeps it honest</span></div>
+    <div class="brand" title="You draw the architecture, Kiro writes the code and keeps it honest"><span class="logo">D</span><b>Doppel</b></div>
+    <!-- Where you are: the project, then the file on the canvas, then how much of it waits on you. -->
+    <div class="crumbs">
+      <span class="srcTag" title="Which project this page is reading. A bundled sample is never silently passed off as your project.">project <b id="source">…</b></span>
+      <i>/</i><b id="crumbFile">—</b>
+      <span id="reviewChip" class="chip" hidden></span>
+    </div>
     <div class="spacer"></div>
-    <span class="srcTag" title="Which file this page is showing. A bundled sample is never silently passed off as your project.">reading <b id="source">…</b></span>
-    <button id="btnCompare" class="ghost" title="Show the last-approved architecture beside this proposal">Compare</button>
-    <button id="btnRoute" class="ghost" title="Switch between curved links and right-angle (elbow) links. Both route around boxes.">Links: free</button>
-    <button id="btnArrange" class="ghost" title="Re-place every element automatically">Arrange</button>
-    <button id="btnReset" class="ghost" title="Reload from the project">Reload</button>
+    <!-- Two ways to look at the same file: Doppel's own layout, which you can rearrange, or
+         Mermaid's, which is exactly what GitHub or any other Mermaid viewer will show. -->
+    <span class="seg" id="viewMode" title="Doppel layout: drag to reposition. Stock Mermaid: exactly what GitHub or any Mermaid viewer draws from this file.">
+      <button type="button" class="on" data-view="doppel">✥ Doppel layout</button>
+      <button type="button" data-view="mermaid">≋ Stock Mermaid</button>
+    </span>
+    <button id="btnCompare" class="ghost dopOnly" title="Show the last-approved architecture beside this proposal">⇆ Compare</button>
+    <span class="field dopOnly" title="Curved links or right-angle (elbow) links. Both route around boxes.">Links
+      <span class="seg" id="routeMode">
+        <button type="button" data-route="free">Curved</button>
+        <button type="button" class="on" data-route="elbow">Elbow</button>
+      </span>
+    </span>
+    <button id="btnBus" type="button" class="switch on dopOnly" role="switch" aria-checked="true" title="Merge a fan of plain links into one bus line. This changes the view only: the mermaid file keeps every link."><span class="track"></span>Bus</button>
+    <span class="divider"></span>
+    <button id="btnReset" class="ghost icon" title="Reload from the project">⟳</button>
     <button id="btnGenerate" class="ghost" title="Ask Kiro to write code and tests for every approved element that needs them. Kiro's own file hooks cannot see files this tool writes, so this is how generation is triggered.">Generate code</button>
-    <button id="btnApprove" class="primary" title="Approves everything still pending and writes it as architecture/*.puml. Edit the diagram first to change what gets approved.">Approve architecture</button>
+    <button id="btnApprove" class="primary" title="Approves everything still pending and writes it into architecture/*.md. Edit the diagram first to change what gets approved.">Approve <span class="n" id="approveCount" hidden></span></button>
   </header>
 
   <div id="proposalBanner" hidden>
@@ -74,7 +91,27 @@
             <span><i class="sw iface"></i>interface</span>
             <span class="hint" id="canvasHint"></span>
           </div>
+          <button id="btnAdd" type="button" class="addBtn" title="Add an element to this diagram. It is proposed until you Approve, which saves it to the file.">＋ Add element</button>
+          <div id="zoomBar" class="zoomBar">
+            <button id="btnZoomOut" type="button" title="Show more of the diagram, smaller">−</button>
+            <span class="pct" id="zoomPct">100%</span>
+            <button id="btnZoomIn" type="button" title="Show less of the diagram, larger. The mouse wheel does the same, and dragging the background moves the view.">+</button>
+            <span class="div"></span>
+            <button id="btnFit" type="button" title="Fit the whole diagram in the pane">Fit</button>
+            <button id="btnArrange" type="button" title="Re-place every element automatically">Arrange</button>
+          </div>
           <div class="paneEmpty" id="canvasEmpty" hidden></div>
+        </div>
+        <div class="diagramPane" id="paneMermaid" hidden>
+          <div class="mmNote">Stock Mermaid render: what GitHub or any Mermaid viewer shows. Scroll to zoom, drag to pan; switch to Doppel layout to reposition blocks.</div>
+          <div id="mermaidOut"></div>
+          <div class="zoomBar">
+            <button id="mmZoomOut" type="button" title="Smaller">−</button>
+            <span class="pct" id="mmZoomPct">100%</span>
+            <button id="mmZoomIn" type="button" title="Larger. The mouse wheel does the same, and dragging moves the view.">+</button>
+            <span class="div"></span>
+            <button id="mmFit" type="button" title="Fit the whole diagram in the pane (or double-click it)">Fit</button>
+          </div>
         </div>
         <div class="diagramPane" id="paneApproved" hidden>
           <div class="paneLabel">Approved architecture (previous)</div>
@@ -97,7 +134,7 @@
       </div>
       <div class="panelTabs">
         <button id="tabInspector" class="ptab on" type="button">Inspector</button>
-        <button id="tabPuml" class="ptab" type="button">PlantUML</button>
+        <button id="tabSource" class="ptab" type="button">Source</button>
       </div>
 
       <!-- Sits outside the scrolling body on purpose: on a long model the search and the
@@ -120,8 +157,8 @@
         <div id="elementDetail" class="detail" hidden></div>
       </div>
 
-      <div id="pumlBody" class="panelBody" hidden>
-        <pre id="puml"></pre>
+      <div id="sourceBody" class="panelBody" hidden>
+        <pre id="sourceText"></pre>
       </div>
     </aside>
   </main>

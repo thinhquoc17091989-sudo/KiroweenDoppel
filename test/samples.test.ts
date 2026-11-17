@@ -5,8 +5,8 @@ import { parse as parseActivity, print as printActivity } from '../src/core/acti
 import { parse as parseSequence, print as printSequence } from '../src/core/sequence';
 
 describe('Kiro-drafted samples parse correctly and round-trip', () => {
-  it('watering-controller.state.puml', () => {
-    const text = readFileSync('samples/plant-watering/watering-controller.state.puml', 'utf8');
+  it('watering-controller.state.md', () => {
+    const text = readFileSync('samples/plant-watering/watering-controller.state.md', 'utf8');
     const d = parseState(text);
     expect(d.states.map((s) => s.id)).toEqual(['idle', 'watering', 'skipped']);
     expect(d.states.find((s) => s.id === 'skipped')).toMatchObject({ status: 'proposed', req: ['R8'] });
@@ -17,8 +17,8 @@ describe('Kiro-drafted samples parse correctly and round-trip', () => {
     expect(printState(parseState(once))).toBe(once); // stable
   });
 
-  it('skip-watering-decision.activity.puml', () => {
-    const text = readFileSync('samples/plant-watering/skip-watering-decision.activity.puml', 'utf8');
+  it('skip-watering-decision.activity.md', () => {
+    const text = readFileSync('samples/plant-watering/skip-watering-decision.activity.md', 'utf8');
     const d = parseActivity(text);
     expect(d.nodes.map((n) => n.id)).toEqual(['check-moisture', 'rain-decision', 'skip-watering', 'run-pump']);
     expect(d.nodes.find((n) => n.id === 'rain-decision')).toMatchObject({ kind: 'decision', status: 'proposed' });
@@ -28,8 +28,8 @@ describe('Kiro-drafted samples parse correctly and round-trip', () => {
     expect(printActivity(parseActivity(once))).toBe(once);
   });
 
-  it('skip-watering-on-rain.seq.puml', () => {
-    const text = readFileSync('samples/plant-watering/skip-watering-on-rain.seq.puml', 'utf8');
+  it('skip-watering-on-rain.seq.md', () => {
+    const text = readFileSync('samples/plant-watering/skip-watering-on-rain.seq.md', 'utf8');
     const d = parseSequence(text);
     expect(d.participants.map((p) => p.alias)).toEqual(['Scheduler', 'WateringController', 'WeatherForecast', 'PumpDriver']);
     expect(d.messages).toHaveLength(4);
@@ -41,57 +41,68 @@ describe('Kiro-drafted samples parse correctly and round-trip', () => {
 });
 
 /**
- * Every shipped .puml has to render in stock PlantUML, not just in Doppel. An architecture
- * file lives in git and gets pasted into whatever viewer the reader already has; one that
- * only this tool can open is worth less than the syntax it bought.
+ * Every shipped diagram has to render where the reader already is, not only in Doppel.
+ * An architecture file lives in git and gets looked at on GitHub or in an editor, so a
+ * file only this tool can open is worth less than the syntax it bought.
  *
- * Two constructs broke that, both found by running the real PlantUML jar over these files:
- *  - `action` / `decision` keywords, which exist in no PlantUML diagram type (the activity
- *    dialect now writes PlantUML state syntax with a `<<decision>>` stereotype instead);
- *  - `..>`, which is a COMPONENT-diagram arrow and is rejected outright in a state,
- *    activity or sequence diagram (`-[dashed]->` there, `-->` in a sequence).
- *
- * This is a cheap textual guard, not a renderer. It cannot prove a file is valid PlantUML —
- * only re-running the jar does that — but it does stop the two specific constructs that
- * were wrong from coming back, which is what a regression test is for.
+ * That is why the format is markdown with a mermaid fence, and why these tests check the
+ * fence and the dialect header rather than running a renderer: if the header is wrong the
+ * diagram silently shows as a code block, which looks like nothing being wrong at all.
  */
-describe('shipped diagrams stay readable by stock PlantUML', () => {
-  const dynamic = [
-    ...readdirSync('samples/plant-watering').map((n) => `samples/plant-watering/${n}`),
-    ...readdirSync('samples/layout-cases').map((n) => `samples/layout-cases/${n}`),
-  ].filter((p) => /\.(state|seq|activity)\.puml$/.test(p));
+describe('every shipped diagram is valid in its dialect', () => {
+  // The old version of this suite checked the samples against stock PlantUML's grammar.
+  // That question disappeared with the format: the files are mermaid now, and what matters
+  // is that each one declares the dialect it claims and parses as that dialect.
+  const files = [
+    ...readdirSync('samples/plant-watering').map((f) => `samples/plant-watering/${f}`),
+    ...readdirSync('samples/layout-cases').map((f) => `samples/layout-cases/${f}`),
+  ].filter((f) => /\.(state|seq|activity)\.md$/.test(f));
 
   it('covers every dynamic sample', () => {
-    expect(dynamic.length, 'the glob should be finding files').toBeGreaterThanOrEqual(7);
+    expect(files.length, 'the glob should be finding files').toBeGreaterThanOrEqual(7);
   });
 
-  for (const path of dynamic) {
-    it(`${path} uses no construct PlantUML rejects`, () => {
-      const lines = readFileSync(path, 'utf8').split(/\r?\n/).filter((l) => !l.trim().startsWith("'"));
-      const bad = lines.filter((l) => /\.\.>/.test(l) || /^\s*(action|decision)\s/.test(l));
-      expect(bad, `these lines would be a syntax error outside Doppel:\n${bad.join('\n')}`).toEqual([]);
+  const HEADER = { state: 'stateDiagram-v2', seq: 'sequenceDiagram', activity: 'flowchart' };
+  const parserFor = { state: parseState, seq: parseSequence, activity: parseActivity };
+  const printerFor = { state: printState, seq: printSequence, activity: printActivity };
+
+  for (const path of files) {
+    const dialect = (/\.(state|seq|activity)\.md$/.exec(path)![1]) as 'state' | 'seq' | 'activity';
+
+    it(`${path} declares ${HEADER[dialect]} and parses as it`, () => {
+      const text = readFileSync(path, 'utf8');
+      expect(text, 'a renderer finds the diagram by its fence').toContain('```mermaid');
+      expect(text).toContain(HEADER[dialect]);
+
+      const d = parserFor[dialect](text) as { states?: unknown[]; participants?: unknown[]; nodes?: unknown[] };
+      const size = (d.states ?? d.participants ?? d.nodes ?? []).length;
+      expect(size, 'a sample that parses to nothing is not a sample').toBeGreaterThan(0);
+    });
+
+    it(`${path} is stable through print`, () => {
+      const once = printerFor[dialect](parserFor[dialect](readFileSync(path, 'utf8')) as never);
+      expect(printerFor[dialect](parserFor[dialect](once) as never)).toBe(once);
     });
   }
 });
 
-describe('the printers never write those constructs either', () => {
-  it('activity writes state syntax with a decision stereotype and a dashed arrow', () => {
-    const out = printActivity(parseActivity(readFileSync('samples/plant-watering/skip-watering-decision.activity.puml', 'utf8')));
-    expect(out).toContain('state "Rain forecast?" as RainDecision <<decision>>');
-    expect(out).toContain('-[dashed]->');
-    expect(out).not.toContain('..>');
-    expect(out).not.toMatch(/^\s*(action|decision)\s/m);
+describe('the printers write mermaid, not the old dialect', () => {
+  it('an activity writes a decision as a rhombus and a proposed edge as a dotted arrow', () => {
+    const text = printActivity(parseActivity(readFileSync('samples/plant-watering/skip-watering-decision.activity.md', 'utf8')));
+    expect(text).toContain('RainDecision{Rain forecast?}');
+    expect(text).toContain('-.->');
+    expect(text, 'no PlantUML stereotype survives').not.toContain('<<decision>>');
   });
 
-  it('a sequence writes a proposed message as PlantUML\'s own dashed arrow', () => {
-    const out = printSequence(parseSequence(readFileSync('samples/plant-watering/skip-watering-on-rain.seq.puml', 'utf8')));
-    expect(out).toContain('-->');
-    expect(out).not.toContain('..>');
+  it('a sequence writes a proposed message as the dashed arrow mermaid provides', () => {
+    const text = printSequence(parseSequence(readFileSync('samples/plant-watering/skip-watering-on-rain.seq.md', 'utf8')));
+    expect(text).toContain('-->>');
+    expect(text).not.toContain('..>');
   });
 
-  it('a state machine writes a proposed transition as a dashed arrow', () => {
-    const out = printState(parseState(readFileSync('samples/plant-watering/watering-controller.state.puml', 'utf8')));
-    expect(out).toContain('-[dashed]->');
-    expect(out).not.toContain('..>');
+  it('a state machine marks a proposed transition with a comment, since mermaid has no dashed form', () => {
+    const text = printState(parseState(readFileSync('samples/plant-watering/watering-controller.state.md', 'utf8')));
+    expect(text).toContain('%% proposed');
+    expect(text).not.toContain('-[dashed]->');
   });
 });

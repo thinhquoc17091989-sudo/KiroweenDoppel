@@ -18,7 +18,7 @@
  */
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { recordGeneration } from '../mcp/update-trace.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
@@ -26,7 +26,7 @@ import { archPath, layoutPathFor, normaliseTarget } from '../dist-node/core/path
 import { parse as parseSequence } from '../dist-node/core/sequence.js';
 import { parse as parseState } from '../dist-node/core/state.js';
 import { parse as parseActivity } from '../dist-node/core/activity.js';
-import { parse as parsePuml } from '../dist-node/core/puml.js';
+import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,20 +37,31 @@ const KIRO_EXE = join(process.env.LOCALAPPDATA ?? '', 'kiro-cli', 'kiro-cli.exe'
  * (as an earlier version did) meant a real project had to mimic Doppel's demo folder layout
  * before anything showed up — found by actually running the CLI against another project.
  *
- * Deliberately NOT `architecture/proposals.puml`, even though that reads as the natural
+ * Deliberately NOT `architecture/proposals.md`, even though that reads as the natural
  * spot: `architecture/` means APPROVED, and `.kiro/steering/architecture.md` feeds
- * `architecture/*.puml` to Kiro as the approved truth. A proposals file living there would
+ * `architecture/*.md` to Kiro as the approved truth. A proposals file living there would
  * hand Kiro unapproved proposals as settled design and double-count every element that
  * appears in both — which is exactly what happened when it was tried.
  */
 const PROPOSALS_CANDIDATES = [
-  'proposals.puml',
-  'doppel/proposals.puml',
-  'samples/plant-watering/proposals.puml',
+  'proposals.md',
+  'doppel/proposals.md',
+  'samples/plant-watering/proposals.md',
 ];
 
 /** Never counted as approved architecture, wherever someone puts it. */
-const PROPOSALS_BASENAME = 'proposals.puml';
+const PROPOSALS_BASENAME = 'proposals.md';
+
+/** What a proposals file holds once everything in it has been approved: nothing pending. */
+const PROPOSALS_CLEARED = `# proposals
+
+Nothing awaiting review. Kiro writes proposed changes here; Doppel shows them inside the
+diagram they change, and Approve saves that diagram and empties this file.
+
+\`\`\`mermaid
+flowchart TD
+\`\`\`
+`;
 
 export function doppelDevApi(root, { autoOpen = true } = {}) {
   const archDir = join(root, 'architecture');
@@ -62,7 +73,7 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
   function loadArchitecture() {
     const files = readArchitectureFiles(archDir);
     // Proposed elements are in these files too now; they are not architecture yet.
-    return { files, elements: approvedElements(files.flatMap((f) => parsePuml(f.text).elements)) };
+    return { files, elements: approvedElements(files.flatMap((f) => parseArch(f.text).elements)) };
   }
 
   function loadProposals() {
@@ -86,7 +97,7 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) Object.assign(out, loadLayouts(join(dir, entry.name), rel));
       else if (entry.name.endsWith('.json')) {
-        try { out[rel.replace(/\.json$/, '.puml')] = JSON.parse(readFileSync(join(dir, entry.name), 'utf8')); }
+        try { out[rel.replace(/\.json$/, '.md')] = JSON.parse(readFileSync(join(dir, entry.name), 'utf8')); }
         catch { /* a corrupt layout reads as "never arranged", not a crash */ }
       }
     }
@@ -98,7 +109,10 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
     const trace = loadTrace();
     const entries = computeStatus(elements, trace);
     const orphans = orphanRows(elements, trace);
-    return { architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts() };
+    // The project's own folder name. The page shows it to say WHOSE architecture this is,
+    // which is the one thing a reviewer must never be wrong about.
+    const project = basename(root);
+    return { project, architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts() };
   }
 
   function codeFileContents(elements) {
@@ -123,7 +137,7 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
    *
    * These are derived from the code, not drawn by a reviewer, so the only thing worth
    * asserting is that each one actually parses as the dialect its filename claims. A file
-   * named .state.puml that the state parser cannot read is worse than no file at all: it
+   * named .state.md that the state parser cannot read is worse than no file at all: it
    * looks like documentation and says nothing.
    */
   function validateDynamic() {
@@ -283,7 +297,7 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
       let watcher = null;
       try {
         watcher = watch(root, { recursive: false }, (_event, filename) => {
-          if (!filename || !String(filename).endsWith('.puml')) return;
+          if (!filename || !String(filename).endsWith('.md')) return;
           clearTimeout(settle);
           settle = setTimeout(notify, 250); // coalesce a burst of writes into one notification
         });
@@ -339,7 +353,7 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
             // whatever the page asked for.
             const target = normaliseTarget(String(body.target ?? ''));
             const text = String(body.text ?? '');
-            if (!target) { sendJson(res, 400, { ok: false, error: 'target must be a .puml path inside architecture/' }); return; }
+            if (!target) { sendJson(res, 400, { ok: false, error: 'target must be a .md path inside architecture/' }); return; }
             if (!text.trim()) { sendJson(res, 400, { ok: false, error: 'nothing to write' }); return; }
             const abs = join(archDir, ...target.split('/'));
             mkdirSync(dirname(abs), { recursive: true });
@@ -347,10 +361,23 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
             sendJson(res, 200, { ok: true, path: `architecture/${target}` });
             return;
           }
+          if (req.url === '/api/proposals/clear' && req.method === 'POST') {
+            // Called once the diagram a proposal changed has been approved and written: what
+            // was proposed is now settled, and a rejected part must not come back on reload.
+            // Only the proposals file this server itself found can be emptied, and never the
+            // bundled sample, which stays a demo anyone can replay.
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const current = loadProposals();
+            if (!current || String(body.name ?? '') !== current.name) { sendJson(res, 400, { ok: false, error: 'not the proposals file' }); return; }
+            if (current.name.startsWith('samples/')) { sendJson(res, 200, { ok: true, kept: current.name }); return; }
+            writeFileSync(join(root, current.name), PROPOSALS_CLEARED, 'utf8');
+            sendJson(res, 200, { ok: true, path: current.name });
+            return;
+          }
           if (req.url === '/api/layout' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             const rel = layoutPathFor(String(body.path ?? ''));
-            if (!rel) { sendJson(res, 400, { ok: false, error: 'path must be a .puml diagram inside the project' }); return; }
+            if (!rel) { sendJson(res, 400, { ok: false, error: 'path must be a .md diagram inside the project' }); return; }
             const abs = join(layoutDir, ...rel.split('/'));
             mkdirSync(dirname(abs), { recursive: true });
             // Sorted keys keep the diff small when two people arrange different boxes.
@@ -375,7 +402,7 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
             // second run would cost another slot of a metered quota to rediscover it.
             const task = [
               'The approved architecture under architecture/ has changed.',
-              'Read .kiro/steering/architecture.md and every .puml file under architecture/, including subfolders.',
+              'Read .kiro/steering/architecture.md and every .md file under architecture/, including subfolders.',
               '',
               'STEP 1 — code. For each approved element that has no code yet, or whose block changed since its',
               'code was written, generate or update src/<element-id>.ts and test/<element-id>.test.ts.',
@@ -385,17 +412,17 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
               'STEP 2 — dynamic views, derived from the code you just wrote, NOT invented.',
               'These describe how the system behaves at runtime, so base them on the actual control flow.',
               'Write each one beside the static diagram it belongs to, in the same folder under architecture/:',
-              '  <element-id>.state.puml     a state machine, for an element whose code has distinct states',
-              '  <scenario-name>.seq.puml    a sequence, for an interaction that crosses two or more elements',
-              '  <scenario-name>.activity.puml  an activity, for a flow whose point is its decisions',
+              '  <element-id>.state.md       a state machine, for an element whose code has distinct states',
+              '  <scenario-name>.seq.md      a sequence, for an interaction that crosses two or more elements',
+              '  <scenario-name>.activity.md    an activity, for a flow whose point is its decisions',
               'Only write a view that the code actually supports. A component with no states gets no state',
               'diagram, and three honest diagrams are worth more than eight invented ones.',
               '',
               'The dialects are small and strict, and Doppel parses what you write, so follow these files',
               'exactly for syntax, including the inline id comments:',
-              `  state:    ${join(samples, 'watering-controller.state.puml')}`,
-              `  sequence: ${join(samples, 'skip-watering-on-rain.seq.puml')}`,
-              `  activity: ${join(samples, 'skip-watering-decision.activity.puml')}`,
+              `  state:    ${join(samples, 'watering-controller.state.md')}`,
+              `  sequence: ${join(samples, 'skip-watering-on-rain.seq.md')}`,
+              `  activity: ${join(samples, 'skip-watering-decision.activity.md')}`,
             ].join('\n');
             const status = await kiroStatus();
             if (!status.installed || !status.loggedIn) {

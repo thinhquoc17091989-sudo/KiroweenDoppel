@@ -5,7 +5,7 @@ import { join } from 'node:path';
 /**
  * Every .kiro/hooks/*.json file must be valid JSON and have the shape Kiro's v1 hook
  * format expects. This exists because a JSON file can look fine to a human and still fail
- * to parse — `"architecture/.*\.puml$"` reads as an escaped dot, but `\.` is not a legal
+ * to parse — `"architecture/.*\.md$"` reads as an escaped dot, but `\.` is not a legal
  * JSON escape (only \" \\ \/ \b \f \n \r \t \uXXXX are), so the whole file was invalid
  * JSON from the moment it was first written, silently, until this test caught it.
  */
@@ -84,13 +84,13 @@ describe('IDE hook files (*.kiro.hook)', () => {
         expect(hook.enabled).toBe(true);
         expect(hook.when.type).toBe('fileEdited');
         expect(Array.isArray(hook.when.patterns)).toBe(true);
-        // IDE patterns are globs; a regex like "architecture/.*\.puml$" silently matches nothing.
+        // IDE patterns are globs; a regex like "architecture/.*\.md$" silently matches nothing.
         for (const p of hook.when.patterns) expect(p).not.toContain('.*');
       });
 
       it('reaches diagrams inside feature folders, not just the top level', () => {
         // Only applies to a hook watching architecture/, which is a hierarchy with a folder
-        // per feature. A lone "architecture/*.puml" does not cross a slash, so approving
+        // per feature. A lone "architecture/*.md" does not cross a slash, so approving
         // into a feature folder would write the file and then silently generate nothing —
         // the core loop broken exactly where it is least visible. Hooks watching the
         // proposals file have no such hierarchy and are left alone.
