@@ -16,6 +16,8 @@
  *                   same, but first removes Doppel's own demo content (plant-watering).
  *                   For when you have copied/renamed Doppel's folder to start your own
  *                   project in it, and do not want its sample as your architecture.
+ *   doppel cli-hooks <agent.json> [--remove]
+ *                   add (or remove) Doppel's hooks in a Kiro CLI agent you already use.
  *
  * Flags:
  *   --port <n>   port to listen on (default 5173, falls forward if taken)
@@ -95,6 +97,23 @@ if (process.argv[2] === 'import') {
   console.log(`    ${described} with a responsibility, ${withReq} linked to requirements`);
   console.log(`    written to ${outRel}, all proposed\n`);
   console.log('  Next: run `doppel` here, review it, and approve what you agree with.\n');
+  process.exit(0);
+}
+
+if (process.argv[2] === 'cli-hooks') {
+  // Doppel's hooks into a Kiro CLI agent someone already uses, leaving the rest of it alone.
+  const { mergeDoppelHooks } = await import('./cli-agent.mjs');
+  const file = process.argv[3] && !process.argv[3].startsWith('--') ? resolve(process.argv[3]) : null;
+  if (!file) {
+    console.log('Usage: doppel cli-hooks <path-to-agent.json> [--remove]');
+    console.log('       adds (or removes) Doppel\'s two hooks in a Kiro CLI agent; nothing else in it changes');
+    process.exit(1);
+  }
+  const remove = process.argv.includes('--remove');
+  const result = mergeDoppelHooks(file, PACKAGE_DIR, { remove });
+  if (!result.ok) { console.log(`Nothing changed: ${result.why}.`); process.exit(1); }
+  if (!result.changed) console.log(`${file} already ${remove ? 'has no' : 'has'} Doppel's hooks. Nothing changed.`);
+  else console.log(`${remove ? 'Removed Doppel\'s hooks from' : 'Added Doppel\'s hooks to'} ${file}${result.backup ? ` (original kept as ${basename(result.backup)})` : ''}.`);
   process.exit(0);
 }
 

@@ -61,8 +61,11 @@ const PROPOSALS_BASENAME = 'proposals.md';
  * to the operating system — but the IDE extension has another: its own sized window, in the
  * mode the person chose. Without the hook it would have to choose between opening nothing and
  * opening a plain browser tab it did not size.
+ *
+ * `onProposal(url, file, pages)` is the other case: a page IS open, but it may be behind the
+ * editor or a terminal, where a banner inside it is never seen. The host can bring it forward.
  */
-export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null } = {}) {
+export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null } = {}) {
   const archDir = join(root, 'architecture');
   const tracePath = join(root, 'trace.json');
   // Hand-placed positions live here, committed with the repo so the whole team opens a
@@ -191,6 +194,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null } = {})
         resolve({ ok: false, output: `Kiro CLI not found at ${KIRO_EXE}` });
         return;
       }
+      // The default agent, not the project's `doppel` one. Under a custom agent the CLI's default
+      // engine refused every write in a non-interactive run, --trust-tools or not (Kiro CLI
+      // 3.5.0), so generation wrote nothing. The task already names what to generate.
       const args = ['chat', '--no-interactive', '--trust-workspace', '--trust-tools=fs_read,fs_write', '--model', model, task];
       execFile(KIRO_EXE, args, { cwd: root, timeout: 10 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         resolve({ ok: !err, output: (stdout || '') + (stderr ? `\n${stderr}` : ''), error: err ? String(err.message) : undefined });
@@ -299,6 +305,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null } = {})
           console.log(`\n  Doppel: Kiro proposed a change in ${current.name} — opening ${url}\n`);
         } else {
           console.log(`  Doppel: Kiro proposed a change in ${current.name} — pushed to ${clients.size} open page(s)`);
+          const url = `http://localhost:${server.config.server.port ?? 5173}/`;
+          if (onProposal) {
+            try { onProposal(url, current.name, clients.size); } catch { /* the page still has its banner */ }
+          }
         }
       };
 

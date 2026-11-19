@@ -17,12 +17,12 @@
 import type { Model } from '../core/model.ts';
 import { MAX_SCALE, MIN_VIEW, VIEW_MARGIN } from '../core/fit.ts';
 import { NODE_H_DESC, NOTE_GAP, nodeWidth, noteWidth, type Layout, type Pos } from '../core/layout.ts';
-import { extentOfGeometry, labelShown, type Geometry } from '../core/geometry.ts';
+import { extentOfGeometry, labelShown, seatPills, wrapLabel, type Geometry } from '../core/geometry.ts';
 import { doppelThinned } from '../core/auto.ts';
 import { stubbedLinks } from '../core/stubs.ts';
 import { KIND_NAMES, type BlockStyle } from '../core/appearance.ts';
 import { LINE_STEP, labelBox } from '../core/labels.ts';
-import { withoutPorts } from '../core/ports.ts';
+import { pinsOf, withoutPorts } from '../core/ports.ts';
 import { elbowRoute, toPath, type Point, type Rect, type RouteStyle } from '../core/route.ts';
 import { elementOfPill } from '../core/ports.ts';
 
@@ -137,6 +137,13 @@ export interface View {
   inset?: number;
   /** The same on the right: the inspector drawer, while it is open over the canvas. */
   insetRight?: number;
+  /**
+   * Keep the view exactly as it is: set while something is being dragged. Refitted on every
+   * move, the view rescaled under the pointer whenever the drawing's extent changed — a pill
+   * turning a corner of the frame changes it by half the pill — and the pointer then mapped to
+   * somewhere else in the diagram, so whatever was being dragged jumped back and forth.
+   */
+  hold?: boolean;
 }
 
 /**
@@ -166,8 +173,9 @@ export interface RenderHandlers {
   onFrameDragStart?(groupId: string, ev: PointerEvent): void;
   /** A block that opens into another diagram was asked to. Absent where nothing can open. */
   onOpenDetail?(id: string, path: string): void;
-  /** A context pill was clicked: go to where that block lives, one level up. */
-  onOpenContext?(id: string): void;
+  /** A context pill (its centre at `at`) was pressed: dragging slides it along the frame's
+   *  edge; a press that never moves goes to where that block lives, one level up, instead. */
+  onPortDragStart?(key: string, id: string, at: Pos, ev: PointerEvent): void;
   /** A stub was clicked: go to the block at its far end. */
   onStubClick?(otherId: string): void;
   /** A requirement chip on a block was clicked: show that requirement. */
@@ -210,6 +218,8 @@ interface RenderState {
   buses: Map<string, BusParts>;
   /** The latest handlers, read by listeners that were attached once at creation. */
   h: RenderHandlers;
+  /** The box the view was last fitted to, kept while the view is held (View.hold). */
+  fitted?: Box;
   nodeOrder: string;
   linkOrder: string;
   noteOrder: string;
@@ -444,10 +454,12 @@ export function render(
   const ports = context?.ports ?? new Set<string>();
   // The fallback keeps whichever links the drawing showed as connectors, so dragging a block
   // moves its letters with it instead of bringing every long line back.
-  const g = drawing && drawingFits(m, ports, layout, drawing)
+  // A dragged pill is pinned in the layout, not in any engine's drawing: it is seated last, on
+  // whichever drawing is used, so moving it moves nothing else.
+  const g = seatPills(m, drawing && drawingFits(m, ports, layout, drawing)
     ? drawing
     : doppelThinned(m, layout, { ports, title: context?.title, style, merge: showBuses, selected },
-      drawing ? stubbedLinks(drawing) : undefined);
+      drawing ? stubbedLinks(drawing) : undefined), ports, pinsOf(layout), style);
   const boxById = new Map<string, Rect>(g.boxes);
   for (const p of g.pills) boxById.set(p.key, p.box);
   /** What the extent has to include besides the drawing itself: notes. */
@@ -634,7 +646,7 @@ export function render(
       if (line.stub && line.other) attr(parts.label, 'data-other', elementOfPill(line.other));
       else parts.label.removeAttribute('data-other');
       attr(parts.label, 'text-anchor', line.labelAt.anchor);
-      setLines(parts.label, line.labels, Math.round(line.labelAt.x), Math.round(line.labelAt.y));
+      setLines(parts.label, wrapLabel(line.labels), Math.round(line.labelAt.x), Math.round(line.labelAt.y));
     } else {
       if (parts.label) { parts.label.remove(); delete parts.label; }
       if (parts.tag) { parts.tag.remove(); delete parts.tag; }
@@ -717,13 +729,18 @@ export function render(
       const label = el('text', { class: 'label', y: 36, 'text-anchor': 'middle' });
       const title = el('title');
       g.append(rect, shape, kind, label, title);
-      // A context pill is a way to where that block lives, not something to arrange here: it
-      // follows the blocks it links to. So it answers a click, and never starts a drag.
+      // A context pill's place is derived from the blocks it links to, unless a reviewer
+      // pins it by dragging. A press that never moves is the pill's other job: it goes to
+      // where that block lives, one level up — see onPortDragStart for which happens.
       g.addEventListener('pointerdown', (ev) => {
-        if (g.classList.contains('port')) { ev.stopPropagation(); return; }
+        if (g.classList.contains('port')) {
+          const t = g.transform.baseVal.consolidate();
+          const w = Number(rect.getAttribute('width') ?? 0), hh = Number(rect.getAttribute('height') ?? 0);
+          st.h.onPortDragStart?.(key, e.id, { x: (t?.matrix.e ?? 0) + w / 2, y: (t?.matrix.f ?? 0) + hh / 2 }, ev);
+          return;
+        }
         st.h.onSelect(e.id); st.h.onDragStart(e.id, ev);
       });
-      g.addEventListener('click', () => { if (g.classList.contains('port')) st.h.onOpenContext?.(e.id); });
       // Pointing at a block picks out what it is connected to, for as long as the pointer is on it.
       g.addEventListener('pointerenter', () => {
         if (st.selected && st.selected !== e.id) light(st, st.selected, false);
@@ -834,6 +851,7 @@ export function render(
   st.selected = selected;
   light(st, selected, !!selected);
 
+  if (view?.hold && st.fitted) return st.fitted;
   const drawn = extentOfGeometry(g);
   if (!drawn) return null;
 
@@ -873,5 +891,6 @@ export function render(
   attr(svg, 'viewBox', `${cx - vw / 2} ${cy - vh / 2} ${vw} ${vh}`);
   // The fitted box is what zoom and pan are measured against, so the caller gets it back
   // rather than having to work out the extent of the diagram a second time.
+  st.fitted = fitted;
   return fitted;
 }

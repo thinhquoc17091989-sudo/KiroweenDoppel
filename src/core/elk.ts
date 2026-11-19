@@ -17,15 +17,31 @@ import type { Model } from './model.ts';
 import { nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
 import { labelSize, relationships, LABEL_LINE, type FrameShape, type Geometry, type GeometryOptions, type LineShape, type Pill } from './geometry.ts';
 import { labelBox, labelTrouble, placeLabels } from './labels.ts';
-import { elementOfPill, portWidth, PORT_H, withoutPorts } from './ports.ts';
+import { elementOfPill, portWidth, PORT_CLEAR, PORT_H, roleOf, withoutPorts } from './ports.ts';
 import { flatten, keepStems, toPath, type Point, type Rect } from './route.ts';
 
 /** One way of running ELK. The cycle-breaking strategy decides which lines point backwards,
  *  and no one strategy is best on every diagram, so several are tried. */
-export interface ElkSetting { dir: 'DOWN' | 'RIGHT'; cycles: 'GREEDY' | 'DEPTH_FIRST' | 'MODEL_ORDER' }
+export interface ElkSetting {
+  dir: 'DOWN' | 'RIGHT';
+  cycles: 'GREEDY' | 'DEPTH_FIRST' | 'MODEL_ORDER';
+  /**
+   * Lay the blocks out without reserving room for labels, and place the labels afterwards.
+   * ELK keeps each label's full width free between blocks, and one long label ("co-payments,
+   * rejected claims fix and resend") spread a six-block overview to 79%, 175 px between rows.
+   * Compact, the blocks pack close and Doppel's placer puts the labels in the gaps; Auto keeps
+   * it only when that reads better, labels included.
+   */
+  compact?: boolean;
+}
 
-export const ELK_SETTINGS: ElkSetting[] = (['DOWN', 'RIGHT'] as const).flatMap((dir) =>
-  (['GREEDY', 'DEPTH_FIRST', 'MODEL_ORDER'] as const).map((cycles) => ({ dir, cycles })));
+export const ELK_SETTINGS: ElkSetting[] = [
+  ...(['DOWN', 'RIGHT'] as const).flatMap((dir) =>
+    (['GREEDY', 'DEPTH_FIRST', 'MODEL_ORDER'] as const).map((cycles) => ({ dir, cycles }))),
+  // One compact run each way: which lines point backwards matters less once it is packed.
+  { dir: 'DOWN', cycles: 'GREEDY', compact: true },
+  { dir: 'RIGHT', cycles: 'GREEDY', compact: true },
+];
 
 const CHAR_W = 6.1;
 let engine: InstanceType<typeof ELK> | null = null;
@@ -55,11 +71,22 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     ({ id, width: w, height: h, ...(Object.keys(extra).length ? { layoutOptions: extra } : {}) });
   // Context sits where the flow starts if it sends into the subsystem, where it ends if not.
   // Left to ELK, ports lined up below and their lines wound round the subsystem.
-  const pillNodes = pillKeys.map((key) => {
+  const contextPills = pillKeys.map((key) => {
     const e = m.elements.find((x) => x.id === elementOfPill(key))!;
-    const sendsIn = key.endsWith('@in') || (!key.includes('@') && rels.some((r) => r.from === key));
-    return nodeOf(key, portWidth(e.name), PORT_H, { 'elk.layered.layering.layerConstraint': sendsIn ? 'FIRST' : 'LAST' });
+    const sendsIn = key.endsWith('@in') || (!key.includes('@') && roleOf(m, ports, key) === 'in');
+    return { sendsIn, node: nodeOf(key, portWidth(e.name), PORT_H, { 'elk.layered.layering.layerConstraint': sendsIn ? 'FIRST' : 'LAST' }) };
   });
+  const pillNodes = contextPills.map((p) => p.node);
+  // The pills are then seated on the frame's edge (seatPills), half of each inside it: the frame
+  // leaves that half, and clearance past it, on the sides they will sit on.
+  const across = s.dir === 'RIGHT';
+  const room = (first: boolean) => {
+    const half = Math.max(0, ...contextPills.filter((p) => p.sendsIn === first).map((p) => (across ? p.node.width! : p.node.height!) / 2));
+    return half ? half + PORT_CLEAR : 0;
+  };
+  const pad = across
+    ? { top: 46, left: Math.max(26, room(true)), bottom: 26, right: Math.max(26, room(false)) }
+    : { top: Math.max(46, room(true)), left: 26, bottom: Math.max(26, room(false)), right: 26 };
   const grouped = new Set(inner.groups.flatMap((g) => g.members));
   const titled = '[top=40,left=22,bottom=22,right=22]';
   const innerNodes: ElkNode[] = [
@@ -70,7 +97,7 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     ...inner.elements.filter((e) => !grouped.has(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H)),
   ];
   const children = ports.size
-    ? [{ id: '@context', layoutOptions: { 'elk.padding': '[top=46,left=26,bottom=26,right=26]' }, children: innerNodes }, ...pillNodes]
+    ? [{ id: '@context', layoutOptions: { 'elk.padding': `[top=${pad.top},left=${pad.left},bottom=${pad.bottom},right=${pad.right}]` }, children: innerNodes }, ...pillNodes]
     : innerNodes;
 
   const graph: ElkNode = {
@@ -80,10 +107,12 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
       'elk.direction': s.dir,
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.edgeRouting': curved ? 'SPLINES' : 'ORTHOGONAL',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '70',
-      'elk.spacing.nodeNode': '36',
-      'elk.spacing.edgeEdge': '14',
-      'elk.spacing.edgeNode': '20',
+      // Compact keeps no room for labels, so it spaces lines further apart instead: at 14 px
+      // between parallel lines even "synced co-payments" had nowhere to sit clear of one.
+      'elk.layered.spacing.nodeNodeBetweenLayers': s.compact ? '80' : '70',
+      'elk.spacing.nodeNode': s.compact ? '48' : '36',
+      'elk.spacing.edgeEdge': s.compact ? '40' : '14',
+      'elk.spacing.edgeNode': s.compact ? '30' : '20',
       'elk.layered.spacing.edgeNodeBetweenLayers': '20',
       'elk.spacing.edgeLabel': '4',
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
@@ -98,7 +127,7 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
       const { text, lines } = labelSize(r.labels);
       return {
         id: `e${i}`, sources: [r.from], targets: [r.to],
-        labels: r.labels.length ? [{ id: `e${i}l`, text, width: Math.ceil(text.length * CHAR_W) + 8, height: lines * LABEL_LINE + 2 }] : [],
+        labels: r.labels.length && !s.compact ? [{ id: `e${i}l`, text, width: Math.ceil(text.length * CHAR_W) + 8, height: lines * LABEL_LINE + 2 }] : [],
       };
     }),
   };
@@ -167,15 +196,17 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
   if (labelled.length) {
     const polylines = lines.map((l) => flatten(l.points, l.curve));
     const blocks = [...boxes.values(), ...pills.map((p) => p.box)];
-    const boxFor = (l: LineShape, at: NonNullable<LineShape['labelAt']>) => labelBox(labelSize(l.labels).text, at, l.labels.length);
+    const boxFor = (l: LineShape, at: NonNullable<LineShape['labelAt']>) => labelBox(labelSize(l.labels).text, at, labelSize(l.labels).lines);
     const elkWay = labelled.filter(({ l }) => l.labelAt).map(({ l, i }) => ({ box: boxFor(l, l.labelAt!), line: i }));
     const spots = placeLabels(labelled.map(({ l, i }) => ({ key: l.key, ...labelSize(l.labels), points: polylines[i]!, line: i })), blocks, polylines);
     const ourWay = labelled.filter(({ l }) => spots.has(l.key)).map(({ l, i }) => ({ box: boxFor(l, spots.get(l.key)!), line: i }));
-    if (ourWay.length === labelled.length && labelTrouble(ourWay, blocks, polylines) < labelTrouble(elkWay, blocks, polylines)) {
-      for (const { l } of labelled) l.labelAt = spots.get(l.key)!;
+    // Compact, ELK placed no labels, so Doppel's placer has the only spots there are.
+    const elkPlacedAll = elkWay.length === labelled.length;
+    if (!elkPlacedAll || (ourWay.length === labelled.length && labelTrouble(ourWay, blocks, polylines) < labelTrouble(elkWay, blocks, polylines))) {
+      for (const { l } of labelled) { const at = spots.get(l.key); if (at) l.labelAt = at; }
     }
   }
   const flow: Flow = s.dir === 'DOWN' ? 'TD' : 'LR';
-  const words = `ELK, ${flow === 'TD' ? 'top-down' : 'left to right'}`;
+  const words = `ELK, ${flow === 'TD' ? 'top-down' : 'left to right'}${s.compact ? ', compact' : ''}`;
   return { geometry: { engine: 'elk', setting: words, flow, boxes, pills, frames, lines, buses: [] }, layout };
 }

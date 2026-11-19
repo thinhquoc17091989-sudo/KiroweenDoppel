@@ -363,6 +363,19 @@ describe('frames and buses', () => {
     expect(after[1]! - before[1]!).toBeCloseTo(-25, 6);
     expect(after[2]).toBeCloseTo(before[2]!, 6);
   });
+
+  it('holds the view still while something is dragged, and fits again once it is let go', () => {
+    const s = svg();
+    const layout = arrangeAll(fanned);
+    render(s, fanned, layout, null, handlers, 'free', true, { zoom: 1, panX: 0, panY: 0 });
+    const before = (s as unknown as El).getAttribute('viewBox');
+    // Dragged far out: refitted, the whole view would rescale under the pointer.
+    const far = { ...layout, [fanned.elements[0]!.id]: { x: 2000, y: 1500 } };
+    render(s, fanned, far, null, handlers, 'free', true, { zoom: 1, panX: 0, panY: 0, hold: true });
+    expect((s as unknown as El).getAttribute('viewBox')).toBe(before);
+    render(s, fanned, far, null, handlers, 'free', true, { zoom: 1, panX: 0, panY: 0 });
+    expect((s as unknown as El).getAttribute('viewBox')).not.toBe(before);
+  });
 });
 
 describe('a subsystem drawn with its context as ports', () => {

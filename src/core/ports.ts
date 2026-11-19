@@ -10,8 +10,9 @@
  *
  * So a block that is also on the parent diagram is drawn as a port instead: a small pill on
  * the edge of a frame around the subsystem, on the side its links come in by. The file is
- * not touched. Every link is still drawn, and a port can still be selected and inspected;
- * it is only the drawing that says "this lives elsewhere".
+ * not touched. Every link is still drawn, a click still goes to where the block lives, and
+ * it can be slid along the frame — a port that sends in along the top or left edge, any
+ * other along the right or bottom; it is only the drawing that says "this lives elsewhere".
  */
 import type { Model } from './model.ts';
 import { nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
@@ -28,9 +29,9 @@ const CONTEXT_TITLE = 30;
 const GROUP_REACH = 18;
 const GROUP_TITLE = 22;
 /** Clear space between a port and the subsystem's blocks inside the frame. */
-const PORT_CLEAR = 26;
+export const PORT_CLEAR = 26;
 /** Two ports side by side on one edge never touch. */
-const PORT_GAP = 14;
+export const PORT_GAP = 14;
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -43,13 +44,54 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
  *
  * A diagram that would be left with fewer than two blocks of its own is not split at all:
  * a frame with one block in it says nothing the plain diagram does not.
+ *
+ * Given `self`, the subsystem's own block in the parent, each port also gets the role the
+ * parent draws it in (see roleOf).
  */
-export function contextIds(m: Model, parent: Model | null | undefined): Set<string> {
+export function contextIds(m: Model, parent: Model | null | undefined, self?: string): Set<string> & Ports {
   if (!parent) return new Set();
   const ids = new Set(parent.elements.map((e) => e.id));
   const names = new Set(parent.elements.map((e) => norm(e.name)));
-  const found = new Set(m.elements.filter((e) => ids.has(e.id) || names.has(norm(e.name))).map((e) => e.id));
-  return m.elements.length - found.size >= 2 ? found : new Set();
+  const found: Set<string> & { roles?: Map<string, Role> } = new Set(m.elements.filter((e) => ids.has(e.id) || names.has(norm(e.name))).map((e) => e.id));
+  if (m.elements.length - found.size < 2) return new Set();
+  if (self) {
+    const roles = new Map<string, Role>();
+    for (const e of m.elements.filter((x) => found.has(x.id))) {
+      const there = parent.elements.find((x) => x.id === e.id) ?? parent.elements.find((x) => norm(x.name) === norm(e.name));
+      if (!there) continue;
+      const into = parent.links.some((l) => l.from === there.id && l.to === self);
+      const outOf = parent.links.some((l) => l.from === self && l.to === there.id);
+      if (into || outOf) roles.set(e.id, into && outOf ? 'both' : into ? 'in' : 'out');
+    }
+    found.roles = roles;
+  }
+  return found;
+}
+
+/** Which way a port faces the subsystem: it sends in, is sent to, or both. */
+export type Role = 'in' | 'out' | 'both';
+
+/** Context blocks, with the role the level above draws each in, where that is known. */
+export interface Ports extends ReadonlySet<string> { readonly roles?: ReadonlyMap<string, Role> }
+
+/**
+ * A port's role, which decides where its pill sits — an input where the flow starts, top or
+ * left; an output where it ends, right or bottom — and whether it is drawn twice (pillOf).
+ *
+ * The level above decides, because that is where the subsystem's inputs and outputs are
+ * actually drawn: Driver app sending into Trips is an input of Trips, even though inside
+ * Trips the realtime gateway also pushes offers back to it. Read off the subsystem's own
+ * lines instead, Driver app came out as both and was drawn twice, once at each end, which
+ * did not match the diagram above at all. Only a port the level above does not connect to
+ * this subsystem is read off its own lines. And one the level above has both ways is drawn
+ * twice only if this diagram uses it both ways: otherwise one of the two pills has no line.
+ */
+export function roleOf(m: Model, ports: ReadonlySet<string>, id: string): Role {
+  const sends = m.links.some((l) => l.from === id && !ports.has(l.to));
+  const receives = m.links.some((l) => l.to === id && !ports.has(l.from));
+  const local: Role = sends && receives ? 'both' : sends ? 'in' : 'out';
+  const given = (ports as Ports).roles?.get(id);
+  return given && given !== 'both' ? given : local;
 }
 
 /** The subsystem without its context: what the layout arranges and the limits count. */
@@ -78,11 +120,29 @@ export interface Placed {
 export const elementOfPill = (key: string): string => key.split('@')[0]!;
 
 /**
- * Which pill a link uses at a port end. A port that both sends into the subsystem and is
- * sent to is drawn twice — once where the flow starts (`@in`, the links it sends), once where
- * it ends (`@out`, the links it receives) — because as one box it closes a loop through the
- * subsystem, and the only way to draw a loop is a line round the outside. On Kiro's trips
- * diagram that one change took 18 crossings to 1.
+ * A pill's place is derived every draw (see the file doc above) unless a reviewer drags it,
+ * which pins one instead: the point its centre was dragged to, which seatPills (geometry.ts)
+ * puts back on the nearest edge the pill may sit on. The pin is stored under this key in the
+ * same Layout as everything else — never a bare pill key, which would read as the saved
+ * position of a block that used to be here — so it persists, undoes and survives a reload
+ * exactly like a dragged block, with no change to how layouts are read or written.
+ */
+const PIN_PREFIX = '@pin:';
+export const pinKey = (pillKey: string): string => `${PIN_PREFIX}${pillKey}`;
+
+/** The pinned pills in a layout, by pill key. */
+export function pinsOf(layout: Record<string, { x: number; y: number }>): Map<string, { x: number; y: number }> {
+  const out = new Map<string, { x: number; y: number }>();
+  for (const [k, v] of Object.entries(layout)) if (k.startsWith(PIN_PREFIX)) out.set(k.slice(PIN_PREFIX.length), v);
+  return out;
+}
+
+/**
+ * Which pill a link uses at a port end. A port whose role is both (roleOf) is drawn twice —
+ * once where the flow starts (`@in`, the links it sends), once where it ends (`@out`, the
+ * links it receives) — because as one box it closes a loop through the subsystem, and the
+ * only way to draw a loop is a line round the outside. Any other port is one pill, and every
+ * line to it, whichever way, goes to that one.
  */
 export function pillOf(boxes: { has(key: string): boolean }, portId: string, role: 'in' | 'out'): string {
   return boxes.has(portId) ? portId : `${portId}@${role}`;
@@ -92,10 +152,11 @@ export function pillOf(boxes: { has(key: string): boolean }, portId: string, rol
  * Where the frame and the ports go, given where the subsystem's own blocks are.
  *
  * Derived on every draw rather than stored, so a port follows the blocks it connects to when
- * one of them is dragged, and a saved layout never has to know ports exist.
+ * one of them is dragged, and a saved layout never has to know ports exist. A port that was
+ * dragged is moved afterwards, by seatPills (geometry.ts), whichever engine drew the rest.
  *
- * A port that sends into the subsystem sits on the edge the flow starts from (left, or top),
- * everything else on the edge it ends at. Along that edge each port lines up with the
+ * An input (roleOf) sits on the edge the flow starts from (left, or top), an output on the
+ * edge it ends at. Along that edge each port lines up with the
  * average of the blocks it links to, so its lines are as short and straight as they can be.
  */
 export function placePorts(m: Model, layout: Layout, ports: ReadonlySet<string>, flow: Flow): Placed | null {
@@ -112,13 +173,11 @@ export function placePorts(m: Model, layout: Layout, ports: ReadonlySet<string>,
 
   // A port with no line left (every one drawn as a stub) gets no pill: its stubs name it.
   const all = m.elements.map((e) => e.id).filter((id) => ports.has(id) && m.links.some((l) => l.from === id || l.to === id));
-  const sends = (id: string) => m.links.some((l) => l.from === id && !ports.has(l.to));
-  const receives = (id: string) => m.links.some((l) => l.to === id && !ports.has(l.from));
   /** Pills: one per role a port plays, with a key that says which when it plays both. */
-  const twice = new Set(all.filter((id) => sends(id) && receives(id)));
-  const keyOf = (id: string, role: 'in' | 'out') => (twice.has(id) ? `${id}@${role}` : id);
-  const first = all.filter(sends).map((id) => keyOf(id, 'in'));
-  const last = all.filter((id) => !sends(id) || receives(id)).map((id) => keyOf(id, 'out'));
+  const role = new Map(all.map((id) => [id, roleOf(m, ports, id)] as const));
+  const keyOf = (id: string, r: 'in' | 'out') => (role.get(id) === 'both' ? `${id}@${r}` : id);
+  const first = all.filter((id) => role.get(id) !== 'out').map((id) => keyOf(id, 'in'));
+  const last = all.filter((id) => role.get(id) !== 'in').map((id) => keyOf(id, 'out'));
   const nameOfKey = (key: string) => nameOf(m, elementOfPill(key));
 
   // A port straddles the frame edge, so the frame leaves room for half of it plus a gap on

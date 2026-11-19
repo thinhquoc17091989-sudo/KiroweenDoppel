@@ -13,17 +13,17 @@
 import type { Model } from './model.ts';
 import { arrangeAll, topDown, type Layout } from './layout.ts';
 import { MAX_SCALE, MIN_VIEW, type Pane } from './fit.ts';
-import { doppelGeometry, extentOfGeometry, labelShown, labelSize, type Geometry, type GeometryOptions } from './geometry.ts';
+import { doppelGeometry, extentOfGeometry, labelShown, labelSize, seatPills, type Geometry, type GeometryOptions } from './geometry.ts';
 import { labelBox, labelTrouble } from './labels.ts';
-import { withoutPorts } from './ports.ts';
-import { addStubs, chooseStubs, isDense, withoutLinks } from './stubs.ts';
+import { pinsOf, withoutPorts } from './ports.ts';
+import { addStubs, chooseStubs, isDense, MAX_STUB_SHARE, withoutLinks } from './stubs.ts';
 import { flatten, type Point, type Rect } from './route.ts';
 
 export type EngineChoice = 'auto' | 'elk' | 'doppel';
 
 export interface Metrics {
   crossings: number;
-  /** Lines that leave the area the blocks occupy: they go round the outside of the diagram. */
+  /** Lines that go round an end of the diagram: above its first blocks or past its last, along the flow. */
   wraps: number;
   /** Length, in diagram units, of unrelated lines running along each other. */
   overlap: number;
@@ -34,6 +34,14 @@ export interface Metrics {
   labelClash: number;
   /** How large it will be drawn in the pane: 1 is life size. */
   scale: number;
+  /** Square-cornered lines with a slanted stretch: a router fault, and it reads as one. */
+  skew: number;
+  /** Lines drawn as a pair of lettered connectors instead of in full. */
+  stubs: number;
+  /** Length that lines from the same block, or into it, are drawn on top of each other. */
+  shared: number;
+  /** Lines running in a lane beside the blocks, across the flow: a line that skips levels. */
+  lanes: number;
 }
 
 export interface Candidate { geometry: Geometry; layout: Layout; metrics: Metrics; score: number }
@@ -63,19 +71,22 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
     const d1 = side(a, b, c), d2 = side(a, b, e), d3 = side(c, e, a), d4 = side(c, e, b);
     return ((d1 > 0.5 && d2 < -0.5) || (d1 < -0.5 && d2 > 0.5)) && ((d3 > 0.5 && d4 < -0.5) || (d3 < -0.5 && d4 > 0.5));
   };
-  let crossings = 0, overlap = 0;
+  let crossings = 0, overlap = 0, shared = 0;
   for (let i = 0; i < segs.length; i++) {
     for (let j = i + 1; j < segs.length; j++) {
       const shareEnd = lines[i]!.from === lines[j]!.from || lines[i]!.to === lines[j]!.to;
       for (const [a, b] of segs[i]!) for (const [c, e] of segs[j]!) {
         if (cross(a, b, c, e)) crossings++;
-        if (shareEnd) continue; // a fork or a merge is meant to share its stretch
+        let along = 0;
         if (Math.abs(a.y - b.y) < 1 && Math.abs(c.y - e.y) < 1 && Math.abs(a.y - c.y) < 4) {
-          overlap += Math.max(0, Math.min(Math.max(a.x, b.x), Math.max(c.x, e.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, e.x)));
+          along += Math.max(0, Math.min(Math.max(a.x, b.x), Math.max(c.x, e.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, e.x)));
         }
         if (Math.abs(a.x - b.x) < 1 && Math.abs(c.x - e.x) < 1 && Math.abs(a.x - c.x) < 4) {
-          overlap += Math.max(0, Math.min(Math.max(a.y, b.y), Math.max(c.y, e.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, e.y)));
+          along += Math.max(0, Math.min(Math.max(a.y, b.y), Math.max(c.y, e.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, e.y)));
         }
+        // A fork or a merge is meant to share a stretch, but not a whole column: four lines
+        // from one block drawn on top of each other down the side read as one line.
+        if (shareEnd) shared += along; else overlap += along;
       }
     }
   }
@@ -96,29 +107,59 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
 
   // Labels against labels, blocks, and lines running through them.
   const polylines = g.lines.map((l) => flatten(l.points, l.curve));
-  const labels = g.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labelAt && labelShown(l, m, null))
-    .map(({ l, i }) => ({ box: labelBox(labelSize(l.labels).text, l.labelAt!, l.labels.length), line: i }));
-  const labelClash = labelTrouble(labels, blocks.map((b) => b.box), polylines);
+  // A connector's letter sits inside its own circle; it is the circle, not a label in the way.
+  const labels = g.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labelAt && !l.connector && labelShown(l, m, null))
+    .map(({ l, i }) => ({ box: labelBox(labelSize(l.labels).text, l.labelAt!, labelSize(l.labels).lines), line: i }));
+  // A label with no place found is as bad as one in the way: a compact drawing must not win by
+  // having left its labels out.
+  const unplaced = g.lines.filter((l) => !l.labelAt && l.labels.length && l.from !== l.to && labelShown(l, m, null)).length;
+  // Connector circles are in the way of a label as much as a block is.
+  const circles = g.lines.filter((l) => l.connector).map((l) => {
+    const c = l.connector!;
+    return { x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r };
+  });
+  const labelClash = labelTrouble(labels, [...blocks.map((b) => b.box), ...circles], polylines) + unplaced;
 
   const shapes = [...blocks.map((b) => b.box), ...g.frames.map((f) => f.box)];
   const x0 = Math.min(...shapes.map((b) => b.x)), y0 = Math.min(...shapes.map((b) => b.y));
   const x1 = Math.max(...shapes.map((b) => b.x + b.w)), y1 = Math.max(...shapes.map((b) => b.y + b.h));
-  const wraps = lines.filter((l) => l.points.some((p) => p.x < x0 - 4 || p.y < y0 - 4 || p.x > x1 + 4 || p.y > y1 + 4)).length;
+  // Going round an end of the diagram is a loop a reader has to trace; a lane down the side,
+  // which is how a layered drawing takes a line past the levels it skips, is not. On the clinic
+  // overview, two such lanes cost a drawing with no crossings the choice, to one with two.
+  const td = g.flow === 'TD';
+  const pastEnd = (p: Point) => (td ? p.y < y0 - 4 || p.y > y1 + 4 : p.x < x0 - 4 || p.x > x1 + 4);
+  const pastSide = (p: Point) => (td ? p.x < x0 - 4 || p.x > x1 + 4 : p.y < y0 - 4 || p.y > y1 + 4);
+  const wraps = lines.filter((l) => l.points.some(pastEnd)).length;
+  const lanes = lines.filter((l) => !l.points.some(pastEnd) && l.points.some(pastSide)).length;
 
   const ext = extentOfGeometry(g);
   const w = Math.max(MIN_VIEW.w, (ext?.w ?? 0) + 80), h = Math.max(MIN_VIEW.h, (ext?.h ?? 0) + 80);
   const scale = Math.min(MAX_SCALE, (pane.w - (pane.inset ?? 0)) / w, pane.h / h);
-  return { crossings, wraps, overlap: Math.round(overlap), corners, through, labelClash, scale };
+  const skew = lines.filter((l) => !l.curve && l.points.some((p, i) => i > 0
+    && Math.abs(p.x - l.points[i - 1]!.x) > 0.5 && Math.abs(p.y - l.points[i - 1]!.y) > 0.5)).length;
+  const stubs = g.lines.filter((l) => l.stub === 'out').length;
+  return { crossings, wraps, overlap: Math.round(overlap), corners, through, labelClash, scale, skew, stubs, shared: Math.round(shared), lanes };
 }
 
 /**
  * One number per drawing, higher is better. Size counts until names are readable (life size)
  * and not beyond. After that, every way a reader can lose a line costs something, weighted by
  * how badly it misleads: a line round the outside worst, then a line through a block.
+ *
+ * Two weights come from a clinic overview Kiro drew, where Doppel's drawing won on size alone
+ * over an ELK one with fewer crossings and nothing overlapping. Lines running along each other
+ * for a whole column read as one line, so overlap costs four times what it did; and a slanted
+ * stretch on a square-cornered line, which nothing used to count, costs as much as a line
+ * round the outside. A connector costs a little: it is still one more thing to look up, so one
+ * is used only where it removes more than a crossing's worth of trouble. A crossing costs well
+ * over twice a connector: reviewers asked for letters rather than lines through each other. Lines from one block
+ * on top of each other cost a fifth of unrelated ones: a short shared start is how a fork
+ * looks, but on that overview they shared 1833 units, two whole columns.
  */
 export function scoreOf(t: Metrics): number {
-  return Math.min(1, t.scale) - 0.03 * t.crossings - 0.1 * t.wraps - 0.05 * t.through - 0.03 * t.labelClash
-    - 0.002 * t.corners - 0.0005 * t.overlap;
+  return Math.min(1, t.scale) - 0.05 * t.crossings - 0.1 * t.wraps - 0.05 * t.through - 0.03 * t.labelClash
+    - 0.002 * t.corners - 0.002 * t.overlap - 0.1 * (t.skew ?? 0) - 0.02 * (t.stubs ?? 0) - 0.0004 * (t.shared ?? 0)
+    - 0.02 * (t.lanes ?? 0);
 }
 
 /** Doppel's own engine, both ways round. */
@@ -147,15 +188,41 @@ async function elkCandidates(m: Model, o: GeometryOptions): Promise<Raw[]> {
  * The same drawing with its worst lines as stubs, laid out again without them (stubs.ts).
  * Only on a dense diagram, and only with "fewer lines" on; otherwise the drawing as it is.
  */
-async function thinned(m: Model, o: GeometryOptions, c: Raw): Promise<{ geometry: Geometry; layout: Layout }> {
-  if (!o.merge || !isDense(m)) return c;
-  const drop = chooseStubs(c.geometry, (l) => flat(l.points, l.curve));
-  if (!drop.size) return c;
-  const { model, back } = withoutLinks(m, drop);
-  // The ports stay ports: one whose every line became a stub simply gets no pill, while still
-  // being kept out of the subsystem's own blocks.
-  const again = await c.redo(model, o);
-  return { layout: again.layout, geometry: addStubs(m, again.geometry, back, drop) };
+async function thinned(m: Model, o: GeometryOptions, c: Raw): Promise<Array<{ geometry: Geometry; layout: Layout }>> {
+  if (!o.merge) return [c];
+  const without = async (drop: Set<number>) => {
+    const { model, back } = withoutLinks(m, drop);
+    // The ports stay ports: one whose every line became a stub simply gets no pill, while still
+    // being kept out of the subsystem's own blocks.
+    const again = await c.redo(model, o);
+    return { layout: again.layout, geometry: addStubs(m, again.geometry, back, drop) };
+  };
+  const out: Array<{ geometry: Geometry; layout: Layout }> = [];
+  const travel = isDense(m) ? chooseStubs(c.geometry, (l) => flat(l.points, l.curve)) : new Set<number>();
+  // On a dense diagram the far-travelling lines always become connectors ("fewer lines").
+  out.push(travel.size ? await without(travel) : c);
+  // And, on any diagram, the drawing with its crossing lines as connectors, as one more
+  // candidate: kept only when it scores better, which the cost of each connector decides.
+  // Laid out again without them, other lines can start crossing or go round the outside
+  // instead (on the clinic overview, two went round both edges), so it repeats on each new
+  // drawing until nothing crosses or wraps, or a third of the lines are connectors.
+  const pick = (g: Geometry) => new Set([
+    ...chooseStubs(g, (l) => flat(l.points, l.curve), 'crossing'),
+    ...chooseStubs(g, (l) => flat(l.points, l.curve), 'travel'),
+  ]);
+  const limit = Math.ceil(m.links.length * MAX_STUB_SHARE);
+  let drop = new Set([...travel, ...chooseStubs(c.geometry, (l) => flat(l.points, l.curve), 'crossing')]);
+  if (drop.size > travel.size && drop.size <= limit) {
+    let now = await without(drop);
+    for (let round = 0; round < 3; round++) {
+      const next = new Set([...drop, ...pick(now.geometry)]);
+      if (next.size === drop.size || next.size > limit) break;
+      drop = next;
+      now = await without(drop);
+    }
+    out.push(now);
+  }
+  return out;
 }
 
 /** Every candidate for the engines asked for, measured and scored, best first. */
@@ -165,8 +232,13 @@ export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, en
     ...(engine !== 'doppel' && m.elements.length ? await elkCandidates(m, o) : []),
   ];
   const drawn = [];
-  for (const c of raw) drawn.push(await thinned(m, o, c));
-  return drawn.map((c) => { const metrics = measure(m, c.geometry, pane); return { geometry: c.geometry, layout: c.layout, metrics, score: scoreOf(metrics) }; })
+  for (const c of raw) drawn.push(...(await thinned(m, o, c)));
+  // Measured as it will be drawn: with its pills on the frame's edge (seatPills).
+  return drawn.map((c) => {
+    const geometry = seatPills(m, c.geometry, o.ports, new Map(), o.style);
+    const metrics = measure(m, geometry, pane);
+    return { geometry, layout: c.layout, metrics, score: scoreOf(metrics) };
+  })
     // A tie keeps the earlier candidate: Doppel's own, then ELK in a fixed order.
     .map((c, i) => ({ c, i })).sort((a, b) => (b.c.score - a.c.score) || (a.i - b.i)).map(({ c }) => c);
 }
@@ -177,12 +249,13 @@ export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, en
  * connectors chosen afresh on a dense diagram. Used for layouts someone arranged by hand.
  */
 export function doppelThinned(m: Model, layout: Layout, o: GeometryOptions, keep?: ReadonlySet<number>): Geometry {
+  const seat = (g: Geometry) => seatPills(m, g, o.ports, pinsOf(layout), o.style);
   const full = doppelGeometry(m, layout, o);
-  if (!o.merge) return full;
+  if (!o.merge) return seat(full);
   const drop = keep ?? (isDense(m) ? chooseStubs(full, (l) => flat(l.points, l.curve)) : new Set<number>());
-  if (!drop.size) return full;
+  if (!drop.size) return seat(full);
   const { model, back } = withoutLinks(m, drop);
-  return addStubs(m, doppelGeometry(model, layout, o), back, drop);
+  return seat(addStubs(m, doppelGeometry(model, layout, o), back, drop));
 }
 
 /** True when every one of the subsystem's own blocks is exactly where this layout puts it. */

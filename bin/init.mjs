@@ -15,6 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { PROPOSALS_SCRATCHPAD } from './proposals-template.mjs';
+import { AGENT_REL, doppelAgent } from './cli-agent.mjs';
 
 /**
  * Doppel's own demo content, by exact path. Only ever removed by an explicit `--clean`,
@@ -74,7 +75,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 3;
+export const STEERING_VERSION = 5;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
 const STEERING = `---
@@ -100,6 +101,13 @@ write or change any code.
   hash into trace.json — it must come from the script, or drift reporting becomes wrong.
 - Do not write code for anything that is not in \`architecture/*.md\`. A proposals file is
   not approved and is not part of this architecture until a reviewer approves it.
+
+## At the start of every task
+
+Approvals happen in Doppel, outside this conversation, so the approved architecture may have
+changed since your last turn: an element may have been approved and now need code, or code may no
+longer match its block. **Before you start a task, call the \`check_drift\` tool**, unless a drift
+report ("drift: …") is already in front of you for this prompt. Act on what it reports first.
 
 ## Architecture first, without being asked
 
@@ -128,6 +136,9 @@ not have to ask for it: asking for a feature IS asking for the design of that fe
    \`architecture/proposals.md\`, which is not a thing any architecture should contain.
 4. Say in one or two lines what you proposed and why, then **stop and let the reviewer
    decide**. Do not generate code for a proposed element.
+5. **End your reply by saying the proposal is waiting for review**, for example: "The proposal is
+   in proposals.md, waiting for your review in Doppel." Do not assume the reviewer saw it open:
+   in a terminal nothing may have appeared, and an unseen proposal is never approved.
 
 The reviewer approves in Doppel, which writes \`architecture/*.md\`, and the code is
 generated from there. That is the point: a person agrees to the design before any code
@@ -158,7 +169,23 @@ before you draw**, not after.
 
 Group the blocks into subsystems by what they are FOR (Payments, Matching), not by what they are
 made of (Services, Databases). A block belongs to exactly one subsystem. A link between two
-subsystems goes on the overview, between their blocks, and is not repeated inside either.
+subsystems goes on the overview, between their blocks.
+
+**Every arrow into or out of a subsystem's block on the overview must appear again inside that
+subsystem's diagram**, connected to the part that actually sends or receives it. That holds for
+an arrow from a screen, to an outside system, and to or from another subsystem alike. Inside,
+draw the other end as one block, with the same key, name and shape it has on the overview, and
+keep the direction: if the overview says \`Trips --> Payments\`, the trips diagram needs a line
+from one of its own parts to \`Payments\`, never the other way. Doppel draws those blocks as the
+subsystem's inputs and outputs on its edge, and does not count them toward the 12; an arrow left
+out has no input or output there, and the reviewer cannot see which part handles it.
+
+\`\`\`
+# ride-hailing                              # ride-hailing/trips
+  Trips -->|trip completed| Payments          TripApi -->|trip completed| Payments
+  Payments -->|fare estimate| Trips           Payments -->|fare estimate| TripApi
+                                              Payments[Payments]
+\`\`\`
 
 **How to write it.** All the diagrams go in the one proposals file, one after another. Each starts
 with its own \`#\` heading, and the heading is the path the diagram is saved at:
@@ -315,9 +342,10 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   /**
    * The same hook again in the IDE's own schema, and it is not optional.
    *
-   * Kiro reads `*.kiro.hook` in the IDE and the `.json` form from the CLI; neither reads
-   * the other. A project given only the .json gets a hook that appears in the IDE's hook
-   * list and never fires — which is exactly how an approval produced no code at all, twice,
+   * Kiro reads `*.kiro.hook` in the IDE, and its docs say the CLI reads the `.json` form;
+   * neither reads the other. (Kiro CLI 3.5.0 did not read the .json either: the `doppel`
+   * agent below carries these jobs for the CLI.) A project given only the .json gets a hook
+   * that appears in the IDE's hook list and never fires — which is exactly how an approval produced no code at all, twice,
    * because this template shipped only one of the two formats. Patterns are globs here, not
    * regexes, and a glob does not cross a slash, so the nested form has to be listed too or
    * diagrams inside feature folders are silently ignored.
@@ -341,7 +369,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
    * than blocking the agent's turn on a server.
    *
    * Written in both schemas for the same reason as the architecture hook: the IDE reads
-   * *.kiro.hook and the CLI reads the .json form, and neither reads the other.
+   * *.kiro.hook and the CLI is documented to read the .json form, and neither reads the other.
    */
   const proposalPatterns = ['proposals.md', 'doppel/proposals.md'];
   const openDescription = 'When the agent writes a proposal, open Doppel so the reviewer sees it without being told.';
@@ -408,6 +436,14 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
       action: { type: 'command', command: `node ${driftJs} --brief`, timeout: 20 },
     }],
   }, null, 2) + '\n');
+
+  /**
+   * The Kiro CLI, which runs hooks only as part of an agent. In Kiro CLI 3.5.0 the
+   * `.kiro/hooks/*.json` files above never fired, on either engine; hooks in an agent file did.
+   * So the CLI gets the same jobs here: `kiro-cli chat --agent doppel`. Someone with an agent of
+   * their own adds Doppel's hooks to it instead (cli-agent.mjs, mergeDoppelHooks).
+   */
+  write(AGENT_REL, `${JSON.stringify(doppelAgent(resolve(packageDir)), null, 2)}\n`);
 
   // mcp.json is MERGED, not skipped. A project already using Kiro almost certainly has
   // other servers registered here; skipping it (as every other file here is skipped) would
@@ -494,7 +530,8 @@ export function reportInit({ created, skipped, removed = [], merged = [], failed
   console.log('\n  Next:');
   console.log('    1. Edit proposals.md, or ask Kiro to propose an architecture for this project.');
   console.log('    2. Run the tool and approve what you want: elements become architecture/*.md.');
-  console.log('    3. Kiro then has steering, a hook, and the check_drift MCP tool for this project.\n');
+  console.log('    3. Kiro then has steering, a hook, and the check_drift MCP tool for this project.');
+  console.log("    4. In the Kiro CLI, start with `kiro-cli chat --agent doppel` so Doppel's hooks run there too.\n");
 }
 
 export { scriptPath as _scriptPath };
@@ -512,6 +549,8 @@ export function setupStatus(projectRoot) {
     const ours = mark || (/^#\s+Approved architecture/m.test(have) && have.includes('#[[folder:architecture]]'));
     if (ours && (mark ? Number(mark[1]) : 0) < STEERING_VERSION) outdated.push('steering rules');
   }
+  // A project set up before the CLI agent existed has no way into the CLI's hooks.
+  if (existsSync(steeringAbs) && !existsSync(join(projectRoot, AGENT_REL))) outdated.push('the Kiro CLI agent');
   try {
     const mcp = JSON.parse(readFileSync(join(projectRoot, '.kiro', 'settings', 'mcp.json'), 'utf8'));
     const entry = mcp.mcpServers && mcp.mcpServers['doppel-drift'];

@@ -409,7 +409,7 @@ describe('doppel init on a project that was set up before', () => {
     mkdirSync(join(project, '.kiro/settings'), { recursive: true });
     writeFileSync(join(project, STEER), OLD);
     writeFileSync(join(project, MCP), JSON.stringify({ mcpServers: { 'doppel-drift': { command: 'node', args: ['x'], autoApprove: ['check_drift'] } } }));
-    expect(setupStatus(project).outdated).toEqual(['steering rules', 'the diagram check tool']);
+    expect(setupStatus(project).outdated).toEqual(['steering rules', 'the Kiro CLI agent', 'the diagram check tool']);
     runInit(project, PACKAGE_DIR);
     expect(setupStatus(project).upToDate).toBe(true);
   });

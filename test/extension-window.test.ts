@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error - plain CommonJS module, loaded by the extension host, no types
-import { buildScript, fitWindow, MODES, TITLE } from '../extension/window.js';
+import { buildRaiseScript, buildScript, fitWindow, MODES, TITLE } from '../extension/window.js';
 
 describe('the resize helper', () => {
   const full: string = buildScript('fullscreen');
@@ -67,5 +67,26 @@ describe('fitWindow', () => {
   it('refuses a mode it does not know instead of guessing', () => {
     expect(fitWindow('sideways')).toBe(false);
     expect(MODES).toEqual(['maximized', 'fullscreen', 'normal']);
+  });
+});
+
+describe('bringing an open review to the front', () => {
+  const raise: string = buildRaiseScript();
+
+  it('only ever acts on the window titled exactly Doppel', () => {
+    expect(raise).toContain("$title = 'Doppel'");
+    expect(raise).toContain('sb.ToString() != title');
+  });
+
+  it('restores a minimized window, and leaves a maximized one maximized', () => {
+    // SW_RESTORE on a maximized window would shrink it, so it is only sent when minimized.
+    expect(raise).toMatch(/IsIconic\(\$h\)\) \{ \[void\]\[DoppelRaise\]::ShowWindow\(\$h, 9\)/);
+  });
+
+  it('raises it for a moment only, so it does not stay over everything', () => {
+    const top = raise.indexOf('[IntPtr](-1)');
+    const notTop = raise.indexOf('[IntPtr](-2)');
+    expect(top).toBeGreaterThan(0);
+    expect(notTop).toBeGreaterThan(top);
   });
 });

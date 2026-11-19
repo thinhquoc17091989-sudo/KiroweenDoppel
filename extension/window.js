@@ -144,4 +144,79 @@ function fitWindow(mode, log) {
   }
 }
 
-module.exports = { fitWindow, buildScript, MODES, TITLE };
+/**
+ * The PowerShell that brings an open review window in front of everything else.
+ *
+ * Windows does not let a background process take the foreground: SetForegroundWindow from
+ * here would only flash the taskbar button. Two things get round that without stealing more
+ * than the one window. A press of Alt counts as input, which Windows accepts as permission to
+ * hand over the foreground; and making the window topmost for an instant raises it above the
+ * other windows even if Windows still refuses focus. It is unmade topmost straight away, so
+ * the review does not then sit over everything for good. A minimized window is restored first.
+ *
+ * Same exact-title rule as the resize: a person's other browser windows are never touched.
+ */
+function buildRaiseScript() {
+  return `
+$title = '${TITLE}'
+Add-Type @"
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public class DoppelRaise {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  public static List<IntPtr> Find(string title, uint[] pids) {
+    var found = new List<IntPtr>();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
+      if (sb.ToString() != title) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (Array.IndexOf(pids, pid) >= 0) found.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+"@
+$pids = [uint32[]]@(Get-Process msedge, chrome -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+foreach ($h in [DoppelRaise]::Find($title, $pids)) {
+  # SW_RESTORE, only when minimized: restoring a maximized window would un-maximize it.
+  if ([DoppelRaise]::IsIconic($h)) { [void][DoppelRaise]::ShowWindow($h, 9) }
+  # HWND_TOPMOST then HWND_NOTOPMOST, with SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW.
+  [void][DoppelRaise]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x43)
+  [void][DoppelRaise]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, 0x43)
+  # Alt down and up: input from this process, which lets it hand over the foreground.
+  [DoppelRaise]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+  [DoppelRaise]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+  [void][DoppelRaise]::SetForegroundWindow($h)
+}
+`;
+}
+
+/** Brings an open review window to the front. Fire and forget, like the resize. */
+function raiseWindow(log) {
+  if (process.platform !== 'win32') return false;
+  try {
+    const encoded = Buffer.from(buildRaiseScript(), 'utf16le').toString('base64');
+    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+      stdio: 'ignore', windowsHide: true,
+    }).unref();
+    return true;
+  } catch (err) {
+    if (log) log(`window: could not bring the review to the front (${err && err.message ? err.message : err})`);
+    return false;
+  }
+}
+
+module.exports = { fitWindow, buildScript, raiseWindow, buildRaiseScript, MODES, TITLE };

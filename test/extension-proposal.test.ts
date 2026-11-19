@@ -87,6 +87,26 @@ describe('a proposal arriving', () => {
     (stream as IncomingMessage | null)?.destroy();
   });
 
+  it('asks the host to bring an open review forward, once per proposal', async () => {
+    // A page open behind the editor or a terminal shows its banner to nobody.
+    const opened: string[] = [];
+    const raised: Array<{ file: string; pages: number }> = [];
+    server = await startDoppel({
+      root, packageDir: process.cwd(), port: 5435, autoOpen: true,
+      onNeedsPage: (url: string) => opened.push(url),
+      onProposal: (_url: string, file: string, pages: number) => raised.push({ file, pages }),
+    });
+    let stream: IncomingMessage | null = null;
+    await new Promise<void>((resolve) => httpGet(`${server!.url}api/events`, (res) => { stream = res; resolve(); }));
+
+    for (let i = 0; i < 3; i++) writeFileSync(join(root, 'proposals.md'), PROPOSAL(5));
+    expect(await waitFor(() => raised.length > 0), 'the host was told').toBe(true);
+    await new Promise((r) => setTimeout(r, 800));
+    expect(raised).toEqual([{ file: 'proposals.md', pages: 1 }]);
+    expect(opened, 'no second page').toHaveLength(0);
+    (stream as IncomingMessage | null)?.destroy();
+  });
+
   it('respects a host that asked for no automatic opening', async () => {
     const opened: string[] = [];
     server = await startDoppel({

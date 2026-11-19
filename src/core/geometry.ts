@@ -11,7 +11,7 @@ import type { Link, Model } from './model.ts';
 import { bundled, buses } from './bus.ts';
 import { flowOf, nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
 import { labelBox, placeLabels, type LabelAsk, type LabelSpot } from './labels.ts';
-import { elementOfPill, placePorts, pillOf, withoutPorts } from './ports.ts';
+import { elementOfPill, placePorts, pillOf, roleOf, withoutPorts, PORT_GAP } from './ports.ts';
 import { elbowRoute, freeRoute, keepStems, planChannels, toCurve, toPath, type Point, type Rect, type RouteStyle } from './route.ts';
 
 export type Engine = 'doppel' | 'elk';
@@ -117,9 +117,7 @@ function endsOf(l: Link, ports: ReadonlySet<string>, pillKeys: ReadonlySet<strin
 export function pillKeysOf(m: Model, ports: ReadonlySet<string>): Set<string> {
   const out = new Set<string>();
   for (const id of ports) {
-    const sends = m.links.some((l) => l.from === id && !ports.has(l.to));
-    const receives = m.links.some((l) => l.to === id && !ports.has(l.from));
-    if (sends && receives) { out.add(`${id}@in`); out.add(`${id}@out`); } else out.add(id);
+    if (roleOf(m, ports, id) === 'both') { out.add(`${id}@in`); out.add(`${id}@out`); } else out.add(id);
   }
   return out;
 }
@@ -170,10 +168,40 @@ export function relationships(m: Model, ports: ReadonlySet<string>, merge: boole
 }
 
 /** The widest label line and how many lines: what a label needs room for. */
-export const labelSize = (labels: string[]) => ({
-  text: labels.reduce((a, b) => (b.length > a.length ? b : a), ''),
-  lines: labels.length,
-});
+/** Characters a label line may run to before it wraps at a word. */
+export const LABEL_WRAP = 26;
+
+/**
+ * A line's labels as they are drawn: each one wrapped at a word once it passes LABEL_WRAP.
+ * Kiro writes labels like "co-payments, rejected claims fix and resend"; one line of that is
+ * 250 px, wider than the gap between two blocks, so in a packed diagram it could not be put
+ * anywhere without a line running through it. Two short lines fit beside the route.
+ */
+export function wrapLabel(labels: string[]): string[] {
+  return labels.flatMap((text) => {
+    if (text.length <= LABEL_WRAP) return [text];
+    const out: string[] = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+      if (line && line.length + 1 + word.length > LABEL_WRAP) { out.push(line); line = word; }
+      else line = line ? `${line} ${word}` : word;
+    }
+    if (line) out.push(line);
+    // A word or two left alone on the last line ("approver") reads as a stray label of its
+    // own: it goes back on the line before, which may then run a little past the wrap.
+    const last = out[out.length - 1]!;
+    if (out.length > 1 && last.length <= 10 && out[out.length - 2]!.length + 1 + last.length <= LABEL_WRAP + 10) {
+      out.splice(out.length - 2, 2, `${out[out.length - 2]} ${last}`);
+    }
+    return out;
+  });
+}
+
+/** The size a line's label takes when drawn: its longest line, and how many lines. */
+export const labelSize = (labels: string[]) => {
+  const lines = wrapLabel(labels);
+  return { text: lines.reduce((a, b) => (b.length > a.length ? b : a), ''), lines: lines.length };
+};
 
 /** Whether a line's label is shown: always, except a port line's, which waits for a selection. */
 export const labelShown = (line: { port: boolean; links: number[]; labels: string[]; stub?: 'out' | 'in' }, m: Model, selected?: string | null): boolean =>
@@ -302,11 +330,127 @@ export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Ge
   return { engine: 'doppel', setting: flow === 'TD' ? 'Doppel, top-down' : 'Doppel, left to right', flow, boxes, pills, frames, lines, buses: busShapes };
 }
 
+// ------------------------------------------------------------------ pills on the frame
+
+export type Edge = 'top' | 'left' | 'right' | 'bottom';
+
+/** Where a pill may sit: an input (roleOf) where the flow starts, top or left; an output
+ *  where it ends, right or bottom. */
+export function pillEdges(m: Model, ports: ReadonlySet<string>, key: string): Edge[] {
+  const inbound = key.endsWith('@in') || (!key.endsWith('@out') && roleOf(m, ports, elementOfPill(key)) === 'in');
+  return inbound ? ['top', 'left'] : ['right', 'bottom'];
+}
+
+/**
+ * The centre a pill of this size takes on whichever of these frame edges `p` is nearest,
+ * kept clear of the corners so the whole pill stays along that edge.
+ *
+ * The edge is chosen by distance to the edge itself, not to the spot the pill would take on
+ * it: near a corner that spot is pulled in by half the pill, which made the choice lopsided —
+ * dragging round a corner, the pill flipped between the two edges well before the diagonal.
+ */
+export function onEdges(frame: Rect, p: Point, edges: Edge[], size: { w: number; h: number }): { edge: Edge; at: Point } {
+  const x1 = frame.x + frame.w, y1 = frame.y + frame.h;
+  const along = (v: number, lo: number, hi: number, half: number) => Math.min(Math.max(v, lo + half), Math.max(lo + half, hi - half));
+  const clampX = Math.min(Math.max(p.x, frame.x), x1), clampY = Math.min(Math.max(p.y, frame.y), y1);
+  const spots = edges.map((edge) => {
+    const flat = edge === 'top' || edge === 'bottom';
+    const line = flat ? { x: clampX, y: edge === 'top' ? frame.y : y1 } : { x: edge === 'left' ? frame.x : x1, y: clampY };
+    const at = flat ? { x: along(p.x, frame.x, x1, size.w / 2), y: line.y } : { x: line.x, y: along(p.y, frame.y, y1, size.h / 2) };
+    return { edge, at, d: Math.hypot(line.x - p.x, line.y - p.y) };
+  });
+  return spots.reduce((a, b) => (b.d < a.d ? b : a));
+}
+
+/**
+ * Puts every pill on the edge of the frame, whichever engine drew the rest. Doppel's own engine
+ * already does (placePorts); ELK lays pills out as a row of their own beyond the frame; and a
+ * pill a reviewer dragged (`pins`, by pill key) is wherever it was let go. Each goes to the
+ * nearest point on the edges it may sit on, pills along one edge kept apart as placePorts keeps
+ * them, and only the lines to a pill that moved are routed again.
+ *
+ * The spacing is worked out as if nothing were pinned, and a pinned pill is put where it was
+ * dropped only after: so dragging one pill never moves another.
+ */
+export function seatPills(m: Model, g: Geometry, ports: ReadonlySet<string>, pins: ReadonlyMap<string, Point>, style: RouteStyle): Geometry {
+  const frame = g.frames.find((f) => f.context)?.box;
+  if (!frame || !g.pills.length) return g;
+  const seats = g.pills.map((p) => {
+    const edges = pillEdges(m, ports, p.key);
+    return { p, edges, ...onEdges(frame, { x: p.box.x + p.box.w / 2, y: p.box.y + p.box.h / 2 }, edges, p.box) };
+  });
+  for (const edge of ['top', 'left', 'right', 'bottom'] as const) {
+    const flat = edge === 'top' || edge === 'bottom';
+    const pos = (s: (typeof seats)[number]) => (flat ? s.at.x : s.at.y);
+    const size = (s: (typeof seats)[number]) => (flat ? s.p.box.w : s.p.box.h);
+    const row = seats.filter((s) => s.edge === edge).sort((a, b) => pos(a) - pos(b));
+    if (row.length < 2) continue;
+    // Pushed apart in order, then the whole run pulled back if it overshot the far corner.
+    const starts: number[] = [];
+    let next = -Infinity;
+    for (const s of row) { const start = Math.max(pos(s) - size(s) / 2, next); starts.push(start); next = start + size(s) + PORT_GAP; }
+    const over = next - PORT_GAP - (flat ? frame.x + frame.w : frame.y + frame.h);
+    const back = over > 0 ? Math.min(over, Math.max(0, starts[0]! - (flat ? frame.x : frame.y))) : 0;
+    row.forEach((s, k) => {
+      const c = starts[k]! - back + size(s) / 2;
+      s.at = flat ? { x: c, y: s.at.y } : { x: s.at.x, y: c };
+    });
+  }
+  for (const s of seats) {
+    const pin = pins.get(s.p.key);
+    if (pin) Object.assign(s, onEdges(frame, pin, s.edges, s.p.box));
+  }
+
+  const edgeOf = new Map<string, Edge>();
+  const shifted = new Set<string>();
+  const pills = seats.map(({ p, edge, at }) => {
+    edgeOf.set(p.key, edge);
+    const box = { ...p.box, x: Math.round(at.x - p.box.w / 2), y: Math.round(at.y - p.box.h / 2) };
+    if (box.x === p.box.x && box.y === p.box.y) return p;
+    shifted.add(p.key);
+    return { ...p, box };
+  });
+  if (!shifted.size) return g;
+
+  const boxOf = (key: string): Rect | undefined => g.boxes.get(key) ?? pills.find((p) => p.key === key)?.box;
+  const rerouted: number[] = [];
+  const lines = g.lines.map((l, n): LineShape => {
+    if (l.stub || l.from === l.to || (!shifted.has(l.from) && !shifted.has(l.to))) return l;
+    const a = boxOf(l.from), b = boxOf(l.to);
+    if (!a || !b) return l;
+    // A line leaves a pill square to the edge it sits on, not the way the diagram reads.
+    const edge = edgeOf.get(shifted.has(l.from) ? l.from : l.to);
+    const flow = edge === 'top' || edge === 'bottom' ? 'TD' : 'LR';
+    const obstacles = [...g.boxes].filter(([id]) => id !== l.from && id !== l.to).map(([, r]) => r)
+      .concat(pills.filter((p) => p.key !== l.from && p.key !== l.to).map((p) => p.box));
+    rerouted.push(n);
+    if (style === 'elbow') {
+      const points = keepStems(elbowRoute(a, b, obstacles, flow));
+      return { ...l, points, d: toPath(points), curve: false, labelAt: undefined };
+    }
+    const fr = freeRoute(a, b, obstacles, flow);
+    const d = fr.points.length === 2 && fr.curved ? toCurve(fr.points[0]!, fr.points[1]!) : toPath(fr.points);
+    return { ...l, points: fr.points, d, curve: false, labelAt: undefined };
+  });
+
+  // A label that was showing goes with its line.
+  const asks: LabelAsk[] = rerouted.filter((n) => g.lines[n]!.labelAt)
+    .map((n) => ({ key: lines[n]!.key, ...labelSize(lines[n]!.labels), points: lines[n]!.points, line: n }));
+  if (asks.length) {
+    const spots = placeLabels(asks, [...g.boxes.values(), ...pills.map((p) => p.box)], lines.map((x) => x.points));
+    for (const n of rerouted) {
+      const s = spots.get(lines[n]!.key);
+      if (s) lines[n] = { ...lines[n]!, labelAt: s };
+    }
+  }
+  return { ...g, pills, lines };
+}
+
 /** Everything a geometry draws, for fitting it into the pane. */
 export function extentOfGeometry(g: Geometry): Rect | null {
   const all: Rect[] = [...g.boxes.values(), ...g.pills.map((p) => p.box), ...g.frames.map((f) => f.box)];
   for (const l of g.lines) {
-    if (l.labelAt && l.labels.length) all.push(labelBox(labelSize(l.labels).text, l.labelAt, l.labels.length));
+    if (l.labelAt && l.labels.length) all.push(labelBox(labelSize(l.labels).text, l.labelAt, labelSize(l.labels).lines));
     if (l.from === l.to) { const b = g.boxes.get(l.from); if (b) all.push({ x: b.x + b.w, y: b.y - 40, w: 50, h: 40 }); }
   }
   if (!all.length) return null;

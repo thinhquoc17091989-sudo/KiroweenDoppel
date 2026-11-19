@@ -235,7 +235,45 @@ export function nudgeClearOfBoxes(points: Point[], obstacles: Rect[]): Point[] {
     }
     if (!moved) break;
   }
-  return pts;
+  return squareUp(pts, points);
+}
+
+/**
+ * Puts a corner into every slanted stretch, keeping the way the line leaves and enters.
+ *
+ * Shifting a segment drags its two ends with it, and a neighbour running the same way is pulled
+ * off its own line: a line leaving a block straight towards one two rows down came out with its
+ * stub slanting sideways round the block in between. The corner goes where the stretch keeps
+ * the direction of the segment before it, and, at either end of the route, the direction the
+ * route was planned to leave or enter by. One point per slanted stretch, so it cannot run on.
+ */
+function squareUp(pts: Point[], planned: Point[]): Point[] {
+  const flat = (p: Point, q: Point) => Math.abs(p.y - q.y) < 0.5;
+  const upright = (p: Point, q: Point) => Math.abs(p.x - q.x) < 0.5;
+  const slant = (p: Point, q: Point) => !flat(p, q) && !upright(p, q);
+  if (!pts.some((p, i) => i > 0 && slant(pts[i - 1]!, p))) return pts;
+  const leavesUpright = upright(planned[0]!, planned[1]!);
+  const entersUpright = upright(planned[planned.length - 2]!, planned[planned.length - 1]!);
+  const out: Point[] = [pts[0]!];
+  for (let i = 1; i < pts.length; i++) {
+    const p = out[out.length - 1]!, q = pts[i]!;
+    if (slant(p, q)) {
+      // The direction to carry on in: the stretch before this one, ignoring zero-length steps.
+      let before: 'upright' | 'flat' | null = null;
+      for (let k = out.length - 1; k > 0 && !before; k--) {
+        const s = out[k - 1]!, t = out[k]!;
+        if (s.x !== t.x || s.y !== t.y) before = upright(s, t) ? 'upright' : 'flat';
+      }
+      // Into the last point, enter the way the route was planned to; otherwise carry on as before,
+      // and out of the first point, leave the way it was planned to.
+      const goUprightFirst = i === pts.length - 1
+        ? !entersUpright
+        : before ? before === 'upright' : leavesUpright;
+      out.push(goUprightFirst ? { x: p.x, y: q.y } : { x: q.x, y: p.y });
+    }
+    out.push(q);
+  }
+  return out;
 }
 
 /**

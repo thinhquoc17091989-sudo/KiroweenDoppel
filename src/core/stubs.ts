@@ -13,7 +13,8 @@
  */
 import type { Model } from './model.ts';
 import { elementOfPill } from './ports.ts';
-import type { Geometry, LineShape } from './geometry.ts';
+import { labelSize, type Geometry, type LineShape } from './geometry.ts';
+import { labelBox } from './labels.ts';
 import type { Point, Rect } from './route.ts';
 
 /** Radius of a connector circle. */
@@ -54,8 +55,12 @@ function crossings(a: Point[], b: Point[]): number {
  * — the one crossing most others, then any going round the outside, then any far longer than
  * the rest — until none is bad or a third are stubs. `flat` turns a line's points into a
  * polyline (a curve's control points are not its path).
+ *
+ * 'travel' considers only lines that go round the outside or far: the dense-diagram rule.
+ * 'crossing' considers any line that crosses another, on any diagram: Auto tries it as one more
+ * drawing, and keeps it only when the letters cost less than the crossings they remove.
  */
-export function chooseStubs(g: Geometry, flat: (l: LineShape) => Point[]): Set<number> {
+export function chooseStubs(g: Geometry, flat: (l: LineShape) => Point[], mode: 'travel' | 'crossing' = 'travel'): Set<number> {
   const lines = g.lines.filter((l) => l.from !== l.to && !l.stub && l.points.length >= 2).map((l) => ({ l, pts: flat(l) }));
   if (!lines.length) return new Set();
   const lengths = lines.map((x) => lengthOf(x.pts)).sort((a, b) => a - b);
@@ -78,8 +83,12 @@ export function chooseStubs(g: Geometry, flat: (l: LineShape) => Point[]): Set<n
       // Inside, only a line that travels is worth replacing: one that goes round the outside,
       // or one far longer than the rest. A short line between two blocks that sit side by side
       // is easier to follow than any connector, even if it crosses something.
-      if (!outside(x.pts) && lengthOf(x.pts) <= 2.5 * median) continue;
+      // In 'crossing' mode a line that crosses others qualifies however long it is: past a
+      // couple of crossings, a pair of letters is easier to follow than a line through a knot.
+      const travels = outside(x.pts) || lengthOf(x.pts) > 2.5 * median;
+      if (mode === 'travel' && !travels) continue;
       const crossed = lines.filter((o) => o !== x && !stubbed.has(o)).reduce((s, o) => s + crossings(x.pts, o.pts), 0);
+      if (mode === 'crossing' && crossed === 0) continue;
       const b = crossed * 2 + (outside(x.pts) ? 3 : 0) + (lengthOf(x.pts) > 2.5 * median ? 1 : 0);
       if (b > bad) { bad = b; worst = x; }
     }
@@ -145,7 +154,11 @@ export function addStubs(m: Model, g: Geometry, back: number[], drop: ReadonlySe
   // Where a circle would sit on a line already drawn, it is moved to another side: a lettered
   // circle on top of a line reads as part of that line.
   const segs = lines.flatMap((l) => l.points.slice(1).map((q, k) => [l.points[k]!, q] as const));
-  const onTitle = (c: Point) => titles.some((t) => c.x > t.x - CONNECTOR_R && c.x < t.x + t.w + CONNECTOR_R && c.y > t.y - CONNECTOR_R && c.y < t.y + t.h + CONNECTOR_R);
+  // The lines' own labels too: packed tight, two circles landed on "phone booking, check-in,
+  // co-payment entry" and hid it.
+  const labelled = lines.filter((l) => l.labelAt && l.labels.length && !l.stub)
+    .map((l) => labelBox(labelSize(l.labels).text, l.labelAt!, labelSize(l.labels).lines));
+  const onTitle = (c: Point) => [...titles, ...labelled].some((t) => c.x > t.x - CONNECTOR_R && c.x < t.x + t.w + CONNECTOR_R && c.y > t.y - CONNECTOR_R && c.y < t.y + t.h + CONNECTOR_R);
   const nearLine = (c: Point) => onTitle(c) || segs.some(([p, q]) => {
     const dx = q.x - p.x, dy = q.y - p.y, len = dx * dx + dy * dy || 1;
     const t = Math.max(0, Math.min(1, ((c.x - p.x) * dx + (c.y - p.y) * dy) / len));

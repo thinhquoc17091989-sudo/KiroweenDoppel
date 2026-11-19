@@ -16,8 +16,8 @@
 const vscode = require('vscode');
 const path = require('path');
 const { spawn } = require('child_process');
-const { fitWindow } = require('./window.js');
-const { isSetUp, refreshPaths } = require('./setup.js');
+const { fitWindow, raiseWindow } = require('./window.js');
+const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
 
 /** One server per window. Starting it twice would fight over the port and confuse the page. */
 let server = null;
@@ -114,6 +114,13 @@ async function ensureServer(context) {
       say(`proposal: ${file} changed with no page open, opening the review`);
       openReviewAt(url);
     },
+    // Open already, but likely behind the editor or the terminal Kiro is working in, where the
+    // banner inside it goes unseen. Bring it forward.
+    onProposal: (_url, file) => {
+      if (!vscode.workspace.getConfiguration('doppel').get('bringToFront', true)) return;
+      say(`proposal: ${file} changed with the review open, bringing it to the front`);
+      bringReviewToFront();
+    },
   });
   say(`server: listening at ${server.url} for ${root}`);
   showStatus();
@@ -180,6 +187,84 @@ function openReviewAt(url) {
     say('open: app window did not start, falling back to the default browser');
   }
   vscode.env.openExternal(vscode.Uri.parse(url));
+}
+
+/** An open review, in front: wherever it was opened. A browser tab cannot be raised from here. */
+function bringReviewToFront() {
+  const where = vscode.workspace.getConfiguration('doppel').get('openIn', 'app');
+  if (where === 'editor') {
+    if (panel) panel.reveal(vscode.ViewColumn.One, false);
+  } else if (where === 'app') {
+    raiseWindow(say);
+  } else {
+    say('proposal: the review is a browser tab, which cannot be brought forward; its banner shows the proposal');
+  }
+}
+
+/**
+ * Doppel's hooks in a Kiro CLI agent the person already uses.
+ *
+ * People who live in the CLI have agents of their own, with their own tools, permissions and
+ * context, and would not swap one for the `doppel` agent. This adds Doppel's two hooks to the
+ * agent they pick and changes nothing else in it; picked again, it offers to take them out.
+ */
+async function addCliHooks(context) {
+  const fs = require('fs');
+  const os = require('os');
+  const pkg = path.join(context.extensionPath, 'doppel');
+  const { mergeDoppelHooks, hasDoppelHooks } = await import(require('url').pathToFileURL(path.join(pkg, 'bin', 'cli-agent.mjs')).href);
+
+  const root = workspaceRoot();
+  const folders = [
+    ...(root ? [{ dir: path.join(root, '.kiro', 'agents'), where: 'this project' }] : []),
+    { dir: path.join(os.homedir(), '.kiro', 'agents'), where: 'all your projects' },
+  ];
+  const items = [];
+  for (const { dir, where } of folders) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.json')); } catch { /* none here */ }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      if (name.toLowerCase() === 'doppel.json' && dir.startsWith(root || '\0')) continue; // has them already
+      items.push({
+        label: name.replace(/\.json$/i, ''),
+        description: `${where}${hasDoppelHooks(file) ? ' · has Doppel’s hooks' : ''}`,
+        detail: file,
+        file,
+      });
+    }
+  }
+  items.push({ label: '$(folder-opened) Choose an agent file…', description: 'anywhere else', file: null });
+
+  const pick = await vscode.window.showQuickPick(items, {
+    title: 'Add Doppel’s hooks to a Kiro CLI agent',
+    placeHolder: 'The agent you start the Kiro CLI with. Only Doppel’s two hooks are added; nothing else in it changes.',
+  });
+  if (!pick) return;
+  let file = pick.file;
+  if (!file) {
+    const chosen = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { 'Kiro agent': ['json'] }, openLabel: 'Add Doppel’s hooks' });
+    if (!chosen || !chosen.length) return;
+    file = chosen[0].fsPath;
+  }
+
+  let remove = false;
+  if (hasDoppelHooks(file)) {
+    const what = await vscode.window.showInformationMessage(
+      `${path.basename(file)} already has Doppel’s hooks.`, 'Update them', 'Remove them');
+    if (!what) return;
+    remove = what === 'Remove them';
+  }
+  const result = mergeDoppelHooks(file, pkg, { remove });
+  if (!result.ok) {
+    say(`cli hooks: ${result.why}`);
+    vscode.window.showWarningMessage(`Doppel: ${result.why}.`);
+    return;
+  }
+  say(`cli hooks: ${remove ? 'removed from' : 'added to'} ${file}${result.backup ? ` (original kept as ${path.basename(result.backup)})` : ''}`);
+  vscode.window.showInformationMessage(remove
+    ? `Doppel: removed its hooks from ${path.basename(file)}.`
+    : `Doppel: added its hooks to ${path.basename(file)}. Start a new Kiro CLI session with that agent to use them.`);
 }
 
 /** The status bar says what clicking it will do: set up the project, or open the review. */
@@ -297,6 +382,11 @@ function activate(context) {
 
     vscode.commands.registerCommand('doppel.init', () => setUpProject(context)),
 
+    vscode.commands.registerCommand('doppel.addCliHooks', () => addCliHooks(context).catch((err) => {
+      say(`cli hooks failed: ${err && err.message ? err.message : err}`);
+      vscode.window.showWarningMessage('Doppel: could not add its hooks to that agent. See Output > Doppel.');
+    })),
+
     vscode.commands.registerCommand('doppel.stop', async () => {
       if (!server) return;
       await server.close();
@@ -314,6 +404,10 @@ function activate(context) {
     const fixed = refreshPaths(root, path.join(context.extensionPath, 'doppel'));
     for (const f of fixed) say(`setup: repointed ${f} at this version of Doppel`);
   }
+  // The person's own CLI agents, wherever Doppel's hooks were added to one.
+  try {
+    for (const f of refreshUserAgents(path.join(context.extensionPath, 'doppel'))) say(`setup: repointed ${f} at this version of Doppel`);
+  } catch (err) { say(`setup: could not check your CLI agents (${err && err.message ? err.message : err})`); }
 
   // The packed setup knows what "current" means; load it first so the first status is right.
   import(require('url').pathToFileURL(path.join(context.extensionPath, 'doppel', 'bin', 'init.mjs')).href)

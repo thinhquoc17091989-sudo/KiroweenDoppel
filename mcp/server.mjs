@@ -28,6 +28,7 @@ import { readArchitectureFiles } from './arch-files.mjs';
 import { LIMITS, needsSplit, reviewability } from '../dist-node/core/limits.js';
 import { defaultTarget, levelOfTarget } from '../dist-node/core/paths.js';
 import { splitProposals } from '../dist-node/core/proposals.js';
+import { contextIds, withoutPorts } from '../dist-node/core/ports.js';
 
 // The project root. Kiro launches the server with cwd set to the workspace; DOPPEL_ROOT
 // overrides that for anyone running it from somewhere else.
@@ -167,10 +168,16 @@ server.registerTool(
     if (!diagrams.length) return text('No diagrams yet: nothing to check.');
 
     const known = new Set(diagrams.map((d) => d.target));
+    const byTarget = new Map(diagrams.map((d) => [d.target, d]));
     const lines = [];
     let mustSplit = 0;
     for (const d of diagrams.sort((a, b) => a.target.localeCompare(b.target))) {
-      const r = reviewability(d.model, levelOfTarget(d.target), known);
+      // Blocks repeated from the level above are the subsystem's inputs and outputs, drawn as
+      // pills on its frame; they are not its parts, and the steering asks for them, so they do
+      // not count toward its size — the same count Doppel's canvas makes.
+      const up = d.target.includes('/') ? byTarget.get(d.target.slice(0, d.target.lastIndexOf('/'))) : undefined;
+      const own = up ? withoutPorts(d.model, contextIds(d.model, up.model)) : d.model;
+      const r = reviewability(own, levelOfTarget(d.target), known);
       const bad = needsSplit(r);
       if (bad) mustSplit++;
       lines.push(

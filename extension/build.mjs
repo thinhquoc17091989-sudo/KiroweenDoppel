@@ -28,6 +28,9 @@ const INCLUDE = [
   'bin/open-review.mjs',        // run by the open-review-on-proposal hook
   'bin/import-design.mjs',      // run by the import-design-on-spec hook
   'bin/proposals-template.mjs',
+  'bin/cli-agent.mjs',          // the Kiro CLI agent file, and adding its hooks to someone's own
+  'bin/cli-hook.mjs',           // run by those hooks: drift before a prompt, review after a write
+  'bin/review-server.mjs',      // the review for a CLI-only session, with no IDE to open it
   'dev/api-plugin.mjs',         // the API, shared with the CLI
   'mcp/arch-files.mjs',
   'mcp/update-trace.mjs',

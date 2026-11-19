@@ -3,9 +3,9 @@ import { emptyModel, type Element as ArchElement, type Model } from './core/mode
 import { splitProposals } from './core/proposals.ts';
 import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
 import { parse, print } from './core/mermaid.ts';
-import { arrangeAll, mergeLayout, type Layout } from './core/layout.ts';
+import { arrangeAll, mergeLayout, type Layout, type Pos } from './core/layout.ts';
 import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
-import { contextIds, withoutPorts } from './core/ports.ts';
+import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, approvedOnly, overlay, rename, setDescription } from './core/review.ts';
@@ -74,6 +74,9 @@ interface OpenFile {
   /** A saved layout is kept, but when Auto can draw the diagram clearly better, the card says
    *  so: this is what it would gain. */
   better?: { crossings: number; wraps: number; setting: string };
+  /** Changed in the page (renamed, added, removed) and not approved yet. Those changes live
+   *  only here, so a reload would lose them: a new proposal must not reload over them unasked. */
+  edited?: boolean;
 }
 
 interface State {
@@ -244,6 +247,18 @@ function pickTarget(files: OpenFile[], p: Proposal): string {
   return existing ? archPath(existing.name).rel : wanted;
 }
 
+/**
+ * mergeLayout keeps only positions for `m`'s own elements. A pinned pill (or a dragged note)
+ * is stored under a synthetic key that is neither, and would otherwise be silently dropped
+ * every time a file is (re)loaded — see pinKey and noteKey.
+ */
+function mergeLayoutKeepExtra(m: Model, saved: Layout): Layout {
+  const merged = mergeLayout(m, saved);
+  const ownIds = new Set(m.elements.map((e) => e.id));
+  for (const [k, v] of Object.entries(saved)) if (!ownIds.has(k)) merged[k] = v;
+  return merged;
+}
+
 function toFile(name: string, text: string): OpenFile {
   const info = archPath(name);
   const dialect = info.dialect;
@@ -257,9 +272,13 @@ function toFile(name: string, text: string): OpenFile {
   // above knows nothing about — `model` is empty for these files. Merging against it would
   // therefore throw away every saved position as an id that no longer exists, so the
   // sidecar is taken as it stands and layoutFlow decides what to do with each entry.
-  const layout = dialect !== 'static'
-    ? saved
-    : hadSaved ? mergeLayout(model, saved) : arrangeFor(model, paneSize()).layout;
+  //
+  // A static file is taken as saved too, unmerged: which of its blocks are ports is not known
+  // here (that needs the parent diagram, read separately) and merging now would invent a
+  // position for a block that turns out to be one — which then reads, in linkLevels, as a
+  // position stale from before it became a port, and wipes the whole saved arrangement.
+  // linkLevels merges in the newcomers once it knows which blocks those are.
+  const layout = hadSaved ? saved : dialect === 'static' ? arrangeFor(model, paneSize()).layout : {};
   return {
     name,
     label: info.label,
@@ -301,14 +320,18 @@ function linkLevels(files: OpenFile[]): void {
     const t = targetOf(f);
     const up = t.includes('/') ? byTarget.get(t.slice(0, t.lastIndexOf('/'))) : undefined;
     f.parent = up?.name;
-    f.ports = contextIds(f.model, up?.model);
+    // The subsystem's own block up there, whose arrows say which ports are inputs and outputs.
+    const self = up?.model.elements.find((e) => e.detail === t)?.id;
+    f.ports = contextIds(f.model, up?.model, self);
     f.pending = f.model.elements.length > 0;
     const stale = [...f.ports].some((id) => f.layout[id]);
     if (!f.layoutDirty || stale) {
       f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
       if (stale) f.layoutDirty = false;
-    } else if (f.ports.size) {
-      f.layout = mergeLayout(withoutPorts(f.model, f.ports), f.layout);
+    } else {
+      // Fills in whatever toFile left raw: new blocks since the last save, and (ports aside)
+      // nothing else, since mergeLayout only ever adds a position, never moves one.
+      f.layout = mergeLayoutKeepExtra(withoutPorts(f.model, f.ports), f.layout);
     }
   }
 }
@@ -484,6 +507,7 @@ function setModel(m: Model) {
   const f = active();
   if (!f) return;
   f.model = m;
+  f.edited = true;
   f.layout = mergeLayout(innerOf(f, m), f.layout);
   persistLayout(f);
   draw();
@@ -1368,7 +1392,7 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
 /** What a block on the canvas answers to: everything in a proposal, inspection only in an
  *  approved file. */
 function handlersFor(f: OpenFile): RenderHandlers {
-  const go = { onOpenDetail: openDetail, onOpenContext: openContext, onStubClick: stubClick, onRequirement: showRequirement };
+  const go = { onOpenDetail: openDetail, onPortDragStart, onStubClick: stubClick, onRequirement: showRequirement };
   return f.editable
     ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart, onFrameDragStart, ...go }
     : { onSelect, onRename() {}, onDragStart() {}, ...go };
@@ -1783,7 +1807,8 @@ window.addEventListener('keydown', (e) => {
 function onDragStart(id: string, ev: PointerEvent) {
   const f = active();
   if (!f?.editable) return;
-  // A port's place follows the blocks it links to; it is selected, never dragged.
+  // A port drags through onPortDragStart instead, which pins a position rather than moving
+  // the block itself — the block is drawn here only because it also lives one level up.
   if (f.ports.has(id)) return;
   const start = f.layout[id];
   if (!start) return;
@@ -1799,6 +1824,7 @@ function onDragStart(id: string, ev: PointerEvent) {
     if (!dragging) {
       if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
       dragging = true;
+      holdView = true;
       rememberArrangement(f);
       g.classList.add('dragging');
     }
@@ -1812,6 +1838,7 @@ function onDragStart(id: string, ev: PointerEvent) {
   const up = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    holdView = false;
     if (!dragging) return; // a click: it selected the block, and that is all it did
     g.classList.remove('dragging');
     f.layoutDirty = true; // only now is there a position worth remembering
@@ -1842,6 +1869,7 @@ function onFrameDragStart(groupId: string, ev: PointerEvent) {
     if (!dragging) {
       if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
       dragging = true;
+      holdView = true;
       rememberArrangement(f);
       svg.classList.add('panning');
     }
@@ -1854,6 +1882,7 @@ function onFrameDragStart(groupId: string, ev: PointerEvent) {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     svg.classList.remove('panning');
+    holdView = false;
     if (!dragging) return;
     f.layoutDirty = true;
     persistLayout(f);
@@ -1885,6 +1914,7 @@ function onNoteDragStart(key: string, ev: PointerEvent) {
     if (!dragging) {
       if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
       dragging = true;
+      holdView = true;
     }
     const pt = clientToSvg(e.clientX, e.clientY);
     f.layout[key] = {
@@ -1896,7 +1926,57 @@ function onNoteDragStart(key: string, ev: PointerEvent) {
   const up = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    holdView = false;
     if (!dragging) return; // pressing a note without moving it changes nothing
+    f.layoutDirty = true;
+    persistLayout(f);
+    draw();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+/**
+ * A context pill's place is normally derived from the blocks it connects to (core/ports.ts)
+ * and costs nothing to store. Dragging it pins where its centre was taken instead, under a
+ * synthetic key in the same Layout as everything else, so it persists, undoes and reloads
+ * exactly like a dragged block (see pinKey); seatPills keeps it on the frame's edge, so it
+ * slides along the edges it may use rather than leaving them. A press that never moves is
+ * the pill's other job: it goes to where that block lives, one level up.
+ */
+function onPortDragStart(key: string, elementId: string, at: Pos, ev: PointerEvent): void {
+  const f = active();
+  if (!f) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const g = ev.currentTarget as SVGGElement;
+  const pk = pinKey(key);
+  const pt0 = clientToSvg(ev.clientX, ev.clientY);
+  const from = { x: ev.clientX, y: ev.clientY };
+  let dragging = false;
+
+  const move = (e: PointerEvent) => {
+    if (!f.editable) return; // an approved file can still be navigated, never rearranged
+    if (!dragging) {
+      if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
+      dragging = true;
+      holdView = true;
+      rememberArrangement(f);
+      g.classList.add('dragging');
+    }
+    const pt = clientToSvg(e.clientX, e.clientY);
+    f.layout[pk] = {
+      x: Math.round((at.x + pt.x - pt0.x) / 8) * 8,
+      y: Math.round((at.y + pt.y - pt0.y) / 8) * 8,
+    };
+    paint(f);
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    holdView = false;
+    if (!dragging) { openContext(elementId); return; } // a click: go to where it lives
+    g.classList.remove('dragging');
     f.layoutDirty = true;
     persistLayout(f);
     draw();
@@ -1924,6 +2004,9 @@ const ZOOM_STEP = 1.25;
 /** The box the last render fitted the diagram into; pan and zoom are measured against it. */
 let fitted: { x: number; y: number; w: number; h: number } | null = null;
 
+/** True while something on the canvas is being dragged: the view stays put until it is let go. */
+let holdView = false;
+
 /** The card floats over the top left of the canvas; the diagram is fitted beside it. */
 const viewOf = () => {
   const card = document.querySelector<HTMLElement>('#navCard');
@@ -1934,7 +2017,7 @@ const viewOf = () => {
   // so the diagram is fitted beside it.
   const panel = document.querySelector<HTMLElement>('#appearancePanel');
   const insetRight = panel && !panel.hidden ? panel.offsetWidth + 28 : 0;
-  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, insetRight };
+  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, insetRight, hold: holdView };
 };
 
 /** Keeps the visible window inside the fitted box, so panning cannot lose the diagram. */
@@ -2077,16 +2160,33 @@ function download(name: string, content: string) {
 
 const pendingCount = (m: Model) => m.elements.filter((e) => e.status !== 'approved').length;
 
-async function reloadProject(announce = true) {
+/** Each proposed diagram's text as last loaded, by its heading: how a new or changed proposal is
+ *  told from one already on screen. */
+let proposalTexts = new Map<string, string>();
+
+/**
+ * Reads the project again. With `showChanged`, opens the diagram a new or changed proposal is
+ * for: Kiro proposing something while another diagram was on screen otherwise brought the
+ * review to the front still showing the old one.
+ */
+async function reloadProject(announce = true, showChanged = false) {
   const { files, proposals: proposalsFile, source, drift } = await loadProject();
   // An emptied proposals file, or one with nothing in it yet, proposes nothing.
   // One with several headings proposes several diagrams, each laid over the one it is for.
+  const split = proposalsFile ? splitProposals(proposalsFile.text) : [];
   proposals = proposalsFile
-    ? splitProposals(proposalsFile.text)
+    ? split
         .map((d) => ({ name: proposalsFile.name, title: d.title, model: parse(d.text) }))
         .filter((p) => p.model.elements.length)
     : [];
-  for (const p of proposals) carryProposal(files, p, pickTarget(files, p));
+  const texts = new Map(split.map((d) => [d.title, d.text] as const));
+  const changed: string[] = [];
+  for (const p of proposals) {
+    const target = pickTarget(files, p);
+    carryProposal(files, p, target);
+    if (proposalTexts.get(p.title) !== texts.get(p.title)) changed.push(`architecture/${target}`);
+  }
+  proposalTexts = texts;
   linkLevels(files);
   // A diagram whose content did not change keeps the drawing it already had: a reload (Kiro
   // writing a file, say) must not blank every diagram while it is laid out again to the same result.
@@ -2110,8 +2210,11 @@ async function reloadProject(announce = true) {
   }
   state.selected = null;
   $('#proposalBanner').hidden = true;
-  draw();
-  if (announce) toast(`loaded from ${source}`);
+  const show = showChanged ? changed.find((n) => files.some((f) => f.name === n)) : undefined;
+  if (show) openFile(show); // draws
+  else draw();
+  if (show) toast(`Kiro proposed ${files.find((f) => f.name === show)?.label ?? show}: showing it`);
+  else if (announce) toast(`loaded from ${source}`);
 }
 
 /**
@@ -2130,11 +2233,18 @@ function listenForProposals() {
     try { data = JSON.parse(ev.data); } catch { return; }
     if (data.type !== 'proposals-changed') return;
 
-    const m = activeModel();
-    if (pendingCount(m) === 0 || m.elements.length === 0) { void reloadProject(); return; }
+    // Nothing changed in the page: show the new proposal straight away, on its own diagram.
+    // Reloading is only held back when it would throw away the reviewer's unapproved edits.
+    const edited = state.files.filter((f) => f.edited);
+    if (!edited.length) { void reloadProject(false, true); return; }
 
-    $('#proposalText').innerHTML =
-      `Kiro proposed a change in <b>${data.file ?? 'the proposals file'}</b>. You have ${pendingCount(m)} element(s) still under review.`;
+    // Built from text nodes: a file name or label is not markup.
+    const bold = (text: string) => { const b = document.createElement('b'); b.textContent = text; return b; };
+    const parts: Array<string | Node> = ['Kiro proposed a change in ', bold(data.file ?? 'the proposals file'),
+      '. Showing it reloads the project, and your unapproved edits in '];
+    edited.forEach((f, i) => { if (i) parts.push(', '); parts.push(bold(f.label)); });
+    parts.push(' would be lost.');
+    $('#proposalText').replaceChildren(...parts);
     $('#proposalBanner').hidden = false;
   };
   es.onerror = () => { /* EventSource retries on its own; not worth bothering the reviewer */ };
@@ -2142,7 +2252,7 @@ function listenForProposals() {
 
 // ---------------------------------------------------------------- wiring
 
-$('#btnLoadProposal').addEventListener('click', () => void reloadProject());
+$('#btnLoadProposal').addEventListener('click', () => void reloadProject(true, true));
 $('#btnDismissBanner').addEventListener('click', () => { $('#proposalBanner').hidden = true; });
 $('#btnReset').addEventListener('click', () => { void reloadProject(); void refreshKiroStatus(); });
 // The CLI is installed or signed in outside this page, usually in a terminal while the page is

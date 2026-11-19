@@ -9,8 +9,8 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from '../src/core/mermaid';
 import { arrangeAll, nodeWidth } from '../src/core/layout';
-import { contextIds } from '../src/core/ports';
-import { doppelGeometry, relationships } from '../src/core/geometry';
+import { contextIds, withoutPorts } from '../src/core/ports';
+import { doppelGeometry, relationships, seatPills, type Geometry } from '../src/core/geometry';
 import { elkGeometry, ELK_SETTINGS } from '../src/core/elk';
 import { candidates, matchSaved, measure, scoreOf } from '../src/core/auto';
 import { mutualSubsystems } from '../src/core/limits';
@@ -244,5 +244,84 @@ describe('fewer lines on a dense diagram: stubs', () => {
     const without = { ...trips, links: trips.links.filter((l) => l.to !== maps && l.from !== maps) };
     const placed = placePorts(without, arrangeAll(without), ports, 'LR')!;
     expect(placed.boxes.has(maps)).toBe(false);
+  });
+});
+
+describe('pills on the frame', () => {
+  const frameOf = (g: Geometry) => g.frames.find((f) => f.context)!.box;
+  /** Which edge of the frame a pill's centre sits on, if any. */
+  const edgeOf = (g: Geometry, key: string) => {
+    const f = frameOf(g), b = g.pills.find((p) => p.key === key)!.box;
+    const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const near = (a: number, z: number) => Math.abs(a - z) <= 1;
+    const acrossX = c.x >= f.x && c.x <= f.x + f.w, acrossY = c.y >= f.y && c.y <= f.y + f.h;
+    if (near(c.y, f.y) && acrossX) return 'top';
+    if (near(c.y, f.y + f.h) && acrossX) return 'bottom';
+    if (near(c.x, f.x) && acrossY) return 'left';
+    if (near(c.x, f.x + f.w) && acrossY) return 'right';
+    return null;
+  };
+  const rider = id(trips, 'Rider app');
+  const elk = async () => seatPills(trips, (await elkGeometry(trips, opts, ELK_SETTINGS.find((s) => s.dir === 'DOWN')!)).geometry, ports, new Map(), 'elbow');
+
+  it('seats every pill ELK draws on the frame: one sending in top or left, the rest right or bottom', async () => {
+    for (const s of ELK_SETTINGS) {
+      const g = seatPills(trips, (await elkGeometry(trips, opts, s)).geometry, ports, new Map(), 'elbow');
+      for (const p of g.pills) {
+        const sendsIn = p.key.endsWith('@in');
+        expect(sendsIn ? ['top', 'left'] : ['right', 'bottom']).toContain(edgeOf(g, p.key));
+      }
+    }
+  });
+
+  it('never seats two pills on top of each other', async () => {
+    const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    for (const s of ELK_SETTINGS) {
+      const g = seatPills(trips, (await elkGeometry(trips, opts, s)).geometry, ports, new Map(), 'elbow');
+      g.pills.forEach((p, i) => g.pills.slice(i + 1).forEach((q) => expect(hit(p.box, q.box)).toBe(false)));
+    }
+  });
+
+  it('leaves room inside the frame for the half of each pill that sits in it', async () => {
+    for (const s of ELK_SETTINGS) {
+      const g = seatPills(trips, (await elkGeometry(trips, opts, s)).geometry, ports, new Map(), 'elbow');
+      const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      for (const p of g.pills) for (const b of g.boxes.values()) expect(hit(p.box, b)).toBe(false);
+    }
+  });
+
+  it('leaves a drawing whose pills are already on the frame exactly as it is', () => {
+    const g = doppelGeometry(trips, arrangeAll(withoutPorts(trips, ports)), opts);
+    expect(seatPills(trips, g, ports, new Map(), 'elbow')).toBe(g);
+  });
+
+  it('slides a dragged pill along its own edges, and moves nothing else', async () => {
+    const g0 = await elk();
+    const f = frameOf(g0);
+    // Let go well below and to the left of the frame: the nearest edge it may use is the bottom.
+    const g = seatPills(trips, g0, ports, new Map([[`${rider}@out`, { x: f.x - 200, y: f.y + f.h + 200 }]]), 'elbow');
+    expect(edgeOf(g, `${rider}@out`)).toBe('bottom');
+    for (const p of g.pills) if (p.key !== `${rider}@out`) expect(p.box).toEqual(g0.pills.find((q) => q.key === p.key)!.box);
+    expect([...g.boxes]).toEqual([...g0.boxes]);
+    g.lines.forEach((l, n) => { if (l.from !== `${rider}@out` && l.to !== `${rider}@out`) expect(l).toBe(g0.lines[n]); });
+  });
+
+  it('keeps a pill that sends in on the top or left edge wherever it is let go', async () => {
+    const g0 = await elk();
+    const f = frameOf(g0);
+    const g = seatPills(trips, g0, ports, new Map([[`${rider}@in`, { x: f.x + f.w + 300, y: f.y + f.h + 300 }]]), 'elbow');
+    expect(['top', 'left']).toContain(edgeOf(g, `${rider}@in`));
+  });
+
+  it('routes the line to a moved pill so that it ends on the pill', async () => {
+    const g0 = await elk();
+    const f = frameOf(g0);
+    const g = seatPills(trips, g0, ports, new Map([[`${rider}@out`, { x: f.x + f.w + 100, y: f.y + 40 }]]), 'elbow');
+    const pill = g.pills.find((p) => p.key === `${rider}@out`)!.box;
+    const line = g.lines.find((l) => l.to === `${rider}@out`)!;
+    const end = line.points[line.points.length - 1]!;
+    const onBorder = (Math.abs(end.x - pill.x) < 1 || Math.abs(end.x - (pill.x + pill.w)) < 1) && end.y >= pill.y && end.y <= pill.y + pill.h
+      || (Math.abs(end.y - pill.y) < 1 || Math.abs(end.y - (pill.y + pill.h)) < 1) && end.x >= pill.x && end.x <= pill.x + pill.w;
+    expect(onBorder).toBe(true);
   });
 });

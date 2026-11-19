@@ -492,7 +492,7 @@ aside { background: var(--panel); border-left: 1px solid var(--line); overflow: 
    its own blocks: present, linked, selectable, and plainly not part of what is reviewed here. */
 .frame.context { fill: #fbfaf6; stroke: #cfc8b4; stroke-width: 1.4; }
 .framelabel.context { font: 700 12px var(--sans); fill: #8a8270; letter-spacing: .06em; }
-.node.port { cursor: pointer; }
+.node.port { cursor: grab; }
 .node.port rect.body { rx: 16px; fill: #fff; stroke: #b48a4a; stroke-width: 1.4; stroke-dasharray: none; }
 .node.port.proposed rect.body { stroke: var(--proposed); stroke-dasharray: 5 4; fill: #fff; }
 .node.port text.label { font: 600 12px var(--sans); fill: #7a5a28; }
@@ -586,7 +586,7 @@ body.panelsHidden.treeOpen nav#tree { display: flex; position: fixed; z-index: 3
 .linklabel.stub:hover { fill: var(--accent); }
 .link.reveal { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 6 4; opacity: .85; }
 .node.peer rect.body, .node.peer .body.shaped { stroke: var(--accent); stroke-width: 3.2; }
-.node.port { cursor: pointer; }
+.node.port { cursor: grab; }
 .node.port:hover rect.body { stroke: var(--accent); }
 
 /* the card's offer of a clearer layout */

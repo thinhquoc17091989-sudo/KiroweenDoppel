@@ -41,9 +41,22 @@ async function doppelIsRunning() {
 if (await doppelIsRunning()) {
   console.log(`Doppel already running at ${URL_ROOT} — it will surface the proposal itself.`);
 } else if (!existsSync(resolve(PACKAGE_DIR, 'bin/doppel.mjs'))) {
-  // The IDE extension ships the review server inside the editor and not as a program, so
-  // there is nothing here to launch. Say so, and leave it to the extension to open the page.
-  console.log('Doppel is not running here. Open it from the IDE: Doppel: Open architecture review.');
+  // The installed extension has no Vite, so bin/doppel.mjs is not there. Its built page is,
+  // and that is all the plain server needs: someone working only in the Kiro CLI, with no
+  // IDE open to notice the proposal, still gets the review.
+  if (existsSync(resolve(PACKAGE_DIR, 'dist/index.html'))) {
+    const child = spawn(process.execPath, [resolve(PACKAGE_DIR, 'bin/review-server.mjs'), process.cwd()], {
+      cwd: process.cwd(),
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      env: { ...process.env, DOPPEL_PORT: String(PORT) },
+    });
+    child.unref();
+    console.log(`Started Doppel at ${URL_ROOT} to review the proposal.`);
+  } else {
+    console.log('Doppel is not running here. Open it from the IDE: Doppel: Open architecture review.');
+  }
 } else {
   const child = spawn(process.execPath, [resolve(PACKAGE_DIR, 'bin/doppel.mjs'), '--port', String(PORT)], {
     cwd: process.cwd(),       // the project the hook fired in, not Doppel's own folder

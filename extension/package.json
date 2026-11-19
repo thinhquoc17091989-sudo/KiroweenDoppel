@@ -2,7 +2,7 @@
   "name": "doppel",
   "displayName": "Doppel",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.1.21",
+  "version": "0.1.27",
   "publisher": "doppel",
   "icon": "icon.png",
   "license": "MIT",
@@ -35,6 +35,11 @@
         "category": "Doppel"
       },
       {
+        "command": "doppel.addCliHooks",
+        "title": "Add Doppel's hooks to a Kiro CLI agent…",
+        "category": "Doppel"
+      },
+      {
         "command": "doppel.stop",
         "title": "Stop the review server",
         "category": "Doppel"
@@ -62,6 +67,11 @@
             "Inside the IDE, as an editor tab.",
             "A tab in your default browser."
           ]
+        },
+        "doppel.bringToFront": {
+          "type": "boolean",
+          "default": true,
+          "description": "When Kiro writes a proposal and the review is already open, bring it in front of the editor or terminal. Works for the review's own window and the editor tab; a browser tab shows a banner instead."
         },
         "doppel.windowMode": {
           "type": "string",

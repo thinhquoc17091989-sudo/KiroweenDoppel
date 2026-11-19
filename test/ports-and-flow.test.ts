@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from '../src/core/mermaid';
 import { arrangeAll, flowOf, mergeLayout, nodeHeight, nodeWidth, topDown, type Layout } from '../src/core/layout';
-import { contextIds, placePorts, withoutPorts, PORT_H } from '../src/core/ports';
+import { contextIds, placePorts, roleOf, withoutPorts, PORT_H } from '../src/core/ports';
 import { arrangeFor, scaleIn, tangle } from '../src/core/fit';
 import { buses } from '../src/core/bus';
 import { elbowRoute, planChannels } from '../src/core/route';
@@ -114,6 +114,34 @@ describe('context as ports', () => {
 
   it('has no context at the top level', () => {
     expect(contextIds(overview, null).size).toBe(0);
+  });
+
+  it('draws each port the way the level above has it: the apps as inputs, once, though the gateway answers them', () => {
+    const self = overview.elements.find((e) => e.name === 'Trips')!.id;
+    const ports = contextIds(trips, overview, self);
+    const id = (name: string) => trips.elements.find((e) => e.name === name)!.id;
+    expect(roleOf(trips, ports, id('Rider app'))).toBe('in');
+    expect(roleOf(trips, ports, id('Driver app'))).toBe('in');
+    expect(roleOf(trips, ports, id('Maps provider'))).toBe('out');
+    for (const flow of ['LR', 'TD'] as const) {
+      const inner = withoutPorts(trips, ports);
+      const layout = flow === 'LR' ? arrangeAll(inner) : topDown(inner);
+      const placed = placePorts(trips, layout, ports, flow)!;
+      expect([...placed.boxes.keys()].sort()).toEqual([id('Driver app'), id('Maps provider'), id('Rider app')].sort());
+      // Inputs on the edge the flow starts from, the output on the one it ends at.
+      const start = flow === 'LR' ? placed.frame.x : placed.frame.y;
+      const end = flow === 'LR' ? placed.frame.x + placed.frame.w : placed.frame.y + placed.frame.h;
+      const at = (k: string) => { const b = placed.boxes.get(k)!; return flow === 'LR' ? b.x + b.w / 2 : b.y + b.h / 2; };
+      expect(Math.abs(at(id('Rider app')) - start)).toBeLessThanOrEqual(1);
+      expect(Math.abs(at(id('Driver app')) - start)).toBeLessThanOrEqual(1);
+      expect(Math.abs(at(id('Maps provider')) - end)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('reads a port off the subsystem\'s own lines only where the level above does not connect it', () => {
+    const ports = contextIds(trips, overview); // no block named for the subsystem: nothing to read
+    const id = (name: string) => trips.elements.find((e) => e.name === name)!.id;
+    expect(roleOf(trips, ports, id('Rider app'))).toBe('both');
   });
 
   it('takes ports out of what is arranged, but keeps every link in the file', () => {

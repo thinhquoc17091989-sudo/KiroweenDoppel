@@ -42,6 +42,13 @@ function isSetUp(root) {
  */
 const VERSIONED = /[^"'\s]*doppel\.doppel-[0-9][0-9A-Za-z.\-+]*[\\/]+doppel[\\/]+/g;
 
+/** The Kiro CLI agent files in a folder: where Doppel's CLI hooks live. */
+function agentFiles(dir) {
+  try {
+    return fs.readdirSync(dir).filter((f) => /\.json$/i.test(f)).map((f) => path.join(dir, f));
+  } catch { return []; /* no agents folder */ }
+}
+
 /** The files that hold a path into the extension. Nothing else is read or written. */
 function setupFiles(root) {
   const out = [path.join(root, '.kiro', 'settings', 'mcp.json')];
@@ -50,7 +57,24 @@ function setupFiles(root) {
       if (/\.(json|hook)$/i.test(f)) out.push(path.join(root, '.kiro', 'hooks', f));
     }
   } catch { /* no hooks folder */ }
+  out.push(...agentFiles(path.join(root, '.kiro', 'agents')));
   return out.filter(exists);
+}
+
+/** Repoints every path into an old install in `files`; returns the files changed, absolute. */
+function repoint(files, doppelDir) {
+  const target = `${doppelDir.replace(/\\/g, '/').replace(/\/+$/, '')}/`;
+  const changed = [];
+  for (const file of files) {
+    const before = read(file);
+    if (!before) continue;
+    const after = before.replace(VERSIONED, () => target);
+    if (after !== before) {
+      fs.writeFileSync(file, after, 'utf8');
+      changed.push(file);
+    }
+  }
+  return changed;
 }
 
 /**
@@ -59,18 +83,16 @@ function setupFiles(root) {
  * hooks and any other MCP server in the same file are left exactly as they were.
  */
 function refreshPaths(root, doppelDir) {
-  const target = `${doppelDir.replace(/\\/g, '/').replace(/\/+$/, '')}/`;
-  const changed = [];
-  for (const file of setupFiles(root)) {
-    const before = read(file);
-    if (!before) continue;
-    const after = before.replace(VERSIONED, () => target);
-    if (after !== before) {
-      fs.writeFileSync(file, after, 'utf8');
-      changed.push(path.relative(root, file).replace(/\\/g, '/'));
-    }
-  }
-  return changed;
+  return repoint(setupFiles(root), doppelDir).map((f) => path.relative(root, f).replace(/\\/g, '/'));
 }
 
-module.exports = { isSetUp, refreshPaths, VERSIONED };
+/**
+ * The same for the person's own CLI agents in `~/.kiro/agents`, which Doppel's hooks may have
+ * been added to. They are used from every project, so an upgrade must reach them too, and only
+ * the part of a line naming this extension is touched.
+ */
+function refreshUserAgents(doppelDir, home = require('os').homedir()) {
+  return repoint(agentFiles(path.join(home, '.kiro', 'agents')), doppelDir);
+}
+
+module.exports = { isSetUp, refreshPaths, refreshUserAgents, VERSIONED };

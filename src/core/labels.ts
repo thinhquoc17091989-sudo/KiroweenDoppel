@@ -50,10 +50,10 @@ export function labelTrouble(placed: { box: Rect; line?: number }[], blocks: Rec
     for (const b of blocks) if (hit(p.box, b)) n++;
     lines.forEach((pts, k) => {
       if (k === p.line) return;
-      const through = pts.slice(1).some((q, s) => [0, 0.25, 0.5, 0.75, 1].some((t) => {
-        const a = pts[s]!, x = a.x + (q.x - a.x) * t, y = a.y + (q.y - a.y) * t;
-        return x > p.box.x + 1 && x < p.box.x + p.box.w - 1 && y > p.box.y + 1 && y < p.box.y + p.box.h - 1;
-      }));
+      // The whole segment, not points along it: five samples on a long line stepped straight
+      // over a label 14 px tall, and three labels with a line through them counted as clear.
+      const inner = { x: p.box.x + 1, y: p.box.y + 1, w: p.box.w - 2, h: p.box.h - 2 };
+      const through = pts.slice(1).some((q, s) => hit(segBox(pts[s]!, q), inner));
       if (through) n++;
     });
   });
@@ -122,7 +122,10 @@ export function placeLabels(asks: LabelAsk[], blocks: Rect[], lines: Point[][]):
           let cost = 0;
           cost += 1000 * taken.filter((t) => hit(t, box)).length;
           cost += 600 * blocks.filter((b) => hit(b, box)).length;
-          cost += 25 * segments.filter((s) => s.n !== own && hit(s.box, box)).length;
+          // A line through the text is worse than a label overhanging a short stretch (30) or
+          // sitting off-centre (up to 12): at 25 it lost to both, and packed diagrams came out
+          // with lines through three of their labels.
+          cost += 60 * segments.filter((s) => s.n !== own && hit(s.box, box)).length;
           // A level label wants a stretch at least as long as itself; anything else reads as
           // belonging to whatever line it overhangs.
           if (level && len < w) cost += 30;
