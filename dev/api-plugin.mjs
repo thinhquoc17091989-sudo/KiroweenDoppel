@@ -30,6 +30,7 @@ import { parse as parseState } from '../dist-node/core/state.js';
 import { parse as parseActivity } from '../dist-node/core/activity.js';
 import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
+import { normaliseAppearance } from '../dist-node/core/appearance.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MODELS = ['claude-haiku-5.5', 'claude-sonnet-5.5', 'claude-opus-5.5', 'auto'];
@@ -67,6 +68,13 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null } = {})
   // Hand-placed positions live here, committed with the repo so the whole team opens a
   // diagram arranged the same way. Never under architecture/, which steering feeds to Kiro.
   const layoutDir = join(root, '.doppel', 'layout');
+  // The project's shared look, when someone saved one "for this project".
+  const appearancePath = join(root, '.doppel', 'appearance.json');
+
+  function loadAppearance() {
+    if (!existsSync(appearancePath)) return null;
+    try { return normaliseAppearance(JSON.parse(readFileSync(appearancePath, 'utf8'))); } catch { return null; }
+  }
 
   function loadArchitecture() {
     const files = readArchitectureFiles(archDir);
@@ -110,7 +118,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null } = {})
     // The project's own folder name. The page shows it to say WHOSE architecture this is,
     // which is the one thing a reviewer must never be wrong about.
     const project = basename(root);
-    return { project, architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts() };
+    return { project, architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
   }
 
   function codeFileContents(elements) {
@@ -392,6 +400,16 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null } = {})
             const sorted = Object.fromEntries(Object.keys(layout).sort().map((k) => [k, layout[k]]));
             writeFileSync(abs, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8');
             sendJson(res, 200, { ok: true, path: `.doppel/layout/${rel}` });
+            return;
+          }
+          if (req.url === '/api/appearance' && req.method === 'POST') {
+            // A view setting only, validated field by field: whatever arrives, what is written
+            // is a well-formed appearance, so a bad file can only ever fall back to defaults.
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const look = normaliseAppearance({ ...body, savedFor: 'project' });
+            mkdirSync(dirname(appearancePath), { recursive: true });
+            writeFileSync(appearancePath, `${JSON.stringify(look, null, 2)}\n`, 'utf8');
+            sendJson(res, 200, { ok: true, path: '.doppel/appearance.json' });
             return;
           }
           if (req.url === '/api/kiro-status' && req.method === 'GET') {

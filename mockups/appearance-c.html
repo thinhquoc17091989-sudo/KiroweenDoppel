@@ -1,0 +1,968 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>C · Theme presets</title><style>
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;--accent:#f26a1b;--accent-soft:#fff1e8}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:13.5px;line-height:1.55}
+.page{max-width:1320px;margin:0 auto;padding:22px 18px 50px}
+h1{font-size:20px;margin:0 0 6px}.lede{color:#4d5058;max-width:1000px;margin:0 0 14px}
+h2{font-size:15px;margin:28px 0 10px}
+.nav{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}.nav a{padding:5px 13px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);text-decoration:none;font-size:12.5px}
+.nav a.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.win{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.10)}
+.bar{height:46px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line);background:#fff;font-size:13px;white-space:nowrap}
+.logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#ff8a3d,#f25c12);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
+.btn{border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:#fff;font-weight:600;font-size:12.5px}
+.btn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.stage{position:relative;display:grid}
+.cv{position:relative;height:560px}
+.cv svg{position:absolute;inset:14px}
+.menu{position:absolute;z-index:5;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px -10px #0004;padding:6px 14px;font-size:12.5px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #f0eee8}.row:last-child{border:0}
+.lbl{color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;background:#f7f6f2}.seg span{padding:3px 9px;border-radius:6px;color:var(--muted);font-size:12px}.seg span.on{background:#fff;color:var(--text);font-weight:600;box-shadow:0 1px 2px #0002}
+.sw{display:inline-flex;gap:6px}.sw i{width:26px;height:20px;border-radius:5px;border:1px solid #d9d6cc;display:inline-block}.sw i.on{outline:2px solid var(--accent);outline-offset:1px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.opt{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.opt .cv{height:300px}.opt .cv svg{inset:8px}
+.opt .cap{padding:9px 12px;font-size:12.5px;border-top:1px solid var(--line)}.opt .cap b{display:block}
+.opt .cap span{color:var(--muted)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}.box h3{margin:0 0 6px;font-size:13.5px}.box ul{margin:0;padding-left:18px}.box li{margin:3px 0}
+.kindrow{display:grid;grid-template-columns:92px 1fr auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f0eee8}
+.chip{width:20px;height:20px;border-radius:5px;display:inline-block;border:2px solid}
+.ann{position:absolute;z-index:6;background:#1f232c;color:#fff;font-size:13px;line-height:1.4;padding:8px 11px;border-radius:9px;max-width:270px;box-shadow:0 6px 18px #0004}
+.ann b{color:#ffb27f}
+@media(max-width:1000px){.grid3,.cols{grid-template-columns:1fr}}
+</style></head><body><div class="page">
+<div class="nav"><a href="appearance-a.html" class="">A · In the Doppel layout menu</a><a href="appearance-b.html" class="">B · An Appearance panel</a><a href="appearance-c.html" class="on">C · Theme presets</a></div><h1>C · Theme presets</h1><p class="lede">Instead of three separate settings, three complete themes — each a block style, background and grid that are known to read well together — chosen from thumbnails of your own diagram. Paper is today’s look; Clean is for documents and projectors; Night matches a dark editor. “Edit theme…” opens the individual settings for anyone who wants a combination of their own.</p>
+<div class="win"><div class="bar"><div class="logo">D</div><b>Doppel</b><span style="color:var(--muted)">TestKiro2 › <b style="color:var(--text)">ride-hailing</b></span><span style="flex:1"></span><span class="btn">✥ Doppel layout · Auto ▾</span><span class="btn">≋ Stock Mermaid</span><span class="btn on">◐ Theme: Clean ▾</span><span class="btn">⇆ Compare</span><span class="btn">Generate code</span><span class="btn pri">Approve</span></div><div class="stage"><div class="menu" style="left:520px;top:52px;width:620px;padding:12px 14px">
+    <div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Theme</b><span style="color:var(--accent);font-weight:600">Edit theme…</span></div>
+    <div class="grid3" style="gap:10px"><div class="opt" style=""><div class="cv" style="height:170px;background:#f5f3ec;background-image:linear-gradient(#e6e2d6 1px,transparent 1px),linear-gradient(90deg,#e6e2d6 1px,transparent 1px);background-size:22px 22px"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="thpapera" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#thpapera)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="225" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R9</text>
+<text x="300" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="300" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the ride request,</text>
+<text x="300" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="431" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R9</text>
+<text x="506" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="506" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows trip offers,</text>
+<text x="506" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="519" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="594" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="594" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Lets support staff find</text>
+<text x="594" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="253" y="270" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="291" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="328" y="311" font-size="11" text-anchor="middle" fill="#6c6f78">Matches riders to</text>
+<text x="328" y="326" font-size="11" text-anchor="middle" fill="#6c6f78">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="209" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7 R8 R10</text>
+<text x="284" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="284" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="284" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="397" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="472" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="472" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="472" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="725" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R6</text>
+<text x="829.5" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="829.5" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Supplies road routes, distances</text>
+<text x="829.5" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="181" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7 R8 R10</text>
+<text x="256" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="256" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="256" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>Paper</b><span>Outlined blocks · warm paper · line grid</span></div></div><div class="opt" style="outline:2px solid var(--accent)"><div class="cv" style="height:170px;background:#ffffff"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="thcleana" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b4a3c"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#thcleana)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#fff6e5" stroke="#c47d12" stroke-width="2" />
+<path d="M216,30 L384,30" stroke="#c47d12" stroke-width="1" opacity=".5"/>
+<text x="225" y="25" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#c47d12">UI</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R9</text>
+<text x="300" y="50" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="300" y="70" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the ride request,</text>
+<text x="300" y="85" font-size="11" text-anchor="middle" fill="#6c6f78">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#fff6e5" stroke="#c47d12" stroke-width="2" />
+<path d="M422,30 L590,30" stroke="#c47d12" stroke-width="1" opacity=".5"/>
+<text x="431" y="25" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#c47d12">UI</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R9</text>
+<text x="506" y="50" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="506" y="70" font-size="11" text-anchor="middle" fill="#6c6f78">Shows trip offers,</text>
+<text x="506" y="85" font-size="11" text-anchor="middle" fill="#6c6f78">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#fff6e5" stroke="#c47d12" stroke-width="2" />
+<path d="M510,516 L678,516" stroke="#c47d12" stroke-width="1" opacity=".5"/>
+<text x="519" y="511" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#c47d12">UI</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="594" y="536" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="594" y="556" font-size="11" text-anchor="middle" fill="#6c6f78">Lets support staff find</text>
+<text x="594" y="571" font-size="11" text-anchor="middle" fill="#6c6f78">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M244,273 L412,273" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="253" y="268" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="293" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="328" y="313" font-size="11" text-anchor="middle" fill="#6c6f78">Matches riders to</text>
+<text x="328" y="328" font-size="11" text-anchor="middle" fill="#6c6f78">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M200,516 L368,516" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="209" y="511" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7 R8 R10</text>
+<text x="284" y="536" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="284" y="556" font-size="11" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="284" y="571" font-size="11" text-anchor="middle" fill="#6c6f78">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M388,759 L556,759" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="397" y="754" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="472" y="779" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="472" y="799" font-size="11" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="472" y="814" font-size="11" text-anchor="middle" fill="#6c6f78">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#f3f3f2" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<path d="M716,516 L943,516" stroke="#6b6f78" stroke-width="1" opacity=".5"/>
+<text x="725" y="511" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#6b6f78">EXTERNAL</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R6</text>
+<text x="829.5" y="536" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="829.5" y="556" font-size="11" text-anchor="middle" fill="#6c6f78">Supplies road routes, distances</text>
+<text x="829.5" y="571" font-size="11" text-anchor="middle" fill="#6c6f78">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#f3f3f2" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<path d="M172,759 L340,759" stroke="#6b6f78" stroke-width="1" opacity=".5"/>
+<text x="181" y="754" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#6b6f78">EXTERNAL</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7 R8 R10</text>
+<text x="256" y="779" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="256" y="799" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="256" y="814" font-size="11" text-anchor="middle" fill="#6c6f78">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>Clean ✓</b><span>Tinted blocks with kind headers · white · no grid</span></div></div><div class="opt" style=""><div class="cv" style="height:170px;background:#1c2027;background-image:radial-gradient(#3d4553 1.2px,transparent 1.4px);background-size:18px 18px"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="thnighta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fc8a4"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#thnighta)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="10" fill="#2a303a" stroke="#8f98a6" stroke-width="1.6" />
+<line x1="215" y1="26" x2="385" y2="26" stroke="#8f98a6" stroke-width="1"/>
+<circle cx="224" cy="19" r="2" fill="#8f98a6"/>
+<circle cx="231" cy="19" r="2" fill="#8f98a6"/>
+<circle cx="238" cy="19" r="2" fill="#8f98a6"/>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R1 R2 R9</text>
+<text x="300" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Rider app</text>
+<text x="300" y="68" font-size="11" text-anchor="middle" fill="#a3abb8">Shows the ride request,</text>
+<text x="300" y="83" font-size="11" text-anchor="middle" fill="#a3abb8">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="10" fill="#2a303a" stroke="#8f98a6" stroke-width="1.6" />
+<line x1="421" y1="26" x2="591" y2="26" stroke="#8f98a6" stroke-width="1"/>
+<circle cx="430" cy="19" r="2" fill="#8f98a6"/>
+<circle cx="437" cy="19" r="2" fill="#8f98a6"/>
+<circle cx="444" cy="19" r="2" fill="#8f98a6"/>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R3 R4 R9</text>
+<text x="506" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Driver app</text>
+<text x="506" y="68" font-size="11" text-anchor="middle" fill="#a3abb8">Shows trip offers,</text>
+<text x="506" y="83" font-size="11" text-anchor="middle" fill="#a3abb8">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="10" fill="#2a303a" stroke="#8f98a6" stroke-width="1.6" />
+<line x1="509" y1="512" x2="679" y2="512" stroke="#8f98a6" stroke-width="1"/>
+<circle cx="518" cy="505" r="2" fill="#8f98a6"/>
+<circle cx="525" cy="505" r="2" fill="#8f98a6"/>
+<circle cx="532" cy="505" r="2" fill="#8f98a6"/>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R10</text>
+<text x="594" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Support console</text>
+<text x="594" y="554" font-size="11" text-anchor="middle" fill="#a3abb8">Lets support staff find</text>
+<text x="594" y="569" font-size="11" text-anchor="middle" fill="#a3abb8">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#2a303a" stroke="#8f98a6" stroke-width="1.6" />
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="291" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Trips</text>
+<text x="328" y="311" font-size="11" text-anchor="middle" fill="#a3abb8">Matches riders to</text>
+<text x="328" y="326" font-size="11" text-anchor="middle" fill="#a3abb8">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#2a303a" stroke="#8f98a6" stroke-width="1.6" />
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R1 R6 R7 R8 R10</text>
+<text x="284" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Payments</text>
+<text x="284" y="554" font-size="11" text-anchor="middle" fill="#a3abb8">Prices fares with surge,</text>
+<text x="284" y="569" font-size="11" text-anchor="middle" fill="#a3abb8">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#2a303a" stroke="#8f98a6" stroke-width="1.6" />
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R10</text>
+<text x="472" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Support</text>
+<text x="472" y="797" font-size="11" text-anchor="middle" fill="#a3abb8">Records trip reviews and</text>
+<text x="472" y="812" font-size="11" text-anchor="middle" fill="#a3abb8">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#2a303a" stroke="#8f98a6" stroke-width="1.6" stroke-dasharray="4 3"/>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R4 R6</text>
+<text x="829.5" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Maps and routing provider</text>
+<text x="829.5" y="554" font-size="11" text-anchor="middle" fill="#a3abb8">Supplies road routes, distances</text>
+<text x="829.5" y="569" font-size="11" text-anchor="middle" fill="#a3abb8">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#2a303a" stroke="#8f98a6" stroke-width="1.6" stroke-dasharray="4 3"/>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R7 R8 R10</text>
+<text x="256" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Payment processor</text>
+<text x="256" y="797" font-size="11" text-anchor="middle" fill="#a3abb8">Holds rider cards, takes</text>
+<text x="256" y="812" font-size="11" text-anchor="middle" fill="#a3abb8">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>Night</b><span>Monochrome, kind by shape · dark · dot grid</span></div></div></div></div>
+    <div class="ann" style="left:24px;top:110px">One choice sets <b>blocks, background and grid together</b>, as a look that is known to work. “Edit theme” opens the details for those who want them.</div><div class="cv" style="background:#ffffff"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="pca" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b4a3c"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#pca)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#fff6e5" stroke="#c47d12" stroke-width="2" />
+<path d="M216,30 L384,30" stroke="#c47d12" stroke-width="1" opacity=".5"/>
+<text x="225" y="25" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#c47d12">UI</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R9</text>
+<text x="300" y="50" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="300" y="70" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the ride request,</text>
+<text x="300" y="85" font-size="11" text-anchor="middle" fill="#6c6f78">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#fff6e5" stroke="#c47d12" stroke-width="2" />
+<path d="M422,30 L590,30" stroke="#c47d12" stroke-width="1" opacity=".5"/>
+<text x="431" y="25" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#c47d12">UI</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R9</text>
+<text x="506" y="50" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="506" y="70" font-size="11" text-anchor="middle" fill="#6c6f78">Shows trip offers,</text>
+<text x="506" y="85" font-size="11" text-anchor="middle" fill="#6c6f78">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#fff6e5" stroke="#c47d12" stroke-width="2" />
+<path d="M510,516 L678,516" stroke="#c47d12" stroke-width="1" opacity=".5"/>
+<text x="519" y="511" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#c47d12">UI</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="594" y="536" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="594" y="556" font-size="11" text-anchor="middle" fill="#6c6f78">Lets support staff find</text>
+<text x="594" y="571" font-size="11" text-anchor="middle" fill="#6c6f78">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M244,273 L412,273" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="253" y="268" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="293" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="328" y="313" font-size="11" text-anchor="middle" fill="#6c6f78">Matches riders to</text>
+<text x="328" y="328" font-size="11" text-anchor="middle" fill="#6c6f78">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M200,516 L368,516" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="209" y="511" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7 R8 R10</text>
+<text x="284" y="536" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="284" y="556" font-size="11" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="284" y="571" font-size="11" text-anchor="middle" fill="#6c6f78">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M388,759 L556,759" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="397" y="754" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="472" y="779" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="472" y="799" font-size="11" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="472" y="814" font-size="11" text-anchor="middle" fill="#6c6f78">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#f3f3f2" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<path d="M716,516 L943,516" stroke="#6b6f78" stroke-width="1" opacity=".5"/>
+<text x="725" y="511" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#6b6f78">EXTERNAL</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R6</text>
+<text x="829.5" y="536" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="829.5" y="556" font-size="11" text-anchor="middle" fill="#6c6f78">Supplies road routes, distances</text>
+<text x="829.5" y="571" font-size="11" text-anchor="middle" fill="#6c6f78">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#f3f3f2" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<path d="M172,759 L340,759" stroke="#6b6f78" stroke-width="1" opacity=".5"/>
+<text x="181" y="754" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#6b6f78">EXTERNAL</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7 R8 R10</text>
+<text x="256" y="779" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="256" y="799" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="256" y="814" font-size="11" text-anchor="middle" fill="#6c6f78">charges, refunds mon…</text>
+</svg></div></div></div>
+<div class="cols"><div class="box"><h3>Why this way</h3><ul><li>One decision instead of three, and no combination that reads badly (dark background with pale tinted blocks, say).</li><li>The thumbnails are your own diagram, so you choose by looking, not by name.</li><li>Easy to add a company theme later (Bosch colours, for instance) as a fourth card.</li></ul></div><div class="box"><h3>Cost</h3><ul><li>Less freedom by default: mixing, say, Paper with dots needs “Edit theme”.</li><li>Three themes to design and keep working as the canvas gains features.</li></ul></div></div>
+<h2>Block style and colour — three options</h2><p class="lede">Drawn on Kiro’s payments diagram, which has a queue, a store, components and an outside service.</p><div class="grid3"><div class="opt"><div class="cv" style="background:#f5f3ec;background-image:linear-gradient(#e6e2d6 1px,transparent 1px),linear-gradient(90deg,#e6e2d6 1px,transparent 1px);background-size:22px 22px"><svg viewBox="78 -18 787.3333333333333 871" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="bsoutlinea" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker></defs>
+<rect x="108" y="12" width="727.3333333333333" height="619" rx="12" fill="#fbfaf6" stroke="#cfc8b4" stroke-width="1.3"/>
+<text x="122" y="34" font-size="12" font-weight="700" fill="#6c6f78" letter-spacing=".06em">PAYMENTS</text>
+<path d="M608.1,146 L608.1,184 Q608.1,191 601.1,191 L466.6666666666667,191 Q461.6666666666667,191 461.6666666666667,196 L461.6666666666667,201" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<path d="M405,146 L405,201" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<path d="M461.6666666666667,289 L461.6666666666667,294 Q461.6666666666667,299 466.6666666666667,299 L717.3333333333334,299 Q724.3333333333334,299 724.3333333333334,306 L724.3333333333333,344" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<path d="M405,289 L405,470 Q405,477 398,477 L284.57142857142856,477 Q277.57142857142856,477 277.57142857142856,484 L277.57142857142856,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<path d="M752.6666666666666,432 L752.9885621067723,629.0000093446778 Q753,636 753,643 L753,734 Q753,741 746,741 L705,741 Q698,741 698,748 L698,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bsoutlinea)"/>
+<path d="M696,432 L696,500 Q696,507 689,507 L355.42857142857144,507 Q350.42857142857144,507 350.42857142857144,512 L350.42857142857144,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<path d="M468.5,432 L468.5,437 Q468.5,442 473.5,442 L487,442 Q494,442 494,449 L494,480 Q494,487 487,487 L308.8571428571429,487 Q301.8571428571429,487 301.8571428571429,494 L301.8571428571429,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<path d="M553.5,432 L553.5,437 Q553.5,442 558.5,442 L700,442 Q707,442 707,449 L707,649 Q707,656 700,656 L665,656 Q658,656 658,663 L658,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bsoutlinea)"/>
+<path d="M511,432 L511,490 Q511,497 504,497 L333.1428571428571,497 Q326.1428571428571,497 326.1428571428571,504 L326.1428571428571,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<path d="M271.5,432 L271.5,437 Q271.5,442 266.5,442 L260.2857142857143,442 Q253.28571428571428,442 253.28571428571428,449 L253.28571428571428,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<path d="M186.5,432 L186.5,437 Q186.5,442 181.5,442 L141,442 Q134,442 134,449 L134,734 Q134,741 141,741 L610,741 Q617,741 617,748 L617,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bsoutlinea)"/>
+<path d="M229,432 L229,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsoutlinea)"/>
+<text x="658.1" y="177" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip completed</text>
+<text x="350" y="177" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">surge multiplier</text>
+<text x="761.8333333333334" y="320" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">final fare</text>
+<text x="368.5" y="391.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">fare entry</text>
+<text x="711" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charge card</text>
+<text x="650" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charge result</text>
+<text x="454" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read charge</text>
+<text x="607" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund payment</text>
+<text x="555" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund entry</text>
+<text x="315.2857142857143" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read week earnings</text>
+<text x="71" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">transfer to driver</text>
+<text x="186" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">payout entry</text>
+<path d="M520,58 L696.2,58 A10,44 0 0 1 696.2,146 L520,146 A10,44 0 0 1 520,58 Z" fill="#ffffff" stroke="#1d8a7a" stroke-width="2"/>
+<path d="M696.2,58 A10,44 0 0 0 696.2,146" fill="none" stroke="#1d8a7a" stroke-width="2"/>
+<text x="520" y="73" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«queue»</text>
+<text x="696.2" y="72" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7</text>
+<text x="608.1" y="94" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trip completed events</text>
+<text x="608.1" y="114" font-size="11" text-anchor="middle" fill="#6c6f78">Buffers trip completed</text>
+<text x="608.1" y="129" font-size="11" text-anchor="middle" fill="#6c6f78">events so a slow char…</text>
+<rect x="320" y="58" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="330" y="73" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="480" y="72" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6</text>
+<text x="405" y="94" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Surge calculator</text>
+<text x="405" y="114" font-size="11" text-anchor="middle" fill="#6c6f78">Sets a multiplier for</text>
+<text x="405" y="129" font-size="11" text-anchor="middle" fill="#6c6f78">each zone from driv…</text>
+<rect x="348.33333333333337" y="201" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="358.33333333333337" y="216" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="508.33333333333337" y="215" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7</text>
+<text x="433.33333333333337" y="237" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Fare service</text>
+<text x="433.33333333333337" y="257" font-size="11" text-anchor="middle" fill="#6c6f78">Calculates fare</text>
+<text x="433.33333333333337" y="272" font-size="11" text-anchor="middle" fill="#6c6f78">estimates and fin…</text>
+<rect x="639.3333333333333" y="344" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="649.3333333333333" y="359" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="799.3333333333333" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7</text>
+<text x="724.3333333333333" y="380" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Charge service</text>
+<text x="724.3333333333333" y="400" font-size="11" text-anchor="middle" fill="#6c6f78">Charges the rider's</text>
+<text x="724.3333333333333" y="415" font-size="11" text-anchor="middle" fill="#6c6f78">saved card when a tr…</text>
+<rect x="426" y="344" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="436" y="359" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="586" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="511" y="380" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Refund service</text>
+<text x="511" y="400" font-size="11" text-anchor="middle" fill="#6c6f78">Refunds a charged fare</text>
+<text x="511" y="415" font-size="11" text-anchor="middle" fill="#6c6f78">through the payme…</text>
+<rect x="144" y="344" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="154" y="359" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="304" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R8</text>
+<text x="229" y="380" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Weekly payout job</text>
+<text x="229" y="400" font-size="11" text-anchor="middle" fill="#6c6f78">Once a week pays each</text>
+<text x="229" y="415" font-size="11" text-anchor="middle" fill="#6c6f78">driver the earnings n…</text>
+<path d="M204.71428571428572,526 A85,9 0 0 1 374.7142857142857,526 L374.7142857142857,596 A85,9 0 0 1 204.71428571428572,596 Z" fill="#ffffff" stroke="#2f6db5" stroke-width="2"/>
+<path d="M204.71428571428572,526 A85,9 0 0 0 374.7142857142857,526" fill="none" stroke="#2f6db5" stroke-width="2"/>
+<text x="214.71428571428572" y="532" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«store»</text>
+<text x="364.7142857142857" y="531" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6 R7 R8 R10</text>
+<text x="289.7142857142857" y="553" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment ledger</text>
+<text x="289.7142857142857" y="573" font-size="11" text-anchor="middle" fill="#6c6f78">Records every fare,</text>
+<text x="289.7142857142857" y="588" font-size="11" text-anchor="middle" fill="#6c6f78">charge, earning, payo…</text>
+<rect x="576" y="791" width="163" height="32" rx="16" fill="#fff" stroke="#b48a4a" stroke-width="1.4"/>
+<text x="657.5" y="811.5" font-size="12" font-weight="600" text-anchor="middle" fill="#7a5a28">↗ Payment processor</text>
+</svg></div><div class="cap"><b>Outlined</b><span>White blocks, the kind in the outline colour. Today’s look, coloured by kind.</span></div></div><div class="opt"><div class="cv" style="background:#f5f3ec;background-image:linear-gradient(#e6e2d6 1px,transparent 1px),linear-gradient(90deg,#e6e2d6 1px,transparent 1px);background-size:22px 22px"><svg viewBox="78 -18 787.3333333333333 871" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="bstinteda" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker></defs>
+<rect x="108" y="12" width="727.3333333333333" height="619" rx="12" fill="#fbfaf6" stroke="#cfc8b4" stroke-width="1.3"/>
+<text x="122" y="34" font-size="12" font-weight="700" fill="#6c6f78" letter-spacing=".06em">PAYMENTS</text>
+<path d="M608.1,146 L608.1,184 Q608.1,191 601.1,191 L466.6666666666667,191 Q461.6666666666667,191 461.6666666666667,196 L461.6666666666667,201" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<path d="M405,146 L405,201" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<path d="M461.6666666666667,289 L461.6666666666667,294 Q461.6666666666667,299 466.6666666666667,299 L717.3333333333334,299 Q724.3333333333334,299 724.3333333333334,306 L724.3333333333333,344" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<path d="M405,289 L405,470 Q405,477 398,477 L284.57142857142856,477 Q277.57142857142856,477 277.57142857142856,484 L277.57142857142856,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<path d="M752.6666666666666,432 L752.9885621067723,629.0000093446778 Q753,636 753,643 L753,734 Q753,741 746,741 L705,741 Q698,741 698,748 L698,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bstinteda)"/>
+<path d="M696,432 L696,500 Q696,507 689,507 L355.42857142857144,507 Q350.42857142857144,507 350.42857142857144,512 L350.42857142857144,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<path d="M468.5,432 L468.5,437 Q468.5,442 473.5,442 L487,442 Q494,442 494,449 L494,480 Q494,487 487,487 L308.8571428571429,487 Q301.8571428571429,487 301.8571428571429,494 L301.8571428571429,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<path d="M553.5,432 L553.5,437 Q553.5,442 558.5,442 L700,442 Q707,442 707,449 L707,649 Q707,656 700,656 L665,656 Q658,656 658,663 L658,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bstinteda)"/>
+<path d="M511,432 L511,490 Q511,497 504,497 L333.1428571428571,497 Q326.1428571428571,497 326.1428571428571,504 L326.1428571428571,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<path d="M271.5,432 L271.5,437 Q271.5,442 266.5,442 L260.2857142857143,442 Q253.28571428571428,442 253.28571428571428,449 L253.28571428571428,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<path d="M186.5,432 L186.5,437 Q186.5,442 181.5,442 L141,442 Q134,442 134,449 L134,734 Q134,741 141,741 L610,741 Q617,741 617,748 L617,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bstinteda)"/>
+<path d="M229,432 L229,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bstinteda)"/>
+<text x="658.1" y="177" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip completed</text>
+<text x="350" y="177" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">surge multiplier</text>
+<text x="761.8333333333334" y="320" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">final fare</text>
+<text x="368.5" y="391.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">fare entry</text>
+<text x="711" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charge card</text>
+<text x="650" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charge result</text>
+<text x="454" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read charge</text>
+<text x="607" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund payment</text>
+<text x="555" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund entry</text>
+<text x="315.2857142857143" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read week earnings</text>
+<text x="71" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">transfer to driver</text>
+<text x="186" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">payout entry</text>
+<path d="M520,58 L696.2,58 A10,44 0 0 1 696.2,146 L520,146 A10,44 0 0 1 520,58 Z" fill="#e8f7f4" stroke="#1d8a7a" stroke-width="2"/>
+<path d="M696.2,58 A10,44 0 0 0 696.2,146" fill="none" stroke="#1d8a7a" stroke-width="2"/>
+<path d="M511,76 L705.2,76" stroke="#1d8a7a" stroke-width="1" opacity=".5"/>
+<text x="520" y="71" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1d8a7a">QUEUE</text>
+<text x="696.2" y="72" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7</text>
+<text x="608.1" y="96" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trip completed events</text>
+<text x="608.1" y="116" font-size="11" text-anchor="middle" fill="#6c6f78">Buffers trip completed</text>
+<text x="608.1" y="131" font-size="11" text-anchor="middle" fill="#6c6f78">events so a slow char…</text>
+<rect x="320" y="58" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M321,76 L489,76" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="330" y="71" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="480" y="72" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6</text>
+<text x="405" y="96" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Surge calculator</text>
+<text x="405" y="116" font-size="11" text-anchor="middle" fill="#6c6f78">Sets a multiplier for</text>
+<text x="405" y="131" font-size="11" text-anchor="middle" fill="#6c6f78">each zone from driv…</text>
+<rect x="348.33333333333337" y="201" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M349.33333333333337,219 L517.3333333333334,219" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="358.33333333333337" y="214" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="508.33333333333337" y="215" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7</text>
+<text x="433.33333333333337" y="239" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Fare service</text>
+<text x="433.33333333333337" y="259" font-size="11" text-anchor="middle" fill="#6c6f78">Calculates fare</text>
+<text x="433.33333333333337" y="274" font-size="11" text-anchor="middle" fill="#6c6f78">estimates and fin…</text>
+<rect x="639.3333333333333" y="344" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M640.3333333333333,362 L808.3333333333333,362" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="649.3333333333333" y="357" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="799.3333333333333" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7</text>
+<text x="724.3333333333333" y="382" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Charge service</text>
+<text x="724.3333333333333" y="402" font-size="11" text-anchor="middle" fill="#6c6f78">Charges the rider's</text>
+<text x="724.3333333333333" y="417" font-size="11" text-anchor="middle" fill="#6c6f78">saved card when a tr…</text>
+<rect x="426" y="344" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M427,362 L595,362" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="436" y="357" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="586" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="511" y="382" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Refund service</text>
+<text x="511" y="402" font-size="11" text-anchor="middle" fill="#6c6f78">Refunds a charged fare</text>
+<text x="511" y="417" font-size="11" text-anchor="middle" fill="#6c6f78">through the payme…</text>
+<rect x="144" y="344" width="170" height="88" rx="6" fill="#eef7f1" stroke="#1f6f4a" stroke-width="2" />
+<path d="M145,362 L313,362" stroke="#1f6f4a" stroke-width="1" opacity=".5"/>
+<text x="154" y="357" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#1f6f4a">COMPONENT</text>
+<text x="304" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R8</text>
+<text x="229" y="382" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Weekly payout job</text>
+<text x="229" y="402" font-size="11" text-anchor="middle" fill="#6c6f78">Once a week pays each</text>
+<text x="229" y="417" font-size="11" text-anchor="middle" fill="#6c6f78">driver the earnings n…</text>
+<path d="M204.71428571428572,526 A85,9 0 0 1 374.7142857142857,526 L374.7142857142857,596 A85,9 0 0 1 204.71428571428572,596 Z" fill="#eaf2fd" stroke="#2f6db5" stroke-width="2"/>
+<path d="M204.71428571428572,526 A85,9 0 0 0 374.7142857142857,526" fill="none" stroke="#2f6db5" stroke-width="2"/>
+<path d="M205.71428571428572,535 L373.7142857142857,535" stroke="#2f6db5" stroke-width="1" opacity=".5"/>
+<text x="214.71428571428572" y="530" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#2f6db5">STORE</text>
+<text x="364.7142857142857" y="531" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6 R7 R8 R10</text>
+<text x="289.7142857142857" y="555" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment ledger</text>
+<text x="289.7142857142857" y="575" font-size="11" text-anchor="middle" fill="#6c6f78">Records every fare,</text>
+<text x="289.7142857142857" y="590" font-size="11" text-anchor="middle" fill="#6c6f78">charge, earning, payo…</text>
+<rect x="576" y="791" width="163" height="32" rx="16" fill="#fff" stroke="#b48a4a" stroke-width="1.4"/>
+<text x="657.5" y="811.5" font-size="12" font-weight="600" text-anchor="middle" fill="#7a5a28">↗ Payment processor</text>
+</svg></div><div class="cap"><b>Tinted, with a kind header</b><span>A soft fill per kind and a header strip naming it: the kind reads before the name does.</span></div></div><div class="opt"><div class="cv" style="background:#f5f3ec;background-image:linear-gradient(#e6e2d6 1px,transparent 1px),linear-gradient(90deg,#e6e2d6 1px,transparent 1px);background-size:22px 22px"><svg viewBox="78 -18 787.3333333333333 871" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="bsmonoa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker></defs>
+<rect x="108" y="12" width="727.3333333333333" height="619" rx="12" fill="#fbfaf6" stroke="#cfc8b4" stroke-width="1.3"/>
+<text x="122" y="34" font-size="12" font-weight="700" fill="#6c6f78" letter-spacing=".06em">PAYMENTS</text>
+<path d="M608.1,146 L608.1,184 Q608.1,191 601.1,191 L466.6666666666667,191 Q461.6666666666667,191 461.6666666666667,196 L461.6666666666667,201" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<path d="M405,146 L405,201" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<path d="M461.6666666666667,289 L461.6666666666667,294 Q461.6666666666667,299 466.6666666666667,299 L717.3333333333334,299 Q724.3333333333334,299 724.3333333333334,306 L724.3333333333333,344" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<path d="M405,289 L405,470 Q405,477 398,477 L284.57142857142856,477 Q277.57142857142856,477 277.57142857142856,484 L277.57142857142856,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<path d="M752.6666666666666,432 L752.9885621067723,629.0000093446778 Q753,636 753,643 L753,734 Q753,741 746,741 L705,741 Q698,741 698,748 L698,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bsmonoa)"/>
+<path d="M696,432 L696,500 Q696,507 689,507 L355.42857142857144,507 Q350.42857142857144,507 350.42857142857144,512 L350.42857142857144,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<path d="M468.5,432 L468.5,437 Q468.5,442 473.5,442 L487,442 Q494,442 494,449 L494,480 Q494,487 487,487 L308.8571428571429,487 Q301.8571428571429,487 301.8571428571429,494 L301.8571428571429,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<path d="M553.5,432 L553.5,437 Q553.5,442 558.5,442 L700,442 Q707,442 707,449 L707,649 Q707,656 700,656 L665,656 Q658,656 658,663 L658,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bsmonoa)"/>
+<path d="M511,432 L511,490 Q511,497 504,497 L333.1428571428571,497 Q326.1428571428571,497 326.1428571428571,504 L326.1428571428571,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<path d="M271.5,432 L271.5,437 Q271.5,442 266.5,442 L260.2857142857143,442 Q253.28571428571428,442 253.28571428571428,449 L253.28571428571428,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<path d="M186.5,432 L186.5,437 Q186.5,442 181.5,442 L141,442 Q134,442 134,449 L134,734 Q134,741 141,741 L610,741 Q617,741 617,748 L617,791" fill="none" stroke="#6c6f78" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#bsmonoa)"/>
+<path d="M229,432 L229,517" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bsmonoa)"/>
+<text x="658.1" y="177" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip completed</text>
+<text x="350" y="177" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">surge multiplier</text>
+<text x="761.8333333333334" y="320" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">final fare</text>
+<text x="368.5" y="391.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">fare entry</text>
+<text x="711" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charge card</text>
+<text x="650" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charge result</text>
+<text x="454" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read charge</text>
+<text x="607" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund payment</text>
+<text x="555" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund entry</text>
+<text x="315.2857142857143" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read week earnings</text>
+<text x="71" y="717" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">transfer to driver</text>
+<text x="186" y="463" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">payout entry</text>
+<path d="M520,58 L696.2,58 A10,44 0 0 1 696.2,146 L520,146 A10,44 0 0 1 520,58 Z" fill="#ffffff" stroke="#5d6370" stroke-width="1.6"/>
+<path d="M696.2,58 A10,44 0 0 0 696.2,146" fill="none" stroke="#5d6370" stroke-width="1.6"/>
+<text x="696.2" y="72" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7</text>
+<text x="608.1" y="94" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trip completed events</text>
+<text x="608.1" y="114" font-size="11" text-anchor="middle" fill="#6c6f78">Buffers trip completed</text>
+<text x="608.1" y="129" font-size="11" text-anchor="middle" fill="#6c6f78">events so a slow char…</text>
+<rect x="320" y="58" width="170" height="88" rx="6" fill="#ffffff" stroke="#5d6370" stroke-width="1.6" />
+<text x="480" y="72" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6</text>
+<text x="405" y="94" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Surge calculator</text>
+<text x="405" y="114" font-size="11" text-anchor="middle" fill="#6c6f78">Sets a multiplier for</text>
+<text x="405" y="129" font-size="11" text-anchor="middle" fill="#6c6f78">each zone from driv…</text>
+<rect x="348.33333333333337" y="201" width="170" height="88" rx="6" fill="#ffffff" stroke="#5d6370" stroke-width="1.6" />
+<text x="508.33333333333337" y="215" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7</text>
+<text x="433.33333333333337" y="237" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Fare service</text>
+<text x="433.33333333333337" y="257" font-size="11" text-anchor="middle" fill="#6c6f78">Calculates fare</text>
+<text x="433.33333333333337" y="272" font-size="11" text-anchor="middle" fill="#6c6f78">estimates and fin…</text>
+<rect x="639.3333333333333" y="344" width="170" height="88" rx="6" fill="#ffffff" stroke="#5d6370" stroke-width="1.6" />
+<text x="799.3333333333333" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7</text>
+<text x="724.3333333333333" y="380" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Charge service</text>
+<text x="724.3333333333333" y="400" font-size="11" text-anchor="middle" fill="#6c6f78">Charges the rider's</text>
+<text x="724.3333333333333" y="415" font-size="11" text-anchor="middle" fill="#6c6f78">saved card when a tr…</text>
+<rect x="426" y="344" width="170" height="88" rx="6" fill="#ffffff" stroke="#5d6370" stroke-width="1.6" />
+<text x="586" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="511" y="380" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Refund service</text>
+<text x="511" y="400" font-size="11" text-anchor="middle" fill="#6c6f78">Refunds a charged fare</text>
+<text x="511" y="415" font-size="11" text-anchor="middle" fill="#6c6f78">through the payme…</text>
+<rect x="144" y="344" width="170" height="88" rx="6" fill="#ffffff" stroke="#5d6370" stroke-width="1.6" />
+<text x="304" y="358" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R8</text>
+<text x="229" y="380" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Weekly payout job</text>
+<text x="229" y="400" font-size="11" text-anchor="middle" fill="#6c6f78">Once a week pays each</text>
+<text x="229" y="415" font-size="11" text-anchor="middle" fill="#6c6f78">driver the earnings n…</text>
+<path d="M204.71428571428572,526 A85,9 0 0 1 374.7142857142857,526 L374.7142857142857,596 A85,9 0 0 1 204.71428571428572,596 Z" fill="#ffffff" stroke="#5d6370" stroke-width="1.6"/>
+<path d="M204.71428571428572,526 A85,9 0 0 0 374.7142857142857,526" fill="none" stroke="#5d6370" stroke-width="1.6"/>
+<text x="364.7142857142857" y="531" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6 R7 R8 R10</text>
+<text x="289.7142857142857" y="553" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment ledger</text>
+<text x="289.7142857142857" y="573" font-size="11" text-anchor="middle" fill="#6c6f78">Records every fare,</text>
+<text x="289.7142857142857" y="588" font-size="11" text-anchor="middle" fill="#6c6f78">charge, earning, payo…</text>
+<rect x="576" y="791" width="163" height="32" rx="16" fill="#fff" stroke="#b48a4a" stroke-width="1.4"/>
+<text x="657.5" y="811.5" font-size="12" font-weight="600" text-anchor="middle" fill="#7a5a28">↗ Payment processor</text>
+</svg></div><div class="cap"><b>Monochrome, kind by shape</b><span>One neutral colour; the shape alone says the kind. Colour is kept for status (proposed, selected).</span></div></div></div>
+<h2>Background colour — three options</h2><div class="grid3"><div class="opt"><div class="cv" style="background:#f5f3ec;background-image:linear-gradient(#e6e2d6 1px,transparent 1px),linear-gradient(90deg,#e6e2d6 1px,transparent 1px);background-size:22px 22px"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="bgpapera" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#bgpapera)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="225" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R9</text>
+<text x="300" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="300" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the ride request,</text>
+<text x="300" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="431" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R9</text>
+<text x="506" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="506" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows trip offers,</text>
+<text x="506" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="519" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="594" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="594" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Lets support staff find</text>
+<text x="594" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="253" y="270" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="291" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="328" y="311" font-size="11" text-anchor="middle" fill="#6c6f78">Matches riders to</text>
+<text x="328" y="326" font-size="11" text-anchor="middle" fill="#6c6f78">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="209" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7 R8 R10</text>
+<text x="284" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="284" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="284" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="397" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="472" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="472" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="472" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="725" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R6</text>
+<text x="829.5" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="829.5" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Supplies road routes, distances</text>
+<text x="829.5" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="181" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7 R8 R10</text>
+<text x="256" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="256" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="256" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>Paper</b><span>Warm, low glare; today’s background.</span></div></div><div class="opt"><div class="cv" style="background:#ffffff;background-image:linear-gradient(#eceef2 1px,transparent 1px),linear-gradient(90deg,#eceef2 1px,transparent 1px);background-size:22px 22px"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="bgwhitea" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b4a3c"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#2b4a3c" stroke-width="1.6"  marker-end="url(#bgwhitea)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#ffffff" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="225" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R9</text>
+<text x="300" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="300" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the ride request,</text>
+<text x="300" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="431" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R9</text>
+<text x="506" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="506" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows trip offers,</text>
+<text x="506" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="519" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="594" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="594" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Lets support staff find</text>
+<text x="594" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="253" y="270" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="291" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="328" y="311" font-size="11" text-anchor="middle" fill="#6c6f78">Matches riders to</text>
+<text x="328" y="326" font-size="11" text-anchor="middle" fill="#6c6f78">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="209" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7 R8 R10</text>
+<text x="284" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="284" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="284" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="397" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="472" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="472" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="472" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="725" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R6</text>
+<text x="829.5" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="829.5" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Supplies road routes, distances</text>
+<text x="829.5" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="181" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7 R8 R10</text>
+<text x="256" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="256" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="256" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>White</b><span>Plain white: crisp on a projector and in screenshots for documents.</span></div></div><div class="opt"><div class="cv" style="background:#1c2027;background-image:linear-gradient(#2a303a 1px,transparent 1px),linear-gradient(90deg,#2a303a 1px,transparent 1px);background-size:22px 22px"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="bgdarka" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fc8a4"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#7fc8a4" stroke-width="1.6"  marker-end="url(#bgdarka)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#a3abb8" stroke="#1c2027" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#262c36" stroke="#c47d12" stroke-width="2" />
+<text x="225" y="27" font-size="10" font-family="Consolas,monospace" fill="#8f98a6">«ui»</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R1 R2 R9</text>
+<text x="300" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Rider app</text>
+<text x="300" y="68" font-size="11" text-anchor="middle" fill="#a3abb8">Shows the ride request,</text>
+<text x="300" y="83" font-size="11" text-anchor="middle" fill="#a3abb8">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#262c36" stroke="#c47d12" stroke-width="2" />
+<text x="431" y="27" font-size="10" font-family="Consolas,monospace" fill="#8f98a6">«ui»</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R3 R4 R9</text>
+<text x="506" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Driver app</text>
+<text x="506" y="68" font-size="11" text-anchor="middle" fill="#a3abb8">Shows trip offers,</text>
+<text x="506" y="83" font-size="11" text-anchor="middle" fill="#a3abb8">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#262c36" stroke="#c47d12" stroke-width="2" />
+<text x="519" y="513" font-size="10" font-family="Consolas,monospace" fill="#8f98a6">«ui»</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R10</text>
+<text x="594" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Support console</text>
+<text x="594" y="554" font-size="11" text-anchor="middle" fill="#a3abb8">Lets support staff find</text>
+<text x="594" y="569" font-size="11" text-anchor="middle" fill="#a3abb8">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#262c36" stroke="#1f6f4a" stroke-width="2" />
+<text x="253" y="270" font-size="10" font-family="Consolas,monospace" fill="#8f98a6">«component»</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="291" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Trips</text>
+<text x="328" y="311" font-size="11" text-anchor="middle" fill="#a3abb8">Matches riders to</text>
+<text x="328" y="326" font-size="11" text-anchor="middle" fill="#a3abb8">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#262c36" stroke="#1f6f4a" stroke-width="2" />
+<text x="209" y="513" font-size="10" font-family="Consolas,monospace" fill="#8f98a6">«component»</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R1 R6 R7 R8 R10</text>
+<text x="284" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Payments</text>
+<text x="284" y="554" font-size="11" text-anchor="middle" fill="#a3abb8">Prices fares with surge,</text>
+<text x="284" y="569" font-size="11" text-anchor="middle" fill="#a3abb8">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#262c36" stroke="#1f6f4a" stroke-width="2" />
+<text x="397" y="756" font-size="10" font-family="Consolas,monospace" fill="#8f98a6">«component»</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R10</text>
+<text x="472" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Support</text>
+<text x="472" y="797" font-size="11" text-anchor="middle" fill="#a3abb8">Records trip reviews and</text>
+<text x="472" y="812" font-size="11" text-anchor="middle" fill="#a3abb8">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#262c36" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="725" y="513" font-size="10" font-family="Consolas,monospace" fill="#8f98a6">«external»</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R4 R6</text>
+<text x="829.5" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Maps and routing provider</text>
+<text x="829.5" y="554" font-size="11" text-anchor="middle" fill="#a3abb8">Supplies road routes, distances</text>
+<text x="829.5" y="569" font-size="11" text-anchor="middle" fill="#a3abb8">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#262c36" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="181" y="756" font-size="10" font-family="Consolas,monospace" fill="#8f98a6">«external»</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#8bb8ef">R7 R8 R10</text>
+<text x="256" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#eef1f5">Payment processor</text>
+<text x="256" y="797" font-size="11" text-anchor="middle" fill="#a3abb8">Holds rider cards, takes</text>
+<text x="256" y="812" font-size="11" text-anchor="middle" fill="#a3abb8">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>Dark</b><span>Dark: for dark editors (Kiro’s default theme), with lighter lines and text.</span></div></div></div>
+<h2>Grid — three options</h2><div class="grid3"><div class="opt"><div class="cv" style="background:#f5f3ec;background-image:linear-gradient(#e6e2d6 1px,transparent 1px),linear-gradient(90deg,#e6e2d6 1px,transparent 1px);background-size:22px 22px"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="grlinesa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grlinesa)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="225" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R9</text>
+<text x="300" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="300" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the ride request,</text>
+<text x="300" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="431" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R9</text>
+<text x="506" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="506" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows trip offers,</text>
+<text x="506" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="519" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="594" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="594" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Lets support staff find</text>
+<text x="594" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="253" y="270" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="291" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="328" y="311" font-size="11" text-anchor="middle" fill="#6c6f78">Matches riders to</text>
+<text x="328" y="326" font-size="11" text-anchor="middle" fill="#6c6f78">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="209" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7 R8 R10</text>
+<text x="284" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="284" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="284" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="397" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="472" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="472" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="472" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="725" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R6</text>
+<text x="829.5" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="829.5" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Supplies road routes, distances</text>
+<text x="829.5" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="181" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7 R8 R10</text>
+<text x="256" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="256" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="256" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>Lines</b><span>A square grid: alignment is easy to judge when dragging.</span></div></div><div class="opt"><div class="cv" style="background:#f5f3ec;background-image:radial-gradient(#cfcabd 1.2px,transparent 1.4px);background-size:18px 18px"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="grdotsa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grdotsa)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="225" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R9</text>
+<text x="300" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="300" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the ride request,</text>
+<text x="300" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="431" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R9</text>
+<text x="506" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="506" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows trip offers,</text>
+<text x="506" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="519" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="594" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="594" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Lets support staff find</text>
+<text x="594" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="253" y="270" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="291" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="328" y="311" font-size="11" text-anchor="middle" fill="#6c6f78">Matches riders to</text>
+<text x="328" y="326" font-size="11" text-anchor="middle" fill="#6c6f78">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="209" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7 R8 R10</text>
+<text x="284" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="284" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="284" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="397" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="472" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="472" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="472" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="725" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R6</text>
+<text x="829.5" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="829.5" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Supplies road routes, distances</text>
+<text x="829.5" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="181" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7 R8 R10</text>
+<text x="256" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="256" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="256" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>Dots</b><span>Dots at the grid points: the same help, much quieter behind the diagram.</span></div></div><div class="opt"><div class="cv" style="background:#f5f3ec"><svg viewBox="141 -18 833 877" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="grnonea" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker></defs>
+<path d="M300,100 L300,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<path d="M506,100 L506,113 Q506,120 499,120 L363,120 Q356,120 356,127 L356,255" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<path d="M594,586 L594,599 Q594,606 601,606 L675,606 Q682,606 682,613 L682,684 Q682,691 675,691 L522,691 Q515,691 515,698 L515,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<path d="M277,343 L277,356 Q277,363 270,363 L263,363 Q256,363 256,370 L256,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<path d="M312,498 L312,455 Q312,448 305,448 L299,448 Q292,448 292,441 L292,370 Q292,363 299,363 L304,363 Q311,363 311,356 L311,343" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<path d="M345,343 L345,366 Q345,373 352,373 L465,373 Q472,373 472,380 L472,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<path d="M430,741 L430,613 Q430,606 423,606 L319,606 Q312,606 312,599 L312,586" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<path d="M379,343 L379,356 Q379,363 386,363 L822,363 Q829,363 829,370 L829,498" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<path d="M256,586 L256,741" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#grnonea)"/>
+<text x="194" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">request ride, track driver, rate</text>
+<text x="493.5" y="181" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">accept trip, send location, navigate, rate</text>
+<text x="585.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">review trips, request refunds</text>
+<text x="132" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip completed, zone supply and demand</text>
+<text x="374.5" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">fare estimates and surge</text>
+<text x="436.5" y="545.5" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">trip data</text>
+<text x="376" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">refund requests</text>
+<text x="778" y="424" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">route requests</text>
+<text x="162.5" y="667" text-anchor="middle" font-size="11" fill="#6c6f78" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">charges, refunds and payouts</text>
+<rect x="215" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="225" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="375" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R9</text>
+<text x="300" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="300" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the ride request,</text>
+<text x="300" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">fare estimate, driv…</text>
+<rect x="421" y="12" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="431" y="27" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="581" y="26" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R9</text>
+<text x="506" y="48" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="506" y="68" font-size="11" text-anchor="middle" fill="#6c6f78">Shows trip offers,</text>
+<text x="506" y="83" font-size="11" text-anchor="middle" fill="#6c6f78">accept and end button…</text>
+<rect x="509" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#c47d12" stroke-width="2" />
+<text x="519" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="669" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="594" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="594" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Lets support staff find</text>
+<text x="594" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">trips, review them a…</text>
+<rect x="243" y="255" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="253" y="270" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="403" y="269" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2 R3 R4 R5 R9</text>
+<text x="328" y="291" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="328" y="311" font-size="11" text-anchor="middle" fill="#6c6f78">Matches riders to</text>
+<text x="328" y="326" font-size="11" text-anchor="middle" fill="#6c6f78">drivers, tracks tri…</text>
+<rect x="199" y="498" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="209" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="359" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R6 R7 R8 R10</text>
+<text x="284" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="284" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="284" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">charges riders, pa…</text>
+<rect x="387" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="397" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="547" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R10</text>
+<text x="472" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="472" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="472" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">checks refund rul…</text>
+<rect x="715" y="498" width="228.99999999999997" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="725" y="513" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="934" y="512" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R6</text>
+<text x="829.5" y="534" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="829.5" y="554" font-size="11" text-anchor="middle" fill="#6c6f78">Supplies road routes, distances</text>
+<text x="829.5" y="569" font-size="11" text-anchor="middle" fill="#6c6f78">and travel times</text>
+<rect x="171" y="741" width="170" height="88" rx="6" fill="#ffffff" stroke="#6b6f78" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="181" y="756" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="331" y="755" font-size="9.5" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7 R8 R10</text>
+<text x="256" y="777" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="256" y="797" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="256" y="812" font-size="11" text-anchor="middle" fill="#6c6f78">charges, refunds mon…</text>
+</svg></div><div class="cap"><b>None</b><span>No grid: the cleanest page, for reading and screenshots.</span></div></div></div>
+<p style="color:var(--muted);margin-top:20px">Every diagram on this page is Kiro’s real output from TestKiro2, laid out by Doppel’s engine; only the colours, shapes, background and grid change.</p>
+</div></body></html>

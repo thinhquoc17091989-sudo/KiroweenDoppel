@@ -14,9 +14,10 @@ import type { Model } from './model.ts';
 import { arrangeAll, topDown, type Layout } from './layout.ts';
 import { MAX_SCALE, MIN_VIEW, type Pane } from './fit.ts';
 import { doppelGeometry, extentOfGeometry, labelShown, labelSize, type Geometry, type GeometryOptions } from './geometry.ts';
-import { labelBox } from './labels.ts';
+import { labelBox, labelTrouble } from './labels.ts';
 import { withoutPorts } from './ports.ts';
-import type { Point, Rect } from './route.ts';
+import { addStubs, chooseStubs, isDense, withoutLinks } from './stubs.ts';
+import { flatten, type Point, type Rect } from './route.ts';
 
 export type EngineChoice = 'auto' | 'elk' | 'doppel';
 
@@ -37,31 +38,25 @@ export interface Metrics {
 
 export interface Candidate { geometry: Geometry; layout: Layout; metrics: Metrics; score: number }
 
+/** One engine's drawing, and how to draw the same diagram again the same way without some links. */
+interface Raw {
+  geometry: Geometry;
+  layout: Layout;
+  redo(m: Model, o: GeometryOptions): Promise<{ geometry: Geometry; layout: Layout }>;
+}
+
 /** The pane a diagram is fitted into, less anything floating over its left side. */
 export interface FitPane extends Pane { inset?: number }
 
 const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** A curve's control points as a polyline, so it can be measured like any other line. */
-function flat(points: Point[], curve: boolean): Point[] {
-  if (!curve || points.length < 4 || (points.length - 1) % 3 !== 0) return points;
-  const out = [points[0]!];
-  for (let i = 0; i + 3 < points.length; i += 3) {
-    const [p0, p1, p2, p3] = [points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!];
-    for (let t = 0.1; t <= 1.0001; t += 0.1) {
-      const u = 1 - t;
-      out.push({
-        x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-        y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
-      });
-    }
-  }
-  return out;
-}
+/** A curve's control points as a polyline (see route.ts). */
+export const flat = flatten;
 
 /** How a drawing reads, in numbers. */
 export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
-  const lines = g.lines.filter((l) => l.from !== l.to);
+  // Stubs are short by design and cross nothing worth counting; the whole lines are measured.
+  const lines = g.lines.filter((l) => l.from !== l.to && !l.stub);
   const segs = lines.map((l) => { const p = flat(l.points, l.curve); return p.slice(1).map((q, i) => [p[i]!, q] as const); });
   const side = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   const cross = (a: Point, b: Point, c: Point, e: Point) => {
@@ -99,13 +94,11 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
     }
   });
 
-  const labels = g.lines.filter((l) => l.labelAt && labelShown(l, m, null))
-    .map((l) => labelBox(labelSize(l.labels).text, l.labelAt!, l.labels.length));
-  let labelClash = 0;
-  for (let i = 0; i < labels.length; i++) {
-    for (let j = i + 1; j < labels.length; j++) if (hit(labels[i]!, labels[j]!)) labelClash++;
-    for (const { box } of blocks) if (hit(labels[i]!, box)) labelClash++;
-  }
+  // Labels against labels, blocks, and lines running through them.
+  const polylines = g.lines.map((l) => flatten(l.points, l.curve));
+  const labels = g.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labelAt && labelShown(l, m, null))
+    .map(({ l, i }) => ({ box: labelBox(labelSize(l.labels).text, l.labelAt!, l.labels.length), line: i }));
+  const labelClash = labelTrouble(labels, blocks.map((b) => b.box), polylines);
 
   const shapes = [...blocks.map((b) => b.box), ...g.frames.map((f) => f.box)];
   const x0 = Math.min(...shapes.map((b) => b.x)), y0 = Math.min(...shapes.map((b) => b.y));
@@ -129,19 +122,40 @@ export function scoreOf(t: Metrics): number {
 }
 
 /** Doppel's own engine, both ways round. */
-function doppelCandidates(m: Model, o: GeometryOptions): { geometry: Geometry; layout: Layout }[] {
-  const inner = withoutPorts(m, o.ports);
-  const lr = arrangeAll(inner);
-  const layouts = inner.links.length ? [lr, topDown(inner, lr)] : [lr];
-  return layouts.map((layout) => ({ layout, geometry: doppelGeometry(m, layout, { ...o, selected: null }) }));
+function doppelCandidates(m: Model, o: GeometryOptions): Raw[] {
+  const draw = (mm: Model, oo: GeometryOptions, down: boolean) => {
+    const inner = withoutPorts(mm, oo.ports);
+    const lr = arrangeAll(inner);
+    const layout = down ? topDown(inner, lr) : lr;
+    return { layout, geometry: doppelGeometry(mm, layout, { ...oo, selected: null }) };
+  };
+  const ways = withoutPorts(m, o.ports).links.length ? [false, true] : [false];
+  return ways.map((down) => ({ ...draw(m, o, down), redo: async (mm, oo) => draw(mm, oo, down) }));
 }
 
-async function elkCandidates(m: Model, o: GeometryOptions): Promise<{ geometry: Geometry; layout: Layout }[]> {
+async function elkCandidates(m: Model, o: GeometryOptions): Promise<Raw[]> {
   // Loaded only when wanted: it is the largest thing Doppel ships after Mermaid.
   const { elkGeometry, ELK_SETTINGS } = await import('./elk.ts');
-  const out = [];
-  for (const s of ELK_SETTINGS) out.push(await elkGeometry(m, { ...o, selected: null }, s));
+  const out: Raw[] = [];
+  for (const s of ELK_SETTINGS) {
+    out.push({ ...(await elkGeometry(m, { ...o, selected: null }, s)), redo: (mm, oo) => elkGeometry(mm, { ...oo, selected: null }, s) });
+  }
   return out;
+}
+
+/**
+ * The same drawing with its worst lines as stubs, laid out again without them (stubs.ts).
+ * Only on a dense diagram, and only with "fewer lines" on; otherwise the drawing as it is.
+ */
+async function thinned(m: Model, o: GeometryOptions, c: Raw): Promise<{ geometry: Geometry; layout: Layout }> {
+  if (!o.merge || !isDense(m)) return c;
+  const drop = chooseStubs(c.geometry, (l) => flat(l.points, l.curve));
+  if (!drop.size) return c;
+  const { model, back } = withoutLinks(m, drop);
+  // The ports stay ports: one whose every line became a stub simply gets no pill, while still
+  // being kept out of the subsystem's own blocks.
+  const again = await c.redo(model, o);
+  return { layout: again.layout, geometry: addStubs(m, again.geometry, back, drop) };
 }
 
 /** Every candidate for the engines asked for, measured and scored, best first. */
@@ -150,9 +164,25 @@ export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, en
     ...(engine !== 'elk' ? doppelCandidates(m, o) : []),
     ...(engine !== 'doppel' && m.elements.length ? await elkCandidates(m, o) : []),
   ];
-  return raw.map((c) => { const metrics = measure(m, c.geometry, pane); return { ...c, metrics, score: scoreOf(metrics) }; })
+  const drawn = [];
+  for (const c of raw) drawn.push(await thinned(m, o, c));
+  return drawn.map((c) => { const metrics = measure(m, c.geometry, pane); return { geometry: c.geometry, layout: c.layout, metrics, score: scoreOf(metrics) }; })
     // A tie keeps the earlier candidate: Doppel's own, then ELK in a fixed order.
     .map((c, i) => ({ c, i })).sort((a, b) => (b.c.score - a.c.score) || (a.i - b.i)).map(({ c }) => c);
+}
+
+/**
+ * Doppel's own drawing at these positions, with the same connectors as before when `keep` is
+ * given (a drag must not make the letters vanish and every long line come back), or with
+ * connectors chosen afresh on a dense diagram. Used for layouts someone arranged by hand.
+ */
+export function doppelThinned(m: Model, layout: Layout, o: GeometryOptions, keep?: ReadonlySet<number>): Geometry {
+  const full = doppelGeometry(m, layout, o);
+  if (!o.merge) return full;
+  const drop = keep ?? (isDense(m) ? chooseStubs(full, (l) => flat(l.points, l.curve)) : new Set<number>());
+  if (!drop.size) return full;
+  const { model, back } = withoutLinks(m, drop);
+  return addStubs(m, doppelGeometry(model, layout, o), back, drop);
 }
 
 /** True when every one of the subsystem's own blocks is exactly where this layout puts it. */

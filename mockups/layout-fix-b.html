@@ -23,7 +23,7 @@ td.good{color:var(--good);font-weight:700}td.bad{color:var(--bad);font-weight:70
 </style></head><body><div class="page">
 <div class="nav"><a href="layout-fix-a.html" class="">A · A real layout engine</a><a href="layout-fix-b.html" class="on">B · Fewer lines</a><a href="layout-fix-c.html" class="">C · Tiers by kind</a></div>
 <h1>B · The same engine, drawing one line per relationship</h1><p class="lede">A builds on ELK. B goes further on what is drawn: a call and its answer between the same two blocks become one line with an arrow at each end and both labels on it; lines into the same block share their last stretch, the way a bus does; and each label sits at the start of its line, where that line is still on its own.</p>
-<table class="sum"><tr><th>All four diagrams</th><th>today</th><th>B</th></tr><tr><td>Lines that cross</td><td>44</td><td class="good">5</td></tr><tr><td>Lines on top of each other (px)</td><td>660</td><td class="good">120</td></tr><tr><td>Lines round the outside</td><td>2</td><td class="">2</td></tr><tr><td>Corners</td><td>220</td><td class="good">137</td></tr><tr><td>Lines drawn</td><td>55</td><td class="good">50</td></tr></table>
+<table class="sum"><tr><th>All four diagrams</th><th>today</th><th>B</th></tr><tr><td>Lines that cross</td><td>29</td><td class="good">3</td></tr><tr><td>Lines on top of each other (px)</td><td>141</td><td class="good">120</td></tr><tr><td>Lines round the outside</td><td>2</td><td class="good">0</td></tr><tr><td>Corners</td><td>196</td><td class="good">119</td></tr><tr><td>Lines drawn</td><td>49</td><td class="bad">50</td></tr></table>
 <div class="cols"><div class="box"><h3>What changes</h3><ul><li>A→B and B→A become one two-headed line labelled “→ … / ← …”.</li><li>Lines arriving at one block merge into a shared final stretch (a trunk), labelled near where each leaves.</li><li>Everything from A, plus fewer lines on every diagram with request/response pairs.</li></ul></div><div class="box"><h3>Limits</h3><ul><li>A two-headed line hides which way each label goes unless you read the arrows in it.</li><li>Trunks make the overview’s two Trips↔Payments lines share a stretch (120px measured as overlapping).</li><li>The trunk makes “which of these five reaches the ledger” a little less direct to trace.</li><li>meeting-room-booking has no request/response pairs, so it gains little over A.</li></ul></div></div>
 <h2>ride-hailing (Level 1 overview) <small>top-down</small></h2>
 <div class="row"><div class="canvas"><div class="card"><b>LEVEL 1 OF 3</b> · ride-hailing</div><svg viewBox="-403.33779069767445 -18 1618.046511627907 892" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" font-family="Inter,Segoe UI,sans-serif">
@@ -256,130 +256,130 @@ td.good{color:var(--good);font-weight:700}td.bad{color:var(--bad);font-weight:70
 <rect x="65" y="870" width="219" height="32" rx="16" fill="#fff" stroke="#b48a4a" stroke-width="1.4"/>
 <text x="174.5" y="890.5" font-size="12" font-weight="600" text-anchor="middle" fill="#7a5a28">↗ Maps and routing provider</text>
 </svg></div>
-<div><table><tr><th></th><th>today</th><th>B</th></tr><tr><td>Lines that cross</td><td>18</td><td class="good">1</td></tr><tr><td>Lines on top of each other (px)</td><td>519</td><td class="good">0</td></tr><tr><td>Lines round the outside</td><td>0</td><td class="">0</td></tr><tr><td>Corners</td><td>64</td><td class="good">27</td></tr><tr><td>Lines drawn</td><td>16</td><td class="good">14</td></tr><tr><td>Drawn size</td><td>97%</td><td class="bad">91%</td></tr></table><a class="today" href="assets/result-trips.png">today, as you saw it (screenshot) ↗</a></div></div>
+<div><table><tr><th></th><th>today</th><th>B</th></tr><tr><td>Lines that cross</td><td>3</td><td class="good">1</td></tr><tr><td>Lines on top of each other (px)</td><td>0</td><td class="">0</td></tr><tr><td>Lines round the outside</td><td>0</td><td class="">0</td></tr><tr><td>Corners</td><td>40</td><td class="good">27</td></tr><tr><td>Lines drawn</td><td>10</td><td class="bad">14</td></tr><tr><td>Drawn size</td><td>97%</td><td class="bad">91%</td></tr></table><a class="today" href="assets/result-trips.png">today, as you saw it (screenshot) ↗</a></div></div>
 <h2>meeting-room-booking (13 blocks, 3 subsystems) <small>top-down</small></h2>
-<div class="row"><div class="canvas"><div class="card"><b>LEVEL 1 OF 3</b> · meeting-room-booking</div><svg viewBox="-814.5959302325581 17 2385.348837209302 1315" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" font-family="Inter,Segoe UI,sans-serif">
+<div class="row"><div class="canvas"><div class="card"><b>LEVEL 1 OF 3</b> · meeting-room-booking</div><svg viewBox="-1526.0267441860465 -18 3234.279069767442 1783" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" font-family="Inter,Segoe UI,sans-serif">
 <defs><marker id="b3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker><marker id="b3p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a8834a"/></marker></defs>
-<rect x="163" y="578" width="471.66666666666663" height="476" rx="12" fill="#f2f4f8" stroke="#cdd2dd" stroke-width="1.3"/>
-<text x="177" y="600" font-size="11.5" font-weight="700" fill="#767d90" letter-spacing=".06em">ROOM BOOKING</text>
-<rect x="546" y="47" width="564.4666666666667" height="366" rx="12" fill="#f2f4f8" stroke="#cdd2dd" stroke-width="1.3"/>
-<text x="560" y="69" font-size="11.5" font-weight="700" fill="#767d90" letter-spacing=".06em">CALENDAR AND REMINDERS</text>
-<rect x="63" y="110" width="446.4" height="303" rx="12" fill="#f2f4f8" stroke="#cdd2dd" stroke-width="1.3"/>
-<text x="77" y="132" font-size="11.5" font-weight="700" fill="#767d90" letter-spacing=".06em">FACILITIES ADMINISTRATION</text>
-<path d="M334.5,706 L334.5,711 Q334.5,716 339.5,716 L476.66666666666663,716 Q483.66666666666663,716 483.66666666666663,723 L483.66666666666663,761" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M292,706 L292,761" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M249.5,706 L249.5,711 Q249.5,716 244.5,716 L192,716 Q185,716 185,723 L185,1157 Q185,1164 178,1164 L133,1164 Q126,1164 126,1171 L126,1214" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M307.59999999999997,238 L307.59999999999997,243 Q307.59999999999997,248 302.59999999999997,248 L92,248 Q85,248 85,255 L85,431 Q85,438 92,438 L119,438 Q126,438 126,445 L126,1214" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M483.66666666666663,849 L483.66666666666663,887 Q483.66666666666663,894 476.66666666666663,894 L406.8666666666667,894 Q399.8666666666667,894 399.8666666666667,901 L399.8666666666667,944" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M320.3333333333333,849 L320.3333333333333,854 Q320.3333333333333,859 325.3333333333333,859 L363.66666666666663,859 Q370.66666666666663,859 370.66666666666663,866 L370.66666666666663,944" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M263.66666666666663,849 L263.98888890288623,1052.0000088183256 Q264,1059 264,1066 L264,1072 Q264,1079 271,1079 L1124,1079 Q1131,1079 1131,1072 L1131,29 Q1131,22 1124,22 L1036,22 Q1029,22 1028.8367111114821,28.998095222193434 L1028.6966222218512,35.001904777806566 Q1028.5333333333333,42 1028.5333333333333,49 L1028.5333333333333,303" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M263.66666666666663,849 L263.98888890288623,1052.0000088183256 Q264,1059 264,1066 L264,1072 Q264,1079 271,1079 L1124,1079 Q1131,1079 1131,1072 L1131,530 Q1131,523 1138,523 L1139,523 Q1146,523 1146,516 L1146,19 Q1146,12 1139,12 L635,12 Q628,12 627.9844444828531,18.999982716113397 L627.9488888504803,35.000017283886606 Q627.9333333333334,42 627.9333333333334,49 L627.9333333333334,195" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M701.6,175 L701.6,180 Q701.6,185 696.6,185 L692.8666666666667,185 Q687.8666666666667,185 687.8666666666667,190 L687.8666666666667,195" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M764.2666666666667,175 L764.0076817512045,411.0000042149514 Q764,418 764,425 L764,434 Q764,438 760,438 L760,438 Q756,438 756,442 L756,578" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M764.2666666666667,175 L764.0076817512045,411.0000042149514 Q764,418 764,425 L764,431 Q764,438 757,438 L601,438 Q594,438 594,445 L594,526 Q594,533 587,533 L586,533 Q579,533 578.9416686920241,539.9997569571028 L578.7249979746425,566.0002430428972 Q578.6666666666666,573 578.6666666666666,580 L578.6666666666666,897 Q578.6666666666666,904 571.6666666666666,904 L436.06666666666666,904 Q429.06666666666666,904 429.06666666666666,911 L429.06666666666666,944" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M904.1333333333334,175 L904.1333333333334,180 Q904.1333333333334,185 899.1333333333334,185 L897.7333333333333,185 Q891.3333333333334,185 891.32417740565,191.3999934506989 L891.0100142959037,411.0000071632981 Q891,418 891,425 L891,431 Q891,438 898,438 L941,438 Q948,438 948,445 L948,516 Q948,523 941,523 L619,523 Q612,523 611.9533343703358,529.9998444496294 L611.7133322963308,566.0001555503706 Q611.6666666666666,573 611.6666666666666,580 L611.6666666666666,927 Q611.6666666666666,934 604.6666666666666,934 L521.6666666666666,934 Q516.6666666666666,934 516.6666666666666,939 L516.6666666666666,944" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M961.3333333333334,175 L961.3333333333334,289.3666666666667 Q961.3333333333334,293 964.9666666666667,293 L964.9666666666667,293 Q968.6,293 968.6,296.6333333333333 L968.6,303" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M998.5666666666667,391 L998.8876687873438,411.00090136527115 Q999,418 999,425 L999,431 Q999,438 1006,438 L1023,438 Q1030,438 1030,445 L1030,526 Q1030,533 1023,533 L763,533 Q756,533 756,540 L756,578" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M354.59999999999997,238 L354.59999999999997,251 Q354.59999999999997,258 347.59999999999997,258 L217,258 Q210,258 210,265 L210,303" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M210,391 L210,431 Q210,438 217,438 L318,438 Q325,438 325,445 L325,536 Q325,543 332,543 L583,543 Q590,543 589.9222270228751,549.9995679412395 L589.7444396437916,566.0004320587605 Q589.6666666666666,573 589.6666666666666,580 L589.6666666666666,907 Q589.6666666666666,914 582.6666666666666,914 L465.26666666666665,914 Q458.26666666666665,914 458.26666666666665,921 L458.26666666666665,944" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M401.59999999999997,238 L401.59999999999997,303" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<path d="M401.59999999999997,391 L401.8963076748023,411.00076804915744 Q402,418 402,425 L402,431 Q402,438 395,438 L347,438 Q340,438 340,445 L340,516 Q340,523 347,523 L594,523 Q601,523 600.9533343703358,529.9998444496294 L600.7133322963308,566.0001555503706 Q600.6666666666666,573 600.6666666666666,580 L600.6666666666666,917 Q600.6666666666666,924 593.6666666666666,924 L494.46666666666664,924 Q487.46666666666664,924 487.46666666666664,931 L487.46666666666664,944" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
-<text x="459.16666666666663" y="737" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">search</text>
-<text x="243" y="737" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">book or cancel</text>
-<text x="215.5" y="1140" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">sign in</text>
-<text x="96.5" y="819.5" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">sign in</text>
-<text x="431.66666666666663" y="880" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read free rooms</text>
-<text x="321.66666666666663" y="880" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">insert booking</text>
-<text x="1086" y="499" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">confirmation</text>
-<text x="1201" y="499" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">booking changed</text>
-<text x="680.5" y="499" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">create or update event</text>
-<text x="518.5" y="499" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">store Outlook event id</text>
-<text x="857.5" y="499" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">find meetings starting soon</text>
-<text x="930.8333333333334" y="242.5" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">reminder</text>
-<text x="994.5" y="499" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">send mail</text>
-<text x="152" y="279" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">add or close room</text>
-<text x="286.5" y="499" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">write room</text>
-<text x="361.59999999999997" y="279" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">view report</text>
-<text x="389" y="499" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read bookings</text>
-<rect x="207" y="618" width="170" height="88" rx="6" fill="#fffaf0" stroke="#1f6f4a" stroke-width="2" />
-<text x="217" y="633" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
-<text x="367" y="633" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2</text>
-<text x="292" y="654" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Booking screens</text>
-<text x="292" y="674" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the room search</text>
-<text x="292" y="689" font-size="11" text-anchor="middle" fill="#6c6f78">and booking screens …</text>
-<rect x="398.66666666666663" y="761" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
-<text x="408.66666666666663" y="776" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
-<text x="558.6666666666666" y="776" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1</text>
-<text x="483.66666666666663" y="797" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Room search</text>
-<text x="483.66666666666663" y="817" font-size="11" text-anchor="middle" fill="#6c6f78">Lists rooms free for a</text>
-<text x="483.66666666666663" y="832" font-size="11" text-anchor="middle" fill="#6c6f78">given time and capacit…</text>
-<rect x="207" y="761" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
-<text x="217" y="776" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
-<text x="367" y="776" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R2 R4</text>
-<text x="292" y="797" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Booking service</text>
-<text x="292" y="817" font-size="11" text-anchor="middle" fill="#6c6f78">Creates and cancels</text>
-<text x="292" y="832" font-size="11" text-anchor="middle" fill="#6c6f78">bookings and trigge…</text>
-<path d="M341.4666666666667,953 A102.19999999999999,9 0 0 1 545.8666666666667,953 L545.8666666666667,1023 A102.19999999999999,9 0 0 1 341.4666666666667,1023 Z" fill="#eef5ff" stroke="#1f6f4a" stroke-width="2"/>
-<text x="351.4666666666667" y="959" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«store»</text>
-<text x="535.8666666666667" y="959" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R2 R6</text>
-<text x="443.6666666666667" y="980" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Room and booking store</text>
-<text x="443.6666666666667" y="1000" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rooms and bookings and</text>
-<text x="443.6666666666667" y="1015" font-size="11" text-anchor="middle" fill="#6c6f78">rejects any overlappi…</text>
-<rect x="568" y="195" width="179.79999999999998" height="88" rx="6" fill="#effaf3" stroke="#1f6f4a" stroke-width="2" />
-<text x="578" y="210" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«queue»</text>
-<text x="737.8" y="210" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3</text>
-<text x="657.9" y="231" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Calendar sync queue</text>
-<text x="657.9" y="251" font-size="11" text-anchor="middle" fill="#6c6f78">Buffers booking changes so</text>
-<text x="657.9" y="266" font-size="11" text-anchor="middle" fill="#6c6f78">calendar sync can ret…</text>
-<rect x="638.9333333333334" y="87" width="188" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
-<text x="648.9333333333334" y="102" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
-<text x="816.9333333333334" y="102" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3</text>
-<text x="732.9333333333334" y="123" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Calendar sync worker</text>
-<text x="732.9333333333334" y="143" font-size="11" text-anchor="middle" fill="#6c6f78">Creates, updates and</text>
-<text x="732.9333333333334" y="158" font-size="11" text-anchor="middle" fill="#6c6f78">deletes the Outlook eve…</text>
-<rect x="846.9333333333334" y="87" width="171.6" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
-<text x="856.9333333333334" y="102" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
-<text x="1008.5333333333334" y="102" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R5</text>
-<text x="932.7333333333333" y="123" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Reminder scheduler</text>
-<text x="932.7333333333333" y="143" font-size="11" text-anchor="middle" fill="#6c6f78">Finds meetings that</text>
-<text x="932.7333333333333" y="158" font-size="11" text-anchor="middle" fill="#6c6f78">start in 15 minutes a…</text>
-<rect x="908.6666666666667" y="303" width="179.79999999999998" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
-<text x="918.6666666666667" y="318" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
-<text x="1078.4666666666667" y="318" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R5</text>
-<text x="998.5666666666667" y="339" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Notification sender</text>
-<text x="998.5666666666667" y="359" font-size="11" text-anchor="middle" fill="#6c6f78">Builds and sends</text>
-<text x="998.5666666666667" y="374" font-size="11" text-anchor="middle" fill="#6c6f78">confirmation and remind…</text>
-<rect x="260.59999999999997" y="150" width="188" height="88" rx="6" fill="#fffaf0" stroke="#1f6f4a" stroke-width="2" />
-<text x="270.59999999999997" y="165" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
-<text x="438.59999999999997" y="165" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6 R7</text>
-<text x="354.59999999999997" y="186" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Facilities dashboard</text>
-<text x="354.59999999999997" y="206" font-size="11" text-anchor="middle" fill="#6c6f78">Shows room management and</text>
-<text x="354.59999999999997" y="221" font-size="11" text-anchor="middle" fill="#6c6f78">utilisation screens …</text>
-<rect x="124.19999999999999" y="303" width="171.6" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
-<text x="134.2" y="318" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
-<text x="285.79999999999995" y="318" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6</text>
-<text x="210" y="339" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Room admin service</text>
-<text x="210" y="359" font-size="11" text-anchor="middle" fill="#6c6f78">Adds rooms and closes</text>
-<text x="210" y="374" font-size="11" text-anchor="middle" fill="#6c6f78">rooms so that clos…</text>
-<rect x="315.79999999999995" y="303" width="171.6" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
-<text x="325.79999999999995" y="318" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
-<text x="477.4" y="318" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7</text>
-<text x="401.59999999999997" y="339" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Utilisation report</text>
-<text x="401.59999999999997" y="359" font-size="11" text-anchor="middle" fill="#6c6f78">Calculates booked hours</text>
-<text x="401.59999999999997" y="374" font-size="11" text-anchor="middle" fill="#6c6f78">per room per week</text>
-<rect x="12" y="1214" width="228.99999999999997" height="88" rx="6" fill="#f6f6f4" stroke="#1f6f4a" stroke-width="2" stroke-dasharray="3 3"/>
-<text x="22" y="1229" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
-<text x="230.99999999999997" y="1229" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R8</text>
-<text x="126.49999999999999" y="1250" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Company identity provider</text>
-<text x="126.49999999999999" y="1270" font-size="11" text-anchor="middle" fill="#6c6f78">Signs employees and facilities</text>
-<text x="126.49999999999999" y="1285" font-size="11" text-anchor="middle" fill="#6c6f78">staff in and tells the app the…</text>
-<rect x="671" y="578" width="170" height="88" rx="6" fill="#f6f6f4" stroke="#1f6f4a" stroke-width="2" stroke-dasharray="3 3"/>
-<text x="681" y="593" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
-<text x="831" y="593" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R5</text>
-<text x="756" y="614" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Microsoft Graph</text>
-<text x="756" y="634" font-size="11" text-anchor="middle" fill="#6c6f78">Writes Outlook calendar</text>
-<text x="756" y="649" font-size="11" text-anchor="middle" fill="#6c6f78">events and sends ma…</text>
+<rect x="309" y="480" width="471.66666666666663" height="476" rx="12" fill="#f2f4f8" stroke="#cdd2dd" stroke-width="1.3"/>
+<text x="323" y="502" font-size="11.5" font-weight="700" fill="#767d90" letter-spacing=".06em">ROOM BOOKING</text>
+<rect x="331" y="1121" width="426.4" height="366" rx="12" fill="#f2f4f8" stroke="#cdd2dd" stroke-width="1.3"/>
+<text x="345" y="1143" font-size="11.5" font-weight="700" fill="#767d90" letter-spacing=".06em">CALENDAR AND REMINDERS</text>
+<rect x="408" y="12" width="446.4" height="303" rx="12" fill="#f2f4f8" stroke="#cdd2dd" stroke-width="1.3"/>
+<text x="422" y="34" font-size="11.5" font-weight="700" fill="#767d90" letter-spacing=".06em">FACILITIES ADMINISTRATION</text>
+<path d="M480.5,608 L480.5,613 Q480.5,618 485.5,618 L622.6666666666666,618 Q629.6666666666666,618 629.6666666666666,625 L629.6666666666666,663" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M438,608 L438,663" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M395.5,608 L395.5,613 Q395.5,618 390.5,618 L338,618 Q331,618 331,625 L331,1059 Q331,1066 324,1066 L133,1066 Q126,1066 126,1073 L126,1121" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M652.5999999999999,140 L652.5999999999999,145 Q652.5999999999999,150 647.5999999999999,150 L436.99999999999994,150 Q429.99999999999994,150 429.99999999999994,157 L430,333 Q430,340 423,340 L100,340 Q93,340 93,347 L93,1059 Q93,1066 100,1066 L119,1066 Q126,1066 126,1073 L126,1121" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M629.6666666666666,751 L629.6666666666666,789 Q629.6666666666666,796 622.6666666666666,796 L552.8666666666667,796 Q545.8666666666667,796 545.8666666666667,803 L545.8666666666667,846" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M466.3333333333333,751 L466.3333333333333,756 Q466.3333333333333,761 471.3333333333333,761 L509.66666666666663,761 Q516.6666666666666,761 516.6666666666666,768 L516.6666666666666,846" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M409.66666666666663,751 L409.98888890288623,954.0000088183255 Q410,961 410,968 L410,974 Q410,981 417,981 L544,981 Q551,981 551,988 L551,1377" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M409.66666666666663,751 L409.98888890288623,954.0000088183255 Q410,961 410,968 L410,974 Q410,981 417,981 L443,981 Q450,981 450,988 L450,1064.5 Q450,1066 448.5,1066 L448.5,1066 Q447,1066 447,1067.5 L447,1161" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M447,1249 L447,1269" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M447,1357 L447,1647" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M447,1357 L447,1505 Q447,1512 440,1512 L268,1512 Q261,1512 261,1505 L261,442 Q261,435 268,435 L718,435 Q725,435 724.9416686920241,441.9997569571029 L724.7249979746425,468.0002430428971 Q724.6666666666666,475 724.6666666666666,482 L724.6666666666666,799 Q724.6666666666666,806 717.6666666666666,806 L582.0666666666666,806 Q575.0666666666666,806 575.0666666666666,813 L575.0666666666666,846" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M678.2,1249 L678.2,1257.6666666666667 Q678.2,1259 679.5333333333333,1259 L679.5333333333333,1259 Q680.8666666666667,1259 680.8674296612961,1260.333333115023 L680.9959942781952,1485.000001146129 Q681,1492 681,1499 L681,1505 Q681,1512 688,1512 L794,1512 Q801,1512 801,1505 L801,442 Q801,435 794,435 L765,435 Q758,435 757.9416686920241,441.9997569571029 L757.7249979746425,468.0002430428971 Q757.6666666666666,475 757.6666666666666,482 L757.6666666666666,829 Q757.6666666666666,836 750.6666666666666,836 L667.6666666666666,836 Q662.6666666666666,836 662.6666666666666,841 L662.6666666666666,846" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M621,1249 L621,1361.9666666666667 Q621,1367 615.9666666666667,1367 L615.9333333333334,1367 Q610.9333333333334,1367 610.9333333333334,1372 L610.9333333333334,1377" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M580.9666666666667,1465 L580.9913580312772,1485.0000053345466 Q581,1492 581,1499 L581,1590 Q581,1597 574,1597 L454,1597 Q447,1597 447,1604 L447,1647" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M699.5999999999999,140 L699.5999999999999,153 Q699.5999999999999,160 692.5999999999999,160 L562,160 Q555,160 555,167 L555,205" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M554.9999999999999,293 L555,418 Q555,425 562,425 L729,425 Q736,425 735.9533343703358,431.99984444962945 L735.7133322963307,468.00015555037055 Q735.6666666666665,475 735.6666666666665,482 L735.6666666666665,809 Q735.6666666666665,816 728.6666666666665,816 L611.2666666666667,816 Q604.2666666666667,816 604.2666666666667,823 L604.2666666666667,846" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M746.5999999999999,140 L746.5999999999999,205" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<path d="M746.5999999999999,293 L746.8963076748023,313.00076804915744 Q747,320 746.9849462713694,326.99998381321376 L746.6817203952971,468.00001618678624 Q746.6666666666665,475 746.6666666666665,482 L746.6666666666665,819 Q746.6666666666665,826 739.6666666666665,826 L640.4666666666666,826 Q633.4666666666666,826 633.4666666666666,833 L633.4666666666666,846" fill="none" stroke="#1f6f4a" stroke-width="1.6"  marker-end="url(#b3a)" />
+<text x="605.1666666666666" y="639" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">search</text>
+<text x="389" y="639" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">book or cancel</text>
+<text x="301.5" y="1042" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">sign in</text>
+<text x="63.5" y="721.5" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">sign in</text>
+<text x="577.6666666666666" y="782" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read free rooms</text>
+<text x="467.66666666666663" y="782" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">insert booking</text>
+<text x="506" y="1042" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">confirmation</text>
+<text x="396" y="1042" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">booking changed</text>
+<text x="371.5" y="1573" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">create or update event</text>
+<text x="185.5" y="1042" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">store Outlook event id</text>
+<text x="710.5" y="1042" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">find meetings starting soon</text>
+<text x="590.5" y="1316.5" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">reminder</text>
+<text x="617.5" y="1573" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">send mail</text>
+<text x="497" y="181" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">add or close room</text>
+<text x="516.5" y="401" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">write room</text>
+<text x="706.5999999999999" y="181" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">view report</text>
+<text x="796" y="401" text-anchor="middle" font-size="11" fill="#3d424d" stroke="#f5f3ec" stroke-width="3.5" paint-order="stroke">read bookings</text>
+<rect x="353" y="520" width="170" height="88" rx="6" fill="#fffaf0" stroke="#1f6f4a" stroke-width="2" />
+<text x="363" y="535" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="513" y="535" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1 R2</text>
+<text x="438" y="556" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Booking screens</text>
+<text x="438" y="576" font-size="11" text-anchor="middle" fill="#6c6f78">Shows the room search</text>
+<text x="438" y="591" font-size="11" text-anchor="middle" fill="#6c6f78">and booking screens …</text>
+<rect x="544.6666666666666" y="663" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="554.6666666666666" y="678" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="704.6666666666666" y="678" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R1</text>
+<text x="629.6666666666666" y="699" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Room search</text>
+<text x="629.6666666666666" y="719" font-size="11" text-anchor="middle" fill="#6c6f78">Lists rooms free for a</text>
+<text x="629.6666666666666" y="734" font-size="11" text-anchor="middle" fill="#6c6f78">given time and capacit…</text>
+<rect x="353" y="663" width="170" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="363" y="678" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="513" y="678" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R2 R4</text>
+<text x="438" y="699" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Booking service</text>
+<text x="438" y="719" font-size="11" text-anchor="middle" fill="#6c6f78">Creates and cancels</text>
+<text x="438" y="734" font-size="11" text-anchor="middle" fill="#6c6f78">bookings and trigge…</text>
+<path d="M487.4666666666667,855 A102.19999999999999,9 0 0 1 691.8666666666667,855 L691.8666666666667,925 A102.19999999999999,9 0 0 1 487.4666666666667,925 Z" fill="#eef5ff" stroke="#1f6f4a" stroke-width="2"/>
+<text x="497.4666666666667" y="861" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«store»</text>
+<text x="681.8666666666667" y="861" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R2 R6</text>
+<text x="589.6666666666667" y="882" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Room and booking store</text>
+<text x="589.6666666666667" y="902" font-size="11" text-anchor="middle" fill="#6c6f78">Holds rooms and bookings and</text>
+<text x="589.6666666666667" y="917" font-size="11" text-anchor="middle" fill="#6c6f78">rejects any overlappi…</text>
+<rect x="357.1" y="1161" width="179.79999999999998" height="88" rx="6" fill="#effaf3" stroke="#1f6f4a" stroke-width="2" />
+<text x="367.1" y="1176" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«queue»</text>
+<text x="526.9" y="1176" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3</text>
+<text x="447" y="1197" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Calendar sync queue</text>
+<text x="447" y="1217" font-size="11" text-anchor="middle" fill="#6c6f78">Buffers booking changes so</text>
+<text x="447" y="1232" font-size="11" text-anchor="middle" fill="#6c6f78">calendar sync can ret…</text>
+<rect x="353" y="1269" width="188" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="363" y="1284" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="531" y="1284" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3</text>
+<text x="447" y="1305" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Calendar sync worker</text>
+<text x="447" y="1325" font-size="11" text-anchor="middle" fill="#6c6f78">Creates, updates and</text>
+<text x="447" y="1340" font-size="11" text-anchor="middle" fill="#6c6f78">deletes the Outlook eve…</text>
+<rect x="563.8" y="1161" width="171.6" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="573.8" y="1176" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="725.4" y="1176" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R5</text>
+<text x="649.5999999999999" y="1197" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Reminder scheduler</text>
+<text x="649.5999999999999" y="1217" font-size="11" text-anchor="middle" fill="#6c6f78">Finds meetings that</text>
+<text x="649.5999999999999" y="1232" font-size="11" text-anchor="middle" fill="#6c6f78">start in 15 minutes a…</text>
+<rect x="491.06666666666666" y="1377" width="179.79999999999998" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="501.06666666666666" y="1392" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="660.8666666666667" y="1392" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R4 R5</text>
+<text x="580.9666666666667" y="1413" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Notification sender</text>
+<text x="580.9666666666667" y="1433" font-size="11" text-anchor="middle" fill="#6c6f78">Builds and sends</text>
+<text x="580.9666666666667" y="1448" font-size="11" text-anchor="middle" fill="#6c6f78">confirmation and remind…</text>
+<rect x="605.5999999999999" y="52" width="188" height="88" rx="6" fill="#fffaf0" stroke="#1f6f4a" stroke-width="2" />
+<text x="615.5999999999999" y="67" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«ui»</text>
+<text x="783.5999999999999" y="67" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6 R7</text>
+<text x="699.5999999999999" y="88" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Facilities dashboard</text>
+<text x="699.5999999999999" y="108" font-size="11" text-anchor="middle" fill="#6c6f78">Shows room management and</text>
+<text x="699.5999999999999" y="123" font-size="11" text-anchor="middle" fill="#6c6f78">utilisation screens …</text>
+<rect x="469.2" y="205" width="171.6" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="479.2" y="220" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="630.8" y="220" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R6</text>
+<text x="555" y="241" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Room admin service</text>
+<text x="555" y="261" font-size="11" text-anchor="middle" fill="#6c6f78">Adds rooms and closes</text>
+<text x="555" y="276" font-size="11" text-anchor="middle" fill="#6c6f78">rooms so that clos…</text>
+<rect x="660.8" y="205" width="171.6" height="88" rx="6" fill="#ffffff" stroke="#1f6f4a" stroke-width="2" />
+<text x="670.8" y="220" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«component»</text>
+<text x="822.4" y="220" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R7</text>
+<text x="746.5999999999999" y="241" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Utilisation report</text>
+<text x="746.5999999999999" y="261" font-size="11" text-anchor="middle" fill="#6c6f78">Calculates booked hours</text>
+<text x="746.5999999999999" y="276" font-size="11" text-anchor="middle" fill="#6c6f78">per room per week</text>
+<rect x="12" y="1121" width="228.99999999999997" height="88" rx="6" fill="#f6f6f4" stroke="#1f6f4a" stroke-width="2" stroke-dasharray="3 3"/>
+<text x="22" y="1136" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="230.99999999999997" y="1136" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R8</text>
+<text x="126.49999999999999" y="1157" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Company identity provider</text>
+<text x="126.49999999999999" y="1177" font-size="11" text-anchor="middle" fill="#6c6f78">Signs employees and facilities</text>
+<text x="126.49999999999999" y="1192" font-size="11" text-anchor="middle" fill="#6c6f78">staff in and tells the app the…</text>
+<rect x="362" y="1647" width="170" height="88" rx="6" fill="#f6f6f4" stroke="#1f6f4a" stroke-width="2" stroke-dasharray="3 3"/>
+<text x="372" y="1662" font-size="10" font-family="Consolas,monospace" fill="#7a7f8c">«external»</text>
+<text x="522" y="1662" font-size="10" font-family="Consolas,monospace" text-anchor="end" fill="#2a6fb8">R3 R4 R5</text>
+<text x="447" y="1683" font-size="13" font-weight="600" text-anchor="middle" fill="#1f232c">Microsoft Graph</text>
+<text x="447" y="1703" font-size="11" text-anchor="middle" fill="#6c6f78">Writes Outlook calendar</text>
+<text x="447" y="1718" font-size="11" text-anchor="middle" fill="#6c6f78">events and sends ma…</text>
 </svg></div>
-<div><table><tr><th></th><th>today</th><th>B</th></tr><tr><td>Lines that cross</td><td>12</td><td class="good">3</td></tr><tr><td>Lines on top of each other (px)</td><td>141</td><td class="good">0</td></tr><tr><td>Lines round the outside</td><td>0</td><td class="bad">2</td></tr><tr><td>Corners</td><td>72</td><td class="bad">75</td></tr><tr><td>Lines drawn</td><td>18</td><td class="">18</td></tr><tr><td>Drawn size</td><td>74%</td><td class="bad">65%</td></tr></table><a class="today" href="assets/today-meeting.png">today, as you saw it (screenshot) ↗</a></div></div>
+<div><table><tr><th></th><th>today</th><th>B</th></tr><tr><td>Lines that cross</td><td>12</td><td class="good">1</td></tr><tr><td>Lines on top of each other (px)</td><td>141</td><td class="good">0</td></tr><tr><td>Lines round the outside</td><td>0</td><td class="">0</td></tr><tr><td>Corners</td><td>72</td><td class="good">57</td></tr><tr><td>Lines drawn</td><td>18</td><td class="">18</td></tr><tr><td>Drawn size</td><td>74%</td><td class="bad">48%</td></tr></table><a class="today" href="assets/today-meeting.png">today, as you saw it (screenshot) ↗</a></div></div>
 <p style="color:var(--muted);margin-top:20px">Every diagram on this page is Kiro’s real output from TestKiro2, laid out by the engine named above and drawn at the size the app would draw it in a 1560×860 canvas with the panels hidden. “Today” is Doppel’s current engine, measured the same way.</p>
 </div></body></html>

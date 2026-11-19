@@ -162,3 +162,87 @@ describe('subsystems that call each other both ways', () => {
     expect(mutualSubsystems(oneWay)).toHaveLength(0);
   });
 });
+
+describe('fewer lines on a dense diagram: stubs', () => {
+  // a small mesh: more than 1.25 links per block, with lines that have to cross
+  const mesh = diagram('mesh', [
+    'A[Alpha api]', 'B[Beta worker]', 'C[Gamma service]', 'D[(Delta store)]', 'E[Epsilon job]', 'F[Phi gateway]',
+    'A -->|a to d| D', 'B -->|b to e| E', 'C -->|c to f| F', 'A --> E', 'B --> F', 'C --> D', 'D --> B', 'E --> C', 'F --> A',
+  ]);
+  const meshOpts = { ports: new Set<string>(), style: 'elbow' as const, merge: true };
+
+  it('counts a diagram as dense above 1.25 links per block', async () => {
+    const { isDense } = await import('../src/core/stubs');
+    expect(isDense(mesh)).toBe(true);
+    expect(isDense(overview)).toBe(false);
+  });
+
+  // a dense subsystem whose context lines travel: the apps call in and are called back
+  const shopParent = diagram('sys', ['App[/Mobile app/]', 'Pay[[Card processor]]', 'Mail[[Mail service]]', 'Core[Core]', 'App --> Core', 'Core --> Pay', 'Core --> Mail']);
+  const shop = diagram('sys/core', ['App[/Mobile app/]', 'Pay[[Card processor]]', 'Mail[[Mail service]]',
+    'Api[Order API]', 'Cart[Cart service]', 'Price[Pricing]', 'Stock[(Stock store)]', 'Orders[(Order store)]', 'Notify[Notifier]',
+    'App -->|place order| Api', 'App -->|browse| Cart', 'Api --> Cart', 'Api --> Price', 'Cart --> Stock', 'Price --> Stock',
+    'Api -->|save| Orders', 'Orders --> Notify', 'Api -->|charge card| Pay', 'Notify -->|send receipt| Mail', 'Notify -->|push status| App', 'Price -->|quote| App']);
+  const shopPorts = contextIds(shop, shopParent);
+
+  it('keeps every line to the level above on its pill, never as a connector', async () => {
+    const [best] = await candidates(shop, { ports: shopPorts, style: 'elbow', merge: true }, pane);
+    expect(best!.geometry.lines.filter((l) => l.stub && l.port)).toHaveLength(0);
+    for (const id of shopPorts) expect(best!.geometry.pills.some((p) => p.id === id), id).toBe(true);
+  });
+
+  it('turns the long internal lines of a crowded diagram into lettered connector pairs', async () => {
+    const { readFileSync } = await import('node:fs');
+    const meeting = parse(readFileSync('test/fixtures/kiro-meeting-room-booking.md', 'utf8'));
+    const [best] = await candidates(meeting, { ports: new Set(), style: 'elbow', merge: true }, pane);
+    const stubs = best!.geometry.lines.filter((l) => l.stub);
+    expect(stubs.length).toBeGreaterThan(0);
+    // each connection is a pair: one circle where it leaves, one with the same letter where it arrives
+    const byLetter = new Map<string, string[]>();
+    for (const x of stubs) byLetter.set(x.labels[0]!, [...(byLetter.get(x.labels[0]!) ?? []), x.stub!]);
+    for (const [letter, kinds] of byLetter) expect(kinds.sort(), letter).toEqual(['in', 'out']);
+    const drawn = new Set(best!.geometry.lines.flatMap((l) => l.links));
+    meeting.links.forEach((_, i) => expect(drawn.has(i), `link ${i}`).toBe(true));
+    expect(drawingFits(meeting, new Set(), best!.layout, best!.geometry)).toBe(true);
+    expect(best!.metrics.wraps).toBe(0);
+  });
+
+  it('never stubs a short line between blocks that sit side by side, even one that crosses', async () => {
+    const { chooseStubs } = await import('../src/core/stubs');
+    const box = (x: number, y: number) => ({ x, y, w: 100, h: 50 });
+    const line = (key: string, pts: [number, number][], port = false) => ({
+      key, links: [Number(key)], from: 'a', to: 'b', d: '', points: pts.map(([x, y]) => ({ x, y })), curve: false, both: false, proposed: false, port, labels: [],
+    });
+    // two short lines that cross in the middle of four blocks
+    const g = {
+      engine: 'doppel' as const, setting: '', flow: 'LR' as const, pills: [], frames: [], buses: [],
+      boxes: new Map([['a', box(0, 0)], ['b', box(200, 120)], ['c', box(0, 120)], ['d', box(200, 0)]]),
+      lines: [line('0', [[100, 25], [200, 145]]), line('1', [[100, 145], [200, 25]])],
+    };
+    expect(chooseStubs(g, (l) => l.points).size).toBe(0);
+    // a line far longer than the rest that crosses them is worth a connector…
+    g.lines.push(line('2', [[50, 0], [50, -400], [150, -400], [150, 200]]));
+    expect([...chooseStubs(g, (l) => l.points)]).toEqual([2]);
+    // …unless it goes to the level above: that one keeps its pill on the boundary
+    g.lines[2] = line('2', [[50, 0], [50, -400], [150, -400], [150, 200]], true);
+    expect(chooseStubs(g, (l) => l.points).size).toBe(0);
+  });
+
+  it('draws every line when fewer lines is off', async () => {
+    const all = await candidates(mesh, { ...meshOpts, merge: false }, pane);
+    expect(all.every((c) => c.geometry.lines.every((l) => !l.stub))).toBe(true);
+  });
+
+  it('leaves a sparse diagram alone', async () => {
+    const all = await candidates(overview, { ports: new Set(), style: 'elbow', merge: true }, pane);
+    expect(all.every((c) => c.geometry.lines.every((l) => !l.stub))).toBe(true);
+  });
+
+  it('gives a port no pill once every line to it is a stub', async () => {
+    const { placePorts } = await import('../src/core/ports');
+    const maps = id(trips, 'Maps provider');
+    const without = { ...trips, links: trips.links.filter((l) => l.to !== maps && l.from !== maps) };
+    const placed = placePorts(without, arrangeAll(without), ports, 'LR')!;
+    expect(placed.boxes.has(maps)).toBe(false);
+  });
+});

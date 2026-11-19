@@ -20,29 +20,42 @@
       <span id="reviewChip" class="chip" hidden></span>
     </div>
     <div class="spacer"></div>
-    <!-- Two ways to look at the same file: Doppel's own layout, which you can rearrange, or
-         Mermaid's, which is exactly what GitHub or any other Mermaid viewer will show. -->
-    <span class="seg" id="viewMode" title="Doppel layout: drag to reposition. Stock Mermaid: exactly what GitHub or any Mermaid viewer draws from this file.">
-      <button type="button" class="on" data-view="doppel">✥ Doppel layout</button>
-      <button type="button" data-view="mermaid">≋ Stock Mermaid</button>
+    <!-- Two ways to look at the same file: Doppel's own layout, or Mermaid's, which is exactly
+         what GitHub or any other Mermaid viewer will show. Everything that only changes how
+         Doppel draws it lives in the Doppel layout button's own menu, under it. -->
+    <span class="viewWrap">
+      <span class="seg" id="viewMode">
+        <button type="button" class="on" data-view="doppel" title="Doppel's layout: drag to reposition. The arrow opens how it is drawn.">✥ Doppel layout <span id="doppelSummary" class="sum"></span><span id="doppelCaret" class="caret" title="How Doppel draws the diagram">▾</span></button>
+        <button type="button" data-view="mermaid" title="Exactly what GitHub or any Mermaid viewer draws from this file.">≋ Stock Mermaid</button>
+      </span>
+      <div id="doppelMenu" class="menu" hidden>
+        <div class="menuRow" title="Auto lays the diagram out with Doppel's engine and with ELK, measures each drawing and keeps the clearest. Pick one to use only that engine.">
+          <span class="menuLabel">Layout</span>
+          <span class="seg" id="engineMode">
+            <button type="button" class="on" data-engine="auto">Auto</button>
+            <button type="button" data-engine="elk">ELK</button>
+            <button type="button" data-engine="doppel">Doppel</button>
+          </span>
+        </div>
+        <div class="menuRow" title="Right-angle (elbow) or curved lines. Both route around blocks.">
+          <span class="menuLabel">Lines</span>
+          <span class="seg" id="routeMode">
+            <button type="button" class="on" data-route="elbow">Elbow</button>
+            <button type="button" data-route="free">Curved</button>
+          </span>
+        </div>
+        <div class="menuRow" title="Fewer lines: a call and its answer become one two-headed line, a fan becomes a bus, and on a dense diagram the lines that tangle it become labelled stubs. The mermaid file keeps every link.">
+          <span class="menuLabel">Fewer lines</span>
+          <button id="btnBus" type="button" class="switch on" role="switch" aria-checked="true"><span class="track"></span></button>
+        </div>
+        <div class="menuRow">
+          <span class="menuLabel">Lay out again</span>
+          <button id="btnArrangeMenu" type="button" class="small" title="Lay this diagram out again as well as the engines can. Ctrl+Z undoes it.">Arrange</button>
+        </div>
+      </div>
     </span>
+    <button id="btnAppearance" class="ghost" title="How diagrams look: block style and colour per kind, background and grid. Yours, or shared with the project.">◐ Appearance</button>
     <button id="btnCompare" class="ghost dopOnly" title="Show the last-approved architecture beside this proposal">⇆ Compare</button>
-    <span class="field dopOnly" title="Curved links or right-angle (elbow) links. Both route around boxes.">Links
-      <span class="seg" id="routeMode">
-        <button type="button" data-route="free">Curved</button>
-        <button type="button" class="on" data-route="elbow">Elbow</button>
-      </span>
-    </span>
-    <!-- Which layout engines may draw the diagram. Auto lays it out with each, measures the
-         drawings (crossings, lines round the outside, size) and keeps the best. -->
-    <span class="field dopOnly" title="Auto lays the diagram out with Doppel's engine and with ELK, measures each drawing and keeps the clearest. Pick one to use only that engine.">Layout
-      <span class="seg" id="engineMode">
-        <button type="button" class="on" data-engine="auto">Auto</button>
-        <button type="button" data-engine="elk">ELK</button>
-        <button type="button" data-engine="doppel">Doppel</button>
-      </span>
-    </span>
-    <button id="btnBus" type="button" class="switch on dopOnly" role="switch" aria-checked="true" title="Merge lines: a call and its answer between the same two blocks become one two-headed line, and a fan of plain links becomes one bus. This changes the view only: the mermaid file keeps every link."><span class="track"></span>Merge</button>
     <button id="btnPanels" type="button" class="switch on" role="switch" aria-checked="true" title="Show or hide the side panels. Hidden, the diagram gets the whole window, and selecting a block still opens the inspector over it."><span class="track"></span>Panels</button>
     <span class="divider"></span>
     <button id="btnReset" class="ghost icon" title="Reload from the project">⟳</button>
@@ -205,6 +218,8 @@
       <div id="reqsBody" class="panelBody" hidden></div>
     </aside>
   </main>
+  <!-- How diagrams look. Built by drawAppearancePanel in main.ts. -->
+  <div id="appearancePanel" hidden></div>
   <div id="toast"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

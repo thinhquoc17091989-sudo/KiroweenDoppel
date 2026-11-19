@@ -6,12 +6,13 @@ import { parse, print } from './core/mermaid.ts';
 import { arrangeAll, mergeLayout, type Layout } from './core/layout.ts';
 import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, withoutPorts } from './core/ports.ts';
-import { candidates, matchSaved, type EngineChoice, type Metrics } from './core/auto.ts';
-import type { Geometry } from './core/geometry.ts';
+import { candidates, doppelThinned, matchSaved, measure, scoreOf, type EngineChoice, type Metrics } from './core/auto.ts';
+import { doppelGeometry, type Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, approvedOnly, overlay, rename, setDescription } from './core/review.ts';
 import { isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
-import { render, type Context, type RenderHandlers } from './ui/render.ts';
+import { render, setBlockStyle, type Context, type RenderHandlers } from './ui/render.ts';
+import { DEFAULT_APPEARANCE, KINDS, KIND_NAMES, KIND_SHAPES, SWATCHES, appearanceVars, mix, normaliseAppearance, type Appearance } from './core/appearance.ts';
 import { renderDynamic } from './ui/render-dynamic.ts';
 import type { RouteStyle } from './core/route.ts';
 
@@ -64,6 +65,15 @@ interface OpenFile {
   laidOutBy?: string;
   /** How the drawing on screen measures: what the card reports, rather than an estimate. */
   metrics?: Metrics;
+  /**
+   * True from loading until the chosen engine's drawing is ready. Until then the diagram is not
+   * shown: drawing Doppel's quick arrangement first and swapping in the final one a moment later
+   * made every diagram flash an intermediate picture on opening.
+   */
+  pending?: boolean;
+  /** A saved layout is kept, but when Auto can draw the diagram clearly better, the card says
+   *  so: this is what it would gain. */
+  better?: { crossings: number; wraps: number; setting: string };
 }
 
 interface State {
@@ -292,6 +302,7 @@ function linkLevels(files: OpenFile[]): void {
     const up = t.includes('/') ? byTarget.get(t.slice(0, t.lastIndexOf('/'))) : undefined;
     f.parent = up?.name;
     f.ports = contextIds(f.model, up?.model);
+    f.pending = f.model.elements.length > 0;
     const stale = [...f.ports].some((id) => f.layout[id]);
     if (!f.layoutDirty || stale) {
       f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
@@ -321,7 +332,7 @@ let layoutRound = 0;
  * if they dragged it, it is drawn as they left it.
  */
 async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> {
-  if (f.dialect !== 'static' || !f.model.elements.length) return;
+  if (f.dialect !== 'static' || !f.model.elements.length) { f.pending = false; return; }
   const model = f.model;
   const o = { ports: f.ports, title: contextOf(f)?.title, style: state.routeStyle, merge: state.showBuses };
   const pane = { ...paneSize(), inset: CARD_INSET };
@@ -329,22 +340,39 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
     if (f.layoutDirty && !fresh) {
       const hit = await matchSaved(model, f.layout, o, pane);
       if (round !== layoutRound || f.model !== model) return;
-      f.geometry = hit?.geometry ?? null;
+      // A layout arranged by hand is drawn where it was left, with connectors on a dense diagram
+      // as an engine's drawing would have them.
+      f.geometry = hit?.geometry ?? doppelThinned(model, f.layout, { ...o, selected: null });
       f.laidOutBy = hit ? hit.geometry.setting : 'arranged by hand';
-      f.metrics = hit?.metrics;
+      // A saved layout is the reviewer's and is kept. But one saved before the engines got
+      // better can be far worse than what they draw now, and nothing on screen would say so:
+      // it is measured, and when Auto's best is clearly clearer the card offers it.
+      const own = hit?.metrics ?? measure(model, f.geometry, pane);
+      f.metrics = own;
+      f.better = undefined;
+      if (!hit) {
+        const [best] = await candidates(model, o, pane, state.engine);
+        if (round !== layoutRound || f.model !== model) return;
+        if (best && best.score > scoreOf(own) + 0.05) {
+          f.better = { crossings: best.metrics.crossings, wraps: best.metrics.wraps, setting: best.geometry.setting };
+        }
+      }
     } else {
       const [best] = await candidates(model, o, pane, state.engine);
       if (round !== layoutRound || f.model !== model || !best) return;
       f.layout = best.layout;
-      f.geometry = best.geometry.engine === 'doppel' ? null : best.geometry;
+      // Kept whichever engine drew it: a drawing with stubs cannot be re-derived from the
+      // positions alone. The renderer drops it the moment it stops matching the layout.
+      f.geometry = best.geometry;
       f.laidOutBy = best.geometry.setting;
       f.metrics = best.metrics;
+      f.better = undefined;
     }
   } catch (err) {
     // An engine that fails leaves the diagram exactly as Doppel's own engine drew it.
     console.warn(`layout of ${f.name} failed`, err);
-    return;
   }
+  f.pending = false;
   if (f.name === state.activeName) draw();
 }
 
@@ -412,10 +440,13 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
         architectureFiles?: { name: string; text: string }[];
         entries?: { id: string; state: 'in-sync' | 'stale' | 'no-code' }[];
         layouts?: Record<string, Layout>;
+        appearance?: unknown;
       };
       if (data.ok) {
         // Must land before toFile runs: that is where a file picks up its arrangement.
         projectLayouts = data.layouts ?? {};
+        projectAppearance = data.appearance ? normaliseAppearance(data.appearance) : null;
+        chooseAppearance();
         const files: OpenFile[] = [];
         for (const a of data.architectureFiles ?? []) {
           if (!isApprovedArchitectureFile(a.name)) continue;
@@ -731,6 +762,26 @@ function selectElement(id: string | null) {
   state.selected = id;
   state.rightTab = 'inspector';
   draw();
+  if (id) showSelected(id);
+}
+
+/**
+ * With the side panels hidden the inspector opens over the canvas; if it lands on the block
+ * just selected, the view slides left just enough to show it. Sliding, never re-fitting: the
+ * diagram keeps its size and nothing else moves.
+ */
+function showSelected(id: string): void {
+  if (state.panels || state.view !== 'doppel') return;
+  const node = document.querySelector<SVGGElement>(`#canvas .node[data-id="${CSS.escape(id)}"]`);
+  const drawer = document.querySelector('aside')?.getBoundingClientRect();
+  const k = svg.getScreenCTM()?.a;
+  if (!node || !drawer || !drawer.width || !k) return;
+  const r = node.getBoundingClientRect();
+  const over = r.right - (drawer.left - 24);
+  if (over <= 0) return;
+  state.panX += over / k;
+  clampPan();
+  redrawCanvasOnly();
 }
 
 const DIALECT_NAMES: Record<Dialect, string> = {
@@ -788,10 +839,27 @@ const matchesFilter = (e: Model['elements'][number], q: string) =>
  * with no requirement at all is listed at the end as untraced — something nobody asked for,
  * or a tag somebody forgot.
  */
-function drawRequirements(m: Model): void {
+/**
+ * Statements for requirements this diagram uses but does not state, from the diagrams above it.
+ * Kiro states a design's requirements once, on the overview; a subsystem diagram only tags its
+ * blocks with the ids. Read alone, every requirement there looked unexplained. The closest
+ * diagram that states an id wins, and the row says which one it was.
+ */
+function inheritedStatements(f: OpenFile | undefined): Map<string, { text: string; from: string }> {
+  const out = new Map<string, { text: string; from: string }>();
+  let up = f?.parent ? state.files.find((x) => x.name === f.parent) : undefined;
+  for (let depth = 0; up && depth < 5; depth++) {
+    for (const r of up.model.requirements) if (!out.has(r.id) && r.text) out.set(r.id, { text: r.text, from: up.label });
+    up = up.parent ? state.files.find((x) => x.name === up!.parent) : undefined;
+  }
+  return out;
+}
+
+function drawRequirements(m: Model, f?: OpenFile): void {
   const body = $('#reqsBody');
   const card = $('#reqCard');
   body.replaceChildren();
+  const inherited = inheritedStatements(f);
 
   const servedBy = new Map<string, ArchElement[]>();
   for (const r of m.requirements) servedBy.set(r.id, []);
@@ -804,9 +872,10 @@ function drawRequirements(m: Model): void {
   // An id an element claims but no statement explains is a real requirement with its
   // sentence missing, so it is listed rather than hidden.
   const stated = new Set(m.requirements.map((r) => r.id));
-  const rows: Array<{ id: string; text: string }> = [
+  const rows: Array<{ id: string; text: string; from?: string }> = [
     ...m.requirements,
-    ...[...servedBy.keys()].filter((id) => !stated.has(id)).sort().map((id) => ({ id, text: '' })),
+    ...[...servedBy.keys()].filter((id) => !stated.has(id)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      .map((id) => ({ id, text: inherited.get(id)?.text ?? '', from: inherited.get(id)?.from })),
   ];
 
   if (!rows.length) {
@@ -882,7 +951,16 @@ function drawRequirements(m: Model): void {
     const count = document.createElement('span');
     count.className = 'reqCount';
     count.textContent = String(serves.length);
-    head.append(id, text, count);
+    head.append(id, text);
+    // Stated one level up, not here: said, so nobody goes looking for it in this file.
+    if (r.from) {
+      const from = document.createElement('span');
+      from.className = 'reqFrom';
+      from.textContent = `↑ ${r.from}`;
+      from.title = `Stated in ${r.from}, the diagram above this one`;
+      head.append(from);
+    }
+    head.append(count);
     // Clicking the open one closes it, so there is always a way back to the plain list.
     head.addEventListener('click', () => { state.openReq = open ? null : r.id; draw(); });
     wrap.append(head);
@@ -928,7 +1006,8 @@ function drawRequirements(m: Model): void {
   const n = (servedBy.get(openRow.id) ?? []).length;
   const sub = document.createElement('span');
   sub.className = 'reqCardSub';
-  sub.textContent = n ? `serves ${n} element${n === 1 ? '' : 's'}` : 'nothing serves this yet';
+  sub.textContent = (n ? `serves ${n} element${n === 1 ? '' : 's'}` : 'nothing serves this yet')
+    + (openRow.from ? ` · stated in ${openRow.from}` : '');
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'reqCardX';
@@ -982,26 +1061,38 @@ function drawSizeNote(f: OpenFile | undefined) {
   note.className = bad ? 'sizeNote bad' : 'sizeNote';
   const where = document.createElement('div');
   where.className = 'sizeWhere';
-  const chip = document.createElement('span');
-  chip.className = 'levelChip';
-  chip.textContent = `Level ${level} of ${LIMITS.levels}`;
-  where.append(chip);
-
-  // the way back up: each ancestor is a diagram of its own, and a link when it exists
+  // Where this diagram sits, said as a relationship rather than a number: "Level 2 of 3" told
+  // a reviewer the rule, not the place. A subsystem is "part of" the diagram above it, linked;
+  // an overview says what it opens into. The level limit is on hover, and an issue if broken.
   const parts = target.split('/');
-  parts.forEach((part, i) => {
-    const sep = document.createElement('span');
-    sep.className = 'crumbSep';
-    sep.textContent = i ? '›' : '';
-    if (i) where.append(sep);
-    const up = parts.slice(0, i + 1).join('/');
-    const reachable = i < parts.length - 1 && known.has(up);
-    const el = document.createElement(reachable ? 'button' : 'span');
-    el.className = reachable ? 'upLink' : 'here';
-    el.textContent = part;
-    if (reachable) (el as HTMLButtonElement).addEventListener('click', () => openDetail('', up));
-    where.append(el);
-  });
+  const here = document.createElement('b');
+  here.className = 'here';
+  here.textContent = parts[parts.length - 1]!;
+  where.append(here);
+  const ancestors = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/')).reverse();
+  if (ancestors.length) {
+    const rel = document.createElement('span');
+    rel.className = 'rel';
+    rel.textContent = '· part of';
+    where.append(rel);
+    ancestors.forEach((up, i) => {
+      if (i) { const sep = document.createElement('span'); sep.className = 'rel'; sep.textContent = ', in'; where.append(sep); }
+      const name = up.split('/').pop()!;
+      const reachable = known.has(up);
+      const el = document.createElement(reachable ? 'button' : 'span');
+      el.className = reachable ? 'upLink' : 'here';
+      el.textContent = name;
+      if (reachable) { (el as HTMLButtonElement).title = `Open ${name}`; (el as HTMLButtonElement).addEventListener('click', () => openDetail('', up)); }
+      where.append(el);
+    });
+  } else if (opensDown) {
+    const n = f.model.elements.filter((e) => e.detail).length;
+    const rel = document.createElement('span');
+    rel.className = 'rel';
+    rel.textContent = `· overview, opens into ${n} diagram${n === 1 ? '' : 's'}`;
+    where.append(rel);
+  }
+  where.title = `Level ${level} of at most ${LIMITS.levels}: ${level === 1 ? 'a top-level diagram' : `inside ${ancestors.length} diagram${ancestors.length === 1 ? '' : 's'} above it`}.`;
   note.append(where);
 
   // One line, beside the tabs: the canvas is the scarce thing on this page, and a note that
@@ -1013,6 +1104,43 @@ function drawSizeNote(f: OpenFile | undefined) {
     pill.textContent = ISSUE_SHORT[issue.code]?.(reading, level) ?? issue.code;
     pill.title = issue.message;
     note.append(pill);
+  }
+  if (f.better) {
+    const offer = document.createElement('div');
+    offer.className = 'betterLayout';
+    const was = f.metrics ? `${f.metrics.crossings} crossing${f.metrics.crossings === 1 ? '' : 's'}` : 'this layout';
+    offer.append(`A clearer layout is available: ${f.better.crossings} crossing${f.better.crossings === 1 ? '' : 's'} instead of ${was}${f.better.wraps ? '' : ', none round the outside'}. `);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'small';
+    btn.textContent = 'Use it';
+    btn.title = `${f.better.setting}. Your arrangement is replaced; Ctrl+Z brings it back.`;
+    btn.addEventListener('click', () => arrangeActive());
+    offer.append(btn);
+    note.append(offer);
+  }
+  // The key to the lettered connectors on the canvas: which connection each letter is, or
+  // which block, where the far end is not on this diagram.
+  const connectors = new Map<string, string>();
+  for (const l of f.geometry?.lines ?? []) {
+    if (!l.stub || connectors.has(l.labels[0]!)) continue;
+    const link = f.model.links[l.links[0]!];
+    if (!link) continue;
+    const name = (id: string) => f.model.elements.find((e) => e.id === id)?.name ?? id;
+    const away = !f.geometry!.boxes.has(link.from) ? link.from : !f.geometry!.boxes.has(link.to) ? link.to : null;
+    connectors.set(l.labels[0]!, away ? `${name(away)} (not on this diagram)` : `${name(link.from)} → ${name(link.to)}`);
+  }
+  if (connectors.size) {
+    const key = document.createElement('div');
+    key.className = 'connectorKey';
+    for (const [letter, what] of [...connectors].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const row = document.createElement('div');
+      const c = document.createElement('b');
+      c.textContent = letter;
+      row.append(c, ` ${what}`);
+      key.append(row);
+    }
+    note.append(key);
   }
   const stats = document.createElement('span');
   stats.className = 'sizeStats';
@@ -1052,15 +1180,15 @@ function drawMap(f: OpenFile | undefined): void {
 
   $('#mapCanvas').classList.toggle('folded', mapFolded);
   $('#mapFold').textContent = mapFolded ? '▸' : '▾';
-  const sig = [f.name, up.name, me?.id ?? '', mapFolded ? 1 : 0, up.model.elements.map((e) => `${e.id}:${e.name}:${e.status}`).join(','), up.model.links.length].join('|');
+  if (up.pending) return; // drawn once its own final drawing is ready
+  const sig = [f.name, up.name, me?.id ?? '', mapFolded ? 1 : 0, up.laidOutBy ?? '', JSON.stringify(up.layout),
+    up.model.elements.map((e) => `${e.id}:${e.name}:${e.status}`).join(','), up.model.links.length].join('|');
   if (sig === lastMapSig || mapFolded) return;
   lastMapSig = sig;
   const mapSvg = $('#mapCanvas') as unknown as SVGSVGElement;
-  // Arranged for the map's own box rather than borrowed from the parent's saved layout: a
-  // layout made for a wide canvas is a thin strip in a box this size.
-  const r = mapSvg.getBoundingClientRect();
-  const fittedMap = arrangeFor(up.model, { w: r.width || 280, h: r.height || 170 }, up.ports).layout;
-  render(mapSvg, up.model, fittedMap, me?.id ?? null, {
+  // The parent exactly as it is drawn when opened — same engine, same layout — so the map is
+  // a picture of that diagram, not a second arrangement of it that looks like something else.
+  render(mapSvg, up.model, up.layout, me?.id ?? null, {
     onSelect(id) {
       const el = up.model.elements.find((e) => e.id === id);
       if (el?.detail && state.files.some((x) => x.name === `architecture/${el.detail}.md`)) { openDetail(id, el.detail); return; }
@@ -1068,7 +1196,7 @@ function drawMap(f: OpenFile | undefined): void {
       selectElement(id);
     },
     onRename() {}, onDragStart() {},
-  }, 'elbow', false, undefined, null, contextOf(up));
+  }, state.routeStyle, state.showBuses, undefined, null, contextOf(up), up.geometry);
 }
 
 function drawList() {
@@ -1240,9 +1368,46 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
 /** What a block on the canvas answers to: everything in a proposal, inspection only in an
  *  approved file. */
 function handlersFor(f: OpenFile): RenderHandlers {
+  const go = { onOpenDetail: openDetail, onOpenContext: openContext, onStubClick: stubClick, onRequirement: showRequirement };
   return f.editable
-    ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart, onOpenDetail: openDetail }
-    : { onSelect, onRename() {}, onDragStart() {}, onOpenDetail: openDetail };
+    ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart, onFrameDragStart, ...go }
+    : { onSelect, onRename() {}, onDragStart() {}, ...go };
+}
+
+/**
+ * Goes to where a context block lives. A sibling subsystem opens its own diagram; anything
+ * else (an app, an outside service) opens the diagram one level up with that block selected.
+ */
+function openContext(id: string): void {
+  const f = active();
+  const up = f?.parent ? state.files.find((x) => x.name === f.parent) : undefined;
+  const here = f?.model.elements.find((e) => e.id === id);
+  const there = up?.model.elements.find((e) => e.id === id || (here && e.name.trim().toLowerCase() === here.name.trim().toLowerCase()));
+  if (!up || !there) { toast('that block is not on the diagram above'); return; }
+  if (there.detail && state.files.some((x) => x.name === `architecture/${there.detail}.md`)) { openDetail(there.id, there.detail); return; }
+  openFile(up.name);
+  selectElement(there.id);
+}
+
+/**
+ * A requirement chip on a block opens that requirement's statement, with what serves it lit.
+ * The block is selected too: with the side panels hidden, that is what opens the drawer the
+ * Requirements tab lives in.
+ */
+function showRequirement(id: string, blockId: string): void {
+  state.selected = blockId;
+  state.rightTab = 'requirements';
+  state.openReq = id;
+  draw();
+}
+
+/** A stub names the block at its far end; clicking it goes there. */
+function stubClick(otherId: string): void {
+  const f = active();
+  if (!f) return;
+  // On this diagram (as a block or as a pill): select it, which also draws its stubs in full.
+  if (f.model.elements.some((e) => e.id === otherId) && !f.ports.has(otherId)) { selectElement(otherId); return; }
+  openContext(otherId);
 }
 
 /** Draws the open component diagram. The one call every redraw goes through, so the canvas
@@ -1293,8 +1458,14 @@ function draw() {
     // that is only supposed to change by going through a review.
     svg.classList.toggle('readonly', !f.editable);
     paint(f);
+    // Drawn but not shown while the final drawing is on its way, so only the final one is seen.
+    svg.classList.toggle('pending', !!f.pending);
+    empty.textContent = 'Laying out…';
+    empty.hidden = !f.pending;
   }
+  if (!f || f.dialect !== 'static') svg.classList.remove('pending');
 
+  $('#doppelSummary').textContent = `· ${state.engine === 'auto' ? 'Auto' : state.engine === 'elk' ? 'ELK' : 'Doppel'}`;
   $('#readonlyNote').hidden = !f || f.editable || f.dialect !== 'static';
   // The hint has to describe the file actually open, or it offers gestures that do nothing.
   $('#canvasHint').textContent = !f ? ''
@@ -1309,7 +1480,7 @@ function draw() {
   $('#inspectorBody').hidden = state.rightTab !== 'inspector';
   $('#sourceBody').hidden = state.rightTab !== 'source';
   $('#reqsBody').hidden = state.rightTab !== 'requirements';
-  if (state.rightTab === 'requirements') drawRequirements(m);
+  if (state.rightTab === 'requirements') drawRequirements(m, f);
   else { $('#reqCard').hidden = true; }
 
   const selectedEl = state.selected ? m.elements.find((e) => e.id === state.selected) : undefined;
@@ -1571,6 +1742,44 @@ function redrawDynamic(f: OpenFile) {
   } catch { /* the error state is already on screen from the last full draw */ }
 }
 
+/**
+ * Layout undo. An Arrange pressed by mistake throws away an arrangement someone may have spent
+ * a while on, and a drag can land somewhere unintended; both go back with Ctrl+Z. Only the
+ * arrangement is undone here — what the diagram says is changed by approving, not here.
+ */
+interface LayoutSnapshot { layout: Layout; geometry: Geometry | null | undefined; laidOutBy?: string; metrics?: Metrics; dirty: boolean; better?: OpenFile['better'] }
+const layoutHistory = new Map<string, LayoutSnapshot[]>();
+
+function rememberArrangement(f: OpenFile): void {
+  const stack = layoutHistory.get(f.name) ?? [];
+  stack.push({ layout: structuredClone(f.layout), geometry: f.geometry, laidOutBy: f.laidOutBy, metrics: f.metrics, dirty: f.layoutDirty, better: f.better });
+  if (stack.length > 30) stack.shift();
+  layoutHistory.set(f.name, stack);
+}
+
+function undoArrangement(): boolean {
+  const f = active();
+  const snap = f && layoutHistory.get(f.name)?.pop();
+  if (!f || !snap) return false;
+  layoutRound++; // a layout still being worked out must not land over the restored one
+  f.layout = snap.layout;
+  f.geometry = snap.geometry;
+  f.laidOutBy = snap.laidOutBy;
+  f.metrics = snap.metrics;
+  f.better = snap.better;
+  f.layoutDirty = true; // the restored arrangement is the one to keep
+  persistLayout(f);
+  draw();
+  toast('arrangement restored');
+  return true;
+}
+
+window.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
+  if (e.target instanceof Element && e.target.closest('textarea, input')) return;
+  if (undoArrangement()) e.preventDefault();
+});
+
 function onDragStart(id: string, ev: PointerEvent) {
   const f = active();
   if (!f?.editable) return;
@@ -1590,6 +1799,7 @@ function onDragStart(id: string, ev: PointerEvent) {
     if (!dragging) {
       if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
       dragging = true;
+      rememberArrangement(f);
       g.classList.add('dragging');
     }
     const pt = clientToSvg(e.clientX, e.clientY);
@@ -1605,6 +1815,47 @@ function onDragStart(id: string, ev: PointerEvent) {
     if (!dragging) return; // a click: it selected the block, and that is all it did
     g.classList.remove('dragging');
     f.layoutDirty = true; // only now is there a position worth remembering
+    persistLayout(f);
+    draw();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+/**
+ * Dragging a subsystem by its title moves every block in it together, so a whole subsystem can
+ * be put somewhere else without taking it apart block by block. Undo brings it back.
+ */
+function onFrameDragStart(groupId: string, ev: PointerEvent) {
+  const f = active();
+  const group = f?.model.groups.find((g) => g.id === groupId);
+  if (!f?.editable || !group) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const members = group.members.filter((id) => f.layout[id] && !f.ports.has(id));
+  const origins = new Map(members.map((id) => [id, { ...f.layout[id]! }] as const));
+  const pt0 = clientToSvg(ev.clientX, ev.clientY);
+  const from = { x: ev.clientX, y: ev.clientY };
+  let dragging = false;
+
+  const move = (e: PointerEvent) => {
+    if (!dragging) {
+      if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
+      dragging = true;
+      rememberArrangement(f);
+      svg.classList.add('panning');
+    }
+    const pt = clientToSvg(e.clientX, e.clientY);
+    const dx = Math.round((pt.x - pt0.x) / 8) * 8, dy = Math.round((pt.y - pt0.y) / 8) * 8;
+    for (const [id, o] of origins) f.layout[id] = { x: o.x + dx, y: o.y + dy };
+    paint(f);
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    svg.classList.remove('panning');
+    if (!dragging) return;
+    f.layoutDirty = true;
     persistLayout(f);
     draw();
   };
@@ -1677,14 +1928,22 @@ let fitted: { x: number; y: number; w: number; h: number } | null = null;
 const viewOf = () => {
   const card = document.querySelector<HTMLElement>('#navCard');
   const inset = card && !card.hidden ? card.offsetWidth + 24 : 0;
-  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset };
+  // Not refitted for the inspector drawer: re-fitting on every selection moved the diagram out
+  // from under the pointer mid-click. The drawer instead slides the view (showSelected).
+  // The Appearance panel is different: it is opened on purpose, to watch the diagram change,
+  // so the diagram is fitted beside it.
+  const panel = document.querySelector<HTMLElement>('#appearancePanel');
+  const insetRight = panel && !panel.hidden ? panel.offsetWidth + 28 : 0;
+  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, insetRight };
 };
 
 /** Keeps the visible window inside the fitted box, so panning cannot lose the diagram. */
 function clampPan(): void {
   if (!fitted) return;
-  const slackX = (fitted.w * (1 - 1 / state.zoom)) / 2;
-  const slackY = (fitted.h * (1 - 1 / state.zoom)) / 2;
+  // The view can always be moved a good way, even fitted: the reviewer decides what to look
+  // at, and the window is kept from losing the diagram altogether.
+  const slackX = Math.max((fitted.w * (1 - 1 / state.zoom)) / 2, fitted.w * 0.35);
+  const slackY = Math.max((fitted.h * (1 - 1 / state.zoom)) / 2, fitted.h * 0.35);
   state.panX = Math.max(-slackX, Math.min(slackX, state.panX));
   state.panY = Math.max(-slackY, Math.min(slackY, state.panY));
 }
@@ -1829,6 +2088,14 @@ async function reloadProject(announce = true) {
     : [];
   for (const p of proposals) carryProposal(files, p, pickTarget(files, p));
   linkLevels(files);
+  // A diagram whose content did not change keeps the drawing it already had: a reload (Kiro
+  // writing a file, say) must not blank every diagram while it is laid out again to the same result.
+  const before = new Map(state.files.map((x) => [x.name, x] as const));
+  for (const f of files) {
+    const old = before.get(f.name);
+    if (!old || old.pending || !old.geometry || f.dialect !== 'static' || print(old.model) !== print(f.model)) continue;
+    Object.assign(f, { layout: old.layout, geometry: old.geometry, laidOutBy: old.laidOutBy, metrics: old.metrics, layoutDirty: old.layoutDirty, pending: false });
+  }
   state.files = files;
   // Doppel's engine has drawn everything already; the best drawing replaces it as it lands.
   queueMicrotask(() => void layOutAll());
@@ -1877,7 +2144,15 @@ function listenForProposals() {
 
 $('#btnLoadProposal').addEventListener('click', () => void reloadProject());
 $('#btnDismissBanner').addEventListener('click', () => { $('#proposalBanner').hidden = true; });
-$('#btnReset').addEventListener('click', () => void reloadProject());
+$('#btnReset').addEventListener('click', () => { void reloadProject(); void refreshKiroStatus(); });
+// The CLI is installed or signed in outside this page, usually in a terminal while the page is
+// open. Asking only on load left "CLI missing" on the button long after it stopped being true.
+let lastKiroCheck = 0;
+window.addEventListener('focus', () => {
+  if (Date.now() - lastKiroCheck < 10_000) return;
+  lastKiroCheck = Date.now();
+  void refreshKiroStatus();
+});
 
 $('#tabInspector').addEventListener('click', () => { state.rightTab = 'inspector'; draw(); });
 $('#tabSource').addEventListener('click', () => { state.rightTab = 'source'; draw(); });
@@ -1921,8 +2196,7 @@ svg.addEventListener('wheel', (e: WheelEvent) => {
  * drag, and never reaches here, so this is only ever the empty space between them.
  */
 svg.addEventListener('pointerdown', (e: PointerEvent) => {
-  if (state.zoom <= ZOOM_MIN) return; // nothing is off screen, so there is nothing to pan to
-  if ((e.target as Element).closest('.node, .note')) return;
+  if ((e.target as Element).closest('.node, .note, .framehandle')) return;
   const f = active();
   if (!f || f.dialect !== 'static') return;
 
@@ -1994,8 +2268,15 @@ $('#mapFold').addEventListener('click', () => {
 // With the panels hidden, a click on empty canvas closes the drawer, the way clicking away
 // from a popover does. A drag across it pans instead, and leaves the drawer alone.
 let pressAt = { x: 0, y: 0 };
-svg.addEventListener('pointerdown', (e) => { pressAt = { x: e.clientX, y: e.clientY }; }, true);
+let pressOnItem = false;
+svg.addEventListener('pointerdown', (e) => {
+  pressAt = { x: e.clientX, y: e.clientY };
+  // A press that starts on a block (or a stub, a label, a note) is about that thing, even if
+  // the drawing moves before the button comes up and the release lands on empty canvas.
+  pressOnItem = !!(e.target as Element).closest('.node, .note, .stubhit, .stubtag, .linklabel, .framehandle');
+}, true);
 svg.addEventListener('click', (e) => {
+  if (pressOnItem) return;
   if (!state.panels) document.body.classList.remove('treeOpen');
   if (state.panels || !state.selected) return;
   if ((e.target as Element).closest('.node, .note')) return;
@@ -2037,12 +2318,28 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('#engineMode butt
   });
 }
 
+/**
+ * The Doppel layout button and its menu. Everything that only changes how Doppel draws —
+ * engine, line style, fewer lines, Arrange — opens from the button it belongs to. Pressing the
+ * button while its view is already showing opens the menu; the arrow always does.
+ */
+function closeDoppelMenu(): void { $('#doppelMenu').hidden = true; }
 for (const btn of document.querySelectorAll<HTMLButtonElement>('#viewMode button')) {
-  btn.addEventListener('click', () => {
-    state.view = btn.dataset['view'] === 'mermaid' ? 'mermaid' : 'doppel';
-    applyView();
+  btn.addEventListener('click', (ev) => {
+    const want = btn.dataset['view'] === 'mermaid' ? 'mermaid' : 'doppel';
+    const onCaret = (ev.target as Element).closest('#doppelCaret');
+    if (want === 'doppel' && (state.view === 'doppel' || onCaret)) {
+      $('#doppelMenu').hidden = !$('#doppelMenu').hidden;
+    } else {
+      closeDoppelMenu();
+    }
+    if (state.view !== want) { state.view = want; applyView(); }
   });
 }
+document.addEventListener('pointerdown', (e) => {
+  if (!(e.target as Element).closest('.viewWrap')) closeDoppelMenu();
+});
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDoppelMenu(); });
 
 $('#btnAdd').addEventListener('click', () => {
   const f = active();
@@ -2083,7 +2380,10 @@ $('#mmZoomIn').addEventListener('click', () => mermaidZoom(mmView.k * ZOOM_STEP)
 $('#mmZoomOut').addEventListener('click', () => mermaidZoom(mmView.k / ZOOM_STEP));
 $('#mmFit').addEventListener('click', mermaidFit);
 
-$('#btnArrange').addEventListener('click', () => {
+$('#btnArrange').addEventListener('click', () => arrangeActive());
+$('#btnArrangeMenu').addEventListener('click', () => { closeDoppelMenu(); arrangeActive(); });
+
+function arrangeActive(): void {
   const dyn = active();
   if (dyn && dyn.dialect !== 'static') {
     // Arrange on a generated view means "forget what I placed by hand": with nothing
@@ -2099,14 +2399,220 @@ $('#btnArrange').addEventListener('click', () => {
   // Arrange re-derives everything from the diagram, including dropping any note a reviewer
   // dragged -- leaving notes pinned beside boxes that have just moved looks broken.
   // Arrange is "lay this out again, as well as you can": the same choice Auto makes, now, and
-  // kept. Doppel's engine answers at once; the best drawing replaces it when it is ready.
-  f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
-  f.geometry = null;
-  draw();
+  // kept. The current drawing stays on screen until the new one is ready, then changes once:
+  // showing a quick arrangement first only to replace it was a flash of a diagram nobody chose.
+  rememberArrangement(f);
+  f.better = undefined;
   void layOut(f, layoutRound, true).then(() => {
     f.layoutDirty = true; // an explicit arrange is a choice worth keeping
     persistLayout(f);
+    toast(`arranged: ${f.laidOutBy ?? 'Doppel'} · Ctrl+Z to undo`);
   });
+}
+
+// ---------------------------------------------------------------- appearance
+/**
+ * How diagrams look. A look saved "for me" lives in this browser and wins; one saved "for this
+ * project" lives in .doppel/appearance.json, so a team reviews with the same colours. Either
+ * way it is a view setting: the diagram files never change.
+ */
+let appearance: Appearance = DEFAULT_APPEARANCE;
+let projectAppearance: Appearance | null = null;
+
+function personalAppearance(): Appearance | null {
+  try {
+    const t = localStorage.getItem('doppel.appearance');
+    return t ? normaliseAppearance(JSON.parse(t)) : null;
+  } catch { return null; }
+}
+
+function chooseAppearance(): void {
+  const mine = personalAppearance();
+  appearance = mine && mine.savedFor === 'me' ? mine : projectAppearance ?? mine ?? DEFAULT_APPEARANCE;
+  applyAppearance();
+}
+
+/** Puts a look on the page: CSS custom properties and a few body attributes the stylesheet reads. */
+function applyAppearance(): void {
+  for (const [k, v] of Object.entries(appearanceVars(appearance))) document.documentElement.style.setProperty(k, v);
+  document.body.dataset['blocks'] = appearance.blocks;
+  document.body.dataset['bg'] = appearance.background;
+  document.body.dataset['grid'] = appearance.grid;
+  for (const k of KINDS) document.body.setAttribute(`data-dash-${k}`, appearance.kinds[k].dashed ? '1' : '0');
+  setBlockStyle(appearance.blocks);
+  lastMapSig = '';
+  if (!$('#appearancePanel').hidden) drawAppearancePanel();
+}
+
+let appearanceSave: ReturnType<typeof setTimeout> | undefined;
+/** Saves a little after the last change, so dragging the colour picker does not write a file per step. */
+function saveAppearance(): void {
+  clearTimeout(appearanceSave);
+  appearanceSave = setTimeout(async () => {
+    try { localStorage.setItem('doppel.appearance', JSON.stringify(appearance)); } catch { /* private window: fine */ }
+    if (appearance.savedFor !== 'project') return;
+    try {
+      const res = await fetch('/api/appearance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(appearance) });
+      if (!res.ok) throw new Error(String(res.status));
+      projectAppearance = appearance;
+    } catch {
+      toast('could not save for the project: saved in this browser only');
+    }
+  }, 400);
+}
+
+function changeAppearance(change: (a: Appearance) => void): void {
+  const next = structuredClone(appearance);
+  change(next);
+  appearance = normaliseAppearance(next);
+  applyAppearance();
+  draw();
+  saveAppearance();
+}
+
+/** A segmented control: one button per option, the current one marked. */
+function seg<T extends string>(options: [T, string][], current: T, pick: (v: T) => void): HTMLElement {
+  const box = document.createElement('span');
+  box.className = 'seg';
+  for (const [v, label] of options) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.classList.toggle('on', v === current);
+    b.addEventListener('click', () => pick(v));
+    box.append(b);
+  }
+  return box;
+}
+
+function drawAppearancePanel(): void {
+  const panel = $('#appearancePanel');
+  panel.replaceChildren();
+  const row = (label: string, control: HTMLElement) => {
+    const r = document.createElement('div');
+    r.className = 'apRow';
+    const l = document.createElement('span');
+    l.className = 'lbl';
+    l.textContent = label;
+    r.append(l, control);
+    return r;
+  };
+  const section = (text: string) => { const d = document.createElement('div'); d.className = 'apSection'; d.textContent = text; return d; };
+
+  const head = document.createElement('div');
+  head.className = 'apHead';
+  const title = document.createElement('b');
+  title.textContent = 'Appearance';
+  const tools = document.createElement('span');
+  const reset = document.createElement('button');
+  reset.type = 'button'; reset.className = 'small'; reset.textContent = 'Reset';
+  reset.title = 'Back to Doppel’s own look';
+  reset.addEventListener('click', () => changeAppearance((a) => Object.assign(a, structuredClone(DEFAULT_APPEARANCE), { savedFor: a.savedFor })));
+  const close = document.createElement('button');
+  close.type = 'button'; close.className = 'small'; close.textContent = '×';
+  close.addEventListener('click', () => { panel.hidden = true; $('#btnAppearance').classList.remove('on'); redrawCanvasOnly(); });
+  tools.append(reset, ' ', close);
+  head.append(title, tools);
+  panel.append(head);
+
+  panel.append(row('Block style', seg([['outline', 'Outlined'], ['tinted', 'Tinted'], ['mono', 'Mono']], appearance.blocks, (v) => changeAppearance((a) => { a.blocks = v; }))));
+
+  panel.append(section('Each kind'));
+  // Column headings, so a row of swatches reads as "this kind's colour" and not as decoration.
+  const heads = document.createElement('div');
+  heads.className = 'apKind apHeads';
+  for (const t of ['Kind', 'Colour', 'Border', 'Shape']) { const h = document.createElement('span'); h.textContent = t; heads.append(h); }
+  panel.append(heads);
+  // Mono draws every kind in one neutral colour, so kind colours would change nothing there.
+  // Saying so beats letting someone click swatches that seem to do nothing.
+  const mono = appearance.blocks === 'mono';
+  if (mono) {
+    const why = document.createElement('div');
+    why.className = 'note';
+    why.textContent = 'Mono draws every kind in one neutral colour, so kind colours apply only to Outlined and Tinted. Borders apply in every style.';
+    panel.append(why);
+  }
+  for (const k of KINDS) {
+    const look = appearance.kinds[k];
+    const r = document.createElement('div');
+    r.className = 'apKind';
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.style.borderColor = look.color;
+    chip.style.background = mix(look.color, '#ffffff', 0.85);
+    nm.append(chip, KIND_NAMES[k]);
+    const sw = document.createElement('span');
+    sw.className = 'apSw';
+    for (const c of [look.color, ...SWATCHES.filter((x) => x !== look.color)].slice(0, 4)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.style.background = c;
+      b.title = c;
+      b.classList.toggle('on', c === look.color);
+      b.addEventListener('click', () => changeAppearance((a) => { a.kinds[k].color = c; }));
+      sw.append(b);
+    }
+    // Any other colour: a rainbow circle that opens the system colour picker.
+    const custom = document.createElement('label');
+    custom.className = 'custom';
+    custom.title = 'Custom colour…';
+    const free = document.createElement('input');
+    free.type = 'color';
+    free.value = look.color;
+    free.addEventListener('input', () => changeAppearance((a) => { a.kinds[k].color = free.value; }));
+    custom.append(free);
+    sw.append(custom);
+    sw.classList.toggle('off', mono);
+    const border = seg([['solid', '─'], ['dashed', '┄']], look.dashed ? 'dashed' : 'solid', (v) => changeAppearance((a) => { a.kinds[k].dashed = v === 'dashed'; }));
+    const shape = document.createElement('span');
+    shape.className = 'shape';
+    shape.textContent = KIND_SHAPES[k];
+    r.append(nm, sw, border, shape);
+    panel.append(r);
+  }
+
+  panel.append(section('Canvas'));
+  const bgs = document.createElement('span');
+  bgs.className = 'bgsw';
+  for (const [v, colour, label] of [['paper', '#f5f3ec', 'Paper'], ['white', '#ffffff', 'White'], ['dark', '#1c2027', 'Dark']] as const) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.background = colour;
+    b.title = label;
+    b.classList.toggle('on', appearance.background === v);
+    b.addEventListener('click', () => changeAppearance((a) => { a.background = v; }));
+    bgs.append(b, ' ');
+  }
+  panel.append(row('Background', bgs));
+  panel.append(row('Grid', seg([['lines', 'Lines'], ['dots', 'Dots'], ['none', 'None']], appearance.grid, (v) => changeAppearance((a) => { a.grid = v; }))));
+  const size = document.createElement('span');
+  const range = document.createElement('input');
+  range.type = 'range'; range.min = '12'; range.max = '48'; range.step = '2';
+  range.value = String(appearance.gridSize);
+  range.disabled = appearance.grid === 'none';
+  const px = document.createElement('span');
+  px.textContent = ` ${appearance.gridSize} px`;
+  range.addEventListener('input', () => { px.textContent = ` ${range.value} px`; changeAppearance((a) => { a.gridSize = Number(range.value); }); });
+  size.append(range, px);
+  panel.append(row('Grid size', size));
+
+  panel.append(row('Saved for', seg([['me', 'Me'], ['project', 'This project']], appearance.savedFor, (v) => changeAppearance((a) => { a.savedFor = v; }))));
+  const note = document.createElement('div');
+  note.className = 'note';
+  note.textContent = appearance.savedFor === 'project'
+    ? 'Saved to .doppel/appearance.json: everyone who opens this project sees this look, unless they choose their own.'
+    : 'Saved in this browser only. Choose “This project” to share it with everyone on the project.';
+  panel.append(note);
+}
+
+$('#btnAppearance').addEventListener('click', () => {
+  const panel = $('#appearancePanel');
+  panel.hidden = !panel.hidden;
+  $('#btnAppearance').classList.toggle('on', !panel.hidden);
+  if (!panel.hidden) drawAppearancePanel();
+  redrawCanvasOnly();
 });
 
 $('#btnCompare').addEventListener('click', async () => {
@@ -2322,6 +2828,7 @@ $('#btnGenerate').addEventListener('click', async () => {
 });
 
 async function init() {
+  chooseAppearance(); // this browser's own look, until the project's arrives with its state
   draw(); // paint the shell immediately so the page is never blank while the fetch resolves
   await reloadProject(false);
   void refreshKiroStatus(); // free, and decides what the Generate button is allowed to claim

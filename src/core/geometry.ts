@@ -12,7 +12,7 @@ import { bundled, buses } from './bus.ts';
 import { flowOf, nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
 import { labelBox, placeLabels, type LabelAsk, type LabelSpot } from './labels.ts';
 import { elementOfPill, placePorts, pillOf, withoutPorts } from './ports.ts';
-import { elbowRoute, freeRoute, planChannels, toCurve, toPath, type Point, type Rect, type RouteStyle } from './route.ts';
+import { elbowRoute, freeRoute, keepStems, planChannels, toCurve, toPath, type Point, type Rect, type RouteStyle } from './route.ts';
 
 export type Engine = 'doppel' | 'elk';
 
@@ -40,6 +40,17 @@ export interface LineShape {
   labels: string[];
   /** Where the first label line is anchored; further lines stack below it. */
   labelAt?: LabelSpot;
+  /**
+   * Set when this is not a whole line but one end of a link drawn as a stub (stubs.ts): `out`
+   * leaves the source and is labelled with where it goes, `in` arrives at the target.
+   */
+  stub?: 'out' | 'in';
+  /** For a stub, the block at its far end: what hovering it picks out. */
+  other?: string;
+  /** For a stub, the whole link in words ("A: Trip API → Trip store — create trip"), as its tooltip. */
+  tip?: string;
+  /** For a stub, the lettered circle at its outer end; its partner circle has the same letter. */
+  connector?: { x: number; y: number; r: number };
 }
 
 export interface BusShape {
@@ -165,8 +176,8 @@ export const labelSize = (labels: string[]) => ({
 });
 
 /** Whether a line's label is shown: always, except a port line's, which waits for a selection. */
-export const labelShown = (line: { port: boolean; links: number[]; labels: string[] }, m: Model, selected?: string | null): boolean =>
-  line.labels.length > 0 && (!line.port || (!!selected && line.links.some((i) => m.links[i]?.from === selected || m.links[i]?.to === selected)));
+export const labelShown = (line: { port: boolean; links: number[]; labels: string[]; stub?: 'out' | 'in' }, m: Model, selected?: string | null): boolean =>
+  line.labels.length > 0 && (!!line.stub || !line.port || (!!selected && line.links.some((i) => m.links[i]?.from === selected || m.links[i]?.to === selected)));
 
 // ------------------------------------------------------------------ Doppel's own engine
 
@@ -273,7 +284,7 @@ export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Ge
     const obstacles = [...boxes.entries()].filter(([id]) => id !== r.from && id !== r.to).map(([, x]) => x)
       .concat(pills.filter((p) => p.key !== r.from && p.key !== r.to).map((p) => p.box));
     if (o.style === 'elbow') {
-      const points = sideBySide(r, elbowRoute(a, b, obstacles, flow, channels[routed.indexOf(r)]));
+      const points = keepStems(sideBySide(r, elbowRoute(a, b, obstacles, flow, channels[routed.indexOf(r)])));
       return { ...base, d: toPath(points), points, curve: false };
     }
     const fr = freeRoute(a, b, obstacles, flow);

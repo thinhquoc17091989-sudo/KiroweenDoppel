@@ -110,7 +110,8 @@ export function placePorts(m: Model, layout: Layout, ports: ReadonlySet<string>,
   const own = inner.elements.map((e) => boxOf(e.id)).filter((b): b is Box => !!b);
   if (!own.length) return null;
 
-  const all = m.elements.map((e) => e.id).filter((id) => ports.has(id));
+  // A port with no line left (every one drawn as a stub) gets no pill: its stubs name it.
+  const all = m.elements.map((e) => e.id).filter((id) => ports.has(id) && m.links.some((l) => l.from === id || l.to === id));
   const sends = (id: string) => m.links.some((l) => l.from === id && !ports.has(l.to));
   const receives = (id: string) => m.links.some((l) => l.to === id && !ports.has(l.from));
   /** Pills: one per role a port plays, with a key that says which when it plays both. */

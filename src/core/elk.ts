@@ -16,8 +16,9 @@ import type { ElkNode } from 'elkjs/lib/elk-api';
 import type { Model } from './model.ts';
 import { nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
 import { labelSize, relationships, LABEL_LINE, type FrameShape, type Geometry, type GeometryOptions, type LineShape, type Pill } from './geometry.ts';
+import { labelBox, labelTrouble, placeLabels } from './labels.ts';
 import { elementOfPill, portWidth, PORT_H, withoutPorts } from './ports.ts';
-import { toPath, type Point, type Rect } from './route.ts';
+import { flatten, keepStems, toPath, type Point, type Rect } from './route.ts';
 
 /** One way of running ELK. The cycle-breaking strategy decides which lines point backwards,
  *  and no one strategy is best on every diagram, so several are tried. */
@@ -139,7 +140,8 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     const container = (e as { container?: string }).container;
     const off = (container && abs.get(container)) || { x: 0, y: 0 };
     const sec = e.sections?.[0];
-    const points = sec ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((p) => ({ x: p.x + off.x, y: p.y + off.y })) : [];
+    const raw = sec ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((p) => ({ x: p.x + off.x, y: p.y + off.y })) : [];
+    const points = curved ? raw : keepStems(raw);
     const lab = e.labels?.[0];
     return {
       key: r.key, links: r.links, from: r.from, to: r.to,
@@ -156,6 +158,22 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     lines.push({ key: r.key, links: r.links, from: r.from, to: r.to, d, points: [{ x: a.x + a.w + 30, y: a.y - 24 }, { x: a.x + a.w + 50, y: a.y - 24 }],
       curve: false, both: false, proposed: r.proposed, port: false, labels: r.labels,
       ...(r.labels.length ? { labelAt: { x: a.x + a.w + 40, y: a.y - 30, anchor: 'middle' as const } } : {}) });
+  }
+  // ELK places each label on its own line well, but not against every other line: a label on a
+  // short in-row line ran into the block beside it, and long lines ran through labels. So
+  // Doppel's placer, which steers round blocks, labels and lines alike, places them too, and
+  // whichever set gets in the way less is kept.
+  const labelled = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labels.length && l.from !== l.to);
+  if (labelled.length) {
+    const polylines = lines.map((l) => flatten(l.points, l.curve));
+    const blocks = [...boxes.values(), ...pills.map((p) => p.box)];
+    const boxFor = (l: LineShape, at: NonNullable<LineShape['labelAt']>) => labelBox(labelSize(l.labels).text, at, l.labels.length);
+    const elkWay = labelled.filter(({ l }) => l.labelAt).map(({ l, i }) => ({ box: boxFor(l, l.labelAt!), line: i }));
+    const spots = placeLabels(labelled.map(({ l, i }) => ({ key: l.key, ...labelSize(l.labels), points: polylines[i]!, line: i })), blocks, polylines);
+    const ourWay = labelled.filter(({ l }) => spots.has(l.key)).map(({ l, i }) => ({ box: boxFor(l, spots.get(l.key)!), line: i }));
+    if (ourWay.length === labelled.length && labelTrouble(ourWay, blocks, polylines) < labelTrouble(elkWay, blocks, polylines)) {
+      for (const { l } of labelled) l.labelAt = spots.get(l.key)!;
+    }
   }
   const flow: Flow = s.dir === 'DOWN' ? 'TD' : 'LR';
   const words = `ELK, ${flow === 'TD' ? 'top-down' : 'left to right'}`;

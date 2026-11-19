@@ -17,10 +17,14 @@
 import type { Model } from '../core/model.ts';
 import { MAX_SCALE, MIN_VIEW, VIEW_MARGIN } from '../core/fit.ts';
 import { NODE_H_DESC, NOTE_GAP, nodeWidth, noteWidth, type Layout, type Pos } from '../core/layout.ts';
-import { doppelGeometry, extentOfGeometry, labelShown, type Geometry } from '../core/geometry.ts';
-import { LINE_STEP } from '../core/labels.ts';
+import { extentOfGeometry, labelShown, type Geometry } from '../core/geometry.ts';
+import { doppelThinned } from '../core/auto.ts';
+import { stubbedLinks } from '../core/stubs.ts';
+import { KIND_NAMES, type BlockStyle } from '../core/appearance.ts';
+import { LINE_STEP, labelBox } from '../core/labels.ts';
 import { withoutPorts } from '../core/ports.ts';
-import type { Point, Rect, RouteStyle } from '../core/route.ts';
+import { elbowRoute, toPath, type Point, type Rect, type RouteStyle } from '../core/route.ts';
+import { elementOfPill } from '../core/ports.ts';
 
 /** Stable key for a note's position in the Layout, so a dragged note stays where it was put.
  *  Notes carry no id of their own, so they are keyed by what they annotate plus their order. */
@@ -131,6 +135,8 @@ export interface View {
   /** Screen pixels down the left of the pane that something floats over (the navigation
    *  card), which the fitted diagram keeps clear of. */
   inset?: number;
+  /** The same on the right: the inspector drawer, while it is open over the canvas. */
+  insetRight?: number;
 }
 
 /**
@@ -156,8 +162,16 @@ export interface RenderHandlers {
   onDragStart(id: string, ev: PointerEvent): void;
   /** Dragging a note moves only that note, never the element it points at. */
   onNoteDragStart?(key: string, ev: PointerEvent): void;
+  /** Dragging a subsystem's title bar moves the whole subsystem: every block in it. */
+  onFrameDragStart?(groupId: string, ev: PointerEvent): void;
   /** A block that opens into another diagram was asked to. Absent where nothing can open. */
   onOpenDetail?(id: string, path: string): void;
+  /** A context pill was clicked: go to where that block lives, one level up. */
+  onOpenContext?(id: string): void;
+  /** A stub was clicked: go to the block at its far end. */
+  onStubClick?(otherId: string): void;
+  /** A requirement chip on a block was clicked: show that requirement. */
+  onRequirement?(id: string, blockId: string): void;
 }
 
 interface NodeParts {
@@ -166,14 +180,20 @@ interface NodeParts {
   shape?: SVGPathElement;
   kind: SVGTextElement;
   label: SVGTextElement;
-  req?: SVGTextElement;
+  /** The block's requirements as chips along its top: as many as fit, then "+N". */
+  req?: SVGGElement;
   title?: SVGTitleElement;
   descLines: SVGTextElement[];
   /** The "open" pill on a block that has a diagram of its own; made the first time one does. */
   open?: SVGGElement;
+  /** A UI block's window bar, shown in the monochrome style where shape alone says the kind. */
+  bar?: SVGGElement;
+  barLine?: SVGLineElement;
 }
-interface LinkParts { path: SVGPathElement; label?: SVGTextElement }
-interface FrameParts { rect: SVGRectElement; label: SVGTextElement }
+/** A link's path and label; a stub also has a wide invisible path, so it is easy to point at. */
+interface LinkParts { path: SVGPathElement; label?: SVGTextElement; hit?: SVGPathElement; tag?: SVGCircleElement }
+/** A subsystem's frame, its name, and the strip along its top that drags it. */
+interface FrameParts { rect: SVGRectElement; label: SVGTextElement; handle: SVGRectElement }
 interface BusParts { trunk: SVGPathElement; stem: SVGPathElement; stubs: SVGPathElement[]; joints: SVGCircleElement[] }
 interface NoteParts { g: SVGGElement; line: SVGLineElement; rect: SVGRectElement; texts: SVGTextElement[] }
 
@@ -195,7 +215,14 @@ interface RenderState {
   noteOrder: string;
   frameOrder: string;
   busOrder: string;
+  /** Per element: the blocks it links to, the lines that draw those links, and their letters. */
+  related: Map<string, Related>;
+  /** The selected element, whose highlight comes back when a hover ends. */
+  selected: string | null;
+  svg: SVGSVGElement;
 }
+
+interface Related { nodes: Set<string>; lines: Set<string>; letters: Set<string> }
 
 const states = new WeakMap<SVGSVGElement, RenderState>();
 
@@ -216,6 +243,7 @@ function init(svg: SVGSVGElement, h: RenderHandlers): RenderState {
     gFrames, gLinks, gBuses, gNotes, gNodes,
     nodes: new Map(), links: new Map(), notes: new Map(), frames: new Map(), buses: new Map(),
     h, nodeOrder: '', linkOrder: '', noteOrder: '', frameOrder: '', busOrder: '',
+    related: new Map(), selected: null, svg,
   };
   states.set(svg, st);
   return st;
@@ -269,6 +297,101 @@ export function drawingFits(m: Model, ports: ReadonlySet<string>, layout: Layout
   return m.links.every((_, i) => drawn.has(i)) && g.lines.every((l) => l.links.every((i) => i < m.links.length));
 }
 
+/**
+ * Picks out a block's connections: its neighbours outlined, the lines between them in the
+ * accent colour, their lettered circles lit, and everything else stepped back. Applied straight
+ * to the drawing, so hovering costs no redraw.
+ */
+function light(st: RenderState, id: string | null, on: boolean): void {
+  st.svg.classList.toggle('focusing', on && !!id);
+  if (!id) return;
+  const r = st.related.get(id);
+  for (const n of st.gNodes.children) {
+    const who = n.getAttribute('data-id');
+    n.classList.toggle('focal', on && who === id);
+    n.classList.toggle('peer', on && !!who && !!r?.nodes.has(who));
+  }
+  for (const [key, parts] of st.links) {
+    const hot = on && !!r?.lines.has(key);
+    parts.path.classList.toggle('hot', hot);
+    parts.label?.classList.toggle('hot', hot);
+    parts.tag?.classList.toggle('lit', on && !!r && r.letters.has(parts.tag.getAttribute('data-letter') ?? ''));
+  }
+}
+
+/** Room the kind label takes at a block's top-left, so requirement chips start after it. */
+function kindLabelWidth(kind: string): number {
+  if (blockStyle === 'mono') return kind === 'ui' ? 30 : 0; // no label; a UI block has its window dots
+  if (blockStyle === 'tinted') return (KIND_NAMES[kind as keyof typeof KIND_NAMES] ?? 'Component').length * 7 + 4;
+  return (STEREOTYPE[kind] ?? '«component»').length * 6;
+}
+
+const CHIP_H = 13;
+const CHIP_GAP = 3;
+const chipWidth = (text: string) => Math.round(text.length * 5.9 + 8);
+
+/**
+ * A block's requirements, as small chips along its top edge, right-aligned and clear of the
+ * kind label. As many as fit are shown; the rest become one "+N" chip, and the tooltip lists
+ * every one. A plain "R1 R2 R9" string ran into the kind label and the window bar, and with
+ * enough requirements off the edge of the block.
+ */
+function drawRequirements(st: RenderState, g: SVGGElement, id: string, reqs: string[], w: number, labelW: number): void {
+  const room = w - 10 - (10 + labelW + 8);
+  let shown = reqs.length;
+  const width = (n: number) => reqs.slice(0, n).reduce((s, r) => s + chipWidth(r) + CHIP_GAP, 0) - CHIP_GAP
+    + (n < reqs.length ? CHIP_GAP + chipWidth(`+${reqs.length - n}`) : 0);
+  while (shown > 0 && width(shown) > room) shown--;
+  const chips = [...reqs.slice(0, shown), ...(shown < reqs.length ? [`+${reqs.length - shown}`] : [])];
+  const sig = `${chips.join(',')}|${w}`;
+  if (g.getAttribute('data-sig') !== sig) {
+    g.setAttribute('data-sig', sig);
+    const parts: SVGElement[] = [];
+    let x = w - 10;
+    for (const text of [...chips].reverse()) {
+      const cw = chipWidth(text);
+      x -= cw;
+      const more = text.startsWith('+');
+      const chip = el('g', { class: more ? 'reqchip more' : 'reqchip', transform: `translate(${x},3)` });
+      chip.append(el('rect', { width: cw, height: CHIP_H, rx: 6.5 }), el('text', { x: cw / 2, y: 9.8, 'text-anchor': 'middle' }, text));
+      chip.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      chip.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (more) st.h.onSelect(id); else st.h.onRequirement?.(text, id);
+      });
+      parts.push(chip);
+      x -= CHIP_GAP;
+    }
+    const tip = el('title', {}, `Requirements: ${reqs.join(', ')}`);
+    g.replaceChildren(tip, ...parts);
+  }
+}
+
+/** The block style in use: it decides what a block's kind label says. Set by the page. */
+let blockStyle: BlockStyle = 'outline';
+export function setBlockStyle(style: BlockStyle): void { blockStyle = style; }
+
+/** Picks out (or stops picking out) every node standing for one element: what a stub points at. */
+function peer(st: RenderState, id: string | null, on: boolean): void {
+  if (!id) return;
+  for (const n of st.gNodes.children) if (n.getAttribute('data-id') === id) n.classList.toggle('peer', on);
+}
+
+/** Lights (or stops lighting) every connector circle with this letter: the pair it belongs to. */
+function partner(st: RenderState, letter: string | null, on: boolean): void {
+  if (!letter) return;
+  for (const n of st.gLinks.children) {
+    if (n.getAttribute('data-letter') === letter) n.classList.toggle('lit', on);
+  }
+}
+
+/** A tooltip, created the first time it is needed. */
+function setTitle(node: SVGElement, text: string): void {
+  let t = node.querySelector?.('title') as SVGTitleElement | null | undefined;
+  if (!t) { t = el('title'); node.append(t); }
+  setText(t, text);
+}
+
 /** A label's lines as tspans, rewritten only when the text itself changes. */
 function setLines(text: SVGTextElement, lines: string[], x: number, y: number): void {
   const joined = lines.join('\n');
@@ -319,9 +442,12 @@ export function render(
   // it still matches the layout. Once a block is dragged, renamed or added it no longer does,
   // and Doppel's own engine draws the diagram from the positions as they now are.
   const ports = context?.ports ?? new Set<string>();
+  // The fallback keeps whichever links the drawing showed as connectors, so dragging a block
+  // moves its letters with it instead of bringing every long line back.
   const g = drawing && drawingFits(m, ports, layout, drawing)
     ? drawing
-    : doppelGeometry(m, layout, { ports, title: context?.title, style, merge: showBuses, selected });
+    : doppelThinned(m, layout, { ports, title: context?.title, style, merge: showBuses, selected },
+      drawing ? stubbedLinks(drawing) : undefined);
   const boxById = new Map<string, Rect>(g.boxes);
   for (const p of g.pills) boxById.set(p.key, p.box);
   /** What the extent has to include besides the drawing itself: notes. */
@@ -333,8 +459,13 @@ export function render(
     const cls = f.context ? 'frame context' : 'frame';
     let parts = st.frames.get(f.key);
     if (!parts) {
-      parts = { rect: el('rect', { rx: 10, ry: 10 }), label: el('text') };
-      st.gFrames.append(parts.rect, parts.label);
+      // The title strip is the handle, not the whole frame: the empty inside of a subsystem
+      // is still canvas, and dragging it should move the view like anywhere else.
+      const handle = el('rect', { class: 'framehandle', rx: 10, ry: 10 });
+      const key = f.key;
+      handle.addEventListener('pointerdown', (ev) => st.h.onFrameDragStart?.(key, ev));
+      parts = { rect: el('rect', { rx: 10, ry: 10 }), label: el('text'), handle };
+      st.gFrames.append(parts.rect, parts.label, parts.handle);
       st.frames.set(f.key, parts);
     }
     frameKeys.push(f.key);
@@ -347,8 +478,14 @@ export function render(
     attr(parts.label, 'x', f.box.x + 14);
     attr(parts.label, 'y', f.box.y + (f.context ? 21 : 18));
     setText(parts.label, f.title);
+    // The frame round a whole subsystem diagram is not a group to move; only subsystems are.
+    attr(parts.handle, 'display', f.context || !h.onFrameDragStart ? 'none' : 'inline');
+    attr(parts.handle, 'x', f.box.x);
+    attr(parts.handle, 'y', f.box.y);
+    attr(parts.handle, 'width', f.box.w);
+    attr(parts.handle, 'height', 28);
   }
-  reconcile(st.gFrames, st.frames, frameKeys, 'frameOrder', st, (v) => [v.rect, v.label]);
+  reconcile(st.gFrames, st.frames, frameKeys, 'frameOrder', st, (v) => [v.rect, v.label, v.handle]);
 
   // ---------------------------------------------------------------- buses
   // A fan of plain links across one gap drawn as a trunk with a stub per peer. The model is
@@ -394,6 +531,32 @@ export function render(
   reconcile(st.gBuses, st.buses, busKeys, 'busOrder', st, (v) => [v.trunk, v.stem, ...v.stubs, ...v.joints]);
 
   // ---------------------------------------------------------------- links
+  // Selecting a block lights its lettered connectors and the blocks they lead to. Drawing those
+  // connections in full instead brought back the long, tangled lines the letters replaced.
+  // What each block is connected to, worked out once per draw so that hovering a block can
+  // pick out its neighbours, its lines and its letters without redrawing anything.
+  st.related = new Map();
+  const rel = (id: string) => {
+    let r = st.related.get(id);
+    if (!r) { r = { nodes: new Set(), lines: new Set(), letters: new Set() }; st.related.set(id, r); }
+    return r;
+  };
+  for (const l of m.links) {
+    if (l.from === l.to) continue;
+    rel(l.from).nodes.add(l.to);
+    rel(l.to).nodes.add(l.from);
+  }
+  for (const line of g.lines) {
+    for (const i of line.links) {
+      const l = m.links[i];
+      if (!l) continue;
+      for (const id of [l.from, l.to]) {
+        rel(id).lines.add(line.key);
+        if (line.stub) rel(id).letters.add(line.labels[0]!);
+      }
+    }
+  }
+
   const linkKeys: string[] = [];
   for (const line of g.lines) {
     linkKeys.push(line.key);
@@ -405,7 +568,27 @@ export function render(
       st.links.set(line.key, parts);
     }
     attr(parts.path, 'd', line.d);
-    attr(parts.path, 'class', `link ${cls}${line.port ? ' port' : ''}${line.both ? ' both' : ''}`);
+    attr(parts.path, 'class', `link ${cls}${line.port ? ' port' : ''}${line.both ? ' both' : ''}${line.stub ? ` stub ${line.stub}` : ''}`);
+    // A stub names the block at its far end; pointing at it picks that block out, and clicking
+    // it goes there. The wide invisible path is what the pointer actually lands on.
+    if (line.stub && line.other) {
+      if (!parts.hit) {
+        const hit = el('path', { class: 'stubhit' });
+        hit.addEventListener('pointerenter', () => peer(st, hit.getAttribute('data-other'), true));
+        hit.addEventListener('pointerleave', () => peer(st, hit.getAttribute('data-other'), false));
+        hit.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        hit.addEventListener('click', (ev) => { ev.stopPropagation(); const o = hit.getAttribute('data-other'); if (o) st.h.onStubClick?.(o); });
+        st.gLinks.append(hit);
+        parts.hit = hit;
+      }
+      attr(parts.hit, 'd', line.d);
+      attr(parts.hit, 'data-other', elementOfPill(line.other));
+      const tip = m.links[line.links[0]!];
+      if (tip) setTitle(parts.hit, `${m.elements.find((e) => e.id === tip.from)?.name ?? tip.from} → ${m.elements.find((e) => e.id === tip.to)?.name ?? tip.to}${tip.label ? `: ${tip.label}` : ''}`);
+    } else if (parts.hit) {
+      parts.hit.remove();
+      delete parts.hit;
+    }
     attr(parts.path, 'marker-end', `url(#arrow-${cls})`);
     // A call and its answer drawn as one line carry an arrowhead at each end.
     if (line.both) attr(parts.path, 'marker-start', `url(#arrow-${cls})`);
@@ -415,17 +598,49 @@ export function render(
     // up. They crowd the frame's edge, so each waits until one of its ends is selected.
     if (line.labelAt && labelShown(line, m, selected)) {
       if (!parts.label) {
-        parts.label = el('text', { class: 'linklabel' });
+        const label = el('text', { class: 'linklabel' });
+        // A stub's label is part of the stub: the same hover, the same click.
+        label.addEventListener('pointerenter', () => peer(st, label.getAttribute('data-other'), true));
+        label.addEventListener('pointerleave', () => peer(st, label.getAttribute('data-other'), false));
+        label.addEventListener('pointerdown', (ev) => { if (label.getAttribute('data-other')) ev.stopPropagation(); });
+        label.addEventListener('click', (ev) => { const o = label.getAttribute('data-other'); if (o) { ev.stopPropagation(); st.h.onStubClick?.(o); } });
+        parts.label = label;
         st.gLinks.append(parts.label);
       }
+      attr(parts.label, 'class', line.stub ? 'linklabel stub' : 'linklabel');
+      // A stub ends in a lettered circle: an off-page connector. Its partner elsewhere on the
+      // diagram has the same letter. The circle is the stub's tooltip and click target too.
+      if (line.stub && line.connector) {
+        if (!parts.tag) {
+          const tag = el('circle', { class: 'stubtag' });
+          tag.addEventListener('pointerenter', () => { peer(st, tag.getAttribute('data-other'), true); partner(st, tag.getAttribute('data-letter'), true); });
+          tag.addEventListener('pointerleave', () => { peer(st, tag.getAttribute('data-other'), false); partner(st, tag.getAttribute('data-letter'), false); });
+          tag.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+          tag.addEventListener('click', (ev) => { ev.stopPropagation(); const o = tag.getAttribute('data-other'); if (o) st.h.onStubClick?.(o); });
+          st.gLinks.append(tag);
+          parts.tag = tag;
+        }
+        attr(parts.tag, 'cx', line.connector.x);
+        attr(parts.tag, 'cy', line.connector.y);
+        attr(parts.tag, 'r', line.connector.r);
+        attr(parts.tag, 'class', `stubtag ${line.stub}${line.port ? ' port' : ''}`);
+        attr(parts.tag, 'data-letter', line.labels[0]!);
+        if (line.other) attr(parts.tag, 'data-other', elementOfPill(line.other));
+        if (line.tip) setTitle(parts.tag, line.tip);
+      } else if (parts.tag) {
+        parts.tag.remove();
+        delete parts.tag;
+      }
+      if (line.stub && line.other) attr(parts.label, 'data-other', elementOfPill(line.other));
+      else parts.label.removeAttribute('data-other');
       attr(parts.label, 'text-anchor', line.labelAt.anchor);
       setLines(parts.label, line.labels, Math.round(line.labelAt.x), Math.round(line.labelAt.y));
-    } else if (parts.label) {
-      parts.label.remove();
-      delete parts.label;
+    } else {
+      if (parts.label) { parts.label.remove(); delete parts.label; }
+      if (parts.tag) { parts.tag.remove(); delete parts.tag; }
     }
   }
-  reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.label]);
+  reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.hit, v.tag, v.label]);
 
   // ---------------------------------------------------------------- notes
   const noteKeys: string[] = [];
@@ -502,7 +717,22 @@ export function render(
       const label = el('text', { class: 'label', y: 36, 'text-anchor': 'middle' });
       const title = el('title');
       g.append(rect, shape, kind, label, title);
-      g.addEventListener('pointerdown', (ev) => { st.h.onSelect(e.id); st.h.onDragStart(e.id, ev); });
+      // A context pill is a way to where that block lives, not something to arrange here: it
+      // follows the blocks it links to. So it answers a click, and never starts a drag.
+      g.addEventListener('pointerdown', (ev) => {
+        if (g.classList.contains('port')) { ev.stopPropagation(); return; }
+        st.h.onSelect(e.id); st.h.onDragStart(e.id, ev);
+      });
+      g.addEventListener('click', () => { if (g.classList.contains('port')) st.h.onOpenContext?.(e.id); });
+      // Pointing at a block picks out what it is connected to, for as long as the pointer is on it.
+      g.addEventListener('pointerenter', () => {
+        if (st.selected && st.selected !== e.id) light(st, st.selected, false);
+        light(st, e.id, true);
+      });
+      g.addEventListener('pointerleave', () => {
+        light(st, e.id, false);
+        if (st.selected) light(st, st.selected, true);
+      });
       g.addEventListener('dblclick', () => st.h.onRename(e.id));
       st.gNodes.append(g);
       parts = { g, rect, shape, kind, label, title, descLines: [] };
@@ -551,18 +781,35 @@ export function render(
 
     // The kind is what the block IS; a pending decision is shown by the outline's colour and
     // dashes, so the stereotype no longer has to spend itself saying "proposed".
-    setText(parts.kind, isPort ? '' : STEREOTYPE[e.kind] ?? '«component»');
+    // Tinted blocks name their kind as a header; the others keep the stereotype (the
+    // monochrome style hides it in CSS, where the shape says the kind).
+    setText(parts.kind, isPort ? '' : blockStyle === 'tinted' ? (KIND_NAMES[e.kind] ?? 'Component').toUpperCase() : STEREOTYPE[e.kind] ?? '«component»');
+    if (e.kind === 'ui' && !isPort) {
+      if (!parts.bar) {
+        const bar = el('g', { class: 'uibar' });
+        // Deep enough for the requirement chips to sit inside the bar, above its line.
+        const line = el('line', { x1: 0, y1: 19, y2: 19, 'stroke-width': 1 });
+        bar.append(line, ...[9, 16, 23].map((cx) => el('circle', { cx, cy: 9.5, r: 2 })));
+        parts.g.append(bar);
+        parts.bar = bar;
+        parts.barLine = line;
+      }
+      attr(parts.barLine!, 'x2', b.w);
+    } else if (parts.bar) {
+      parts.bar.remove();
+      delete parts.bar;
+      delete parts.barLine;
+    }
     attr(parts.label, 'x', b.w / 2);
     attr(parts.label, 'y', isPort ? Math.round(b.h / 2 + 4.5) : 36);
     setText(parts.label, isPort ? `↗ ${e.name}` : e.name);
     // The full responsibility is always reachable, however little of it the block shows.
     const said = e.desc ? `${e.name} — ${e.desc}` : e.name;
-    setText(parts.title!, isPort ? `${said}\n(part of the level above, drawn here as context)` : said);
+    setText(parts.title!, isPort ? `${said}\n(part of the level above — click to go there)` : said);
 
     if (e.req.length && !isPort) {
-      if (!parts.req) { parts.req = el('text', { class: 'req', y: 15, 'text-anchor': 'end' }); parts.g.append(parts.req); }
-      attr(parts.req, 'x', b.w - 10);
-      setText(parts.req, e.req.join(' '));
+      if (!parts.req) { parts.req = el('g', { class: 'reqs' }); parts.g.append(parts.req); }
+      drawRequirements(st, parts.req, e.id, e.req, b.w, kindLabelWidth(e.kind));
     } else if (parts.req) {
       parts.req.remove();
       delete parts.req;
@@ -583,6 +830,10 @@ export function render(
   reconcile(st.gNodes, st.nodes, nodeKeys, 'nodeOrder', st, (v) => [v.g]);
 
   // ---------------------------------------------------------------- viewBox
+  // The selected block keeps its neighbours picked out, through every redraw.
+  st.selected = selected;
+  light(st, selected, !!selected);
+
   const drawn = extentOfGeometry(g);
   if (!drawn) return null;
 
@@ -603,11 +854,13 @@ export function render(
     // to the whole pane, so the space under the card is still canvas — just not needed.
     // The legend and the zoom bar float along the bottom, so that strip is kept clear too.
     const inset = Math.min(view?.inset ?? 0, pane.width * 0.4);
+    const right = Math.min(view?.insetRight ?? 0, pane.width * 0.4);
+    const free = Math.max(200, pane.width - inset - right);
     const below = Math.min(BOTTOM_BAR, pane.height * 0.15);
     const w = maxX - minX, h = maxY - minY;
-    const k = Math.min((pane.width - inset) / w, (pane.height - below) / h, MAX_SCALE);
+    const k = Math.min(free / w, (pane.height - below) / h, MAX_SCALE);
     const vw = pane.width / k, vh = pane.height / k;
-    fitted = { x: minX - inset / k - ((pane.width - inset) / k - w) / 2, y: minY - ((pane.height - below) / k - h) / 2, w: vw, h: vh };
+    fitted = { x: minX - inset / k - (free / k - w) / 2, y: minY - ((pane.height - below) / k - h) / 2, w: vw, h: vh };
   } else {
     // No laid-out pane (tests): the fixed floor.
     fitted = fitRect(minX, minY, maxX - minX, maxY - minY, MIN_VIEW.w, MIN_VIEW.h);

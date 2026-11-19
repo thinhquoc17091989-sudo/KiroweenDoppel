@@ -445,3 +445,61 @@ describe('two links between the same pair of blocks', () => {
   });
 });
 
+
+describe('stubs on the canvas', () => {
+  it('draws a stub with a wide hit area that names the block at the far end', async () => {
+    const { candidates } = await import('../src/core/auto');
+    const { readFileSync } = await import('node:fs');
+    const m = parse(readFileSync('test/fixtures/kiro-meeting-room-booking.md', 'utf8'));
+    const [best] = await candidates(m, { ports: new Set(), style: 'elbow', merge: true }, { w: 1500, h: 860 });
+    const s = svg();
+    render(s, m, best!.layout, null, handlers, 'elbow', true, undefined, null, null, best!.geometry);
+    const stubs = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').includes(' stub '));
+    expect(tags(s, 'circle').filter((c) => (c.getAttribute('class') ?? '').startsWith('stubtag')).length).toBe(stubs.length);
+    const hits = tags(s, 'path').filter((p) => p.getAttribute('class') === 'stubhit');
+    expect(stubs.length).toBeGreaterThan(0);
+    expect(hits.length).toBe(best!.geometry.lines.filter((l) => l.stub).length);
+    expect(hits.every((h) => m.elements.some((e) => e.id === h.getAttribute('data-other')))).toBe(true);
+  });
+});
+
+describe('connectors while arranging by hand', () => {
+  it('keep their letters when a block is dragged, rather than every long line coming back', async () => {
+    const { candidates } = await import('../src/core/auto');
+    const { readFileSync } = await import('node:fs');
+    const m = parse(readFileSync('test/fixtures/kiro-meeting-room-booking.md', 'utf8'));
+    const [best] = await candidates(m, { ports: new Set(), style: 'elbow', merge: true }, { w: 1500, h: 860 });
+    const letters = (s: SVGSVGElement) => tags(s, 'circle').filter((c) => (c.getAttribute('class') ?? '').startsWith('stubtag')).map((c) => c.getAttribute('data-letter')).sort();
+    const s = svg();
+    render(s, m, best!.layout, null, handlers, 'elbow', true, undefined, null, null, best!.geometry);
+    const before = letters(s);
+    expect(before.length).toBeGreaterThan(0);
+    // drag one block 64 units to the right: the engine's drawing no longer fits
+    const id = m.elements[0]!.id;
+    const moved = { ...best!.layout, [id]: { x: best!.layout[id]!.x + 64, y: best!.layout[id]!.y } };
+    render(s, m, moved, null, handlers, 'elbow', true, undefined, null, null, best!.geometry);
+    expect(letters(s)).toEqual(before);
+  });
+});
+
+describe('requirement chips', () => {
+  it('shows as many as fit, then "+N", and never runs past the block', () => {
+    const many = Array.from({ length: 14 }, (_, i) => `R${i + 1}`);
+    const m = parse(['# r', '', '```mermaid', 'flowchart LR', '  A[Order API]', '  B[Order store]', '  A --> B', '```', ''].join('\n'));
+    const tagged = { ...m, elements: m.elements.map((e, i) => (i === 0 ? { ...e, req: many } : { ...e, req: ['R1', 'R2'] })) };
+    const s = svg();
+    render(s, tagged, arrangeAll(tagged), null, handlers, 'elbow');
+    const nodeA = all(s as unknown as El).find((n) => n.getAttribute('data-id') === tagged.elements[0]!.id)!;
+    const chipsA = all(nodeA).filter((n) => (n.getAttribute('class') ?? '').startsWith('reqchip'));
+    const more = chipsA.find((c) => c.getAttribute('class') === 'reqchip more')!;
+    expect(more).toBeTruthy();
+    const shown = chipsA.length - 1;
+    expect(more.textContent).toBe(`+${many.length - shown}`);
+    // every chip starts inside the block, after the kind label
+    for (const c of chipsA) expect(Number(/translate\(([-\d.]+)/.exec(c.getAttribute('transform')!)![1])).toBeGreaterThan(10);
+    // the other block's two fit, with no "+N"
+    const nodeB = all(s as unknown as El).find((n) => n.getAttribute('data-id') === tagged.elements[1]!.id)!;
+    expect(all(nodeB).filter((n) => n.getAttribute('class') === 'reqchip more')).toHaveLength(0);
+    expect(all(nodeB).filter((n) => n.getAttribute('class') === 'reqchip')).toHaveLength(2);
+  });
+});

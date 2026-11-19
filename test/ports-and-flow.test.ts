@@ -248,3 +248,19 @@ describe('placing labels', () => {
     for (const b of blocks) { expect(overlap(b1, b)).toBe(false); expect(overlap(b2, b)).toBe(false); }
   });
 });
+
+describe('arrow stems', () => {
+  it('moves a bend back so the arrow has a straight stem before it', async () => {
+    const { keepStems } = await import('../src/core/route');
+    // across, then down only 4 units into the target: the arrow would sit on the corner
+    const out = keepStems([{ x: 0, y: 0 }, { x: 0, y: 40 }, { x: 100, y: 40 }, { x: 100, y: 44 }]);
+    expect(out[3]!.y - out[2]!.y).toBe(16);
+    expect(out[1]!.y).toBe(out[2]!.y); // the crossing segment moved with it, still level
+  });
+
+  it('leaves a route alone when its stems are long enough', async () => {
+    const { keepStems } = await import('../src/core/route');
+    const pts = [{ x: 0, y: 0 }, { x: 0, y: 40 }, { x: 100, y: 40 }, { x: 100, y: 90 }];
+    expect(keepStems(pts)).toEqual(pts);
+  });
+});

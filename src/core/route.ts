@@ -285,3 +285,56 @@ export function toCurve(p1: Point, p2: Point): string {
   const mx = (p1.x + p2.x) / 2;
   return `M${p1.x},${p1.y} C${mx},${p1.y} ${mx},${p2.y} ${p2.x},${p2.y}`;
 }
+
+/** A curve's control points (cubic Béziers end to end) as a polyline, so a curved line can be
+ *  measured and avoided like any other. A polyline is returned as it is. */
+export function flatten(points: Point[], curve: boolean): Point[] {
+  if (!curve || points.length < 4 || (points.length - 1) % 3 !== 0) return points;
+  const out = [points[0]!];
+  for (let i = 0; i + 3 < points.length; i += 3) {
+    const [p0, p1, p2, p3] = [points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!];
+    for (let t = 0.1; t <= 1.0001; t += 0.1) {
+      const u = 1 - t;
+      out.push({
+        x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+        y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Keeps a straight stem at each end of a right-angled route: at least `min` before the arrow,
+ * and the same leaving the block. A route that bent a few pixels from its target put the
+ * arrowhead on the corner itself, which reads as a broken line rather than an arrival.
+ *
+ * Where the stem is too short, the bend is moved back along the route, taking the whole
+ * crossing segment with it, so the route stays orthogonal. It only moves where that does not
+ * turn the segment before it back on itself.
+ */
+export function keepStems(points: Point[], min = 16): Point[] {
+  if (points.length < 3) return points;
+  const p = points.map((q) => ({ ...q }));
+  const fix = (end: number, bend: number, next: number, beyond: number) => {
+    const e = p[end]!, a = p[bend]!, b = p[next]!;
+    const c = beyond >= 0 && beyond < p.length ? p[beyond]! : null;
+    if (Math.abs(e.x - a.x) < 0.5) {
+      const d = e.y - a.y;
+      if (d === 0 || Math.abs(d) >= min || Math.abs(a.y - b.y) > 0.5) return;
+      const y = e.y - Math.sign(d) * min;
+      if (c && Math.sign(c.y - y) !== Math.sign(c.y - a.y) && Math.abs(c.y - a.y) > 0.5) return;
+      a.y = y; b.y = y;
+    } else if (Math.abs(e.y - a.y) < 0.5) {
+      const d = e.x - a.x;
+      if (d === 0 || Math.abs(d) >= min || Math.abs(a.x - b.x) > 0.5) return;
+      const x = e.x - Math.sign(d) * min;
+      if (c && Math.sign(c.x - x) !== Math.sign(c.x - a.x) && Math.abs(c.x - a.x) > 0.5) return;
+      a.x = x; b.x = x;
+    }
+  };
+  const n = p.length;
+  fix(n - 1, n - 2, n - 3, n - 4);
+  fix(0, 1, 2, 3);
+  return p;
+}

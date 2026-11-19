@@ -37,6 +37,29 @@ export function labelBox(text: string, at: LabelSpot, lines = 1): Rect {
   return { x: x - 2, y: at.y - ASCENT, w: w + 4, h: ASCENT + DESCENT + (lines - 1) * LINE_STEP };
 }
 
+/**
+ * How much trouble a set of placed labels causes: for each label, one for every other label it
+ * covers, every block it covers, and every other line that runs through it. A line through a
+ * label is the overlap a reader actually trips on ("find driver" with a line through it), and
+ * counting only labels on labels and labels on blocks missed it.
+ */
+export function labelTrouble(placed: { box: Rect; line?: number }[], blocks: Rect[], lines: Point[][]): number {
+  let n = 0;
+  placed.forEach((p, i) => {
+    for (let j = i + 1; j < placed.length; j++) if (hit(p.box, placed[j]!.box)) n++;
+    for (const b of blocks) if (hit(p.box, b)) n++;
+    lines.forEach((pts, k) => {
+      if (k === p.line) return;
+      const through = pts.slice(1).some((q, s) => [0, 0.25, 0.5, 0.75, 1].some((t) => {
+        const a = pts[s]!, x = a.x + (q.x - a.x) * t, y = a.y + (q.y - a.y) * t;
+        return x > p.box.x + 1 && x < p.box.x + p.box.w - 1 && y > p.box.y + 1 && y < p.box.y + p.box.h - 1;
+      }));
+      if (through) n++;
+    });
+  });
+  return n;
+}
+
 /** A segment as a thin box, so "does this label cover that line" is a box test. */
 const segBox = (p: Point, q: Point): Rect => ({
   x: Math.min(p.x, q.x) - 1, y: Math.min(p.y, q.y) - 1, w: Math.abs(p.x - q.x) + 2, h: Math.abs(p.y - q.y) + 2,
