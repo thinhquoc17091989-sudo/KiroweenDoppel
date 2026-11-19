@@ -1,0 +1,84 @@
+{
+  "name": "doppel",
+  "displayName": "Doppel",
+  "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
+  "version": "0.1.9",
+  "publisher": "doppel",
+  "icon": "icon.png",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "doppel.open",
+        "title": "Open architecture review",
+        "category": "Doppel"
+      },
+      {
+        "command": "doppel.openInBrowser",
+        "title": "Open architecture review in browser",
+        "category": "Doppel"
+      },
+      {
+        "command": "doppel.init",
+        "title": "Set up this project for Doppel",
+        "category": "Doppel"
+      },
+      {
+        "command": "doppel.stop",
+        "title": "Stop the review server",
+        "category": "Doppel"
+      }
+    ],
+    "configuration": {
+      "title": "Doppel",
+      "properties": {
+        "doppel.port": {
+          "type": "number",
+          "default": 5173,
+          "description": "Preferred port for the review server. Doppel steps forward if it is taken."
+        },
+        "doppel.openIn": {
+          "type": "string",
+          "enum": [
+            "app",
+            "editor",
+            "browser"
+          ],
+          "default": "app",
+          "description": "Where the review opens.",
+          "enumDescriptions": [
+            "A window of its own, with no tabs or address bar (Edge or Chrome).",
+            "Inside the IDE, as an editor tab.",
+            "A tab in your default browser."
+          ]
+        },
+        "doppel.windowMode": {
+          "type": "string",
+          "enum": [
+            "maximized",
+            "fullscreen",
+            "normal"
+          ],
+          "default": "maximized",
+          "description": "How big the review window opens when Doppel uses its own window (Windows).",
+          "enumDescriptions": [
+            "Fills the screen, with the title bar and taskbar still visible.",
+            "True full screen, with nothing else showing. F11 leaves it.",
+            "Whatever size Edge chooses."
+          ]
+        }
+      }
+    }
+  }
+}

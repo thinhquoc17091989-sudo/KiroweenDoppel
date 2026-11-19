@@ -30,8 +30,11 @@ export function overlay(base: Model, proposal: Model): Model {
       kind: p.kind === 'component' ? e.kind : p.kind,
       desc: p.desc || e.desc,
       req: p.req.length ? p.req : e.req,
+      // Splitting a block that was already approved is a proposal like any other, so the link to
+      // its new diagram has to survive the merge instead of being dropped as "nothing changed".
+      ...(p.detail || e.detail ? { detail: p.detail ?? e.detail } : {}),
     };
-    const changed = next.name !== e.name || next.kind !== e.kind || next.desc !== e.desc || !sameReq(next.req, e.req);
+    const changed = next.name !== e.name || next.kind !== e.kind || next.desc !== e.desc || !sameReq(next.req, e.req) || next.detail !== e.detail;
     return changed ? { ...next, status: e.status === 'approved' ? 'modified' : e.status } : e;
   });
   for (const p of proposal.elements) if (!remap.has(p.id)) elements.push({ ...p, status: 'proposed' });
@@ -73,7 +76,15 @@ export function overlay(base: Model, proposal: Model): Model {
     else if (members.length) groups.push({ ...pg, members });
   }
 
-  return refreshLinkStatus({ title: base.title || proposal.title, elements, links, notes, groups });
+  // The proposal's requirement statements join the approved ones: a change that adds R5
+  // brings its sentence with it, and an existing one is only restated, never dropped.
+  const requirements = [...base.requirements];
+  for (const r of proposal.requirements) {
+    const at = requirements.findIndex((x) => x.id === r.id);
+    if (at >= 0) requirements[at] = r;
+    else requirements.push(r);
+  }
+  return refreshLinkStatus({ title: base.title || proposal.title, elements, links, notes, groups, requirements });
 }
 
 /** An element the reviewer draws in themselves. It is proposed until approved, exactly like
@@ -157,6 +168,9 @@ export function approvedOnly(m: Model): Model {
     elements: m.elements.filter((e) => keep.has(e.id)),
     links: m.links.filter((l) => keep.has(l.from) && keep.has(l.to)).map((l) => ({ ...l, proposed: false })),
     notes: m.notes.filter((n) => keep.has(n.target)),
+    // Requirements ship whole. One with no approved element yet is a gap worth seeing, not
+    // a row to hide: it is the question "who is building this?" waiting for an answer.
+    requirements: m.requirements,
     // A subsystem whose every member is still proposed has nothing left to frame.
     groups: m.groups.map((g) => ({ ...g, members: g.members.filter((id) => keep.has(id)) })).filter((g) => g.members.length),
   };

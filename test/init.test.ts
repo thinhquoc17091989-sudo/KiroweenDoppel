@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
@@ -253,16 +253,25 @@ describe('joining the spec workflow', () => {
  * through the real parser is the only check that would have caught it.
  */
 describe('the files init writes are readable by Doppel itself', () => {
-  it('writes a proposals file the architecture parser understands', async () => {
+  it('writes a proposals file that parses and proposes nothing', async () => {
     const { parse } = await import('../src/core/mermaid');
     runInit(project, PACKAGE_DIR);
     const m = parse(readFileSync(join(project, 'proposals.md'), 'utf8'));
-    expect(m.elements.length, 'the starter has elements').toBeGreaterThan(0);
-    expect(m.links.length, 'the starter has a link between them').toBeGreaterThan(0);
-    expect(m.elements.every((e) => e.status === 'proposed'), 'nothing starts approved').toBe(true);
-    expect(m.elements.every((e) => e.desc), 'every starter element says what it is for').toBe(true);
-    // The starter is also the worked example of a subsystem, so it must declare one.
-    expect(m.groups.length).toBeGreaterThan(0);
+    // A fresh project has no design, and the starter must say so rather than inventing one.
+    // Example elements here were not harmless: they are PENDING, so the page looked like a
+    // review in progress, and the live update held Kiro's real proposal behind a banner
+    // instead of loading it. An empty scratchpad is the honest state and the working one.
+    expect(m.elements, 'a fresh project has nothing proposed').toHaveLength(0);
+    expect(m.links).toHaveLength(0);
+  });
+
+  it('does not leave a heading that would approve into architecture/proposals.md', () => {
+    runInit(project, PACKAGE_DIR);
+    const text = readFileSync(join(project, 'proposals.md'), 'utf8');
+    // The agent keeps whatever heading it finds. `# proposals` therefore named the diagram,
+    // and a link shortener was proposed into `architecture/proposals.md`.
+    expect(text.startsWith('# proposals'), 'the heading must not name the diagram proposals').toBe(false);
+    expect(text, 'the file explains that the heading names the target').toContain('heading');
   });
 
   it('leaves no PlantUML behind in anything it writes', () => {
@@ -279,5 +288,129 @@ describe('the files init writes are readable by Doppel itself', () => {
     runInit(project, PACKAGE_DIR);
     const steering = readFileSync(join(project, '.kiro/steering/architecture.md'), 'utf8');
     expect(steering).toContain('subgraph');
+  });
+});
+
+/**
+ * The scratchpad has exactly one wording.
+ *
+ * It is written twice — once by init into a new project, once by the approve path when
+ * everything in it has been approved — and the two copies disagreed about the heading.
+ * Fixing the starter alone fixed only a project's FIRST feature: every approval after that
+ * rewrote `# proposals` back, so the next proposal landed in `architecture/proposals.md`
+ * again. One copy, asserted here, is what stops that coming back.
+ */
+describe('the proposals scratchpad', () => {
+  it('is the same text wherever it is written', async () => {
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { PROPOSALS_SCRATCHPAD } = await import('../bin/proposals-template.mjs') as { PROPOSALS_SCRATCHPAD: string };
+    const api = readFileSync(join(PACKAGE_DIR, 'dev/api-plugin.mjs'), 'utf8');
+    const init = readFileSync(join(PACKAGE_DIR, 'bin/init.mjs'), 'utf8');
+    // Neither may keep a copy of its own; both must use the shared one.
+    expect(api).toContain('PROPOSALS_SCRATCHPAD');
+    expect(api).not.toContain('PROPOSALS_CLEARED = `');
+    expect(init).toContain('PROPOSALS_SCRATCHPAD');
+    expect(init).not.toContain('PROPOSALS_STARTER = `');
+    expect(PROPOSALS_SCRATCHPAD.startsWith('# proposals')).toBe(false);
+  });
+
+  it('parses as a diagram with nothing in it', async () => {
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { PROPOSALS_SCRATCHPAD } = await import('../bin/proposals-template.mjs') as { PROPOSALS_SCRATCHPAD: string };
+    const { parse } = await import('../src/core/mermaid');
+    const m = parse(PROPOSALS_SCRATCHPAD);
+    // Pending elements here make a fresh page look like a review in progress, which holds
+    // Kiro's real proposal behind a banner instead of loading it.
+    expect(m.elements).toHaveLength(0);
+  });
+
+  it('tells the agent both things that silently corrupted a file', async () => {
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { PROPOSALS_SCRATCHPAD } = await import('../bin/proposals-template.mjs') as { PROPOSALS_SCRATCHPAD: string };
+    expect(PROPOSALS_SCRATCHPAD, 'the heading decides the target diagram').toContain('heading');
+    expect(PROPOSALS_SCRATCHPAD, 'the table is keyed by the mermaid key').toContain('mermaid key');
+  });
+});
+
+/**
+ * Setting up a project that was set up before.
+ *
+ * Setup skips files that are already there, and steering is there in every project set up by an
+ * earlier version — so an upgrade could never reach it, and the only remedy was asking someone to
+ * delete a file by hand. These pin the other way: running setup again brings Doppel's own files
+ * up to date, and nothing else is touched. The "before" file is a real one, from a project set up
+ * before steering carried a version.
+ */
+describe('doppel init on a project that was set up before', () => {
+  const OLD = readFileSync('test/fixtures/steering-before-versions.md', 'utf8');
+  const STEER = '.kiro/steering/architecture.md';
+
+  it('updates steering that predates versions, and keeps the old one beside it', async () => {
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { STEERING_VERSION } = await import('../bin/init.mjs') as { STEERING_VERSION: number };
+    mkdirSync(join(project, '.kiro/steering'), { recursive: true });
+    writeFileSync(join(project, STEER), OLD);
+    expect(OLD).not.toContain('doppel-steering');
+
+    const r = runInit(project, PACKAGE_DIR);
+    expect(r.updated.join(' ')).toContain('rules updated');
+    expect(readFileSync(join(project, STEER), 'utf8')).toContain(`doppel-steering: ${STEERING_VERSION}`);
+    expect(readFileSync(join(project, STEER), 'utf8')).toContain('When one diagram is not enough');
+    // the old rules are recoverable, and outside what Kiro loads as steering
+    expect(readFileSync(join(project, `${STEER}.bak`), 'utf8')).toBe(OLD);
+  });
+
+  it('is a no-op the second time', () => {
+    mkdirSync(join(project, '.kiro/steering'), { recursive: true });
+    writeFileSync(join(project, STEER), OLD);
+    runInit(project, PACKAGE_DIR);
+    const once = readFileSync(join(project, STEER), 'utf8');
+    const r = runInit(project, PACKAGE_DIR);
+    expect(r.updated).toEqual([]);
+    expect(readFileSync(join(project, STEER), 'utf8')).toBe(once);
+  });
+
+  it('does not replace steering somebody wrote themselves', () => {
+    mkdirSync(join(project, '.kiro/steering'), { recursive: true });
+    const mine = '---\ninclusion: always\n---\n# Our house rules\n\nTabs, never spaces.\n';
+    writeFileSync(join(project, STEER), mine);
+    const r = runInit(project, PACKAGE_DIR);
+    expect(readFileSync(join(project, STEER), 'utf8')).toBe(mine);
+    expect(r.updated).toEqual([]);
+    expect(r.skipped.join(' ')).toContain('your own rules');
+  });
+
+  it('never leaves a second copy of the rules where Kiro would load it', () => {
+    mkdirSync(join(project, '.kiro/steering'), { recursive: true });
+    writeFileSync(join(project, STEER), OLD);
+    runInit(project, PACKAGE_DIR);
+    const loadable = readdirSync(join(project, '.kiro/steering')).filter((f) => f.endsWith('.md'));
+    expect(loadable).toEqual(['architecture.md']);
+  });
+
+  it('keeps what a person set on the MCP entry, while updating what is Doppel\'s', () => {
+    mkdirSync(join(project, '.kiro/settings'), { recursive: true });
+    writeFileSync(join(project, MCP), JSON.stringify({ mcpServers: {
+      'doppel-drift': { command: 'node', args: ['C:/old/place/server.mjs'], disabled: true, autoApprove: ['check_drift', 'my_own_tool'] },
+      other: { command: 'x' },
+    } }));
+    runInit(project, PACKAGE_DIR);
+    const entry = readJson(MCP).mcpServers['doppel-drift'];
+    expect(entry.autoApprove).toEqual(expect.arrayContaining(['check_drift', 'list_trace', 'check_diagrams', 'my_own_tool']));
+    expect(entry.disabled).toBe(true);
+    expect(entry.args[0]).not.toContain('old/place');
+    expect(readJson(MCP).mcpServers.other).toEqual({ command: 'x' });
+  });
+
+  it('says what is out of date, and is quiet once it is current', async () => {
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { setupStatus } = await import('../bin/init.mjs') as { setupStatus: (r: string) => { outdated: string[]; upToDate: boolean } };
+    mkdirSync(join(project, '.kiro/steering'), { recursive: true });
+    mkdirSync(join(project, '.kiro/settings'), { recursive: true });
+    writeFileSync(join(project, STEER), OLD);
+    writeFileSync(join(project, MCP), JSON.stringify({ mcpServers: { 'doppel-drift': { command: 'node', args: ['x'], autoApprove: ['check_drift'] } } }));
+    expect(setupStatus(project).outdated).toEqual(['steering rules', 'the diagram check tool']);
+    runInit(project, PACKAGE_DIR);
+    expect(setupStatus(project).upToDate).toBe(true);
   });
 });

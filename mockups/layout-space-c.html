@@ -1,0 +1,215 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>C · The rest of the system as ports</title><style>
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;--accent:#f26a1b;--accent-soft:#fff1e8;--paper:#f5f3ec;--grid:#e6e2d6;--sans:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font-family:var(--sans);background:#dcdad3;color:var(--text)}
+.page{max-width:1240px;margin:0 auto;padding:22px 18px 40px}
+.page h1{font-size:19px;margin:0 0 4px}.lede{color:#55585f;max-width:900px;line-height:1.6;margin:0 0 14px;font-size:13.5px}
+.nav{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}.nav a{padding:5px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);font-size:12.5px;text-decoration:none}
+.nav a.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.frame{width:100%;aspect-ratio:1920/1110;position:relative;border-radius:10px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.18);background:#fff}
+.win{position:absolute;left:0;top:0;width:1920px;height:1110px;transform-origin:0 0;background:var(--bg);font-size:14px}
+.bar{position:absolute;left:0;right:0;display:flex;align-items:center;gap:12px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:800}
+.btn{border:1px solid var(--line);border-radius:9px;padding:8px 14px;background:#fff;font-size:14.5px;font-weight:600;white-space:nowrap}
+.btn.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}.seg span{padding:6px 12px;border-radius:7px;font-size:14px;color:var(--muted)}.seg span.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12);color:var(--text);font-weight:600}
+.side{position:absolute;background:#fff;border-right:1px solid var(--line);padding:16px}
+.insp{position:absolute;background:#fff;border-left:1px solid var(--line);padding:16px}
+.cap{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);margin:6px 0 10px}
+.trow{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;font-size:15px}.trow.on{background:#f1ecff;color:#5b34c2}.trow i{font-style:normal;font:12px var(--mono);color:var(--faint)}
+.canvas{position:absolute;background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px;overflow:hidden}
+.chip{font:700 11.5px var(--sans);letter-spacing:.05em;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 10px}
+.crumb{font-size:15px;color:var(--accent)}.crumb b{color:var(--text)}
+.pill{position:absolute;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13.5px;color:var(--muted);display:flex;gap:12px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.ann{position:absolute;background:#1f232c;color:#fff;font-size:15px;line-height:1.4;padding:9px 13px;border-radius:10px;max-width:320px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:5}
+.ann b{color:#ffb27f}
+.ann:after{content:'';position:absolute;width:12px;height:12px;background:#1f232c;transform:rotate(45deg)}
+.ann.l:after{left:-6px;top:16px}.ann.t:after{top:-6px;left:24px}.ann.b:after{bottom:-6px;left:24px}.ann.r:after{right:-6px;top:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}.stat .n{font-size:20px;font-weight:700}.stat .l{font-size:12px;color:var(--muted)}
+.stat.good .n{color:#1f6f4a}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:1.55}
+.card h3{margin:0 0 6px;font-size:13.5px}.card ul{margin:0;padding-left:18px}.card li{margin:3px 0}
+.hover{position:absolute;width:330px;background:#fff;border:1px solid var(--accent);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:14px 16px;font-size:14.5px;line-height:1.5;z-index:4}
+.hover .k{font-size:12px;color:var(--faint)}.hover h4{margin:2px 0 6px;font-size:17px}.hover .r{font:600 12px var(--mono);color:#2a6fb8}
+.mini{border:1px solid var(--line);border-radius:10px;background:var(--paper);overflow:hidden}
+</style></head><body><div class="page">
+<div class="nav"><a href="layout-space-a.html" class="">A · Fit the pane</a><a href="layout-space-b.html" class="">B · Canvas first</a><a href="layout-space-c.html" class="on">C · Context as ports</a><a href="assets/rh-trips-doppel.png">today (screenshot)</a><a href="assets/rh-trips-mermaid.png">stock Mermaid (screenshot)</a></div><h1>C · The rest of the system as ports</h1><p class="lede">A subsystem diagram draws only what is inside the subsystem. Things that belong to the level above — the apps, the external maps provider — become ports on the edge of its frame, so the diagram has fewer blocks and every line leaving it is visibly leaving. The file list is replaced by a small map of the overview, with the current subsystem marked.</p>
+<div class="frame"><div class="win"><div class="bar" style="top:0;height:64px">
+  <div class="logo">D</div><b style="font-size:19px">Doppel</b><span style="color:var(--muted)">project <code>TestKiro2</code> / </span><b>architecture/ride-hailing/trips.md</b>
+  <span style="flex:1"></span>
+  <div class="seg"><span class="on">Doppel layout</span><span>Stock Mermaid</span></div><span class="btn">Compare</span><span class="btn">Generate code</span><span class="btn pri">Approve</span></div>
+  <div class="bar" style="top:64px;left:300px;right:330px;height:46px;gap:14px">
+    <span class="chip">LEVEL 2 OF 3</span><span class="crumb">ride-hailing › <b>trips</b></span>
+    <span style="color:var(--faint);font-size:13.5px">7 blocks of its own · 3 connections outside</span></div>
+  <div class="side" style="left:0;top:64px;width:300px;height:1046px">
+    <div class="cap">You are here</div><div class="mini"><svg width="268" height="320" viewBox="24 24 643.1999999999999 768" preserveAspectRatio="xMidYMid meet" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker>
+    <marker id="arf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f26a1b"/></marker></defs>
+<path d="M247.5,92 L265.5,92 L264.5,92 L264.5,250 L263.5,250 L281.5,250" fill="none" stroke="#f26a1b" stroke-width="2.2" opacity="0.9" marker-end="url(#arf)"/>
+<path d="M366.5,136 L366.5,147 Q366.5,154 366.5,161 L366.5,171 L366.5,171 L366.5,181 Q366.5,188 366.5,195 L366.5,206" fill="none" stroke="#f26a1b" stroke-width="2.2" opacity="0.9" marker-end="url(#arf)"/>
+<path d="M162.5,294 L162.5,305 Q162.5,312 162.5,319 L162.5,322 Q162.5,329 155.5,329 L140,329 Q133,329 133,336 L133,339 Q133,346 133,353 L133,364" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.22" marker-end="url(#ar)"/>
+<path d="M366.5,294 L244.93231813120332,311.0289359816213 Q238,312 238,319 L238,350 L238,350 L238,497 Q238,504 243.79051683892516,507.93318124908126 L264.5,522" fill="none" stroke="#f26a1b" stroke-width="2.2" opacity="0.9" marker-end="url(#arf)"/>
+<path d="M264.5,522 L243.79051683892516,507.93318124908126 Q238,504 238,497 L238,357 Q238,350 245,350 L359.5,350 Q366.5,350 366.5,343 L366.5,319 Q366.5,312 366.5,305 L366.5,294" fill="none" stroke="#f26a1b" stroke-width="2.2" opacity="0.9" marker-end="url(#arf)"/>
+<path d="M281.5,250 L270.375,250 Q263.5,250 256.625,250 L256.625,250 Q249.75,250 249.75,256.875 L249.75,401.125 Q249.75,408 242.875,408 L242.875,408 Q236,408 229.125,408 L218,408" fill="none" stroke="#f26a1b" stroke-width="2.2" opacity="0.9" marker-end="url(#arf)"/>
+<path d="M133,452 L133,463 Q133,470 133,477 L133,480 Q133,487 140,487 L257.5,487 Q264.5,487 264.5,494 L264.5,497 Q264.5,504 264.5,511 L264.5,522" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.22" marker-end="url(#ar)"/>
+<path d="M366.5,294 L366.5,305 Q366.5,312 366.5,319 L366.5,329 L366.5,329 L366.5,339 Q366.5,346 366.5,353 L366.5,364" fill="none" stroke="#f26a1b" stroke-width="2.2" opacity="0.9" marker-end="url(#arf)"/>
+<path d="M264.5,610 L264.5,621 Q264.5,628 264.5,635 L264.5,645 L264.5,645 L264.5,655 Q264.5,662 264.5,669 L264.5,680" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.22" marker-end="url(#ar)"/>
+<g opacity="1"><rect x="77.5" y="48" width="170" height="88" rx="8" fill="#fff8e8" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="86.5" y="63" font-size="9" fill="#8a8d98">«ui»</text>
+<text x="238.5" y="63" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R1 R2 R9</text>
+<text x="162.5" y="83" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Rider app</text>
+<text x="162.5" y="102" font-size="10" text-anchor="middle" fill="#6c6f78">Shows the ride request, fare</text>
+<text x="162.5" y="115" font-size="10" text-anchor="middle" fill="#6c6f78">estimate, driver position on…</text>
+</g>
+<g opacity="1"><rect x="281.5" y="48" width="170" height="88" rx="8" fill="#fff8e8" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="290.5" y="63" font-size="9" fill="#8a8d98">«ui»</text>
+<text x="442.5" y="63" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R3 R4 R9</text>
+<text x="366.5" y="83" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Driver app</text>
+<text x="366.5" y="102" font-size="10" text-anchor="middle" fill="#6c6f78">Shows trip offers, accept and</text>
+<text x="366.5" y="115" font-size="10" text-anchor="middle" fill="#6c6f78">end buttons, navigation a…</text>
+</g>
+<g opacity="0.35"><rect x="77.5" y="206" width="170" height="88" rx="8" fill="#fff8e8" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="86.5" y="221" font-size="9" fill="#8a8d98">«ui»</text>
+<text x="238.5" y="221" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R10</text>
+<text x="162.5" y="241" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Support console</text>
+<text x="162.5" y="260" font-size="10" text-anchor="middle" fill="#6c6f78">Lets support staff find trips,</text>
+<text x="162.5" y="273" font-size="10" text-anchor="middle" fill="#6c6f78">review them and reque…</text>
+</g>
+<g opacity="1"><rect x="281.5" y="206" width="170" height="88" rx="8" fill="#f4f8f5" stroke="#f26a1b" stroke-width="2.6" />
+<text x="290.5" y="221" font-size="9" fill="#8a8d98">«component»</text>
+<text x="442.5" y="221" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R1 R2 R3 R4 R5 R9</text>
+<text x="366.5" y="241" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Trips</text>
+<text x="366.5" y="260" font-size="10" text-anchor="middle" fill="#6c6f78">Matches riders to drivers,</text>
+<text x="366.5" y="273" font-size="10" text-anchor="middle" fill="#6c6f78">tracks trips live, rout…</text>
+</g>
+<g opacity="1"><rect x="48" y="364" width="170" height="88" rx="8" fill="#f4f8f5" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="57" y="379" font-size="9" fill="#8a8d98">«component»</text>
+<text x="209" y="379" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R10</text>
+<text x="133" y="399" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Support</text>
+<text x="133" y="418" font-size="10" text-anchor="middle" fill="#6c6f78">Records trip reviews and</text>
+<text x="133" y="431" font-size="10" text-anchor="middle" fill="#6c6f78">checks refund rules before…</text>
+</g>
+<g opacity="1"><rect x="252" y="364" width="228.99999999999997" height="88" rx="8" fill="#f6f6f6" stroke="#1f6f4a" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="261" y="379" font-size="9" fill="#8a8d98">«external»</text>
+<text x="472" y="379" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R4 R6</text>
+<text x="366.5" y="399" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Maps and routing provider</text>
+<text x="366.5" y="418" font-size="10" text-anchor="middle" fill="#6c6f78">Supplies road routes,</text>
+<text x="366.5" y="431" font-size="10" text-anchor="middle" fill="#6c6f78">distances and travel times</text>
+</g>
+<g opacity="1"><rect x="179.5" y="522" width="170" height="88" rx="8" fill="#f4f8f5" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="188.5" y="537" font-size="9" fill="#8a8d98">«component»</text>
+<text x="340.5" y="537" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R1 R6 R7 R8 R10</text>
+<text x="264.5" y="557" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Payments</text>
+<text x="264.5" y="576" font-size="10" text-anchor="middle" fill="#6c6f78">Prices fares with surge,</text>
+<text x="264.5" y="589" font-size="10" text-anchor="middle" fill="#6c6f78">charges riders, pays drive…</text>
+</g>
+<g opacity="0.35"><rect x="179.5" y="680" width="170" height="88" rx="8" fill="#f6f6f6" stroke="#1f6f4a" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="188.5" y="695" font-size="9" fill="#8a8d98">«external»</text>
+<text x="340.5" y="695" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R7 R8 R10</text>
+<text x="264.5" y="715" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Payment processor</text>
+<text x="264.5" y="734" font-size="10" text-anchor="middle" fill="#6c6f78">Holds rider cards, takes</text>
+<text x="264.5" y="747" font-size="10" text-anchor="middle" fill="#6c6f78">charges, refunds money a…</text>
+</g>
+</svg></div>
+    <div style="font-size:13px;color:var(--muted);margin:8px 2px 16px">The overview, with <b style="color:var(--accent)">Trips</b> marked. Click any block to go there.</div>
+    <div class="cap">Diagrams</div>
+    <div class="trow"><span>ride-hailing</span><i>L1</i></div><div class="trow on" style="padding-left:24px"><span>trips</span><i>L2</i></div>
+    <div class="trow" style="padding-left:24px"><span>payments</span><i>L2</i></div><div class="trow" style="padding-left:24px"><span>support</span><i>L2</i></div></div>
+  <div class="canvas" style="left:300px;top:110px;width:1290px;height:1000px"><svg width="1290" height="1000" viewBox="-62 96 1290 528" preserveAspectRatio="xMidYMid meet" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6f4a"/></marker>
+    <marker id="arf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f26a1b"/></marker></defs>
+<rect x="18" y="120" width="879.2" height="480" rx="14" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.4"/>
+<text x="34" y="144" font-size="12" font-weight="700" fill="#767d90" letter-spacing=".05em">TRIPS</text>
+<path d="M218,216 L236,216 L236,216 L236,271 Q236,278 243,278 L646,278 Q653,278 660,278 L671,278" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="236" y="242" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">create trip, store rating</text>
+<path d="M218,216 L229,216 Q236,216 243,216 L272,216 Q279,216 279,223 L279,333 Q279,340 286,340 L315,340 Q322,340 329,340 L340,340" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="279" y="273" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">find driver</text>
+<path d="M510,340 L521,340 Q528,340 535,340 L583.5,340 Q590.5,340 590.5,347 L590.5,395 Q590.5,402 597.5,402 L646,402 Q653,402 660,402 L671,402" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="590.5" y="366" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">read nearby drivers</text>
+<path d="M510,340 L521,340 Q528,340 535,340 L583.5,340 Q590.5,340 590.5,333 L590.5,285 Q590.5,278 597.5,278 L646,278 Q653,278 660,278 L671,278" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="590.5" y="304" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">assign driver</text>
+<path d="M510,340 L521,340 Q528,340 535,340 L583.5,340 Q590.5,340 590.5,347 L590.5,519 Q590.5,526 597.5,526 L646,526 Q653,526 660,526 L671,526" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="590.5" y="428" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">offer trip</text>
+<path d="M510,464 L521,464 Q528,464 535,464 L583.5,464 Q590.5,464 590.5,457 L590.5,409 Q590.5,402 597.5,402 L646,402 Q653,402 660,402 L671,402" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="590.5" y="428" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">latest position</text>
+<path d="M510,464 L521,464 Q528,464 535,464 L583.5,464 Q590.5,464 590.5,471 L590.5,519 Q590.5,526 597.5,526 L646,526 Q653,526 660,526 L671,526" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="590.5" y="490" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">driver position</text>
+<path d="M218,216 L229,216 Q236,216 243,216 L279,216 L279,216 L315,216 Q322,216 329,216 L340,216" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="279" y="211" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">route request</text>
+<path d="M340,216 L329,216 Q322,216 315,216 L279,216 L279,216 L243,216 Q236,216 229,216 L218,216" fill="none" stroke="#1f6f4a" stroke-width="1.4" opacity="0.9" marker-end="url(#ar)"/>
+<text x="279" y="211" font-size="10.5" text-anchor="middle" fill="#4a4f5c" font-weight="400" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">route and ETA</text>
+<path d="M18,338.5 L18,327.5 Q18,320.5 18,313.5 L18,306.25 Q18,299.25 25,299.25 L126,299.25 Q133,299.25 133,292.25 L133,285 Q133,278 133,271 L133,260" fill="none" stroke="#8a6a3a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar)" opacity=".8"/>
+<path d="M74,355.5 L85,355.5 Q92,355.5 99,355.5 L200,355.5 Q207,355.5 207,362.5 L207,457 Q207,464 214,464 L315,464 Q322,464 329,464 L340,464" fill="none" stroke="#8a6a3a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar)" opacity=".8"/>
+<path d="M671,526 L660,526 Q653,526 646,526 L99,526 Q92,526 92,519 L92,355.5 L92,355.5 L74,355.5" fill="none" stroke="#8a6a3a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar)" opacity=".8"/>
+<path d="M133,260 L133,271 Q133,278 133,285 L133,292.25 Q133,299.25 126,299.25 L25,299.25 Q18,299.25 18,306.25 L18,313.5 Q18,320.5 18,327.5 L18,338.5" fill="none" stroke="#8a6a3a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar)" opacity=".8"/>
+<path d="M18,386.5 L18,375.5 Q18,368.5 18,361.5 L18,330.25 Q18,323.25 25,323.25 L126,323.25 Q133,323.25 133,316.25 L133,285 Q133,278 133,271 L133,260" fill="none" stroke="#8a6a3a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar)" opacity=".8"/>
+<path d="M671,526 L653,526 L653,526 L653,410.5 Q653,403.5 646,403.5 L95.5,403.5 Q88.5,403.5 81.5,403.5 L70.5,403.5" fill="none" stroke="#8a6a3a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar)" opacity=".8"/>
+<path d="M510,216 L521,216 Q528,216 535,216 L648.6,216 L648.6,216 L762.2,216 Q769.2,216 776.2,216 L787.2,216" fill="none" stroke="#8a6a3a" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar)" opacity=".8"/>
+<rect x="-38" y="338.5" width="112" height="34" rx="17" fill="#fff" stroke="#b48a4a" stroke-width="1.4"/>
+<text x="18" y="359.5" font-size="11.5" font-weight="600" text-anchor="middle" fill="#7a5a28">↗ Driver app</text>
+<rect x="-34.5" y="386.5" width="105" height="34" rx="17" fill="#fff" stroke="#b48a4a" stroke-width="1.4"/>
+<text x="18" y="407.5" font-size="11.5" font-weight="600" text-anchor="middle" fill="#7a5a28">↗ Rider app</text>
+<rect x="787.2" y="199" width="220" height="34" rx="17" fill="#fff" stroke="#b48a4a" stroke-width="1.4"/>
+<text x="897.2" y="220" font-size="11.5" font-weight="600" text-anchor="middle" fill="#7a5a28">↗ Maps and routing provider</text>
+<g opacity="1"><rect x="48" y="172" width="170" height="88" rx="8" fill="#f4f8f5" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="57" y="187" font-size="9" fill="#8a8d98">«component»</text>
+<text x="209" y="187" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R1 R3 R4 R9</text>
+<text x="133" y="207" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Trip API</text>
+<text x="133" y="226" font-size="10" text-anchor="middle" fill="#6c6f78">Accepts ride requests, driver</text>
+<text x="133" y="239" font-size="10" text-anchor="middle" fill="#6c6f78">accept, start and end actio…</text>
+</g>
+<g opacity="1"><rect x="340" y="296" width="170" height="88" rx="8" fill="#f4f8f5" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="349" y="311" font-size="9" fill="#8a8d98">«component»</text>
+<text x="501" y="311" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R5 R3</text>
+<text x="425" y="331" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Matching service</text>
+<text x="425" y="350" font-size="10" text-anchor="middle" fill="#6c6f78">Picks the nearest available</text>
+<text x="425" y="363" font-size="10" text-anchor="middle" fill="#6c6f78">driver for a request and sen…</text>
+</g>
+<g opacity="1"><rect x="340" y="172" width="170" height="88" rx="8" fill="#f4f8f5" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="349" y="187" font-size="9" fill="#8a8d98">«component»</text>
+<text x="501" y="187" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R2 R4</text>
+<text x="425" y="207" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Route service</text>
+<text x="425" y="226" font-size="10" text-anchor="middle" fill="#6c6f78">Asks the maps provider for the</text>
+<text x="425" y="239" font-size="10" text-anchor="middle" fill="#6c6f78">route and ETA to pickup and …</text>
+</g>
+<g opacity="1"><rect x="340" y="420" width="170" height="88" rx="8" fill="#f4f8f5" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="349" y="435" font-size="9" fill="#8a8d98">«component»</text>
+<text x="501" y="435" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R2 R5</text>
+<text x="425" y="455" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Location ingest</text>
+<text x="425" y="474" font-size="10" text-anchor="middle" fill="#6c6f78">Receives driver GPS pings and</text>
+<text x="425" y="487" font-size="10" text-anchor="middle" fill="#6c6f78">keeps each driver's late…</text>
+</g>
+<g opacity="1"><rect x="671" y="358" width="196.2" height="88" rx="8" fill="#eef5ff" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="680" y="373" font-size="9" fill="#8a8d98">«store»</text>
+<text x="858.2" y="373" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R5</text>
+<text x="769.1" y="393" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Driver location store</text>
+<text x="769.1" y="412" font-size="10" text-anchor="middle" fill="#6c6f78">Holds each online driver's</text>
+<text x="769.1" y="425" font-size="10" text-anchor="middle" fill="#6c6f78">latest position for matching</text>
+</g>
+<g opacity="1"><rect x="671" y="482" width="170" height="88" rx="8" fill="#f4f8f5" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="680" y="497" font-size="9" fill="#8a8d98">«component»</text>
+<text x="832" y="497" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R2 R3</text>
+<text x="756" y="517" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Realtime gateway</text>
+<text x="756" y="536" font-size="10" text-anchor="middle" fill="#6c6f78">Pushes offers, driver position</text>
+<text x="756" y="549" font-size="10" text-anchor="middle" fill="#6c6f78">and trip status to the apps …</text>
+</g>
+<g opacity="1"><rect x="671" y="234" width="170" height="88" rx="8" fill="#eef5ff" stroke="#1f6f4a" stroke-width="1.5" />
+<text x="680" y="249" font-size="9" fill="#8a8d98">«store»</text>
+<text x="832" y="249" font-size="9" text-anchor="end" fill="#2a6fb8" font-weight="600">R1 R3 R9</text>
+<text x="756" y="269" font-size="12.5" font-weight="650" text-anchor="middle" fill="#1f232c">Trip store</text>
+<text x="756" y="288" font-size="10" text-anchor="middle" fill="#6c6f78">Holds trips, their state, the</text>
+<text x="756" y="301" font-size="10" text-anchor="middle" fill="#6c6f78">assigned driver and t…</text>
+</g>
+</svg>
+    <div class="pill" style="right:16px;bottom:14px">− 100% + &nbsp;Fit</div></div>
+  <div class="insp" style="left:1590px;top:64px;width:330px;height:1046px">
+  <div style="display:flex;gap:18px;font-size:15px;margin-bottom:14px"><b style="border-bottom:2px solid var(--accent)">Inspector</b><span style="color:var(--muted)">Source</span><span style="color:var(--muted)">Requirements</span></div>
+  <div style="border:1px solid var(--line);border-radius:9px;padding:9px 12px;color:var(--faint);font-size:14px">Filter elements…</div>
+  <div class="cap" style="margin-top:18px">Approved 10</div>
+  <div class="trow"><span>Rider app</span><i>ui</i></div><div class="trow"><span>Driver app</span><i>ui</i></div><div class="trow"><span>Maps and routing provider</span><i>external</i></div><div class="trow"><span>Trip API</span><i>component</i></div><div class="trow"><span>Matching service</span><i>component</i></div><div class="trow"><span>Route service</span><i>component</i></div><div class="trow"><span>Location ingest</span><i>component</i></div><div class="trow"><span>Driver location store</span><i>store</i></div><div class="trow"><span>Realtime gateway</span><i>component</i></div><div class="trow"><span>Trip store</span><i>store</i></div></div>
+  <div class="ann r" style="left:320px;top:130px">Rider app, Driver app and Maps belong to the <b>level above</b>. Here they are <b>ports</b> on the frame, not blocks.</div>
+  <div class="ann l" style="left:310px;top:920px">A <b>map of the overview</b> replaces the file list, so you always see where this diagram sits.</div></div></div>
+<div class="stats"><div class="stat "><div class="n">52%</div><div class="l">today</div></div><div class="stat good"><div class="n">100%</div><div class="l">this: 7 blocks + 3 ports, descriptions kept</div></div><div class="stat good"><div class="n">10 → 7</div><div class="l">blocks in the diagram</div></div><div class="stat "><div class="n">medium</div><div class="l">size of change</div></div></div>
+<div class="cols"><div class="card"><h3>What changes</h3><ul><li>A block whose name is on the parent diagram is drawn as a port on the frame edge, not a block.</li><li>The layout handles only the subsystem's own blocks; ports are placed after, beside what they connect to.</li><li>The tree becomes a navigator: a live mini overview plus the diagram list.</li></ul></div>
+     <div class="card"><h3>Limits</h3><ul><li>Only helps at Level 2 and 3; the overview itself is unchanged (it is already 100% when drawn top-down).</li><li>Relies on names matching between levels. A renamed block would be drawn twice; a check would need to flag it.</li><li>Ports on two edges can still cross the lines inside.</li></ul></div></div></div><script>for(const f of document.querySelectorAll('.frame')){const w=f.querySelector('.win');const fit=()=>{w.style.transform='scale('+(f.clientWidth/1920)+')'};fit();addEventListener('resize',fit)}</script></body></html>

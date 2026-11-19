@@ -65,9 +65,32 @@ export function slug(title: string): string {
   return s || 'architecture';
 }
 
-/** Where approving a proposals file writes by default: flat, beside the other diagrams.
- *  A folder is only ever created because a reviewer asked for one by editing the path. */
-export const defaultTarget = (title: string): string => `${slug(title)}.md`;
+/**
+ * Where approving a proposals file writes by default: flat, beside the other diagrams.
+ * A folder is only ever created because a reviewer asked for one by editing the path.
+ *
+ * A proposal still titled "proposals" is one nobody named — the agent left the scratchpad's
+ * own heading on it. Approving that would create `architecture/proposals.md`, a diagram
+ * called "proposals" sitting permanently among the approved design, which is exactly what
+ * `normaliseTarget` refuses when a reviewer types it. Refusing it here too keeps the two
+ * agreeing, and leaves the reviewer to name the thing they are about to approve.
+ */
+export const defaultTarget = (title: string): string => {
+  // A heading can be a path: `ride-hailing/matching` is a diagram one level inside
+  // `ride-hailing`, and lands in the folder of that name. Each part is made filename-safe on
+  // its own, so the slashes survive as folders.
+  const parts = title.split('/').map((t) => t.trim()).filter(Boolean).map(slug);
+  if (!parts.length || (parts.length === 1 && parts[0] === 'proposals')) return 'architecture.md';
+  return `${parts.join('/')}.md`;
+};
+
+/**
+ * Which level of the design a diagram is: 1 for the overview, 2 for a subsystem inside it, 3 for a
+ * part of that. It is just how deep the file sits, so the folder tree and the levels can never
+ * disagree about where a diagram belongs.
+ */
+export const levelOfTarget = (target: string): number =>
+  target.replace(/\\/g, '/').replace(/\.md$/i, '').split('/').filter(Boolean).length;
 
 /**
  * Where a diagram's hand-placed positions live, as a path under `.doppel/layout/`.

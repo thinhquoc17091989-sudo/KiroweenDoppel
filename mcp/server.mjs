@@ -25,6 +25,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
+import { LIMITS, needsSplit, reviewability } from '../dist-node/core/limits.js';
+import { defaultTarget, levelOfTarget } from '../dist-node/core/paths.js';
+import { splitProposals } from '../dist-node/core/proposals.js';
 
 // The project root. Kiro launches the server with cwd set to the workspace; DOPPEL_ROOT
 // overrides that for anyone running it from somewhere else.
@@ -133,6 +136,57 @@ server.registerTool(
       const req = e.req.length ? e.req.join(' ') : 'no requirement tagged';
       lines.push(`  - ${e.id} (${e.name}) [${req}] — ${e.state}; code ${e.codePath ?? 'none'}, test ${e.testPath ?? 'none'}`);
     }
+    return text(lines.join('\n'));
+  },
+);
+
+server.registerTool(
+  'check_diagrams',
+  {
+    title: 'Check that each diagram is small enough to review',
+    description:
+      'Check every diagram you have proposed (proposals.md) and every approved one (architecture/) ' +
+      'against the size limits, and say which must be split. Call this after writing or changing ' +
+      'a proposal and BEFORE you tell the user it is ready: a diagram that is too big to follow ' +
+      'cannot be reviewed, so it has to be split into levels first.',
+    inputSchema: {},
+  },
+  async () => {
+    const proposed = existsSync(join(ROOT, 'proposals.md'))
+      ? splitProposals(readFileSync(join(ROOT, 'proposals.md'), 'utf8')).map((d) => ({
+          where: 'proposed', target: defaultTarget(d.title).replace(/\.md$/, ''), model: parseArch(d.text),
+        }))
+      : [];
+    const approved = readArchitectureFiles(join(ROOT, 'architecture'))
+      .filter((f) => !/\.(state|seq|activity)\.md$/i.test(f.name))
+      .map((f) => ({ where: 'approved', target: f.name.replace(/\.md$/, ''), model: parseArch(f.text) }));
+
+    // a proposal for a diagram that already exists replaces it in this listing, not duplicates it
+    const proposedTargets = new Set(proposed.map((d) => d.target));
+    const diagrams = [...proposed, ...approved.filter((d) => !proposedTargets.has(d.target))];
+    if (!diagrams.length) return text('No diagrams yet: nothing to check.');
+
+    const known = new Set(diagrams.map((d) => d.target));
+    const lines = [];
+    let mustSplit = 0;
+    for (const d of diagrams.sort((a, b) => a.target.localeCompare(b.target))) {
+      const r = reviewability(d.model, levelOfTarget(d.target), known);
+      const bad = needsSplit(r);
+      if (bad) mustSplit++;
+      lines.push(
+        `${bad ? 'SPLIT' : '  ok '}  ${d.target} (level ${r.level}, ${d.where}): ${r.blocks} blocks, ` +
+        `${r.links} links, ${r.subsystems} subsystems, ${r.crossings} crossings`,
+      );
+      for (const i of r.issues) lines.push(`        ${i.verdict === 'split' ? 'must fix' : 'note'}: ${i.message}`);
+    }
+    lines.push('');
+    lines.push(
+      `Limits: ${LIMITS.blocks} blocks per diagram (${LIMITS.overviewBlocks} on an overview whose blocks open into ` +
+      `other diagrams), ${LIMITS.subsystems} framed subsystems, ${LIMITS.crossings} crossings, ${LIMITS.levels} levels at most.`,
+    );
+    lines.push(mustSplit
+      ? `${mustSplit} diagram(s) must be split before this is ready for review.`
+      : 'Every diagram is small enough to review.');
     return text(lines.join('\n'));
   },
 );

@@ -17,7 +17,9 @@
  * Nothing is written twice, so the two cannot disagree. A node's identity is its key, which
  * is what the table joins on; `%% id:` overrides that when an id has to outlive a rename.
  */
-import type { Element, ElementKind, Group, Link, Model, Note, NoteSide, Status } from './model.ts';
+import type { Element, ElementKind, Group, Link, Model, Note, NoteSide, Requirement, Status } from './model.ts';
+import { bestMatch } from './match.ts';
+import { readEdgeChain } from './mermaid-edges.ts';
 
 /** Bracket style per kind. All six are real Mermaid node shapes, so the fence renders. */
 const SHAPE: Record<ElementKind, [string, string]> = {
@@ -40,9 +42,14 @@ const OPENERS: Array<[string, string, ElementKind]> = [
 ];
 
 const RE_FENCE = /```mermaid\s*([\s\S]*?)```/;
-const RE_META = /^%%\s*(id|status|desc|req)\s*:\s*(.*?)\s*$/;
-const RE_EDGE = /^([A-Za-z0-9_]+)\s*(?:\[[^\]]*\]|\([^)]*\)|>[^\]]*\])?\s*(-->|-\.->)\s*(?:\|([^|]*)\|\s*)?([A-Za-z0-9_]+)\s*(?:\[[^\]]*\]|\([^)]*\)|>[^\]]*\])?\s*$/;
+const RE_META = /^%%\s*(id|status|desc|req|detail)\s*:\s*(.*?)\s*$/;
 const RE_NOTE = /^%%\s*note\s+(right|left|top|bottom)\s+of\s+([A-Za-z0-9_]+)\s*:\s*(.*?)\s*$/;
+/**
+ * A key mermaid will actually accept. Anything else cannot be written back out as a node,
+ * so it can never become an element's alias however it reached us.
+ */
+const LEGAL_KEY = /^[A-Za-z0-9_]+$/;
+
 /** `subgraph Ordering [Ordering]` or just `subgraph Ordering`. */
 const RE_SUBGRAPH = /^subgraph\s+([A-Za-z0-9_]+)\s*(?:\[([^\]]*)\])?\s*$/;
 
@@ -72,6 +79,56 @@ function readNode(text: string): { key: string; label: string; kind: ElementKind
 }
 
 interface Row { req: string[]; desc: string; status: Status }
+
+/**
+ * The requirement statements, in either of the two shapes a design is written in.
+ *
+ * Kiro writes a prose list in a proposal — `- R1: A person pastes a long URL...` — because
+ * that is how anyone writes requirements. Doppel writes a table, because that is how it
+ * writes everything else and it survives a round trip unambiguously. Both are read, so the
+ * sentences a proposal arrives with are not lost the moment it is approved.
+ *
+ * The table wins where both exist: it is what this file last wrote, and prose further up
+ * may be the older draft the proposal was narrating.
+ */
+export function parseRequirementStatements(markdown: string): Requirement[] {
+  const found = new Map<string, string>();
+
+  // `- R1: text`, `* R2 — text`, `- R2.3 - text`. The id pattern is strict so an ordinary
+  // bulleted list in the prose above cannot be mistaken for a requirement.
+  // The separator is optional: Kiro writes `- R1: text`, `- R1 — text` and, as often, `- R1 text`.
+  for (const m of markdown.matchAll(/^\s*[-*]\s*(R-?\d+(?:\.\d+)*)(?:\s*[:—.)-]\s*|\s+)(.+?)\s*$/gim)) {
+    const id = m[1]!.toUpperCase().replace('-', '');
+    if (!found.has(id)) found.set(id, clean(m[2] ?? ''));
+  }
+
+  const lines = markdown.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const header = lines[i]!;
+    if (!header.trim().startsWith('|')) continue;
+    const cols = header.split('|').map((c) => c.trim().toLowerCase());
+    const iId = cols.findIndex((c) => /^requirements?$/.test(c));
+    // The element table also has a Requirements COLUMN; only a table led by it is this one.
+    if (iId < 0 || iId > 1 || !(lines[i + 1] ?? '').includes('---')) continue;
+    const iText = cols.findIndex((c) => /^(statement|text|description|detail)s?$/.test(c));
+    if (iText < 0) continue;
+
+    for (let j = i + 2; j < lines.length; j++) {
+      const line = lines[j]!;
+      if (!line.trim().startsWith('|')) break;
+      const cells = line.split('|').map((c) => c.trim().replace(/`/g, ''));
+      const id = clean(cells[iId] ?? '').toUpperCase();
+      if (!/^R-?\d+(\.\d+)*$/.test(id)) continue;
+      found.set(id.replace('-', ''), clean(cells[iText] ?? ''));
+    }
+    break;
+  }
+
+  return [...found]
+    .filter(([, text]) => text)
+    .map(([id, text]) => ({ id, text }))
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+}
 
 /** The attributes table, keyed by the node key the flowchart uses. */
 function parseTable(markdown: string): Map<string, Row> {
@@ -119,6 +176,7 @@ export function parse(markdown: string): Model {
   const openGroups: Group[] = [];
   const byKey = new Map<string, Element>();
   let pendingId: string | null = null;
+  let pendingDetail: string | null = null;
 
   const ensure = (key: string, label?: string, kind?: ElementKind): Element => {
     const found = byKey.get(key);
@@ -136,8 +194,10 @@ export function parse(markdown: string): Model {
       req: row?.req ?? [],
       desc: row?.desc ?? '',
       status: row?.status ?? 'proposed',
+      ...(pendingDetail ? { detail: pendingDetail } : {}),
     };
     pendingId = null;
+    pendingDetail = null;
     openGroups[openGroups.length - 1]?.members.push(e.id);
     byKey.set(key, e);
     elements.push(e);
@@ -157,6 +217,7 @@ export function parse(markdown: string): Model {
     if (meta) {
       // Only `id` has to survive to the next line; the rest live in the table.
       if (meta[1] === 'id') pendingId = clean(meta[2] ?? '') || null;
+      if (meta[1] === 'detail') pendingDetail = clean(meta[2] ?? '').replace(/\.md$/i, '') || null;
       continue;
     }
     const sub = RE_SUBGRAPH.exec(line);
@@ -169,34 +230,64 @@ export function parse(markdown: string): Model {
     if (/^end$/i.test(line)) { openGroups.pop(); continue; }
     if (/^(flowchart|graph|classDef|class |style |%%)/.test(line)) continue;
 
-    const edge = RE_EDGE.exec(line);
-    if (edge) {
-      const [, from, arrow, label, to] = edge;
-      const a = ensure(from!, ...declaredIn(line, from!));
-      const b = ensure(to!, ...declaredIn(line, to!));
-      links.push({ from: a.id, to: b.id, label: clean(label ?? ''), proposed: arrow === '-.->' });
+    const chain = readEdgeChain(line);
+    if (chain) {
+      // A line can carry several links (a chain, or a fan), and either end may declare its own
+      // shape and label inline. Each end is read for what it declares before it is linked.
+      const end = (tok: { key: string; text: string }) => {
+        const n = readNode(tok.text);
+        return ensure(tok.key, n && n.label !== n.key ? n.label : undefined, n?.kind);
+      };
+      for (const e of chain) {
+        const a = end(e.from);
+        const b = end(e.to);
+        links.push({ from: a.id, to: b.id, label: clean(e.label), proposed: e.dashed });
+      }
       continue;
     }
     const node = readNode(line);
     if (node) ensure(node.key, node.label, node.kind);
   }
 
-  // An element the table names but the diagram never drew is still part of the design.
+  /**
+   * Rows the diagram did not draw.
+   *
+   * There are two very different reasons a row has no node, and treating them the same
+   * corrupted real files. A row keyed `Reporting` is an element the author listed and
+   * forgot to draw: keeping it is right. A row keyed `src/shorten-api.ts` is the SAME
+   * element named the way the code names it — and adopting that as a mermaid key produced
+   * `src/shorten-api.ts[src/shorten-api.ts]`, which is not valid mermaid, so the approved
+   * file rendered nowhere. Worse, the real element kept the blank description while its
+   * responsibility sat on a phantom twin.
+   *
+   * So: a legal key is kept as an element. Anything else is taken as another name for an
+   * element already drawn, and its responsibility is moved onto that element rather than
+   * dropped. A row that matches nothing and cannot be a key is prose in a table, and is
+   * left alone — inventing an element from it is what caused the damage.
+   */
   for (const [key, row] of table) {
     if (byKey.has(key)) continue;
-    byKey.set(key, { id: idFromKey(key), kind: 'component', name: key, alias: key, req: row.req, desc: row.desc, status: row.status });
-    elements.push(byKey.get(key)!);
+
+    if (LEGAL_KEY.test(key)) {
+      byKey.set(key, { id: idFromKey(key), kind: 'component', name: key, alias: key, req: row.req, desc: row.desc, status: row.status });
+      elements.push(byKey.get(key)!);
+      continue;
+    }
+
+    const owner = bestMatch(key, elements, (e) => [e.alias, e.name]);
+    if (!owner) continue;
+    // The diagram is the authority on what exists; the table only adds what it knows.
+    if (!owner.desc) owner.desc = row.desc;
+    if (!owner.req.length) owner.req = row.req;
+    if (row.status !== 'proposed') owner.status = row.status;
   }
 
-  return { title: clean(titleLine?.[1] ?? 'architecture'), elements, links, notes, groups: groups.filter((g) => g.members.length) };
-}
-
-/** Pulls a node's label and kind out of an edge line, where both ends may be declared. */
-function declaredIn(line: string, key: string): [string?, ElementKind?] {
-  const at = line.indexOf(key);
-  if (at < 0) return [];
-  const node = readNode(line.slice(at));
-  return node && node.label !== node.key ? [node.label, node.kind] : [undefined, node?.kind];
+  return {
+    title: clean(titleLine?.[1] ?? 'architecture'),
+    elements, links, notes,
+    groups: groups.filter((g) => g.members.length),
+    requirements: parseRequirementStatements(markdown),
+  };
 }
 
 const cell = (s: string) => s.replace(/\|/g, '\\|');
@@ -214,6 +305,7 @@ export function print(m: Model): string {
     // The id only needs writing when it is not what the key would produce, which keeps the
     // common case free of noise and still lets an id outlive a rename.
     if (e.id !== idFromKey(e.alias)) out.push(`${indent}%% id: ${e.id}`);
+    if (e.detail) out.push(`${indent}%% detail: ${e.detail}`);
     const [open, close] = SHAPE[e.kind];
     out.push(`${indent}${e.alias}${open}${e.name}${close}`);
   };
@@ -253,5 +345,14 @@ export function print(m: Model): string {
     out.push(`| ${cell(e.alias)} | ${cell(e.desc)} | ${cell(e.req.join(' '))} | ${e.status} |`);
   }
   out.push('');
+
+  // The sentences behind the ids. Written as a table rather than left as the prose they
+  // arrived in, so reading this file back gives exactly what was written — and so an
+  // approved architecture still says what it is FOR, not only which codes it answers to.
+  if (m.requirements.length) {
+    out.push('| Requirement | Statement |', '|---|---|');
+    for (const r of m.requirements) out.push(`| ${cell(r.id)} | ${cell(r.text)} |`);
+    out.push('');
+  }
   return out.join('\n');
 }

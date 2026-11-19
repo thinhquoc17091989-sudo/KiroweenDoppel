@@ -59,3 +59,42 @@ export function rankByLongestPath(ids: string[], edges: ReadonlyArray<{ from: st
   }
   return rank;
 }
+
+/**
+ * Pulls a node with nothing feeding it down to just before the first thing it feeds.
+ *
+ * Longest-path ranking puts every source in column 0, because that is what "longest path
+ * from a source" means when you ARE the source. On a real diagram that strands an entry
+ * point far to the left of the only thing it talks to: a redirect endpoint whose single
+ * edge goes to the store three columns away is drawn beside the unrelated form, with a long
+ * line crossing everything in between. Stock Mermaid does not do this, because dagre ranks
+ * by minimising total edge length rather than by longest path — and on that diagram stock
+ * Mermaid read better, which is the only test that matters.
+ *
+ * This is the cheap part of that idea: only sources move, and only forward, so no edge can
+ * be reversed and nothing that longest-path pinned for a reason is disturbed. A source is
+ * never anyone's successor, so one pass settles it.
+ */
+export function tightenSources(
+  rank: Map<string, number>,
+  ids: string[],
+  edges: ReadonlyArray<{ from: string; to: string }>,
+): Map<string, number> {
+  const outgoing = new Map<string, string[]>(ids.map((id) => [id, []]));
+  const hasIncoming = new Set<string>();
+  for (const e of edges) {
+    if (e.from === e.to) continue;
+    if (!outgoing.has(e.from) || !outgoing.has(e.to)) continue;
+    outgoing.get(e.from)!.push(e.to);
+    hasIncoming.add(e.to);
+  }
+
+  for (const id of ids) {
+    if (hasIncoming.has(id)) continue;
+    const successors = outgoing.get(id)!;
+    if (!successors.length) continue; // an island: leave it where it is
+    const earliest = Math.min(...successors.map((s) => rank.get(s) ?? 0));
+    if (earliest - 1 > (rank.get(id) ?? 0)) rank.set(id, earliest - 1);
+  }
+  return rank;
+}

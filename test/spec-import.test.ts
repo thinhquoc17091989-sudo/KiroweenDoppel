@@ -248,3 +248,18 @@ describe('the author states the kind with the bracket they choose', () => {
     expect(modelFromDesign(md).elements.find((e) => e.id === 'weather')!.name).toBe('Weather service');
   });
 });
+
+describe('a design that draws its flow as chains', () => {
+  // The same fault as in the architecture parser, found the same way: a design written as
+  // `A --> B --> C` lost every link but the first on each line.
+  it('keeps every link of a chain', () => {
+    const md = [
+      '# Design', '', '## Architecture', '', '```mermaid', 'flowchart LR',
+      '  Form[/Sign up/] --> Api[Accounts] --> Db[(User store)]', '```', '',
+      '| Module | Responsibility |', '|---|---|',
+      '| Accounts | Creates and checks accounts |', '',
+    ].join('\n');
+    const m = modelFromDesign(md);
+    expect(m.links.map((l) => `${l.from}>${l.to}`)).toEqual(['form>api', 'api>db']);
+  });
+});

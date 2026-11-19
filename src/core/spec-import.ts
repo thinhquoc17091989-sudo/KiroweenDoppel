@@ -17,6 +17,9 @@
  */
 import type { Element, ElementKind, Model, Link } from './model.ts';
 import { aliasOf } from './mermaid-dsl.ts';
+import { parseRequirementStatements } from './mermaid.ts';
+import { readEdgeChain } from './mermaid-edges.ts';
+import { matchScore, tokens } from './match.ts';
 
 /** A node as Mermaid declares it, before anything is known about its meaning. */
 /** A node as Mermaid declares it. The bracket style is the author's own statement of what
@@ -35,8 +38,7 @@ const SHAPE_OF: Record<string, NodeShape> = {
 };
 
 const RE_FENCE = /```mermaid\s*([\s\S]*?)```/g;
-// Edges carry an optional `|label|`: `A -->|yes| B`, and Mermaid also writes `A -- text --> B`.
-const RE_EDGE = /^\s*([A-Za-z0-9_]+)\s*(?:\[[^\]]*\]|\([^)]*\))?\s*-->\s*(?:\|([^|]*)\|\s*)?([A-Za-z0-9_]+)\s*(?:\[[^\]]*\]|\([^)]*\))?\s*$/;
+// Links are read by readEdgeChain (chains, fans, labels); here only nodes are declared.
 // A node is declared the first time it is written with a label, often inline in an edge.
 // Longest opener first, or `[[` would be read as `[` and an external system would
 // silently become an ordinary box.
@@ -71,38 +73,6 @@ function uniqueAlias(name: string, taken: Set<string>): string {
   for (let n = 2; taken.has(alias); n++) alias = `${base}${n}`;
   taken.add(alias);
   return alias;
-}
-
-/** Words that carry no identity, so they never decide whether two names mean the same. */
-const NOISE = new Set(['and', 'or', 'the', 'of', 'a', 'an', 'pure', 'js', 'ts', 'mjs', 'module']);
-
-/** Splits a name into comparable words, through camelCase as well as punctuation. */
-function tokens(s: string): string[] {
-  return s
-    .replace(/\.[a-z0-9]+$/i, '')
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((t) => t && !NOISE.has(t));
-}
-
-/** "schedule" and "scheduler" are the same word for this purpose; "quiz" and "queue" are not. */
-const sameWord = (a: string, b: string) =>
-  a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-
-/**
- * How well a table row names the same thing as a diagram node.
- *
- * Every word of the module name must appear in the node, which is what stops `quiz-builder`
- * attaching itself to `Session queue builder` on the strength of one shared word. The score
- * is the node's specificity, so the closest node wins when several could take the row.
- */
-function matchScore(rowName: string, node: FlowNode): number {
-  const want = tokens(rowName);
-  if (!want.length) return 0;
-  const have = [...tokens(node.key), ...tokens(node.label)];
-  if (!want.every((w) => have.some((h) => sameWord(w, h)))) return 0;
-  return 100 - Math.abs(have.length - want.length); // fewer spare words means a tighter fit
 }
 
 /** A readable, stable id: the Mermaid key, kebab-cased. */
@@ -144,12 +114,11 @@ export function parseMermaid(markdown: string): { nodes: FlowNode[]; edges: Link
         // First mention decides the owner, so an edge drawn later cannot steal a member.
         open[open.length - 1]?.members.push(key);
       }
-      const e = RE_EDGE.exec(line);
-      if (e) {
-        const [, from, label, to] = e;
-        if (!nodes.has(from!)) nodes.set(from!, { key: from!, label: from!, shape: 'box' });
-        if (!nodes.has(to!)) nodes.set(to!, { key: to!, label: to!, shape: 'box' });
-        edges.push({ from: idFor(from!), to: idFor(to!), label: clean(label ?? ''), proposed: true });
+      for (const e of readEdgeChain(line) ?? []) {
+        for (const key of [e.from.key, e.to.key]) {
+          if (!nodes.has(key)) nodes.set(key, { key, label: key, shape: 'box' });
+        }
+        edges.push({ from: idFor(e.from.key), to: idFor(e.to.key), label: clean(e.label), proposed: true });
       }
     }
   }
@@ -274,7 +243,7 @@ export function modelFromDesign(markdown: string, title = 'proposals'): Model {
     let best: FlowNode | undefined;
     let bestScore = 0;
     for (const n of nodes) {
-      const score = matchScore(r.module, n);
+      const score = matchScore(r.module, [n.key, n.label]);
       if (score > bestScore) { bestScore = score; best = n; }
     }
     if (!best) { unmatched.push(r); continue; }
@@ -316,10 +285,15 @@ export function modelFromDesign(markdown: string, title = 'proposals'): Model {
     });
   }
 
+  // A design states its requirements in prose above the diagram. Keeping those sentences
+  // is the difference between an approved architecture that says what it is FOR and one
+  // that only carries ids.
+  const requirements = parseRequirementStatements(markdown);
   const ids = new Set(elements.map((e) => e.id));
   return {
     title,
     elements,
+    requirements,
     links: edges.filter((l) => ids.has(l.from) && ids.has(l.to)),
     notes: [],
     // A row the diagram never drew joins no subsystem, which is honest: the design did not

@@ -1,0 +1,304 @@
+/**
+ * What a diagram looks like once it has been laid out: every box, pill, frame, line and label,
+ * in diagram coordinates. Nothing here touches the DOM.
+ *
+ * Two engines produce this — Doppel's own (below) and ELK (elk.ts) — and the renderer draws
+ * whichever one it is given. Keeping the drawing separate from the drawing CODE is what lets
+ * Doppel lay a diagram out several ways, measure each, and draw the best (auto.ts): a layout
+ * that can only be judged by looking at the screen cannot be chosen automatically.
+ */
+import type { Link, Model } from './model.ts';
+import { bundled, buses } from './bus.ts';
+import { flowOf, nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
+import { labelBox, placeLabels, type LabelAsk, type LabelSpot } from './labels.ts';
+import { elementOfPill, placePorts, pillOf, withoutPorts } from './ports.ts';
+import { elbowRoute, freeRoute, planChannels, toCurve, toPath, type Point, type Rect, type RouteStyle } from './route.ts';
+
+export type Engine = 'doppel' | 'elk';
+
+export interface Pill { key: string; id: string; box: Rect }
+export interface FrameShape { key: string; title: string; box: Rect; context: boolean }
+
+/** One drawn line. It can stand for more than one link: a call and its answer, merged. */
+export interface LineShape {
+  key: string;
+  /** Indices into `m.links` this line draws. */
+  links: number[];
+  /** Box keys: an element id, or a pill key for a port. */
+  from: string;
+  to: string;
+  d: string;
+  /** The route as points, for measuring: a polyline, or a curve's control points. */
+  points: Point[];
+  curve: boolean;
+  /** Arrowheads at both ends: one line for traffic both ways. */
+  both: boolean;
+  proposed: boolean;
+  /** Leaves the subsystem for a port. */
+  port: boolean;
+  /** Label text, one entry per line of text. Empty for an unlabelled link. */
+  labels: string[];
+  /** Where the first label line is anchored; further lines stack below it. */
+  labelAt?: LabelSpot;
+}
+
+export interface BusShape {
+  key: string;
+  proposed: boolean;
+  trunk: [Point, Point];
+  stem: [Point, Point];
+  /** True when the links arrive at the hub, so the arrowhead goes on the stem. */
+  stemIn: boolean;
+  stubs: [Point, Point][];
+  joints: Point[];
+}
+
+export interface Geometry {
+  engine: Engine;
+  /** How it was laid out, in words, for the reviewer: "ELK, top-down". */
+  setting: string;
+  flow: Flow;
+  /** The subsystem's own blocks, by element id. */
+  boxes: Map<string, Rect>;
+  pills: Pill[];
+  frames: FrameShape[];
+  lines: LineShape[];
+  buses: BusShape[];
+}
+
+export interface GeometryOptions {
+  /** Blocks drawn as context pills (ports.ts). */
+  ports: ReadonlySet<string>;
+  /** The subsystem's name, for the frame round it when there are ports. */
+  title?: string;
+  style: RouteStyle;
+  /** Merge lines: fans become buses, and a call and its answer become one two-way line. */
+  merge: boolean;
+  /** A port line's label shows only while one of its ends is selected. */
+  selected?: string | null;
+}
+
+/** Room a label line takes, for engines that reserve space for labels while laying out. */
+export const LABEL_LINE = 14;
+
+// ------------------------------------------------------------------ what to draw
+
+/** One relationship to draw: a link, or several between the same two boxes, merged. */
+export interface Rel {
+  key: string;
+  links: number[];
+  from: string;
+  to: string;
+  both: boolean;
+  proposed: boolean;
+  port: boolean;
+  labels: string[];
+}
+
+/** The box key a link uses at each end: the element itself, or the pill for its role. */
+function endsOf(l: Link, ports: ReadonlySet<string>, pillKeys: ReadonlySet<string>): [string, string] {
+  const from = ports.has(l.from) ? pillOf(pillKeys, l.from, 'in') : l.from;
+  const to = ports.has(l.to) && !ports.has(l.from) ? pillOf(pillKeys, l.to, 'out') : l.to;
+  return [from, to];
+}
+
+/** Which pill keys a diagram has, by the same rule placePorts uses. */
+export function pillKeysOf(m: Model, ports: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>();
+  for (const id of ports) {
+    const sends = m.links.some((l) => l.from === id && !ports.has(l.to));
+    const receives = m.links.some((l) => l.to === id && !ports.has(l.from));
+    if (sends && receives) { out.add(`${id}@in`); out.add(`${id}@out`); } else out.add(id);
+  }
+  return out;
+}
+
+/**
+ * The lines a diagram needs, before anything is placed.
+ *
+ * With merging on, two or more links between the same two boxes become one line: a call and
+ * its answer become a two-headed line labelled "→ call" and "← answer". Drawn as two lines
+ * they ran side by side all the way, and the reader had to work out that they were a pair.
+ * A pair of mixed status is not merged, since one line cannot be both proposed and approved.
+ */
+export function relationships(m: Model, ports: ReadonlySet<string>, merge: boolean, skip: ReadonlySet<number> = new Set()): Rel[] {
+  const pillKeys = pillKeysOf(m, ports);
+  const single = (l: Link, i: number): Rel => {
+    const [from, to] = endsOf(l, ports, pillKeys);
+    return { key: String(i), links: [i], from, to, both: false, proposed: l.proposed, port: ports.has(l.from) || ports.has(l.to), labels: l.label ? [l.label] : [] };
+  };
+  const idx = m.links.map((l, i) => ({ l, i })).filter(({ i }) => !skip.has(i));
+  if (!merge) return idx.map(({ l, i }) => single(l, i));
+
+  const groups = new Map<string, { l: Link; i: number }[]>();
+  const order: string[] = [];
+  for (const x of idx) {
+    if (x.l.from === x.l.to) { groups.set(`self:${x.i}`, [x]); order.push(`self:${x.i}`); continue; }
+    const [a, b] = endsOf(x.l, ports, pillKeys);
+    const k = `${[a, b].sort().join('|')}|${x.l.proposed ? 'p' : 'a'}`;
+    if (!groups.has(k)) { groups.set(k, []); order.push(k); }
+    groups.get(k)!.push(x);
+  }
+  return order.map((k) => {
+    const g = groups.get(k)!;
+    if (g.length === 1) return single(g[0]!.l, g[0]!.i);
+    const first = single(g[0]!.l, g[0]!.i);
+    const forward = g.filter(({ l }) => endsOf(l, ports, pillKeys)[0] === first.from);
+    const back = g.filter((x) => !forward.includes(x));
+    const two = back.length > 0;
+    const say = (xs: typeof g, arrow: string) => xs.filter(({ l }) => l.label).map(({ l }) => (two ? `${arrow} ${l.label}` : l.label));
+    return {
+      ...first,
+      key: `r:${g.map(({ i }) => i).join(',')}`,
+      links: g.map(({ i }) => i),
+      both: two,
+      port: g.some(({ l }) => ports.has(l.from) || ports.has(l.to)),
+      labels: [...say(forward, '→'), ...say(back, '←')],
+    };
+  });
+}
+
+/** The widest label line and how many lines: what a label needs room for. */
+export const labelSize = (labels: string[]) => ({
+  text: labels.reduce((a, b) => (b.length > a.length ? b : a), ''),
+  lines: labels.length,
+});
+
+/** Whether a line's label is shown: always, except a port line's, which waits for a selection. */
+export const labelShown = (line: { port: boolean; links: number[]; labels: string[] }, m: Model, selected?: string | null): boolean =>
+  line.labels.length > 0 && (!line.port || (!!selected && line.links.some((i) => m.links[i]?.from === selected || m.links[i]?.to === selected)));
+
+// ------------------------------------------------------------------ Doppel's own engine
+
+const FRAME_PAD = 18;
+const FRAME_TITLE = 22;
+
+/**
+ * The drawing Doppel's own engine makes from a layout: the layered positions it was given,
+ * ports round a frame, subsystem frames round their members, buses, elbow or curved routes
+ * on planned channels, and labels placed clear of each other.
+ */
+export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Geometry {
+  const ports = o.ports;
+  const inner = withoutPorts(m, ports);
+  // A saved position for a block that is now a port belongs to a drawing that no longer exists.
+  const innerLayout: Layout = ports.size ? Object.fromEntries(Object.entries(layout).filter(([id]) => !ports.has(id))) : layout;
+  const H = nodeHeight(inner);
+  const flow = flowOf(inner, innerLayout);
+
+  const boxes = new Map<string, Rect>();
+  for (const e of inner.elements) {
+    const p = innerLayout[e.id];
+    if (p) boxes.set(e.id, { x: p.x, y: p.y, w: nodeWidth(e.name), h: H });
+  }
+  const placed = placePorts(m, innerLayout, ports, flow);
+  const pills: Pill[] = placed ? [...placed.boxes].map(([key, box]) => ({ key, id: elementOfPill(key), box })) : [];
+  const boxOf = (key: string): Rect | undefined => boxes.get(key) ?? pills.find((p) => p.key === key)?.box;
+
+  const frames: FrameShape[] = [];
+  if (placed) frames.push({ key: '@context', title: o.title ?? '', box: placed.frame, context: true });
+  for (const g of m.groups) {
+    const bs = g.members.map((id) => boxes.get(id)).filter((b): b is Rect => !!b);
+    if (!bs.length) continue;
+    const x = Math.min(...bs.map((b) => b.x)) - FRAME_PAD;
+    const y = Math.min(...bs.map((b) => b.y)) - FRAME_PAD - FRAME_TITLE;
+    frames.push({ key: g.id, title: g.name, context: false, box: {
+      x, y, w: Math.max(...bs.map((b) => b.x + b.w)) + FRAME_PAD - x, h: Math.max(...bs.map((b) => b.y + b.h)) + FRAME_PAD - y,
+    } });
+  }
+
+  // ---- buses: a fan of plain links across one gap becomes a trunk with a stub per peer.
+  // The inner layout has no position for a port, so a link to one is never bundled.
+  const busList = o.merge ? buses(m, innerLayout, undefined, flow) : [];
+  const busShapes: BusShape[] = [];
+  const busLines: Point[][] = [];
+  busList.forEach((bus, n) => {
+    const hub = boxes.get(bus.hub);
+    const peers = bus.peers.map((id) => boxes.get(id)).filter((r): r is Rect => !!r);
+    if (!hub || peers.length !== bus.peers.length) return;
+    const td = flow === 'TD';
+    const start = (r: Rect) => (td ? r.y : r.x);
+    const size = (r: Rect) => (td ? r.h : r.w);
+    const mid = (r: Rect) => Math.round(td ? r.x + r.w / 2 : r.y + r.h / 2);
+    const P = (along: number, at: number): Point => (td ? { x: at, y: along } : { x: along, y: at });
+    const forwards = start(peers[0]!) > start(hub);
+    const hubEdge = forwards ? start(hub) + size(hub) : start(hub);
+    const peerEdge = forwards ? Math.min(...peers.map(start)) : Math.max(...peers.map((r) => start(r) + size(r)));
+    const trunk = Math.round((hubEdge + peerEdge) / 2);
+    const spread = [...peers.map(mid), mid(hub)];
+    const stemIn = bus.direction === 'in';
+    const shape: BusShape = {
+      key: `${bus.direction}:${bus.hub}:${n}`,
+      proposed: bus.proposed,
+      trunk: [P(trunk, Math.min(...spread)), P(trunk, Math.max(...spread))],
+      stem: stemIn ? [P(trunk, mid(hub)), P(hubEdge, mid(hub))] : [P(hubEdge, mid(hub)), P(trunk, mid(hub))],
+      stemIn,
+      stubs: peers.map((r) => {
+        const edge = forwards ? start(r) : start(r) + size(r);
+        return stemIn ? [P(edge, mid(r)), P(trunk, mid(r))] : [P(trunk, mid(r)), P(edge, mid(r))];
+      }),
+      joints: [P(trunk, mid(hub)), ...peers.map((r) => P(trunk, mid(r)))],
+    };
+    busShapes.push(shape);
+    busLines.push(shape.trunk, shape.stem, ...shape.stubs);
+  });
+
+  // ---- lines, in two passes: every route first, then every label, since a label can only be
+  // put somewhere clear once it is known where all the lines and other labels are.
+  const rels = relationships(m, ports, o.merge, bundled(busList))
+    .filter((r) => boxOf(r.from) && boxOf(r.to));
+  const routed = rels.filter((r) => r.from !== r.to);
+  const channels = o.style === 'elbow'
+    ? planChannels(routed.map((r) => ({ from: boxOf(r.from)!, to: boxOf(r.to)!, fromId: r.from, toId: r.to })), flow)
+    : [];
+  // Lines still sharing a pair of boxes (merging off, or mixed status) are drawn side by side.
+  const pairOf = (r: Rel) => [r.from, r.to].sort().join('|');
+  const pairs = new Map<string, Rel[]>();
+  for (const r of routed) pairs.set(pairOf(r), [...(pairs.get(pairOf(r)) ?? []), r]);
+  const sideBySide = (r: Rel, points: Point[]): Point[] => {
+    const group = pairs.get(pairOf(r)) ?? [];
+    if (group.length < 2 || points.length < 2) return points;
+    const shift = (group.indexOf(r) - (group.length - 1) / 2) * 12;
+    const across = Math.abs(points[0]!.y - points[1]!.y) < 0.5;
+    return points.map((p) => (across ? { x: p.x, y: p.y + shift } : { x: p.x + shift, y: p.y }));
+  };
+
+  const lines: LineShape[] = rels.map((r) => {
+    const a = boxOf(r.from)!, b = boxOf(r.to)!;
+    const base = { key: r.key, links: r.links, from: r.from, to: r.to, both: r.both, proposed: r.proposed, port: r.port, labels: r.labels };
+    if (r.from === r.to) {
+      const d = `M${a.x + a.w - 20},${a.y} C${a.x + a.w + 30},${a.y - 40} ${a.x + a.w + 50},${a.y + 20} ${a.x + a.w},${a.y + a.h / 2}`;
+      return { ...base, d, points: [{ x: a.x + a.w + 30, y: a.y - 24 }, { x: a.x + a.w + 50, y: a.y - 24 }], curve: false };
+    }
+    const obstacles = [...boxes.entries()].filter(([id]) => id !== r.from && id !== r.to).map(([, x]) => x)
+      .concat(pills.filter((p) => p.key !== r.from && p.key !== r.to).map((p) => p.box));
+    if (o.style === 'elbow') {
+      const points = sideBySide(r, elbowRoute(a, b, obstacles, flow, channels[routed.indexOf(r)]));
+      return { ...base, d: toPath(points), points, curve: false };
+    }
+    const fr = freeRoute(a, b, obstacles, flow);
+    const d = fr.points.length === 2 && fr.curved ? toCurve(fr.points[0]!, fr.points[1]!) : toPath(fr.points);
+    return { ...base, d, points: fr.points, curve: false };
+  });
+
+  const asks: LabelAsk[] = lines.flatMap((x, n) => (labelShown(x, m, o.selected)
+    ? [{ key: x.key, ...labelSize(x.labels), points: x.points, line: n }] : []));
+  const spots = placeLabels(asks, [...boxes.values(), ...pills.map((p) => p.box)], [...lines.map((x) => x.points), ...busLines]);
+  for (const x of lines) {
+    const s = spots.get(x.key);
+    if (s) x.labelAt = s;
+  }
+  return { engine: 'doppel', setting: flow === 'TD' ? 'Doppel, top-down' : 'Doppel, left to right', flow, boxes, pills, frames, lines, buses: busShapes };
+}
+
+/** Everything a geometry draws, for fitting it into the pane. */
+export function extentOfGeometry(g: Geometry): Rect | null {
+  const all: Rect[] = [...g.boxes.values(), ...g.pills.map((p) => p.box), ...g.frames.map((f) => f.box)];
+  for (const l of g.lines) {
+    if (l.labelAt && l.labels.length) all.push(labelBox(labelSize(l.labels).text, l.labelAt, l.labels.length));
+    if (l.from === l.to) { const b = g.boxes.get(l.from); if (b) all.push({ x: b.x + b.w, y: b.y - 40, w: 50, h: 40 }); }
+  }
+  if (!all.length) return null;
+  const x0 = Math.min(...all.map((b) => b.x)), y0 = Math.min(...all.map((b) => b.y));
+  return { x: x0, y: y0, w: Math.max(...all.map((b) => b.x + b.w)) - x0, h: Math.max(...all.map((b) => b.y + b.h)) - y0 };
+}

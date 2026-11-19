@@ -1,0 +1,147 @@
+/**
+ * Making the review window big.
+ *
+ * Edge cannot be told to open an app window full size when it is already running. A launch
+ * is handed to the running instance, which opens an ordinary-sized window and ignores
+ * `--start-maximized` and `--start-fullscreen` — both were tried against a real profile, and
+ * only a brand-new profile (its own process) honoured them. A new profile is the obvious way
+ * round that, and it is the wrong one: Edge signs every new profile in to the Windows work
+ * account by itself and answers with a "we are now syncing your browsing data" dialog, and
+ * turning off every sign-in feature it names did not stop that.
+ *
+ * So the window is opened in the person's own profile, and then asked to resize through
+ * Windows. A window is found by its title — the page's title is exactly "Doppel", while an
+ * ordinary browser window always carries a " - Microsoft Edge" suffix — which keeps this from
+ * ever touching the person's other windows.
+ *
+ * Windows only. Elsewhere the launch flags are all there is, and they do what they can.
+ *
+ * Kept free of anything from the IDE so it can be run and tested on its own.
+ */
+const { spawn } = require('child_process');
+
+/** The page's own title; app-mode windows show exactly this and nothing more. */
+const TITLE = 'Doppel';
+
+/** 'maximized' is safe to repeat. 'fullscreen' is guarded, because F11 is a toggle. */
+const MODES = ['maximized', 'fullscreen', 'normal'];
+
+/**
+ * The PowerShell that finds the window and resizes it.
+ *
+ * Fullscreen is the awkward one. F11 TOGGLES, and Edge restores whatever state a window was
+ * closed in, so pressing it on a window that already opened fullscreen would take it out.
+ * It is also delivered to whichever window has focus, which could be the IDE. So it is only
+ * sent when the window is not already covering the screen, and only once that window really
+ * is the one in front.
+ */
+function buildScript(mode) {
+  return `
+$mode = '${mode}'
+$title = '${TITLE}'
+Add-Type @"
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public class Doppel {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, out RECT r, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  public static List<IntPtr> Find(string title, uint[] pids) {
+    var found = new List<IntPtr>();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
+      if (sb.ToString() != title) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (Array.IndexOf(pids, pid) >= 0) found.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // Whether the window fills the screen apart from the taskbar. IsZoomed is not asked: Edge
+  // can open a window at exactly this size while Windows still says it is not maximized,
+  // and trusting IsZoomed made the loop keep "maximizing" a window that was already there.
+  public static bool FillsWorkArea(IntPtr h) {
+    RECT w; SystemParametersInfo(0x30, 0, out w, 0);
+    RECT r; GetWindowRect(h, out r);
+    return (r.R - r.L) >= (w.R - w.L) && (r.B - r.T) >= (w.B - w.T);
+  }
+  public static bool CoversScreen(IntPtr h) {
+    RECT r; GetWindowRect(h, out r);
+    return (r.R - r.L) >= GetSystemMetrics(0) && (r.B - r.T) >= GetSystemMetrics(1);
+  }
+}
+"@
+$deadline = (Get-Date).AddSeconds(20)
+$stable = 0
+$f11 = 0
+while ((Get-Date) -lt $deadline -and $stable -lt 3) {
+  $pids = [uint32[]]@(Get-Process msedge -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+  $wins = [Doppel]::Find($title, $pids)
+  if (-not $wins.Count) { $stable = 0; Start-Sleep -Milliseconds 300; continue }
+
+  # Edge applies the window state it saved last time a moment AFTER the window appears, and
+  # that overrides a resize sent too early. One message is therefore not enough: keep
+  # checking until the window really is in the state asked for, and stop once it has stayed
+  # there. Asking for maximized again is harmless; asking for fullscreen again is not, so
+  # that one is rationed.
+  $settled = $true
+  foreach ($h in $wins) {
+    if ($mode -eq 'maximized' -and -not [Doppel]::FillsWorkArea($h)) {
+      # WM_SYSCOMMAND / SC_MAXIMIZE
+      [void][Doppel]::PostMessage($h, 0x112, [IntPtr]0xF030, [IntPtr]::Zero)
+      $settled = $false
+    }
+    elseif ($mode -eq 'fullscreen' -and -not [Doppel]::CoversScreen($h)) {
+      $settled = $false
+      if ($f11 -lt 3) {
+        [void][Doppel]::SetForegroundWindow($h)
+        for ($i = 0; $i -lt 10 -and [Doppel]::GetForegroundWindow() -ne $h; $i++) { Start-Sleep -Milliseconds 150 }
+        # Only press F11 if this really is the window in front; otherwise it would go to
+        # whatever is, and the IDE has an F11 of its own.
+        if ([Doppel]::GetForegroundWindow() -eq $h) {
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.SendKeys]::SendWait('{F11}')
+          $f11++
+          Start-Sleep -Milliseconds 900
+        }
+      }
+    }
+  }
+  if ($settled) { $stable++ } else { $stable = 0 }
+  Start-Sleep -Milliseconds 500
+}
+`;
+}
+
+/** Resizes the review window once it appears. Fire and forget: it is a nicety, never a blocker. */
+function fitWindow(mode, log) {
+  if (process.platform !== 'win32' || !MODES.includes(mode) || mode === 'normal') return false;
+  try {
+    const encoded = Buffer.from(buildScript(mode), 'utf16le').toString('base64');
+    // NOT detached. A detached process on Windows gets no console at all, and PowerShell
+    // then fails without a word — the window just never resized, which looked like Edge
+    // ignoring the request. Attached but hidden works, and unref() still lets the IDE exit.
+    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+      stdio: 'ignore', windowsHide: true,
+    }).unref();
+    return true;
+  } catch (err) {
+    if (log) log(`window: could not resize (${err && err.message ? err.message : err})`);
+    return false;
+  }
+}
+
+module.exports = { fitWindow, buildScript, MODES, TITLE };

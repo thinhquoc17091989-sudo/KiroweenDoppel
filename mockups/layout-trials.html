@@ -1,0 +1,130 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Ten applications through Kiro</title><style>
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;--accent:#f26a1b;--accent-soft:#fff1e8;--good:#1f6f4a;--good-soft:#e9f5ee;--bad:#c23b3b;--bad-soft:#fdeeee;
+  --sans:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px;line-height:1.6}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 18px 56px}
+h1{font-size:19px;margin:0 0 4px}h2{font-size:14.5px;margin:30px 0 8px}
+.lede{color:var(--muted);max-width:840px;margin:0 0 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:10px 0}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{color:var(--muted);font-weight:600;font-size:11px}
+.grp{border-left:2px solid var(--line)}
+tr.over td:nth-child(2){color:var(--bad);font-weight:700}tr.edge td:nth-child(2){color:#a06a00;font-weight:700}tr.ok td:nth-child(2){color:var(--good);font-weight:700}
+td.good{color:var(--good);font-weight:600}td.bad{color:var(--bad);font-weight:600}
+.verdict{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.verdict .card h3{margin:0 0 5px;font-size:13px}
+.tag{display:inline-block;font-size:10.5px;border-radius:999px;padding:1px 9px;margin-right:6px;font-weight:600}
+.tag.g{background:var(--good-soft);color:var(--good)}.tag.r{background:var(--bad-soft);color:var(--bad)}.tag.n{background:var(--accent-soft);color:var(--accent)}
+ul{margin:6px 0 0;padding-left:18px}li{margin:4px 0}
+code{font:11.5px var(--mono);background:#efeee9;padding:1px 5px;border-radius:4px}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin:14px 0;color:var(--muted)}
+.note b{color:var(--text)}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:14px}.shots img{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
+.shots figcaption{color:var(--muted);font-size:12px;margin-top:5px}figure{margin:0}
+@media(max-width:980px){.verdict,.shots{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>Ten applications through Kiro: how the layout holds up</h1>
+<p class="lede">Nine different applications were each described in one paragraph and handed to the real Kiro CLI, with Doppel's steering and nothing else. The tenth is the meeting-room booking you ran in the IDE. Every diagram below is exactly what Kiro wrote. All nine CLI runs stopped at a proposal, headed it with the feature name, and wrote no code.</p>
+
+<h2>The measurements</h2>
+<div class="card"><table>
+<thead><tr><th rowspan="2">Application</th><th rowspan="2">Blocks</th><th rowspan="2">Links</th><th rowspan="2">Subsystems</th>
+<th colspan="3" class="grp">Lines that cross</th><th colspan="3" class="grp">Lines through another subsystem</th><th colspan="2" class="grp">Block on another's frame</th></tr>
+<tr><th class="grp">today</th><th>repair</th><th>swimlanes</th><th class="grp">today</th><th>repair</th><th>swimlanes</th><th class="grp">today</th><th>repair</th></tr></thead>
+<tbody><tr class="ok">
+  <td>smart plant watering</td><td>10</td><td>7</td><td>3</td>
+  <td>0</td><td class="">0</td><td class="">0</td>
+  <td>0</td><td class="">0</td><td class="bad">5</td>
+  <td>0</td><td class="">0</td>
+</tr><tr class="ok">
+  <td>recipe sharing site</td><td>11</td><td>15</td><td>4</td>
+  <td>5</td><td class="">5</td><td class="good">4</td>
+  <td>2</td><td class="">2</td><td class="bad">12</td>
+  <td>0</td><td class="">0</td>
+</tr><tr class="edge">
+  <td>retail data pipeline</td><td>13</td><td>14</td><td>4</td>
+  <td>0</td><td class="">0</td><td class="">0</td>
+  <td>0</td><td class="">0</td><td class="bad">2</td>
+  <td>0</td><td class="">0</td>
+</tr><tr class="edge">
+  <td>meeting room booking</td><td>13</td><td>18</td><td>3</td>
+  <td>7</td><td class="bad">9</td><td class="good">4</td>
+  <td>3</td><td class="good">2</td><td class="bad">7</td>
+  <td>1</td><td class="good">0</td>
+</tr><tr class="edge">
+  <td>team chat</td><td>14</td><td>19</td><td>5</td>
+  <td>20</td><td class="">20</td><td class="bad">21</td>
+  <td>11</td><td class="">11</td><td class="bad">20</td>
+  <td>0</td><td class="">0</td>
+</tr><tr class="edge">
+  <td>CI/CD service</td><td>14</td><td>20</td><td>5</td>
+  <td>26</td><td class="">26</td><td class="good">20</td>
+  <td>13</td><td class="">13</td><td class="bad">18</td>
+  <td>0</td><td class="">0</td>
+</tr><tr class="edge">
+  <td>shop checkout</td><td>15</td><td>15</td><td>3</td>
+  <td>0</td><td class="">0</td><td class="">0</td>
+  <td>1</td><td class="">1</td><td class="bad">4</td>
+  <td>0</td><td class="">0</td>
+</tr><tr class="over">
+  <td>ride hailing</td><td>18</td><td>29</td><td>3</td>
+  <td>49</td><td class="">49</td><td class="bad">53</td>
+  <td>7</td><td class="">7</td><td class="bad">16</td>
+  <td>0</td><td class="">0</td>
+</tr><tr class="over">
+  <td>telemedicine</td><td>20</td><td>25</td><td>5</td>
+  <td>29</td><td class="">29</td><td class="good">19</td>
+  <td>9</td><td class="">9</td><td class="bad">20</td>
+  <td>1</td><td class="good">0</td>
+</tr><tr class="over">
+  <td>online learning platform</td><td>22</td><td>40</td><td>5</td>
+  <td>106</td><td class="">106</td><td class="good">61</td>
+  <td>23</td><td class="">23</td><td class="bad">26</td>
+  <td>0</td><td class="">0</td>
+</tr></tbody>
+<tfoot><tr><th>All ten</th><th></th><th></th><th></th><th class="grp">242</th><th>244</th><th>182</th>
+<th class="grp">69</th><th>68</th><th>130</th>
+<th class="grp">2</th><th>0</th></tr></tfoot></table>
+<p style="color:var(--muted);margin:10px 0 0">Green means better than today, red worse. Block counts: <span class="tag g">12 or fewer</span><span class="tag n">13–15</span><span class="tag r">16 or more</span></p></div>
+
+<h2>What it says</h2>
+<div class="verdict">
+<div class="card"><h3><span class="tag g">1</span>Size predicts the trouble</h3><ul>
+<li>Up to 11 blocks: at most 5 crossings, whatever the layout.</li>
+<li>14 blocks or more, and branching: 20 to 106 crossings.</li>
+<li>Two designs stay clean past 12 because they are a straight line (pipeline, checkout). A branching design does not.</li></ul></div>
+<div class="card"><h3><span class="tag g">2</span>Repair in place fixes one bug</h3><ul>
+<li>It removed the block-on-a-frame overlap, which shows up in 2 of the 10.</li>
+<li>Nothing else improves: crossings total 244 against 242, and meeting rooms goes from 7 to 9 because shifting a block shifts its lines. It cannot make a tangled diagram readable.</li>
+<li>Still worth doing: it is a real defect and the fix is one line.</li></ul></div>
+<div class="card"><h3><span class="tag r">3</span>Swimlanes do not generalise</h3><ul>
+<li>I recommended them from one diagram. Across ten, they cut crossings on 5, including learning, telemed and cicd, and add them on 2 (chat, rides).</li>
+<li>They send lines through other subsystems' lanes more often <b>on all ten</b>: 130 in total against 69.</li>
+<li>I am withdrawing that recommendation.</li></ul></div>
+</div>
+
+<h2>What does work: splitting the design</h2>
+<div class="card">
+<p style="margin:0 0 8px">Kiro's ride-hailing design is 18 blocks and 49 crossings in one diagram. Split by hand the way the steering now says to (an overview, then one diagram per big subsystem), the same eighteen blocks become:</p>
+<table style="max-width:640px"><thead><tr><th>Diagram</th><th>Level</th><th>Blocks</th><th>Links</th><th>Crossings</th></tr></thead><tbody>
+<tr><td>ride-hailing</td><td>1</td><td>8</td><td>12</td><td class="good">0</td></tr>
+<tr><td>ride-hailing/trip-booking</td><td>2</td><td>8</td><td>8</td><td class="good">0</td></tr>
+<tr><td>ride-hailing/pricing-and-payments</td><td>2</td><td>6</td><td>5</td><td class="good">1</td></tr>
+<tr><td>One diagram, before</td><td>1</td><td>18</td><td>29</td><td class="bad">49</td></tr></tbody></table>
+<p style="color:var(--muted);margin:10px 0 0">That is a bigger gain than any layout change tried, and it is the thing you asked for. The remaining layout work is therefore small: the overlap fix, and checking how diagrams look once they are each within the limits.</p>
+</div>
+<div class="shots" style="margin-top:12px">
+<figure><img src="assets/levels-1-overview.png" alt=""><figcaption><b>Level 1.</b> The overview: eight blocks. “open ▸” on a subsystem block goes down a level.</figcaption></figure>
+<figure><img src="assets/levels-2-subsystem.png" alt=""><figcaption><b>Level 2.</b> One subsystem, with the way back up in the breadcrumb.</figcaption></figure>
+</div>
+
+<h2>Bugs these runs found in Doppel</h2>
+<div class="card"><ul>
+<li><b>Chained arrows were dropped.</b> Kiro drew checkout as <code>A --> B --> C</code>; Doppel read 4 of its 15 links and said nothing. Fixed, and the same fault in the spec-design importer.</li>
+<li><b>Requirements written without a colon</b> (<code>- R1 Rider requests…</code>) were not read. Kiro writes both forms. Fixed.</li>
+<li><b>Kiro often skips requirements even when told to.</b> 3 of 9 stated none. There is now a warning for it, but no way to force it.</li></ul></div>
+
+<div class="note"><b>Not yet proven.</b> The rules for when to split are in the steering, and a check tool lets Kiro measure its own diagrams. But I could not rerun the large prompts to see Kiro split on its own: partway through, the Kiro CLI's executable disappeared from this machine, so the one part of the experiment that tests the prompt is still open.</div>
+</div></body></html>

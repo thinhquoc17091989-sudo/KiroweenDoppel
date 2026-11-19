@@ -1,0 +1,187 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Layout B — swimlanes</title><style>
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;--accent:#f26a1b;--accent-soft:#fff1e8;
+  --good:#1f6f4a;--good-soft:#e9f5ee;--bad:#c23b3b;--bad-soft:#fdeeee;--paper:#f5f3ec;--grid:#e6e2d6;
+  --sans:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px;line-height:1.55}
+.wrap{max-width:1280px;margin:0 auto;padding:22px 18px 48px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:26px 0 8px}
+.lede{color:var(--muted);max-width:820px;margin:0 0 18px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.nav a{padding:5px 11px;border:1px solid var(--line);border-radius:999px;color:var(--muted);text-decoration:none;background:var(--panel);font-size:12px}
+.nav a.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.canvas{background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600;font-size:11.5px}
+tr.me td{background:var(--accent-soft);font-weight:600}
+.good{color:var(--good);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.cols .card h3{margin:0 0 6px;font-size:13px}
+.tag{display:inline-block;font-size:10.5px;border-radius:999px;padding:1px 8px;margin-right:6px}
+.tag.g{background:var(--good-soft);color:var(--good)}.tag.r{background:var(--bad-soft);color:var(--bad)}
+ul{margin:6px 0 0;padding-left:18px}li{margin:3px 0}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.shots figure{margin:0}.shots img{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;display:block}
+.shots figcaption{margin-top:6px;color:var(--muted);font-size:12px}
+code{font:11.5px var(--mono);background:#efeee9;padding:1px 5px;border-radius:4px}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin:14px 0;color:var(--muted)}
+.note b{color:var(--text)}
+@media(max-width:1000px){.cols,.shots{grid-template-columns:1fr}}
+</style></head><body><div class="wrap"><div class="nav"><a href="layout-review-current.html" class="">Today, as it looks</a><a href="layout-a-repair.html" class="">A · Repair in place</a><a href="layout-b-lanes.html" class="on">B · Swimlanes</a><a href="layout-c-engine.html" class="">C · Mermaid engine</a></div>
+<h1>B · Swimlanes, flowing down</h1>
+<p class="lede">Each subsystem is a lane of its own, and the flow runs down through all of them, like a swimlane diagram. A block can only be in one lane, so a frame can never contain a stranger, and links between subsystems cross lanes instead of running along them.</p>
+<div class="canvas"><svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 1803.8 814" width="100%" style="max-height:733px" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a4bd6"/></marker></defs>
+<rect x="48" y="48" width="438" height="754" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="60" y="65" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">FACILITIES ADMINISTRATION</text>
+<rect x="530" y="48" width="470.79999999999995" height="754" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="542" y="65" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">ROOM BOOKING</text>
+<rect x="1044.8" y="48" width="438" height="754" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="1056.8" y="65" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">CALENDAR AND REMINDERS</text>
+<rect x="1526.8" y="48" width="265" height="754" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="1538.8" y="65" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">OUTSIDE THE SYSTEM</text>
+<path d="M765.4000000000001,176 L765.4000000000001,187 Q765.4000000000001,194 765.4000000000001,201 L765.4000000000001,201 Q765.4000000000001,208 758.4000000000001,208 L657.2,208 Q650.2,208 650.2,215 L650.2,215 Q650.2,222 650.2,229 L650.2,240" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="707.8000000000001" y="203" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">search</text>
+<path d="M765.4000000000001,176 L765.4000000000001,187 Q765.4000000000001,194 765.4000000000001,201 L765.4000000000001,201 Q765.4000000000001,208 772.4000000000001,208 L873.5999999999999,208 Q880.5999999999999,208 880.5999999999999,215 L880.5999999999999,215 Q880.5999999999999,222 880.5999999999999,229 L880.5999999999999,240" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="823" y="203" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">book or cancel</text>
+<path d="M850.4000000000001,132 L861.4000000000001,132 Q868.4000000000001,132 875.4000000000001,132 L1519.8,132 Q1526.8,132 1526.8,139 L1526.8,284 L1526.8,284 L1544.8,284" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1526.8" y="203" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">sign in</text>
+<path d="M361,132 L376.92520549589284,80.68544895767866 Q379,74 386,74 L972.5999999999999,74 Q979.5999999999999,74 979.5999999999999,81 L979.5999999999999,219 Q979.5999999999999,226 986.5999999999999,226 L1519.8,226 Q1526.8,226 1528.874794504107,232.68544895767866 L1544.8,284" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="979.5999999999999" y="145" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">sign in</text>
+<path d="M650.2,328 L650.2,339 Q650.2,346 650.2,353 L650.2,505 Q650.2,512 657.2,512 L758.4000000000001,512 Q765.4000000000001,512 765.4000000000001,519 L765.4000000000001,671 Q765.4000000000001,678 765.4000000000001,685 L765.4000000000001,696" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="707.8000000000001" y="507" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">read free rooms</text>
+<path d="M880.5999999999999,328 L880.5999999999999,339 Q880.5999999999999,346 880.5999999999999,353 L880.5999999999999,505 Q880.5999999999999,512 873.5999999999999,512 L772.4000000000001,512 Q765.4000000000001,512 765.4000000000001,519 L765.4000000000001,671 Q765.4000000000001,678 765.4000000000001,685 L765.4000000000001,696" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="823" y="507" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">insert booking</text>
+<path d="M965.5999999999999,284 L976.5999999999999,284 Q983.5999999999999,284 990.5999999999999,284 L1045.8999999999999,284 Q1052.8999999999999,284 1052.8999999999999,291 L1052.8999999999999,371 Q1052.8999999999999,378 1059.8999999999999,378 L1255.8999999999999,378 Q1262.8999999999999,378 1264.974794504107,384.68544895767866 L1280.8999999999999,436" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1052.8999999999999" y="326" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">confirmation</text>
+<path d="M965.5999999999999,284 L976.5999999999999,284 Q983.5999999999999,284 990.5999999999999,284 L1009.2499999999999,284 Q1016.2499999999999,284 1016.2499999999999,291 L1016.2499999999999,429 Q1016.2499999999999,436 1023.2499999999999,436 L1041.8999999999999,436 Q1048.8999999999999,436 1055.8999999999999,436 L1066.8999999999999,436" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1016.2499999999999" y="355" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">booking changed</text>
+<path d="M1156.8,480 L1156.8,491 Q1156.8,498 1156.8,505 L1156.8,505 Q1156.8,512 1163.8,512 L1256.8,512 Q1263.8,512 1263.8,519 L1263.8,519 Q1263.8,526 1263.8,533 L1263.8,544" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<path d="M1357.8,588 L1368.8,588 Q1375.8,588 1382.8,588 L1459.05,588 Q1466.05,588 1466.05,595 L1466.05,733 Q1466.05,740 1473.05,740 L1549.3,740 Q1556.3,740 1563.3,740 L1574.3,740" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1466.05" y="659" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">create or update event</text>
+<path d="M1169.8,588 L1158.8,588 Q1151.8,588 1144.8,588 L1025.7,588 Q1018.7,588 1018.7,595 L1018.7,733 Q1018.7,740 1011.7,740 L892.6,740 Q885.6,740 878.6,740 L867.6,740" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1018.7" y="659" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">store Outlook event id</text>
+<path d="M1178,284 L1167,284 Q1160,284 1153,284 L1029.8,284 Q1022.8,284 1022.8,291 L1022.8,733 Q1022.8,740 1015.8,740 L892.6,740 Q885.6,740 878.6,740 L867.6,740" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1022.8" y="507" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">find meetings starting soon</text>
+<path d="M1263.8,328 L1263.8,339 Q1263.8,346 1263.8,353 L1263.8,353 Q1263.8,360 1270.8,360 L1363.8,360 Q1370.8,360 1370.8,367 L1370.8,367 Q1370.8,374 1370.8,381 L1370.8,392" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1317.3" y="355" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">reminder</text>
+<path d="M1370.8,480 L1370.8,491 Q1370.8,498 1370.8,505 L1370.8,581 Q1370.8,588 1377.8,588 L1652.3,588 Q1659.3,588 1659.3,595 L1659.3,671 Q1659.3,678 1659.3,685 L1659.3,696" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1515.05" y="583" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">send mail</text>
+<path d="M267,176 L267,187 Q267,194 267,201 L267,201 Q267,208 260,208 L167,208 Q160,208 160,215 L160,215 Q160,222 160,229 L160,240" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="213.5" y="203" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">add or close room</text>
+<path d="M245.8,284 L263.8,284 L263.8,284 L263.8,733 Q263.8,740 270.8,740 L638.2,740 Q645.2,740 652.2,740 L663.2,740" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="263.8" y="507" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">write room</text>
+<path d="M267,176 L267,187 Q267,194 267,201 L267,201 Q267,208 274,208 L367,208 Q374,208 374,215 L374,215 Q374,222 374,229 L374,240" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="320.5" y="203" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">view report</text>
+<path d="M374,328 L374,339 Q374,346 374,353 L374,505 Q374,512 381,512 L758.4000000000001,512 Q765.4000000000001,512 765.4000000000001,519 L765.4000000000001,671 Q765.4000000000001,678 765.4000000000001,685 L765.4000000000001,696" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="569.7" y="507" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">read bookings</text>
+<g><rect x="173" y="88" width="188" height="88" rx="8" fill="#fff8e8" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="0"/>
+<text x="182" y="103" font-size="8.5" fill="#8a8d98">«ui»</text>
+<text x="352" y="103" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R6 R7</text>
+<text x="267" y="124" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Facilities dashboard</text>
+<text x="267" y="142" font-size="9.5" text-anchor="middle" fill="#6c6f78">Shows room management and</text>
+<text x="267" y="154" font-size="9.5" text-anchor="middle" fill="#6c6f78">utilisation screens to…</text>
+</g>
+<g><rect x="74.2" y="240" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="83.2" y="255" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="236.8" y="255" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R6</text>
+<text x="160" y="276" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room admin service</text>
+<text x="160" y="294" font-size="9.5" text-anchor="middle" fill="#6c6f78">Adds rooms and closes rooms so</text>
+<text x="160" y="306" font-size="9.5" text-anchor="middle" fill="#6c6f78">that closed rooms are not…</text>
+</g>
+<g><rect x="288.2" y="240" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="297.2" y="255" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="450.79999999999995" y="255" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R7</text>
+<text x="374" y="276" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Utilisation report</text>
+<text x="374" y="294" font-size="9.5" text-anchor="middle" fill="#6c6f78">Calculates booked hours per</text>
+<text x="374" y="306" font-size="9.5" text-anchor="middle" fill="#6c6f78">room per week</text>
+</g>
+<g><rect x="680.4000000000001" y="88" width="170" height="88" rx="8" fill="#fff8e8" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="0"/>
+<text x="689.4000000000001" y="103" font-size="8.5" fill="#8a8d98">«ui»</text>
+<text x="841.4000000000001" y="103" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R1 R2</text>
+<text x="765.4000000000001" y="124" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Booking screens</text>
+<text x="765.4000000000001" y="142" font-size="9.5" text-anchor="middle" fill="#6c6f78">Shows the room search and</text>
+<text x="765.4000000000001" y="154" font-size="9.5" text-anchor="middle" fill="#6c6f78">booking screens to employees</text>
+</g>
+<g><rect x="565.2" y="240" width="170" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="574.2" y="255" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="726.2" y="255" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R1</text>
+<text x="650.2" y="276" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room search</text>
+<text x="650.2" y="294" font-size="9.5" text-anchor="middle" fill="#6c6f78">Lists rooms free for a given</text>
+<text x="650.2" y="306" font-size="9.5" text-anchor="middle" fill="#6c6f78">time and capacity, excluding…</text>
+</g>
+<g><rect x="795.5999999999999" y="240" width="170" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="804.5999999999999" y="255" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="956.5999999999999" y="255" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R2 R4</text>
+<text x="880.5999999999999" y="276" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Booking service</text>
+<text x="880.5999999999999" y="294" font-size="9.5" text-anchor="middle" fill="#6c6f78">Creates and cancels bookings</text>
+<text x="880.5999999999999" y="306" font-size="9.5" text-anchor="middle" fill="#6c6f78">and triggers confirmation and…</text>
+</g>
+<g><rect x="663.2" y="696" width="204.39999999999998" height="88" rx="8" fill="#eef5ff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="672.2" y="711" font-size="8.5" fill="#8a8d98">«store»</text>
+<text x="858.6" y="711" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R2 R6</text>
+<text x="765.4000000000001" y="732" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room and booking store</text>
+<text x="765.4000000000001" y="750" font-size="9.5" text-anchor="middle" fill="#6c6f78">Holds rooms and bookings and</text>
+<text x="765.4000000000001" y="762" font-size="9.5" text-anchor="middle" fill="#6c6f78">rejects any overlapping…</text>
+</g>
+<g><rect x="1066.8999999999999" y="392" width="179.79999999999998" height="88" rx="8" fill="#effaf3" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="1075.8999999999999" y="407" font-size="8.5" fill="#8a8d98">«queue»</text>
+<text x="1237.6999999999998" y="407" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3</text>
+<text x="1156.8" y="428" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Calendar sync queue</text>
+<text x="1156.8" y="446" font-size="9.5" text-anchor="middle" fill="#6c6f78">Buffers booking changes so</text>
+<text x="1156.8" y="458" font-size="9.5" text-anchor="middle" fill="#6c6f78">calendar sync can retry…</text>
+</g>
+<g><rect x="1280.8999999999999" y="392" width="179.79999999999998" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="1289.8999999999999" y="407" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="1451.6999999999998" y="407" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R4 R5</text>
+<text x="1370.8" y="428" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Notification sender</text>
+<text x="1370.8" y="446" font-size="9.5" text-anchor="middle" fill="#6c6f78">Builds and sends confirmation</text>
+<text x="1370.8" y="458" font-size="9.5" text-anchor="middle" fill="#6c6f78">and reminder emails</text>
+</g>
+<g><rect x="1169.8" y="544" width="188" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="1178.8" y="559" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="1348.8" y="559" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3</text>
+<text x="1263.8" y="580" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Calendar sync worker</text>
+<text x="1263.8" y="598" font-size="9.5" text-anchor="middle" fill="#6c6f78">Creates, updates and deletes</text>
+<text x="1263.8" y="610" font-size="9.5" text-anchor="middle" fill="#6c6f78">the Outlook event for each…</text>
+</g>
+<g><rect x="1178" y="240" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="1187" y="255" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="1340.6" y="255" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R5</text>
+<text x="1263.8" y="276" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Reminder scheduler</text>
+<text x="1263.8" y="294" font-size="9.5" text-anchor="middle" fill="#6c6f78">Finds meetings that start in</text>
+<text x="1263.8" y="306" font-size="9.5" text-anchor="middle" fill="#6c6f78">15 minutes and asks for a…</text>
+</g>
+<g><rect x="1544.8" y="240" width="228.99999999999997" height="88" rx="8" fill="#f7f7f7" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="2 3"/>
+<text x="1553.8" y="255" font-size="8.5" fill="#8a8d98">«external»</text>
+<text x="1764.8" y="255" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R8</text>
+<text x="1659.3" y="276" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Company identity provider</text>
+<text x="1659.3" y="294" font-size="9.5" text-anchor="middle" fill="#6c6f78">Signs employees and facilities</text>
+<text x="1659.3" y="306" font-size="9.5" text-anchor="middle" fill="#6c6f78">staff in and tells the app…</text>
+</g>
+<g><rect x="1574.3" y="696" width="170" height="88" rx="8" fill="#f7f7f7" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="2 3"/>
+<text x="1583.3" y="711" font-size="8.5" fill="#8a8d98">«external»</text>
+<text x="1735.3" y="711" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3 R4 R5</text>
+<text x="1659.3" y="732" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Microsoft Graph</text>
+<text x="1659.3" y="750" font-size="9.5" text-anchor="middle" fill="#6c6f78">Writes Outlook calendar events</text>
+<text x="1659.3" y="762" font-size="9.5" text-anchor="middle" fill="#6c6f78">and sends mail for the compan…</text>
+</g>
+</svg></div>
+<h2>Against the others</h2><div class="card"><table><thead><tr><th>Layout of the same 13 blocks</th><th>Crossings</th><th>Average link</th><th>Canvas</th><th>Text size at fit</th><th>Block inside another's frame</th></tr></thead><tbody><tr class=""><td>Today</td><td class="">7</td><td class="">625 px</td><td>1647 × 1018</td><td class="good">71%</td><td class="">1</td></tr><tr class=""><td>A · Repair in place</td><td class="">9</td><td class="">636 px</td><td>1647 × 1058</td><td class="good">71%</td><td class="good">0</td></tr><tr class="me"><td>B · Swimlanes, flowing down ◂ this page</td><td class="">4</td><td class="good">478 px</td><td>1792 × 802</td><td class="">65%</td><td class="good">0</td></tr><tr class=""><td>C · Mermaid engine, top-down</td><td class="good">1</td><td class="">531 px</td><td>991 × 2132</td><td class="">38%</td><td class="good">0</td></tr><tr class=""><td>C · Mermaid engine, left-right</td><td class="">2</td><td class="">778 px</td><td>3311 × 628</td><td class="">35%</td><td class="good">0</td></tr></tbody></table></div>
+<h2>What it is</h2>
+<div class="cols">
+<div class="card"><h3>What changes</h3><ul>
+<li>Replaces the horizontal bands with vertical lanes. Flow direction becomes top to bottom.</li>
+<li>Lane order is chosen so subsystems that talk to each other are next to each other.</li>
+<li>Unframed blocks (the two external systems here) go in a lane of their own, “Outside the system”, which also reads correctly as a diagram.</li></ul></div>
+<div class="card"><h3><span class="tag g">strength</span></h3><ul>
+<li><b>Best on every measure that matters:</b> 4 crossings against 7, and links 24% shorter.</li>
+<li>“Which subsystem owns this?” is answered by position, not by reading a frame.</li>
+<li>A new block cannot disturb the others: it joins a lane.</li></ul></div>
+<div class="card"><h3><span class="tag r">limit</span></h3><ul>
+<li>A bigger change: a new placement algorithm, replacing the band code. Tests on bands would be rewritten.</li>
+<li>Fits at 65%, slightly under today's 71%, because lanes are wider than strips are tall.</li>
+<li>A lane with many blocks at one level gets wide. Needs a cap and wrapping for large subsystems.</li></ul></div>
+</div>
+<div class="note"><b>How to read these.</b> The block positions are real: each layout was computed from the actual room-booking proposal (13 blocks, 18 links, 3 subsystems) and the links are drawn by Doppel's own router. What is not drawn: buses, and the in-app zoom and highlight. The numbers are measured the same way for every layout — crossings and link length between block centres, and "text size at fit" for a 1170 × 800 canvas (100% means the diagram fits at full size).</div></div></body></html>

@@ -41,7 +41,7 @@ function asProposals(m: Model): Model {
  *  element spanning files, a shared layout) is tracked as its own task (11b) for the real
  *  review page; this is only ever a read-only glance, so concatenation is enough here. */
 function mergeArchitecture(files: ApiFile[]): Model {
-  const merged: Model = { title: files.map((f) => f.name).join(' + ') || 'architecture', elements: [], links: [], notes: [], groups: [] };
+  const merged: Model = { title: files.map((f) => f.name).join(' + ') || 'architecture', elements: [], links: [], notes: [], groups: [], requirements: [] };
   for (const f of files) {
     const m = parse(f.text);
     merged.elements.push(...m.elements);

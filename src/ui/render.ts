@@ -15,9 +15,12 @@
  *    the set of keys has actually changed.
  */
 import type { Model } from '../core/model.ts';
-import { bundled, buses, type Bus } from '../core/bus.ts';
-import { NODE_H_DESC, NOTE_GAP, nodeHeight, noteWidth, nodeWidth, type Layout, type Pos } from '../core/layout.ts';
-import { elbowRoute, freeRoute, toCurve, toPath, type Rect, type RouteStyle } from '../core/route.ts';
+import { MAX_SCALE, MIN_VIEW, VIEW_MARGIN } from '../core/fit.ts';
+import { NODE_H_DESC, NOTE_GAP, nodeWidth, noteWidth, type Layout, type Pos } from '../core/layout.ts';
+import { doppelGeometry, extentOfGeometry, labelShown, type Geometry } from '../core/geometry.ts';
+import { LINE_STEP } from '../core/labels.ts';
+import { withoutPorts } from '../core/ports.ts';
+import type { Point, Rect, RouteStyle } from '../core/route.ts';
 
 /** Stable key for a note's position in the Layout, so a dragged note stays where it was put.
  *  Notes carry no id of their own, so they are keyed by what they annotate plus their order. */
@@ -93,9 +96,8 @@ function wrapText(text: string, width: number, max: number): string[] {
   return lines;
 }
 
-/** Breathing room between a subsystem's frame and the blocks inside it, and for its name. */
-const FRAME_PAD = 18;
-const FRAME_TITLE = 22;
+/** Screen pixels along the bottom of the pane taken by the legend and the zoom bar. */
+const BOTTOM_BAR = 56;
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -124,14 +126,19 @@ export function fitBox(x: number, y: number, w: number, h: number, minW: number,
  * a short pane shrinks the words on every block past reading. Zoom divides the fitted box,
  * and the pan moves its centre, both in diagram units so neither depends on the pane size.
  */
-export interface View { zoom: number; panX: number; panY: number }
-
-function boxOf(m: Model, layout: Layout, id: string): Box | undefined {
-  const e = m.elements.find((x) => x.id === id);
-  const p = layout[id];
-  if (!e || !p) return undefined;
-  return { x: p.x, y: p.y, w: nodeWidth(e.name), h: nodeHeight(m) };
+export interface View {
+  zoom: number; panX: number; panY: number;
+  /** Screen pixels down the left of the pane that something floats over (the navigation
+   *  card), which the fitted diagram keeps clear of. */
+  inset?: number;
 }
+
+/**
+ * The rest of the system, as this diagram should draw it: which blocks belong to the level
+ * above and are drawn as ports on a frame round the subsystem, and the subsystem's name for
+ * that frame. See core/ports.ts.
+ */
+export interface Context { ports: ReadonlySet<string>; title: string }
 
 /** Point on the box border facing a target point. */
 function anchor(b: Box, toward: Pos): Pos {
@@ -149,6 +156,8 @@ export interface RenderHandlers {
   onDragStart(id: string, ev: PointerEvent): void;
   /** Dragging a note moves only that note, never the element it points at. */
   onNoteDragStart?(key: string, ev: PointerEvent): void;
+  /** A block that opens into another diagram was asked to. Absent where nothing can open. */
+  onOpenDetail?(id: string, path: string): void;
 }
 
 interface NodeParts {
@@ -160,6 +169,8 @@ interface NodeParts {
   req?: SVGTextElement;
   title?: SVGTitleElement;
   descLines: SVGTextElement[];
+  /** The "open" pill on a block that has a diagram of its own; made the first time one does. */
+  open?: SVGGElement;
 }
 interface LinkParts { path: SVGPathElement; label?: SVGTextElement }
 interface FrameParts { rect: SVGRectElement; label: SVGTextElement }
@@ -242,6 +253,35 @@ function reconcile<T>(
   }
 }
 
+/**
+ * Whether an engine's drawing is still a drawing of this diagram as it now is: every block
+ * where the layout says and as wide as its name, and every link drawn. A drag, a rename or an
+ * added link each break it, and the diagram is then drawn by Doppel's own engine instead.
+ */
+export function drawingFits(m: Model, ports: ReadonlySet<string>, layout: Layout, g: Geometry): boolean {
+  const inner = withoutPorts(m, ports);
+  for (const e of inner.elements) {
+    const b = g.boxes.get(e.id), p = layout[e.id];
+    if (!b || !p || b.x !== p.x || b.y !== p.y || b.w !== nodeWidth(e.name)) return false;
+  }
+  if (g.boxes.size !== inner.elements.length) return false;
+  const drawn = new Set(g.lines.flatMap((l) => l.links));
+  return m.links.every((_, i) => drawn.has(i)) && g.lines.every((l) => l.links.every((i) => i < m.links.length));
+}
+
+/** A label's lines as tspans, rewritten only when the text itself changes. */
+function setLines(text: SVGTextElement, lines: string[], x: number, y: number): void {
+  const joined = lines.join('\n');
+  if (text.getAttribute('data-text') !== joined) {
+    text.setAttribute('data-text', joined);
+    text.replaceChildren(...lines.map((l) => el('tspan', {}, l)));
+  }
+  [...text.children].forEach((t, j) => {
+    attr(t, 'x', x);
+    attr(t, 'y', y + j * LINE_STEP);
+  });
+}
+
 export function render(
   svg: SVGSVGElement,
   m: Model,
@@ -251,6 +291,18 @@ export function render(
   style: RouteStyle = 'free',
   showBuses = true,
   view?: View,
+  /**
+   * Elements to pick out, with everything else faded. Used by the requirements panel to
+   * answer "what serves R2?" on the diagram rather than in a list — which is the only place
+   * the answer means anything. Undefined means show every block at full strength, as normal.
+   */
+  lit?: ReadonlySet<string> | null,
+  context?: Context | null,
+  /**
+   * A drawing an engine made for this diagram (core/elk.ts, chosen by core/auto.ts). It is used
+   * only while it still matches the layout; otherwise Doppel's own engine draws.
+   */
+  drawing?: Geometry | null,
 ): Box | null {
   // The cached state is only usable while the groups it holds are still IN this svg. The
   // dynamic renderer (render-dynamic.ts) clears the same element and draws its own content,
@@ -262,188 +314,123 @@ export function render(
   const st = cached && cached.gNodes.parentNode === svg ? cached : init(svg, h);
   st.h = h; // listeners attached at creation always call through to the current handlers
 
-  // ---------------------------------------------------------------- links
-  const boxById = new Map<string, Rect>();
-  for (const e of m.elements) {
-    const b = boxOf(m, layout, e.id);
-    if (b) boxById.set(e.id, b);
-  }
+  // ---------------------------------------------------------------- the drawing
+  // Everything below draws one Geometry (core/geometry.ts). An engine's drawing is used while
+  // it still matches the layout. Once a block is dragged, renamed or added it no longer does,
+  // and Doppel's own engine draws the diagram from the positions as they now are.
+  const ports = context?.ports ?? new Set<string>();
+  const g = drawing && drawingFits(m, ports, layout, drawing)
+    ? drawing
+    : doppelGeometry(m, layout, { ports, title: context?.title, style, merge: showBuses, selected });
+  const boxById = new Map<string, Rect>(g.boxes);
+  for (const p of g.pills) boxById.set(p.key, p.box);
+  /** What the extent has to include besides the drawing itself: notes. */
+  const extra: Box[] = [];
 
   // ---------------------------------------------------------------- subsystem frames
-  // Drawn from the boxes of the members, which is why the layout keeps a group's members
-  // together: a frame is a claim that everything inside it belongs to that subsystem.
   const frameKeys: string[] = [];
-  m.groups.forEach((g) => {
-    const boxes = g.members.map((id) => boxById.get(id)).filter((b): b is Rect => !!b);
-    if (!boxes.length) return;
-    frameKeys.push(g.id);
-    const x = Math.min(...boxes.map((b) => b.x)) - FRAME_PAD;
-    const y = Math.min(...boxes.map((b) => b.y)) - FRAME_PAD - FRAME_TITLE;
-    const w = Math.max(...boxes.map((b) => b.x + b.w)) + FRAME_PAD - x;
-    const h = Math.max(...boxes.map((b) => b.y + b.h)) + FRAME_PAD - y;
-
-    let parts = st.frames.get(g.id);
+  for (const f of g.frames) {
+    const cls = f.context ? 'frame context' : 'frame';
+    let parts = st.frames.get(f.key);
     if (!parts) {
-      parts = {
-        rect: el('rect', { class: 'frame', rx: 10, ry: 10 }),
-        label: el('text', { class: 'framelabel' }),
-      };
+      parts = { rect: el('rect', { rx: 10, ry: 10 }), label: el('text') };
       st.gFrames.append(parts.rect, parts.label);
-      st.frames.set(g.id, parts);
+      st.frames.set(f.key, parts);
     }
-    attr(parts.rect, 'x', x);
-    attr(parts.rect, 'y', y);
-    attr(parts.rect, 'width', w);
-    attr(parts.rect, 'height', h);
-    attr(parts.label, 'x', x + 12);
-    attr(parts.label, 'y', y + 18);
-    setText(parts.label, g.name);
-  });
+    frameKeys.push(f.key);
+    attr(parts.rect, 'class', cls);
+    attr(parts.label, 'class', f.context ? 'framelabel context' : 'framelabel');
+    attr(parts.rect, 'x', f.box.x);
+    attr(parts.rect, 'y', f.box.y);
+    attr(parts.rect, 'width', f.box.w);
+    attr(parts.rect, 'height', f.box.h);
+    attr(parts.label, 'x', f.box.x + 14);
+    attr(parts.label, 'y', f.box.y + (f.context ? 21 : 18));
+    setText(parts.label, f.title);
+  }
   reconcile(st.gFrames, st.frames, frameKeys, 'frameOrder', st, (v) => [v.rect, v.label]);
 
   // ---------------------------------------------------------------- buses
-  // A fan of plain links across one gap becomes a trunk with a stub per peer. The model is
+  // A fan of plain links across one gap drawn as a trunk with a stub per peer. The model is
   // not touched: these are the same links, drawn as the one thing they are.
-  const busList = showBuses ? buses(m, layout) : [];
-  const inBus = bundled(busList);
-
+  const seg = ([a, b]: readonly [Point, Point]) => `M${a.x},${a.y} L${b.x},${b.y}`;
   const busKeys: string[] = [];
-  busList.forEach((bus, n) => {
-    const hub = boxById.get(bus.hub);
-    const peers = bus.peers.map((id) => boxById.get(id)).filter((r): r is Rect => !!r);
-    if (!hub || peers.length !== bus.peers.length) return;
-    const key = `${bus.direction}:${bus.hub}:${n}`;
-    busKeys.push(key);
+  for (const bus of g.buses) {
+    busKeys.push(bus.key);
     const cls = bus.proposed ? 'proposed' : 'approved';
-
-    let parts = st.buses.get(key);
+    let parts = st.buses.get(bus.key);
     if (!parts) {
       parts = { trunk: el('path'), stem: el('path'), stubs: [], joints: [] };
       st.gBuses.append(parts.trunk, parts.stem);
-      st.buses.set(key, parts);
+      st.buses.set(bus.key, parts);
     }
-    while (parts.stubs.length > peers.length) parts.stubs.pop()!.remove();
-    while (parts.stubs.length < peers.length) {
-      const stub = el('path');
-      parts.stubs.push(stub);
-      st.gBuses.append(stub);
-    }
-    // One dot per place a line joins the trunk, plus one where the hub's own line does.
-    // Without them a bus is just some lines that happen to touch, and the thing a reader is
-    // supposed to see — that these connections travel together — is not drawn at all.
-    const joints = peers.length + 1;
-    while (parts.joints.length > joints) parts.joints.pop()!.remove();
-    while (parts.joints.length < joints) {
-      const dot = el('circle', { class: 'busjoint', r: 3.2 });
-      parts.joints.push(dot);
-      st.gBuses.append(dot);
-    }
+    while (parts.stubs.length > bus.stubs.length) parts.stubs.pop()!.remove();
+    while (parts.stubs.length < bus.stubs.length) { const stub = el('path'); parts.stubs.push(stub); st.gBuses.append(stub); }
+    // One dot per place a line joins the trunk. Without them a bus is just some lines that
+    // happen to touch, and that these connections travel together is not drawn at all.
+    while (parts.joints.length > bus.joints.length) parts.joints.pop()!.remove();
+    while (parts.joints.length < bus.joints.length) { const dot = el('circle', { class: 'busjoint', r: 3.2 }); parts.joints.push(dot); st.gBuses.append(dot); }
 
-    // The trunk sits halfway across the gap the links cross; which side of the hub that is
-    // depends on the direction of the flow, since a link can also point back up it.
-    const rightwards = peers[0]!.x > hub.x;
-    const hubEdge = rightwards ? hub.x + hub.w : hub.x;
-    const peerEdge = rightwards ? Math.min(...peers.map((r) => r.x)) : Math.max(...peers.map((r) => r.x + r.w));
-    const trunkX = Math.round((hubEdge + peerEdge) / 2);
-    const midY = (r: Rect) => Math.round(r.y + r.h / 2);
-    const ys = [...peers.map(midY), midY(hub)];
-
-    attr(parts.trunk, 'd', `M${trunkX},${Math.min(...ys)} L${trunkX},${Math.max(...ys)}`);
+    attr(parts.trunk, 'd', seg(bus.trunk));
     attr(parts.trunk, 'class', `bus trunk ${cls}`);
-
-    // Arrowheads go on whichever end the links actually arrive at, so a bus reads the same
-    // way round as the lines it replaced.
-    const stemIn = bus.direction === 'in';
-    attr(parts.stem, 'd', stemIn
-      ? `M${trunkX},${midY(hub)} L${hubEdge},${midY(hub)}`
-      : `M${hubEdge},${midY(hub)} L${trunkX},${midY(hub)}`);
+    // Arrowheads go on whichever end the links actually arrive at.
+    attr(parts.stem, 'd', seg(bus.stem));
     attr(parts.stem, 'class', `bus ${cls}`);
-    if (stemIn) attr(parts.stem, 'marker-end', `url(#arrow-${cls})`);
+    if (bus.stemIn) attr(parts.stem, 'marker-end', `url(#arrow-${cls})`);
     else parts.stem.removeAttribute('marker-end');
-
-    const dotAt = (dot: SVGCircleElement, cy: number) => {
-      attr(dot, 'cx', trunkX);
-      attr(dot, 'cy', cy);
-      attr(dot, 'class', `busjoint ${cls}`);
-    };
-    dotAt(parts.joints[0]!, midY(hub));
-
-    peers.forEach((r, j) => {
-      dotAt(parts!.joints[j + 1]!, midY(r));
+    bus.stubs.forEach((s2, j) => {
       const stub = parts!.stubs[j]!;
-      const edge = rightwards ? r.x : r.x + r.w;
-      attr(stub, 'd', stemIn
-        ? `M${edge},${midY(r)} L${trunkX},${midY(r)}`
-        : `M${trunkX},${midY(r)} L${edge},${midY(r)}`);
+      attr(stub, 'd', seg(s2));
       attr(stub, 'class', `bus ${cls}`);
-      if (stemIn) stub.removeAttribute('marker-end');
+      if (bus.stemIn) stub.removeAttribute('marker-end');
       else attr(stub, 'marker-end', `url(#arrow-${cls})`);
     });
-  });
+    bus.joints.forEach((p, j) => {
+      attr(parts!.joints[j]!, 'cx', p.x);
+      attr(parts!.joints[j]!, 'cy', p.y);
+      attr(parts!.joints[j]!, 'class', `busjoint ${cls}`);
+    });
+  }
   reconcile(st.gBuses, st.buses, busKeys, 'busOrder', st, (v) => [v.trunk, v.stem, ...v.stubs, ...v.joints]);
 
+  // ---------------------------------------------------------------- links
   const linkKeys: string[] = [];
-  m.links.forEach((l, i) => {
-    if (inBus.has(i)) return; // drawn as part of a trunk instead
-    const a = boxById.get(l.from), b = boxById.get(l.to);
-    if (!a || !b) return;
-    const key = String(i);
-    linkKeys.push(key);
-    const cls = l.proposed ? 'proposed' : 'approved';
-
-    let parts = st.links.get(key);
+  for (const line of g.lines) {
+    linkKeys.push(line.key);
+    const cls = line.proposed ? 'proposed' : 'approved';
+    let parts = st.links.get(line.key);
     if (!parts) {
       parts = { path: el('path') };
       st.gLinks.append(parts.path);
-      st.links.set(key, parts);
+      st.links.set(line.key, parts);
     }
-
-    let d: string;
-    let labelAt: Pos | null = null;
-    if (l.from === l.to) {
-      d = `M${a.x + a.w - 20},${a.y} C${a.x + a.w + 30},${a.y - 40} ${a.x + a.w + 50},${a.y + 20} ${a.x + a.w},${a.y + a.h / 2}`;
-    } else {
-      // Everything except the two ends is something this line must not cut through.
-      const obstacles = [...boxById.entries()].filter(([id]) => id !== l.from && id !== l.to).map(([, r]) => r);
-      let points;
-      if (style === 'elbow') {
-        points = elbowRoute(a, b, obstacles);
-        d = toPath(points);
-      } else {
-        const r = freeRoute(a, b, obstacles);
-        points = r.points;
-        d = r.points.length === 2 && r.curved ? toCurve(r.points[0]!, r.points[1]!) : toPath(r.points);
-      }
-      // Sit the label on the middle of the route, not the straight line between the ends --
-      // on an elbow those are not the same place, and the label would float off the line.
-      const mid = points[Math.floor(points.length / 2)]!;
-      const prev = points[Math.max(0, Math.floor(points.length / 2) - 1)]!;
-      labelAt = { x: (mid.x + prev.x) / 2, y: (mid.y + prev.y) / 2 - 6 };
-    }
-
-    attr(parts.path, 'd', d);
-    attr(parts.path, 'class', `link ${cls}`);
+    attr(parts.path, 'd', line.d);
+    attr(parts.path, 'class', `link ${cls}${line.port ? ' port' : ''}${line.both ? ' both' : ''}`);
     attr(parts.path, 'marker-end', `url(#arrow-${cls})`);
+    // A call and its answer drawn as one line carry an arrowhead at each end.
+    if (line.both) attr(parts.path, 'marker-start', `url(#arrow-${cls})`);
+    else parts.path.removeAttribute('marker-start');
 
-    if (l.label && labelAt) {
+    // A label on a line to a port says how the subsystem uses something reviewed one level
+    // up. They crowd the frame's edge, so each waits until one of its ends is selected.
+    if (line.labelAt && labelShown(line, m, selected)) {
       if (!parts.label) {
-        parts.label = el('text', { class: 'linklabel', 'text-anchor': 'middle' });
+        parts.label = el('text', { class: 'linklabel' });
         st.gLinks.append(parts.label);
       }
-      attr(parts.label, 'x', labelAt.x);
-      attr(parts.label, 'y', labelAt.y);
-      setText(parts.label, l.label);
+      attr(parts.label, 'text-anchor', line.labelAt.anchor);
+      setLines(parts.label, line.labels, Math.round(line.labelAt.x), Math.round(line.labelAt.y));
     } else if (parts.label) {
       parts.label.remove();
       delete parts.label;
     }
-  });
+  }
   reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.label]);
 
   // ---------------------------------------------------------------- notes
   const noteKeys: string[] = [];
   m.notes.forEach((n, i) => {
-    const b = boxOf(m, layout, n.target);
+    const b = boxById.get(n.target) ?? g.pills.find((p) => p.id === n.target)?.box;
     if (!b) return;
     const w = noteWidth(n.lines), hh = 14 * n.lines.length + 12;
 
@@ -456,6 +443,7 @@ export function render(
     const moved = layout[key];
     if (moved) { x = moved.x; y = moved.y; }
     noteKeys.push(key);
+    extra.push({ x, y, w, h: hh });
 
     let parts = st.notes.get(key);
     if (!parts) {
@@ -493,12 +481,17 @@ export function render(
 
   // ---------------------------------------------------------------- nodes
   const nodeKeys: string[] = [];
-  for (const e of m.elements) {
-    const b = boxOf(m, layout, e.id);
-    if (!b) continue;
-    nodeKeys.push(e.id);
+  // The subsystem's own blocks, then the pills. A port drawn twice is two nodes for one
+  // element: both select it, and both light up when it is selected.
+  const items = [
+    ...m.elements.filter((e) => g.boxes.has(e.id)).map((e) => ({ key: e.id, e, b: g.boxes.get(e.id)!, isPort: false })),
+    ...g.pills.map((p) => ({ key: p.key, e: m.elements.find((x) => x.id === p.id), b: p.box, isPort: true }))
+      .filter((x): x is { key: string; e: Model['elements'][number]; b: Rect; isPort: true } => !!x.e),
+  ];
+  for (const { key, e, b, isPort } of items) {
+    nodeKeys.push(key);
 
-    let parts = st.nodes.get(e.id);
+    let parts = st.nodes.get(key);
     if (!parts) {
       const g = el('g', { 'data-id': e.id });
       // A rect and a path, because only some kinds are rectangles. Whichever one this kind
@@ -513,13 +506,38 @@ export function render(
       g.addEventListener('dblclick', () => st.h.onRename(e.id));
       st.gNodes.append(g);
       parts = { g, rect, shape, kind, label, title, descLines: [] };
-      st.nodes.set(e.id, parts);
+      st.nodes.set(key, parts);
     }
 
-    attr(parts.g, 'class', `node ${e.status} ${e.kind}${selected === e.id ? ' hl' : ''}`);
-    attr(parts.g, 'transform', `translate(${b.x},${b.y})`);
+    // A block that opens into another diagram says so, and says where. It is a control of its
+    // own: pressing it must neither select the block nor start dragging it.
+    if (e.detail && !isPort) {
+      if (!parts.open) {
+        const open = el('g', { class: 'openDetail' });
+        open.append(el('rect', { rx: 9, height: 18 }), el('text', { y: 12.5, 'text-anchor': 'middle' }, 'open ▸'));
+        open.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        open.addEventListener('click', (ev) => { ev.stopPropagation(); st.h.onOpenDetail?.(e.id, open.getAttribute('data-path') ?? ''); });
+        parts.g.append(open);
+        parts.open = open;
+      }
+      const pillW = 58;
+      attr(parts.open, 'data-path', e.detail);
+      attr(parts.open, 'transform', `translate(${b.w - pillW - 8},${b.h - 9})`);
+      attr(parts.open.firstElementChild!, 'width', pillW);
+      attr(parts.open.lastElementChild!, 'x', pillW / 2);
+      attr(parts.open, 'display', 'inline');
+    } else if (parts.open) {
+      attr(parts.open, 'display', 'none');
+    }
 
-    const outline = shapePath(e.kind, b.w, b.h);
+    const focus = lit ? (lit.has(e.id) ? ' lit' : ' faded') : '';
+    attr(parts.g, 'class', `node ${e.status} ${e.kind}${isPort ? ' port' : ''}${selected === e.id ? ' hl' : ''}${focus}`);
+    attr(parts.g, 'transform', `translate(${b.x},${b.y})`);
+    // A port is a pill whatever its kind: what it is was decided one level up, and here it
+    // only has to read as "this lives elsewhere".
+    attr(parts.rect, 'rx', isPort ? b.h / 2 : 6);
+
+    const outline = isPort ? null : shapePath(e.kind, b.w, b.h);
     if (outline) {
       attr(parts.shape!, 'd', outline);
       attr(parts.shape!, 'display', 'inline');
@@ -533,13 +551,15 @@ export function render(
 
     // The kind is what the block IS; a pending decision is shown by the outline's colour and
     // dashes, so the stereotype no longer has to spend itself saying "proposed".
-    setText(parts.kind, STEREOTYPE[e.kind] ?? '«component»');
+    setText(parts.kind, isPort ? '' : STEREOTYPE[e.kind] ?? '«component»');
     attr(parts.label, 'x', b.w / 2);
-    setText(parts.label, e.name);
+    attr(parts.label, 'y', isPort ? Math.round(b.h / 2 + 4.5) : 36);
+    setText(parts.label, isPort ? `↗ ${e.name}` : e.name);
     // The full responsibility is always reachable, however little of it the block shows.
-    setText(parts.title!, e.desc ? `${e.name} — ${e.desc}` : e.name);
+    const said = e.desc ? `${e.name} — ${e.desc}` : e.name;
+    setText(parts.title!, isPort ? `${said}\n(part of the level above, drawn here as context)` : said);
 
-    if (e.req.length) {
+    if (e.req.length && !isPort) {
       if (!parts.req) { parts.req = el('text', { class: 'req', y: 15, 'text-anchor': 'end' }); parts.g.append(parts.req); }
       attr(parts.req, 'x', b.w - 10);
       setText(parts.req, e.req.join(' '));
@@ -563,17 +583,35 @@ export function render(
   reconcile(st.gNodes, st.nodes, nodeKeys, 'nodeOrder', st, (v) => [v.g]);
 
   // ---------------------------------------------------------------- viewBox
-  const boxes = m.elements.map((e) => boxOf(m, layout, e.id)).filter((x): x is Box => !!x);
-  if (!boxes.length) return null;
+  const drawn = extentOfGeometry(g);
+  if (!drawn) return null;
 
-  // Frames stand outside the blocks they hold, so the extent has to include them or a
-  // subsystem's outline would be cropped at the edge of the canvas.
-  const pad = m.groups.length ? FRAME_PAD + FRAME_TITLE : 0;
-  const minX = Math.min(...boxes.map((b) => b.x)) - 60 - pad;
-  const minY = Math.min(...boxes.map((b) => b.y)) - 60 - pad;
-  const maxX = Math.max(...boxes.map((b) => b.x + b.w)) + 260 + pad;
-  const maxY = Math.max(...boxes.map((b) => b.y + b.h)) + 60 + pad;
-  const fitted = fitRect(minX, minY, maxX - minX, maxY - minY, 600, 400);
+  // The extent is what was actually drawn: blocks, pills, frames, labels, loops and notes. It
+  // used to be the blocks plus a fixed 260 on the right for notes, which on a diagram with
+  // none shrank everything to leave a blank strip down the side of the canvas.
+  const all = [drawn, ...extra];
+  const minX = Math.min(...all.map((b) => b.x)) - VIEW_MARGIN;
+  const minY = Math.min(...all.map((b) => b.y)) - VIEW_MARGIN;
+  const maxX = Math.max(...all.map((b) => b.x + b.w)) + VIEW_MARGIN;
+  const maxY = Math.max(...all.map((b) => b.y + b.h)) + VIEW_MARGIN;
+  // Never smaller than the pane divided by the largest enlargement, so a small diagram is
+  // drawn generously but not blown up. Without a laid-out pane (tests), the fixed floor.
+  const pane = svg.getBoundingClientRect?.();
+  let fitted: Box;
+  if (pane && pane.width > 0 && pane.height > 0) {
+    // Fitted into the part of the pane nothing floats over, then the view is widened back
+    // to the whole pane, so the space under the card is still canvas — just not needed.
+    // The legend and the zoom bar float along the bottom, so that strip is kept clear too.
+    const inset = Math.min(view?.inset ?? 0, pane.width * 0.4);
+    const below = Math.min(BOTTOM_BAR, pane.height * 0.15);
+    const w = maxX - minX, h = maxY - minY;
+    const k = Math.min((pane.width - inset) / w, (pane.height - below) / h, MAX_SCALE);
+    const vw = pane.width / k, vh = pane.height / k;
+    fitted = { x: minX - inset / k - ((pane.width - inset) / k - w) / 2, y: minY - ((pane.height - below) / k - h) / 2, w: vw, h: vh };
+  } else {
+    // No laid-out pane (tests): the fixed floor.
+    fitted = fitRect(minX, minY, maxX - minX, maxY - minY, MIN_VIEW.w, MIN_VIEW.h);
+  }
 
   const zoom = view?.zoom ?? 1;
   const vw = fitted.w / zoom, vh = fitted.h / zoom;

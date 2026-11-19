@@ -139,3 +139,56 @@ describe('MCP server over stdio', () => {
     expect(out).toContain('R99');
   });
 });
+
+describe('check_diagrams', () => {
+  const proposals = () => join(project, 'proposals.md');
+  const check = () => withServer(async (rpc) => {
+    const res = await rpc('tools/call', { name: 'check_diagrams', arguments: {} });
+    return res.result?.content?.[0]?.text ?? '';
+  });
+  const part = (title: string, n: number, detail?: string) => [
+    `# ${title}`, '', '```mermaid', 'flowchart TD',
+    ...Array.from({ length: n }, (_, i) => `${detail && i === 0 ? `  %% detail: ${detail}\n` : ''}  N${i}[Block ${i}]`),
+    ...Array.from({ length: n - 1 }, (_, i) => `  N${i} --> N${i + 1}`),
+    '```', '',
+    '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|',
+    ...Array.from({ length: n }, (_, i) => `| N${i} | does ${i} | R1 | proposed |`), '',
+  ].join('\n');
+
+  it('flags a proposal that is too big, so the agent can split it before handing it over', async () => {
+    writeFileSync(proposals(), readFileSync('samples/kiro-trials/learning.md', 'utf8'), 'utf8');
+    const out = await check();
+    rmSync(proposals());
+    expect(out).toContain('SPLIT');
+    expect(out).toContain('22 blocks');
+    expect(out).toMatch(/must be split/);
+  });
+
+  it('accepts a design that has already been split into levels', async () => {
+    writeFileSync(proposals(), [
+      part('shop', 3, 'shop/orders'), part('shop/orders', 6), part('shop/billing', 5),
+    ].join('\n'), 'utf8');
+    const out = await check();
+    rmSync(proposals());
+    expect(out).toContain('shop (level 1, proposed)');
+    expect(out).toContain('shop/orders (level 2, proposed)');
+    expect(out).toContain('Every diagram is small enough to review.');
+    // the overview points at shop/orders, which exists, so no dangling link is reported
+    expect(out).not.toContain('there is no diagram there');
+  });
+
+  it('notices an overview whose block opens into a diagram nobody wrote', async () => {
+    writeFileSync(proposals(), part('shop', 3, 'shop/billing'), 'utf8');
+    const out = await check();
+    rmSync(proposals());
+    expect(out).toContain('there is no diagram there');
+  });
+
+  it('does not count the approved diagram twice when a proposal replaces it', async () => {
+    writeFileSync(proposals(), part('demo', 2), 'utf8');
+    const out = await check();
+    rmSync(proposals());
+    expect(out.match(/\bdemo \(level/g)).toHaveLength(1);
+    expect(out).toContain('demo (level 1, proposed)');
+  });
+});

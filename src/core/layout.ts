@@ -7,7 +7,7 @@
  * ever re-arranged behind the reviewer's back unless they press Arrange.
  */
 import type { Model } from './model.ts';
-import { rankByLongestPath } from './rank.ts';
+import { rankByLongestPath, tightenSources } from './rank.ts';
 
 export interface Pos { x: number; y: number }
 export type Layout = Record<string, Pos>;
@@ -54,7 +54,10 @@ function rightNoteWidth(m: Model, id: string): number {
 
 /** Longest-path layering: an element sits one column right of everything that links into it. */
 function layers(m: Model): Map<string, number> {
-  return rankByLongestPath(m.elements.map((e) => e.id), m.links);
+  const ids = m.elements.map((e) => e.id);
+  // Tightening is applied to component diagrams only. A dynamic view has a real start node
+  // and reads from it downwards, so pulling its entry point into the middle would be wrong.
+  return tightenSources(rankByLongestPath(ids, m.links), ids, m.links);
 }
 
 /** Roughly how wide a link's label will be drawn, so a column gap can make room for it. */
@@ -361,9 +364,11 @@ function place(m: Model, resortByPull: boolean): Layout {
       const h = Math.max(1, rows.get(key) ?? 1) * (H + GAP_Y) - GAP_Y;
       bandTop.set(key, top);
       bandBottom.set(key, top + h);
-      // A named subsystem needs room for its frame and its caption; the ungrouped remainder
-      // has no frame, so it only needs the ordinary gap.
-      top += h + (key === UNGROUPED ? GAP_Y : BAND_GAP);
+      // Every band needs the full gap, the ungrouped remainder included. It has no frame of its
+      // own, but the frame of the band BELOW it starts a padding and a caption earlier than that
+      // band's first row, so the ordinary gap left an unframed block inside the next frame.
+      // Found on two of ten real Kiro designs.
+      top += h + BAND_GAP;
     }
   }
 
@@ -522,6 +527,86 @@ export function arrangeAll(m: Model): Layout {
   return crossingsOfLayout(m, rebuilt) < crossingsOfLayout(m, respected) ? rebuilt : respected;
 }
 
+/**
+ * Which way a diagram reads: left to right, or top down.
+ *
+ * Kiro's diagrams are long rather than wide — a subsystem is typically four or five steps
+ * deep with two or three things at each step — and drawn left to right that is a thin strip,
+ * which a pane wider than it is tall can only fit by shrinking every word on it. The same
+ * diagram turned on its side fills the pane. So the direction is chosen per diagram, not
+ * fixed (see fit.ts).
+ */
+export type Flow = 'LR' | 'TD';
+
+/**
+ * Reads the direction back off a finished layout, so a layout someone saved keeps reading
+ * the way it was arranged without the direction having to be stored beside it.
+ *
+ * It counts which way the links point rather than how far they reach. Along the flow nearly
+ * every link points the same way (right, or down); across it they point either way and
+ * cancel out. Distance would mislead: a wide row in a top-down layout has links that travel
+ * further sideways than down.
+ */
+export function flowOf(m: Model, layout: Layout): Flow {
+  let right = 0, down = 0;
+  for (const l of m.links) {
+    const a = layout[l.from], b = layout[l.to];
+    if (!a || !b || l.from === l.to) continue;
+    right += Math.sign(b.x - a.x);
+    down += Math.sign(b.y - a.y);
+  }
+  return Math.abs(down) > Math.abs(right) ? 'TD' : 'LR';
+}
+
+/** Room between two rows of a top-down diagram: enough for a link label to sit in. */
+const ROW_GAP = 70;
+/** Room between two blocks side by side in one row. */
+const COL_GAP = 34;
+
+/**
+ * The same arrangement, turned to read top down.
+ *
+ * Built from the left-to-right layout rather than computed afresh, so both directions share
+ * one ordering — the crossing reduction, the band order, the restarts — and differ only in
+ * which axis the steps run along. Each column becomes a row, in the same order.
+ *
+ * Without subsystems a row is packed and centred, which is what makes the result compact.
+ * With them, packing would slide one subsystem's blocks under another's frame, so the
+ * vertical positions are carried across to horizontal ones in proportion instead: every
+ * band keeps its own slice, now a lane, and frames cannot overlap for the same reason they
+ * cannot in the left-to-right layout.
+ */
+export function topDown(m: Model, lr: Layout = arrangeAll(m)): Layout {
+  const H = nodeHeight(m);
+  const width = new Map(m.elements.map((e) => [e.id, nodeWidth(e.name)] as const));
+  const ids = m.elements.map((e) => e.id).filter((id) => lr[id]);
+  const columns = [...new Set(ids.map((id) => lr[id]!.x))].sort((a, b) => a - b);
+  const rows = columns.map((x) => ids.filter((id) => lr[id]!.x === x).sort((a, b) => lr[a]!.y - lr[b]!.y));
+  const out: Layout = {};
+
+  if (m.groups.length) {
+    const slot = Math.max(...ids.map((id) => width.get(id)!)) + COL_GAP;
+    const unit = H + GAP_Y;
+    rows.forEach((row, i) => {
+      for (const id of row) {
+        out[id] = { x: Math.round(MARGIN + ((lr[id]!.y - MARGIN) / unit) * slot), y: MARGIN + i * (H + ROW_GAP) };
+      }
+    });
+  } else {
+    const rowWidth = (row: string[]) => row.reduce((s, id) => s + width.get(id)!, 0) + COL_GAP * (row.length - 1);
+    const widest = Math.max(0, ...rows.map(rowWidth));
+    rows.forEach((row, i) => {
+      let x = MARGIN + (widest - rowWidth(row)) / 2;
+      for (const id of row) {
+        out[id] = { x: Math.round(x), y: MARGIN + i * (H + ROW_GAP) };
+        x += width.get(id)! + COL_GAP;
+      }
+    });
+  }
+  // Notes are positioned relative to their element unless dragged, so none are carried over.
+  return out;
+}
+
 /** Keep known positions; place only newcomers, beside their nearest linked element or at the bottom. */
 export function mergeLayout(m: Model, current: Layout): Layout {
   const H = nodeHeight(m);
@@ -530,6 +615,9 @@ export function mergeLayout(m: Model, current: Layout): Layout {
   const missing = m.elements.filter((e) => !out[e.id]);
   if (!missing.length) return out;
   if (!Object.keys(out).length) return arrangeAll(m);
+  // A newcomer goes one step further along the flow from what it links to: beside it in a
+  // left-to-right diagram, below it in a top-down one.
+  const flow = flowOf(m, out);
 
   const placed = Object.values(out);
   let bottom = Math.max(...placed.map((p) => p.y)) + H + GAP_Y;
@@ -538,7 +626,13 @@ export function mergeLayout(m: Model, current: Layout): Layout {
       .filter((l) => l.from === e.id || l.to === e.id)
       .map((l) => (l.from === e.id ? l.to : l.from))
       .find((id) => out[id]);
-    if (neighbour) {
+    if (neighbour && flow === 'TD') {
+      const n = out[neighbour]!;
+      let x = n.x;
+      const y = n.y + H + ROW_GAP;
+      while (Object.values(out).some((p) => Math.abs(p.x - x) < NODE_W && Math.abs(p.y - y) < H)) x += NODE_W + COL_GAP;
+      out[e.id] = { x, y };
+    } else if (neighbour) {
       const n = out[neighbour]!;
       let y = n.y;
       const x = n.x + NODE_W + GAP_X;

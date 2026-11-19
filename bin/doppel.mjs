@@ -30,7 +30,7 @@ import { spawn } from 'node:child_process';
 import { doppelDevApi } from '../dev/api-plugin.mjs';
 import { reportInit, runInit } from './init.mjs';
 import { modelFromDesign } from '../dist-node/core/spec-import.js';
-import { print as printArch } from '../dist-node/core/mermaid.js';
+import { parse as parseArch, print as printArch } from '../dist-node/core/mermaid.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -70,13 +70,17 @@ if (process.argv[2] === 'import') {
     process.exit(1);
   }
 
-  // One file per feature, living where the architecture lives. Approving flips its
-  // elements in place rather than copying them to a second file, so there is one artifact
-  // to look at and one path to talk about.
-  const outRel = arg('--out', `architecture/${feature}.md`);
+  // Into the proposals scratchpad, the same door a chat proposal comes through. Writing
+  // straight into architecture/ made a design a one-shot: once anything in it was approved,
+  // a second design iteration had nowhere to go. As a proposal it is a delta against what
+  // was approved, and the reviewer sees what CHANGED rather than a file they cannot replace.
+  // The `#` heading is the feature, so approving still lands it in architecture/<feature>.md.
+  const outRel = arg('--out', 'proposals.md');
   const outPath = resolve(projectRoot, outRel);
-  if (existsSync(outPath) && !process.argv.includes('--force')) {
-    console.log(`${outRel} already exists. Re-run with --force to replace it, or pass --out <file>.`);
+  const occupied = existsSync(outPath)
+    && parseArch(readFileSync(outPath, 'utf8')).elements.some((e) => e.status === 'proposed');
+  if (occupied && !process.argv.includes('--force')) {
+    console.log(`${outRel} still holds an undecided proposal. Re-run with --force to replace it, or pass --out <file>.`);
     console.log('Nothing was written: an unreviewed proposal is not worth losing one you were working on.');
     process.exit(1);
   }

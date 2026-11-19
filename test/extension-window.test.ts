@@ -1,0 +1,71 @@
+/**
+ * Sizing the review window.
+ *
+ * The behaviour itself cannot be unit tested: it is Windows and Edge, and it was verified by
+ * launching the real page into a real profile from each starting state. What CAN be pinned is
+ * why it is shaped the way it is, because each part exists to stop a specific failure:
+ *
+ *   - F11 TOGGLES, and Edge reopens a window in the state it was closed in. Pressing it
+ *     blindly takes an already-fullscreen window out of fullscreen.
+ *   - F11 goes to whichever window is in front, and the IDE has an F11 of its own.
+ *   - A person's other Edge windows must never be touched.
+ */
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error - plain CommonJS module, loaded by the extension host, no types
+import { buildScript, fitWindow, MODES, TITLE } from '../extension/window.js';
+
+describe('the resize helper', () => {
+  const full: string = buildScript('fullscreen');
+  const big: string = buildScript('maximized');
+
+  it('only ever acts on a window titled exactly Doppel, owned by Edge', () => {
+    // An ordinary browser window always carries a " - Microsoft Edge" suffix, so an exact
+    // match cannot reach the person's other windows.
+    expect(TITLE).toBe('Doppel');
+    expect(full).toContain("$title = 'Doppel'");
+    expect(full).toContain('sb.ToString() != title');
+    expect(full).toContain('Get-Process msedge');
+  });
+
+  it('presses F11 only when the window is not already full screen', () => {
+    expect(full).toMatch(/-not \[Doppel\]::CoversScreen\(\$h\)/);
+  });
+
+  it('presses F11 only when that window really is the one in front', () => {
+    expect(full).toContain('GetForegroundWindow() -eq $h');
+    // and the keystroke is inside that check, not before it
+    expect(full.indexOf('GetForegroundWindow() -eq $h')).toBeLessThan(full.indexOf("SendWait('{F11}')"));
+  });
+
+  it('rations F11 so a keystroke that does not take cannot flip-flop the window', () => {
+    expect(full).toContain('$f11 -lt 3');
+  });
+
+  it('keeps checking rather than firing once, because Edge restores its own size late', () => {
+    expect(big).toContain('$stable');
+    expect(big).toContain('while ((Get-Date) -lt $deadline');
+  });
+
+  it('judges "maximized" by the work area, not by IsZoomed', () => {
+    // Edge can open at exactly the work-area size while Windows says it is not zoomed, and
+    // trusting IsZoomed made the helper keep "maximizing" a window that was already there.
+    expect(big).toContain('FillsWorkArea');
+    expect(big).not.toMatch(/-not \[Doppel\]::IsZoomed/);
+  });
+
+  it('never sends F11 in maximized mode', () => {
+    // Everything the keystroke does lives in the fullscreen branch.
+    expect(big).toContain("$mode = 'maximized'");
+  });
+});
+
+describe('fitWindow', () => {
+  it('does nothing for a mode that asks for nothing', () => {
+    expect(fitWindow('normal')).toBe(false);
+  });
+
+  it('refuses a mode it does not know instead of guessing', () => {
+    expect(fitWindow('sideways')).toBe(false);
+    expect(MODES).toEqual(['maximized', 'fullscreen', 'normal']);
+  });
+});

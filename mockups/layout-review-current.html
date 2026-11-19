@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Layout review — today</title><style>
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;--accent:#f26a1b;--accent-soft:#fff1e8;
+  --good:#1f6f4a;--good-soft:#e9f5ee;--bad:#c23b3b;--bad-soft:#fdeeee;--paper:#f5f3ec;--grid:#e6e2d6;
+  --sans:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px;line-height:1.55}
+.wrap{max-width:1280px;margin:0 auto;padding:22px 18px 48px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:26px 0 8px}
+.lede{color:var(--muted);max-width:820px;margin:0 0 18px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.nav a{padding:5px 11px;border:1px solid var(--line);border-radius:999px;color:var(--muted);text-decoration:none;background:var(--panel);font-size:12px}
+.nav a.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.canvas{background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600;font-size:11.5px}
+tr.me td{background:var(--accent-soft);font-weight:600}
+.good{color:var(--good);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.cols .card h3{margin:0 0 6px;font-size:13px}
+.tag{display:inline-block;font-size:10.5px;border-radius:999px;padding:1px 8px;margin-right:6px}
+.tag.g{background:var(--good-soft);color:var(--good)}.tag.r{background:var(--bad-soft);color:var(--bad)}
+ul{margin:6px 0 0;padding-left:18px}li{margin:3px 0}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.shots figure{margin:0}.shots img{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;display:block}
+.shots figcaption{margin-top:6px;color:var(--muted);font-size:12px}
+code{font:11.5px var(--mono);background:#efeee9;padding:1px 5px;border-radius:4px}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin:14px 0;color:var(--muted)}
+.note b{color:var(--text)}
+@media(max-width:1000px){.cols,.shots{grid-template-columns:1fr}}
+</style></head><body><div class="wrap"><div class="nav"><a href="layout-review-current.html" class="on">Today, as it looks</a><a href="layout-a-repair.html" class="">A · Repair in place</a><a href="layout-b-lanes.html" class="">B · Swimlanes</a><a href="layout-c-engine.html" class="">C · Mermaid engine</a></div>
+<h1>Today, as it actually looks</h1>
+<p class="lede">The real review page, driven in a browser, on the room-booking proposal Kiro wrote. One screenshot per feature, so you can see what each of them does to the layout. Below them, what the measurements say is wrong.</p>
+<div class="shots">
+  <figure><img src="assets/current-1-default.png" alt=""><figcaption><b>1 · As first opened</b> — subsystem frames, buses on, elbow links. At this size the block text is unreadable, and the identity-provider block sits on top of the “Calendar and reminders” frame.</figcaption></figure>
+  <figure><img src="assets/current-2-bus-off.png" alt=""><figcaption><b>2 · Bus off</b> — the raw links the buses replace. This is the diagram that has to be tidied before buses can help much.</figcaption></figure>
+  <figure><img src="assets/current-3-curved.png" alt=""><figcaption><b>3 · Curved links</b> — the same positions with smooth routes. Long lines still cross other subsystems.</figcaption></figure>
+  <figure><img src="assets/current-4-requirement.png" alt=""><figcaption><b>4 · A requirement open (R2)</b> — the three blocks that serve it light up and the rest fade. This feature works; it is the surrounding layout that is hard to follow.</figcaption></figure>
+  <figure><img src="assets/current-5-zoomed.png" alt=""><figcaption><b>5 · Zoomed in</b> — block text is readable here, which is why zoom matters, but the links between subsystems run off the edge.</figcaption></figure>
+  <figure><img src="assets/current-6-stock-mermaid.png" alt=""><figcaption><b>6 · Stock Mermaid, same file</b> — what the layout is being judged against. Subsystems are compact boxes and the flow reads top to bottom.</figcaption></figure>
+</div>
+<h2>What is wrong, measured</h2>
+<div class="card"><ul>
+  <li><b>A block lands inside another subsystem's frame.</b> “Company identity provider” overlaps “Calendar and reminders”. Cause: the gap after an unframed block is too small for the frame that follows it.</li>
+  <li><b>Links are long: 625 px on average.</b> The “Room booking” frame is 1599 px wide because one block, the store, is pushed five columns to the right by a chain of links, and that stretches the whole subsystem with it.</li>
+  <li><b>Lines run across other subsystems' frames</b>, so a frame stops meaning “everything inside belongs to this”.</li>
+  <li><b>Labels pile up</b> where several links meet the store (“find meetings starting soon”, “read bookings”, “store Outlook event id”).</li>
+  <li><b>The fit is small, not because of the layout, but because of the shape:</b> 1647 × 1018 fits at 71% of a 1170 × 800 canvas, which is close to the best any layout of 13 blocks this size can do.</li>
+</ul></div>
+<h2>Where it stands against the alternatives</h2>
+<div class="card"><table><thead><tr><th>Layout of the same 13 blocks</th><th>Crossings</th><th>Average link</th><th>Canvas</th><th>Text size at fit</th><th>Block inside another's frame</th></tr></thead><tbody><tr class="me"><td>Today ◂ this page</td><td class="">7</td><td class="">625 px</td><td>1647 × 1018</td><td class="good">71%</td><td class="">1</td></tr><tr class=""><td>A · Repair in place</td><td class="">9</td><td class="">636 px</td><td>1647 × 1058</td><td class="good">71%</td><td class="good">0</td></tr><tr class=""><td>B · Swimlanes, flowing down</td><td class="">4</td><td class="good">478 px</td><td>1792 × 802</td><td class="">65%</td><td class="good">0</td></tr><tr class=""><td>C · Mermaid engine, top-down</td><td class="good">1</td><td class="">531 px</td><td>991 × 2132</td><td class="">38%</td><td class="good">0</td></tr><tr class=""><td>C · Mermaid engine, left-right</td><td class="">2</td><td class="">778 px</td><td>3311 × 628</td><td class="">35%</td><td class="good">0</td></tr></tbody></table></div>
+<div class="note"><b>How to read these.</b> The block positions are real: each layout was computed from the actual room-booking proposal (13 blocks, 18 links, 3 subsystems) and the links are drawn by Doppel's own router. What is not drawn: buses, and the in-app zoom and highlight. The numbers are measured the same way for every layout — crossings and link length between block centres, and "text size at fit" for a 1170 × 800 canvas (100% means the diagram fits at full size).</div></div></body></html>

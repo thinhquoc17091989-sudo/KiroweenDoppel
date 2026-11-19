@@ -45,9 +45,20 @@ export function pathHitsAny(points: Point[], obstacles: Rect[]): boolean {
   return false;
 }
 
-/** Which side of `from` faces `to`, used to decide where a line leaves a box. */
-function exitSide(from: Rect, to: Rect): 'left' | 'right' | 'up' | 'down' {
+/** Which way the diagram reads, when the caller knows. Only top-down changes anything. */
+export type Across = 'LR' | 'TD';
+
+/**
+ * Which side of `from` faces `to`, used to decide where a line leaves a box.
+ *
+ * Geometry alone decides in a left-to-right diagram. In a top-down one, a link between two
+ * rows leaves by the bottom and arrives at the top even when the blocks are further apart
+ * sideways than down: rows are wide, and judging by distance sent those links out of the
+ * side of a block and across the row, which is the opposite of the way the diagram reads.
+ */
+function exitSide(from: Rect, to: Rect, flow: Across = 'LR'): 'left' | 'right' | 'up' | 'down' {
   const a = centre(from), b = centre(to);
+  if (flow === 'TD' && (bottom(from) <= to.y || bottom(to) <= from.y)) return b.y >= a.y ? 'down' : 'up';
   if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) return b.x >= a.x ? 'right' : 'left';
   return b.y >= a.y ? 'down' : 'up';
 }
@@ -72,18 +83,75 @@ const opposite = { left: 'right', right: 'left', up: 'down', down: 'up' } as con
  * straightforward route anyway rather than nothing at all, because a slightly ugly line
  * beats a missing one.
  */
-export function elbowRoute(from: Rect, to: Rect, obstacles: Rect[]): Point[] {
-  const side = exitSide(from, to);
+/** Where an elbow route leaves, where it arrives, and which way its middle runs. */
+function legs(from: Rect, to: Rect, flow: Across) {
+  const side = exitSide(from, to, flow);
   const horizontal = side === 'left' || side === 'right';
   const start = portOn(from, side);
   const end = portOn(to, opposite[side]);
-
   const out: Point = horizontal
     ? { x: start.x + (side === 'right' ? STANDOFF : -STANDOFF), y: start.y }
     : { x: start.x, y: start.y + (side === 'down' ? STANDOFF : -STANDOFF) };
   const into: Point = horizontal
     ? { x: end.x + (side === 'right' ? -STANDOFF : STANDOFF), y: end.y }
     : { x: end.x, y: end.y + (side === 'down' ? -STANDOFF : STANDOFF) };
+  return { horizontal, start, end, out, into };
+}
+
+/** One link to be routed, for planning the channels of several at once. */
+export interface Wanted { from: Rect; to: Rect; fromId: string; toId: string }
+
+/** Room between two links sharing a gap, so they read as two lines and not one thick one. */
+const TRACK = 12;
+
+/**
+ * Gives links that would run along the same channel a track each.
+ *
+ * An elbow crosses the gap between two rows (or columns) at the midpoint, so every link
+ * between the same two rows crossed at the same height, and three unrelated links laid over
+ * one another read as one line going everywhere. Kiro's payments diagram did exactly that.
+ *
+ * Links that share an end are allowed to share a track: two lines leaving one block and
+ * forking, or arriving at one block and merging, are a single picture anyway. Any other two
+ * whose crossings overlap get different tracks, spread evenly across the gap.
+ *
+ * Returns the preferred channel for each link, in order; undefined where the route has none.
+ */
+export function planChannels(links: Wanted[], flow: Across = 'LR'): (number | undefined)[] {
+  const info = links.map((w, i) => {
+    if (w.fromId === w.toId) return null;
+    const g = legs(w.from, w.to, flow);
+    const mid = g.horizontal ? (g.out.x + g.into.x) / 2 : (g.out.y + g.into.y) / 2;
+    const span = g.horizontal ? [Math.min(g.out.y, g.into.y), Math.max(g.out.y, g.into.y)] : [Math.min(g.out.x, g.into.x), Math.max(g.out.x, g.into.x)];
+    const room = Math.abs(g.horizontal ? g.into.x - g.out.x : g.into.y - g.out.y);
+    return { i, w, mid, span: span as [number, number], room, key: `${g.horizontal ? 'h' : 'v'}:${Math.round(mid / 6)}` };
+  });
+  const out: (number | undefined)[] = links.map(() => undefined);
+  const groups = new Map<string, NonNullable<(typeof info)[number]>[]>();
+  for (const x of info) if (x) groups.set(x.key, [...(groups.get(x.key) ?? []), x]);
+
+  for (const members of groups.values()) {
+    members.sort((a, b) => (a.span[0] - b.span[0]) || (a.i - b.i));
+    const tracks: (typeof members)[] = [];
+    for (const m of members) {
+      const fits = (t: typeof members) => t.every((o) =>
+        o.w.fromId === m.w.fromId || o.w.toId === m.w.toId
+        || m.span[1] < o.span[0] - 2 || o.span[1] < m.span[0] - 2);
+      const t = tracks.find(fits);
+      if (t) t.push(m); else tracks.push([m]);
+    }
+    const room = Math.min(...members.map((m) => m.room));
+    const step = Math.min(TRACK, room / (tracks.length + 1));
+    tracks.forEach((t, k) => {
+      const offset = (k - (tracks.length - 1) / 2) * step;
+      for (const m of t) out[m.i] = m.mid + offset;
+    });
+  }
+  return out;
+}
+
+export function elbowRoute(from: Rect, to: Rect, obstacles: Rect[], flow: Across = 'LR', channel?: number): Point[] {
+  const { horizontal, start, end, out, into } = legs(from, to, flow);
 
   const build = (channel: number): Point[] => horizontal
     ? [start, out, { x: channel, y: out.y }, { x: channel, y: into.y }, into, end]
@@ -98,6 +166,7 @@ export function elbowRoute(from: Rect, to: Rect, obstacles: Rect[]): Point[] {
     : null;
 
   const candidates = [
+    ...(channel === undefined ? [] : [channel]),
     horizontal ? (out.x + into.x) / 2 : (out.y + into.y) / 2,
     horizontal ? out.x : out.y,
     horizontal ? into.x : into.y,
@@ -109,7 +178,7 @@ export function elbowRoute(from: Rect, to: Rect, obstacles: Rect[]): Point[] {
     if (!pathHitsAny(points, obstacles)) return points;
   }
   // Nothing clear off the shelf: take the straightforward route and shove its middle clear.
-  return nudgeClearOfBoxes(build(horizontal ? (out.x + into.x) / 2 : (out.y + into.y) / 2), obstacles);
+  return nudgeClearOfBoxes(build(channel ?? (horizontal ? (out.x + into.x) / 2 : (out.y + into.y) / 2)), obstacles);
 }
 
 /**
@@ -174,9 +243,9 @@ export function nudgeClearOfBoxes(points: Point[], obstacles: Rect[]): Point[] {
  * the direct line would cut through something, it falls back to the elbow route — a curve
  * that passes through a component is worse than a right angle that does not.
  */
-export function freeRoute(from: Rect, to: Rect, obstacles: Rect[]): { points: Point[]; curved: boolean } {
+export function freeRoute(from: Rect, to: Rect, obstacles: Rect[], flow: Across = 'LR'): { points: Point[]; curved: boolean } {
   const a = centre(from), b = centre(to);
-  const side = exitSide(from, to);
+  const side = exitSide(from, to, flow);
   const start = portOn(from, side);
   const end = portOn(to, opposite[side]);
 
@@ -186,7 +255,7 @@ export function freeRoute(from: Rect, to: Rect, obstacles: Rect[]): { points: Po
   }
   // Direct line is blocked; right angles at least stay out of the boxes.
   void a; void b;
-  return { points: elbowRoute(from, to, obstacles), curved: false };
+  return { points: elbowRoute(from, to, obstacles, flow), curved: false };
 }
 
 /** An SVG path for a chain of points: straight segments, with corners slightly rounded so

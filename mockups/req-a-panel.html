@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Requirements — A: a third tab</title>
+<style>
+:root{
+  --bg:#f6f6f3; --panel:#fff; --line:#e6e4dd; --line-2:#f0eee8; --text:#1b1c20;
+  --muted:#6c6f78; --faint:#a0a2a8; --hover:#f4f3ef; --accent:#f26a1b; --accent-soft:#fff1e8;
+  --paper:#f5f3ec; --grid:#e6e2d6; --ink:#1f232c; --proposed:#7a4bd6; --proposed-soft:#f3efff;
+  --approved:#1f6f4a; --gap:#c23b3b; --gap-soft:#fdeeee;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px}
+.note{max-width:1180px;margin:18px auto 10px;padding:0 16px;color:var(--muted);line-height:1.6}
+.note b{color:var(--text)}
+.note code{font:11.5px var(--mono);background:#efeee9;padding:1px 4px;border-radius:3px}
+h3.sec{max-width:1180px;margin:30px auto 8px;padding:0 16px;font-size:13px}
+.frame{max-width:1180px;margin:0 auto 10px;padding:0 16px}
+.app{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);height:640px}
+.canvas{flex:1;background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px;position:relative}
+.right{width:330px;border-left:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel)}
+.tabs{display:flex;gap:18px;padding:12px 16px 0;border-bottom:1px solid var(--line)}
+.tab{padding:0 0 9px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+.tab.on{color:var(--text);font-weight:600;border-bottom-color:var(--accent)}
+.rbody{flex:1;overflow:auto;padding:14px 16px}
+.cap{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:0 0 8px}
+.summary{display:flex;gap:8px;margin:0 0 14px}
+.stat{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.stat .n{font-size:17px;font-weight:650}
+.stat .l{font-size:10.5px;color:var(--muted);margin-top:1px}
+.stat.bad{border-color:#f0c9c9;background:var(--gap-soft)}
+.stat.bad .n{color:var(--gap)}
+.req{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;overflow:hidden}
+.req.gap{border-color:#f0c9c9}
+.req.open{border-color:var(--accent)}
+.rhead{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;cursor:pointer}
+.rhead:hover{background:var(--hover)}
+.req.open .rhead{background:var(--accent-soft)}
+.rid{font:600 11px var(--mono);color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 5px;flex:none;margin-top:1px}
+.req.open .rid{background:#fff}
+.req.gap .rid{color:var(--gap);background:var(--gap-soft)}
+.rtext{flex:1;line-height:1.4}
+/* THE ANSWER TO LONG TEXT: one line until you open it. */
+.clamp{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.req.open .clamp{-webkit-line-clamp:unset;overflow:visible}
+.count{font-size:10.5px;color:var(--faint);white-space:nowrap;margin-top:2px}
+.serves{border-top:1px solid var(--line-2);padding:4px 10px 8px}
+.srow{display:flex;align-items:center;gap:7px;padding:4px 2px;cursor:pointer;border-radius:5px}
+.srow:hover{background:var(--hover)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--proposed);flex:none}
+.nm{flex:1}
+.kind{font-size:10px;color:var(--faint)}
+.untraced{margin-top:16px}
+.ut{display:flex;align-items:center;gap:7px;padding:5px 2px;color:var(--muted)}
+.blk{position:absolute;border:1.5px dashed var(--proposed);background:var(--proposed-soft);border-radius:7px;padding:8px 9px;width:160px}
+.blk .st{font-size:9.5px;color:var(--faint)}
+.blk .t{font-weight:650;color:var(--ink);margin:1px 0 3px}
+.blk .d{font-size:10.5px;color:var(--muted);line-height:1.3}
+.blk .rq{position:absolute;top:7px;right:8px;font:600 9.5px var(--mono);color:var(--proposed)}
+.blk.lit{border-color:var(--accent);border-style:solid;background:var(--accent-soft);box-shadow:0 0 0 3px rgba(242,106,27,.14)}
+.blk.dim{opacity:.33}
+.leg{position:absolute;left:14px;bottom:12px;font-size:11px;color:var(--muted);background:rgba(245,243,236,.9);padding:5px 9px;border-radius:6px}
+.full{position:absolute;left:14px;right:14px;top:14px;background:var(--panel);border:1px solid var(--accent);border-radius:9px;padding:11px 13px;box-shadow:0 6px 20px rgba(0,0,0,.09);line-height:1.5}
+.full .rid{margin-right:7px}
+.full .src{margin-top:7px;font-size:10.5px;color:var(--faint)}
+@media(max-width:900px){.app{flex-direction:column;height:auto}.right{width:auto;border-left:0;border-top:1px solid var(--line)}.canvas{height:340px}}
+</style>
+</head>
+<body>
+
+<div class="note">
+  <p><b>A — Requirements as a third tab</b>, revised for the problem you spotted: a 330px panel
+  and a three-line requirement do not fit together.</p>
+  <p>The fix is that <b>the list is an index, not a document</b>. Every requirement shows
+  <b>one line</b>, clipped — enough to recognise which one it is, since you wrote them. Opening
+  one expands its full text and lists what serves it. Only one is open at a time, so the list
+  stays scannable however long the sentences are. Shown with <b>R2 open</b> and a deliberately
+  over-long <b>R3</b> clipped beneath it.</p>
+</div>
+
+<div class="frame">
+<div class="app">
+  <div class="canvas">
+    <div class="full">
+      <span class="rid">R2</span><b>Visiting the short URL redirects to the long URL</b><br>
+      A GET to <code>/:code</code> answers 302 with the stored target. An unknown or expired
+      code answers 404 and is not counted as a visit.
+      <div class="src">from proposals.md · serves 2 elements</div>
+    </div>
+    <div class="blk dim" style="left:40px;top:130px"><div class="rq">R1 R4</div><div class="st">«ui»</div><div class="t">Link form</div><div class="d">Accepts a pasted URL and shows the result</div></div>
+    <div class="blk dim" style="left:260px;top:130px"><div class="rq">R1</div><div class="st">«component»</div><div class="t">Shorten API</div><div class="d">Validates an http or https URL</div></div>
+    <div class="blk lit" style="left:40px;top:280px"><div class="rq">R2 R3</div><div class="st">«component»</div><div class="t">Redirect endpoint</div><div class="d">Handles GET /:code, adds one to the hit count</div></div>
+    <div class="blk dim" style="left:260px;top:280px"><div class="rq">R4</div><div class="st">«component»</div><div class="t">Stats API</div><div class="d">Returns the target URL and hit count</div></div>
+    <div class="blk lit" style="left:480px;top:205px"><div class="rq">R1-R4</div><div class="st">«store»</div><div class="t">Link store</div><div class="d">Persists each link's code, target URL, and hit count</div></div>
+    <div class="leg">R2 — 2 of 5 elements serve this</div>
+  </div>
+
+  <div class="right">
+    <div class="tabs"><div class="tab">Inspector</div><div class="tab">Source</div><div class="tab on">Requirements</div></div>
+    <div class="rbody">
+      <div class="summary">
+        <div class="stat"><div class="n">5</div><div class="l">requirements</div></div>
+        <div class="stat"><div class="n">4</div><div class="l">covered</div></div>
+        <div class="stat bad"><div class="n">1</div><div class="l">no element</div></div>
+      </div>
+
+      <p class="cap">Requirements</p>
+
+      <div class="req">
+        <div class="rhead"><span class="rid">R1</span><span class="rtext clamp">A person pastes a long URL and gets a short URL back. Only http and https URLs are accepted.</span><span class="count">3</span></div>
+      </div>
+
+      <div class="req open">
+        <div class="rhead">
+          <span class="rid">R2</span>
+          <span class="rtext clamp">Visiting the short URL redirects to the long URL. A GET to /:code answers 302 with the stored target. An unknown or expired code answers 404 and is not counted as a visit.</span>
+          <span class="count">2</span>
+        </div>
+        <div class="serves">
+          <div class="srow"><span class="dot"></span><span class="nm">Redirect endpoint</span><span class="kind">component</span></div>
+          <div class="srow"><span class="dot"></span><span class="nm">Link store</span><span class="kind">store</span></div>
+        </div>
+      </div>
+
+      <div class="req">
+        <div class="rhead"><span class="rid">R3</span><span class="rtext clamp">Each visit to a short URL adds exactly one to that link's hit count, including visits that arrive concurrently, and the count must survive a restart of the service without loss or double counting.</span><span class="count">2</span></div>
+      </div>
+
+      <div class="req">
+        <div class="rhead"><span class="rid">R4</span><span class="rtext clamp">The hit count for each link can be read.</span><span class="count">3</span></div>
+      </div>
+
+      <div class="req gap">
+        <div class="rhead"><span class="rid">R5</span><span class="rtext clamp">Expired links stop redirecting after 30 days.</span><span class="count">0</span></div>
+      </div>
+
+      <div class="untraced">
+        <p class="cap">Not traced to any requirement</p>
+        <div class="ut"><span class="dot" style="background:var(--faint)"></span><span class="nm">Admin console</span><span class="kind">component</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="note">
+  <p><b>Why one line and not two or three.</b> At three lines a long requirement still clips, so
+  the clipping has to be designed for rather than avoided — and a one-line row makes the list a
+  fixed rhythm you can run your eye down. The number on the right is the count of elements
+  serving it, which is the column you are actually scanning for: a <b>0</b> is the thing worth
+  finding, and it is visible without reading any of the text.</p>
+  <p><b>The full text goes on the canvas, not in the panel.</b> Opening R2 puts the whole
+  requirement in a card over the diagram, where there is room for it, beside the blocks that
+  now stand lit. Cramming it into 330px was the thing making it hard to read.</p>
+  <p><b>Still needed either way:</b> the architecture file stores requirement <i>ids</i>, not
+  sentences. <code>R1</code> through <code>R5</code> are traceable today; the prose is thrown
+  away on approve, so this panel means storing it too.</p>
+</div>
+
+</body>
+</html>

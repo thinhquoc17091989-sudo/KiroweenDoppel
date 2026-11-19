@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Doppel</title>
+  <!-- The SVG for anything that can draw one; the .ico is what Windows and older shells ask
+       for by name. A Chromium "app" window takes its title-bar and taskbar icon from here. -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="any" />
   <link rel="stylesheet" href="/src/ui/style.css" />
 </head>
 <body>
@@ -29,7 +33,17 @@
         <button type="button" class="on" data-route="elbow">Elbow</button>
       </span>
     </span>
-    <button id="btnBus" type="button" class="switch on dopOnly" role="switch" aria-checked="true" title="Merge a fan of plain links into one bus line. This changes the view only: the mermaid file keeps every link."><span class="track"></span>Bus</button>
+    <!-- Which layout engines may draw the diagram. Auto lays it out with each, measures the
+         drawings (crossings, lines round the outside, size) and keeps the best. -->
+    <span class="field dopOnly" title="Auto lays the diagram out with Doppel's engine and with ELK, measures each drawing and keeps the clearest. Pick one to use only that engine.">Layout
+      <span class="seg" id="engineMode">
+        <button type="button" class="on" data-engine="auto">Auto</button>
+        <button type="button" data-engine="elk">ELK</button>
+        <button type="button" data-engine="doppel">Doppel</button>
+      </span>
+    </span>
+    <button id="btnBus" type="button" class="switch on dopOnly" role="switch" aria-checked="true" title="Merge lines: a call and its answer between the same two blocks become one two-headed line, and a fan of plain links becomes one bus. This changes the view only: the mermaid file keeps every link."><span class="track"></span>Merge</button>
+    <button id="btnPanels" type="button" class="switch on" role="switch" aria-checked="true" title="Show or hide the side panels. Hidden, the diagram gets the whole window, and selecting a block still opens the inspector over it."><span class="track"></span>Panels</button>
     <span class="divider"></span>
     <button id="btnReset" class="ghost icon" title="Reload from the project">⟳</button>
     <button id="btnGenerate" class="ghost" title="Ask Kiro to write code and tests for every approved element that needs them. Kiro's own file hooks cannot see files this tool writes, so this is how generation is triggered.">Generate code</button>
@@ -81,18 +95,39 @@
     </nav>
 
     <section class="centre">
-      <div id="tabbar"></div>
+      <!-- The open diagrams, and on the same row where this one sits in the design and
+           whether it is too big to follow. One row, because every row up here is taken
+           from the canvas. -->
+      <div class="tabRow">
+        <button type="button" id="btnFiles" class="filesBtn" title="Every architecture file in the project">☰ Files</button>
+        <div id="tabbar"></div>
+      </div>
       <div id="canvasWrap">
         <div class="diagramPane" id="paneProposal">
           <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+          <!-- Where this diagram sits: its level, the way back up, whether it is small enough to
+               follow, and below the top level a map of the diagram above with this one marked.
+               On the canvas, so it is there whether or not the side panels are. -->
+          <div id="navCard" hidden>
+            <div id="sizeNote" hidden></div>
+            <div id="mapBox" hidden>
+              <div class="mapHead">
+                <button type="button" id="mapUp" title="Open the diagram one level up">↑ <span id="mapName"></span></button>
+                <span id="mapHere"></span>
+                <button type="button" id="mapFold" title="Hide or show the map">▾</button>
+              </div>
+              <svg id="mapCanvas" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+          </div>
           <div id="legend">
             <span><i class="sw dashed"></i>proposed</span>
             <span><i class="sw solid"></i>approved</span>
             <span><i class="sw iface"></i>interface</span>
             <span class="hint" id="canvasHint"></span>
           </div>
-          <button id="btnAdd" type="button" class="addBtn" title="Add an element to this diagram. It is proposed until you Approve, which saves it to the file.">＋ Add element</button>
           <div id="zoomBar" class="zoomBar">
+            <button id="btnAdd" type="button" title="Add an element to this diagram. It is proposed until you Approve, which saves it to the file.">＋ Add</button>
+            <span class="div"></span>
             <button id="btnZoomOut" type="button" title="Show more of the diagram, smaller">−</button>
             <span class="pct" id="zoomPct">100%</span>
             <button id="btnZoomIn" type="button" title="Show less of the diagram, larger. The mouse wheel does the same, and dragging the background moves the view.">+</button>
@@ -101,6 +136,10 @@
             <button id="btnArrange" type="button" title="Re-place every element automatically">Arrange</button>
           </div>
           <div class="paneEmpty" id="canvasEmpty" hidden></div>
+          <!-- The open requirement's full text. On the canvas and not in the 330px panel,
+               because a three-line sentence in a narrow column is the thing that made this
+               hard to read in the first place. -->
+          <div id="reqCard" hidden></div>
         </div>
         <div class="diagramPane" id="paneMermaid" hidden>
           <div class="mmNote">Stock Mermaid render: what GitHub or any Mermaid viewer shows. Scroll to zoom, drag to pan; switch to Doppel layout to reposition blocks.</div>
@@ -129,12 +168,14 @@
     </section>
 
     <aside>
+      <button id="btnDrawerClose" type="button" class="drawerClose" title="Close (Esc)">×</button>
       <div id="readonlyNote" hidden>
         This file is approved architecture, shown read&#8209;only. Click a block to inspect it. To change it, edit the proposals file and approve.
       </div>
       <div class="panelTabs">
         <button id="tabInspector" class="ptab on" type="button">Inspector</button>
         <button id="tabSource" class="ptab" type="button">Source</button>
+        <button id="tabReqs" class="ptab" type="button" title="Which requirement each element serves, and which requirements nothing serves yet.">Requirements</button>
       </div>
 
       <!-- Sits outside the scrolling body on purpose: on a long model the search and the
@@ -160,6 +201,8 @@
       <div id="sourceBody" class="panelBody" hidden>
         <pre id="sourceText"></pre>
       </div>
+
+      <div id="reqsBody" class="panelBody" hidden></div>
     </aside>
   </main>
   <div id="toast"></div>

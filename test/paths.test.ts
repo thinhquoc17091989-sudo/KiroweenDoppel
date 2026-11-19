@@ -99,3 +99,30 @@ describe('layoutPathFor', () => {
     expect(layoutPathFor('')).toBeNull();
   });
 });
+
+/**
+ * A proposal nobody named.
+ *
+ * The starter proposals file used to carry `# proposals` as its heading, and an agent that
+ * filled it in kept that heading — so a link shortener was proposed into
+ * `architecture/proposals.md`: a diagram called "proposals" living permanently among the
+ * approved design. `normaliseTarget` has always refused that name when a reviewer typed it;
+ * these pin that the default refuses it too, rather than the two disagreeing.
+ */
+describe('a proposal still titled "proposals"', () => {
+  it('does not become a diagram called proposals', () => {
+    expect(defaultTarget('proposals')).not.toBe('proposals.md');
+    expect(defaultTarget('Proposals')).not.toBe('proposals.md');
+  });
+
+  it('still names a real feature after itself', () => {
+    expect(defaultTarget('link-shortener')).toBe('link-shortener.md');
+    expect(defaultTarget('Order platform')).toBe('order-platform.md');
+  });
+
+  it('agrees with what a reviewer is allowed to type', () => {
+    // normaliseTarget refuses this name; the default must not hand it out either.
+    expect(normaliseTarget('proposals.md')).toBeNull();
+    expect(normaliseTarget(defaultTarget('proposals'))).not.toBeNull();
+  });
+});

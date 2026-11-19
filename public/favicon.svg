@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Doppel</title>
+  <!-- A ghost, because a ghost is what a double is. Its eyes are two nodes joined by a link,
+       so it is an architecture tool as well as a ghost. The link is thin on purpose: at 16px
+       it disappears and leaves two square eyes, and at large sizes it shows. -->
+  <rect width="256" height="256" rx="56" fill="#f26a1b"/>
+  <path d="M62 118A66 66 0 0 1 194 118L194 180A22 22 0 0 1 150 180A22 22 0 0 1 106 180A22 22 0 0 1 62 180Z" fill="#ffffff"/>
+  <path d="M98 112H158" stroke="#1f232c" stroke-width="4" stroke-linecap="round"/>
+  <rect x="72" y="99" width="26" height="26" rx="7" fill="#1f232c"/>
+  <rect x="158" y="99" width="26" height="26" rx="7" fill="#1f232c"/>
+</svg>

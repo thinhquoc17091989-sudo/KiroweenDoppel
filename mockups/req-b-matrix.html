@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Requirements — B: a coverage matrix</title>
+<style>
+:root{
+  --bg:#f6f6f3; --panel:#fff; --line:#e6e4dd; --line-2:#f0eee8; --text:#1b1c20;
+  --muted:#6c6f78; --faint:#a0a2a8; --hover:#f4f3ef; --accent:#f26a1b; --accent-soft:#fff1e8;
+  --paper:#f5f3ec; --grid:#e6e2d6; --ink:#1f232c; --proposed:#7a4bd6; --proposed-soft:#f3efff;
+  --approved:#1f6f4a; --gap:#c23b3b; --gap-soft:#fdeeee; --generated:#2a6fb8;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px}
+.note{max-width:1180px;margin:18px auto 10px;padding:0 16px;color:var(--muted);line-height:1.6}
+.note b{color:var(--text)}
+.frame{max-width:1180px;margin:0 auto 32px;padding:0 16px}
+.app{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.canvas{height:210px;background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px;position:relative;opacity:.5}
+.blk{position:absolute;border:1.5px dashed var(--proposed);background:var(--proposed-soft);border-radius:7px;padding:6px 8px;width:140px}
+.blk .t{font-weight:650;color:var(--ink);font-size:12px}
+.sheet{border-top:1px solid var(--line);background:var(--panel)}
+.shead{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line)}
+.shead h2{margin:0;font-size:13px;font-weight:650}
+.pill{font-size:10.5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--muted)}
+.pill.bad{color:var(--gap);border-color:#f0c9c9;background:var(--gap-soft)}
+.spacer{flex:1}
+.x{color:var(--faint);cursor:pointer;font-size:15px}
+.wrap{overflow:auto;max-height:330px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}
+th,td{border-bottom:1px solid var(--line-2);padding:0;text-align:center}
+thead th{position:sticky;top:0;background:var(--panel);z-index:2;border-bottom:1px solid var(--line);padding:8px 4px;font-weight:600;color:var(--muted);font-size:10.5px;line-height:1.25}
+thead th.corner{text-align:left;padding-left:16px;position:sticky;left:0;z-index:3}
+th.rowh{text-align:left;font-weight:500;padding:7px 10px 7px 16px;position:sticky;left:0;background:var(--panel);z-index:1;border-right:1px solid var(--line-2)}
+.rid{font:600 11px var(--mono);color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 5px;margin-right:7px}
+tr.gap .rid{color:var(--gap);background:var(--gap-soft)}
+tr.gap th.rowh,tr.gap td{background:var(--gap-soft)}
+tr:hover th.rowh,tr:hover td{background:var(--hover)}
+.cell{display:inline-flex;width:17px;height:17px;border-radius:5px;align-items:center;justify-content:center}
+.on{background:var(--proposed);box-shadow:0 0 0 3px var(--proposed-soft)}
+.on.app{background:var(--approved)}
+.off{color:#dedbd2}
+.tot{font:600 11px var(--mono);color:var(--muted)}
+.foot{display:flex;gap:16px;align-items:center;padding:9px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;flex-wrap:wrap}
+.key{display:flex;align-items:center;gap:6px}
+.sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+.colgap{color:var(--gap);font-weight:600}
+@media(max-width:900px){.canvas{display:none}}
+</style>
+</head>
+<body>
+
+<div class="note">
+  <p><b>B — A coverage matrix, over the canvas.</b> Requirements down the side, elements across
+  the top, a mark where one serves the other. It answers a different question from A: not
+  “what serves R2?” but <b>“where are the holes?”</b> — and holes are visible as whole empty
+  rows and columns without reading a word.</p>
+  <p>An <b>empty row</b> is a requirement nobody is building. An <b>empty column</b> is an
+  element nobody asked for. A <b>crowded row</b> is a requirement smeared across six elements,
+  which is usually a requirement that should have been split. None of those are findable in a
+  list; all three are obvious here.</p>
+</div>
+
+<div class="frame">
+<div class="app">
+  <div class="canvas">
+    <div class="blk" style="left:40px;top:28px"><div class="t">Link form</div></div>
+    <div class="blk" style="left:250px;top:28px"><div class="t">Shorten API</div></div>
+    <div class="blk" style="left:40px;top:120px"><div class="t">Redirect endpoint</div></div>
+    <div class="blk" style="left:250px;top:120px"><div class="t">Stats API</div></div>
+    <div class="blk" style="left:460px;top:74px"><div class="t">Link store</div></div>
+  </div>
+
+  <div class="sheet">
+    <div class="shead">
+      <h2>Requirement coverage</h2>
+      <span class="pill">link-shortener</span>
+      <span class="pill bad">1 requirement not covered</span>
+      <span class="pill bad">1 element not traced</span>
+      <span class="spacer"></span>
+      <span class="x">&times;</span>
+    </div>
+
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="corner">Requirement</th>
+            <th>Link<br>form</th>
+            <th>Shorten<br>API</th>
+            <th>Redirect<br>endpoint</th>
+            <th>Stats<br>API</th>
+            <th>Link<br>store</th>
+            <th class="colgap">Admin<br>console</th>
+            <th>&nbsp;</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th class="rowh"><span class="rid">R1</span>A person pastes a long URL and gets a short URL back</th>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell off">·</span></td>
+            <td class="tot">3</td>
+          </tr>
+          <tr>
+            <th class="rowh"><span class="rid">R2</span>Visiting the short URL redirects to the long URL</th>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell off">·</span></td>
+            <td class="tot">2</td>
+          </tr>
+          <tr>
+            <th class="rowh"><span class="rid">R3</span>Each visit adds one to that link's hit count</th>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell off">·</span></td>
+            <td class="tot">2</td>
+          </tr>
+          <tr>
+            <th class="rowh"><span class="rid">R4</span>The hit count for each link can be read</th>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell on"></span></td>
+            <td><span class="cell off">·</span></td>
+            <td class="tot">3</td>
+          </tr>
+          <tr class="gap">
+            <th class="rowh"><span class="rid">R5</span>Expired links stop redirecting after 30 days</th>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td><span class="cell off">·</span></td>
+            <td class="tot" style="color:var(--gap)">0</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="foot">
+      <span class="key"><span class="sw" style="background:var(--proposed)"></span> proposed</span>
+      <span class="key"><span class="sw" style="background:var(--approved)"></span> approved</span>
+      <span class="key"><span class="sw" style="background:var(--gap-soft);border:1px solid #f0c9c9"></span> nothing serves this</span>
+      <span class="spacer"></span>
+      <span>R5 has no element. “Admin console” has no requirement.</span>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="note" style="margin-top:-18px">
+  <p><b>Two rows here are invented</b> to show the states that matter: R5 is a requirement with
+  nothing serving it, and “Admin console” an element serving nothing. The other four rows are
+  the real <code>link-shortener</code> proposal, which currently has no gaps at all — a clean
+  matrix, and nothing to see. The design has to be judged on what it shows when something
+  <i>is</i> wrong.</p>
+  <p><b>Same missing piece as A:</b> requirement sentences are not stored in the architecture
+  file, only ids. Without capturing them the left column reads <code>R1</code>, <code>R2</code>,
+  <code>R3</code> — and a matrix of ids against names is a lot harder to judge.</p>
+</div>
+
+</body>
+</html>

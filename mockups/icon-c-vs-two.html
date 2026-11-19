@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Doppel — C against two different ideas</title>
+<style>
+:root{
+  --bg:#f6f6f3; --panel:#fff; --line:#e6e4dd; --text:#1b1c20; --muted:#6c6f78; --faint:#a0a2a8;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 16px 40px}
+h1{font-size:17px;margin:0 0 6px}
+.lede{color:var(--muted);line-height:1.6;margin:0 0 22px;max-width:780px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.card.pick{border-color:#f26a1b;box-shadow:0 0 0 3px rgba(242,106,27,.1)}
+.card h2{margin:0 0 3px;font-size:14px}
+.tag{font-size:11px;color:var(--faint);margin-bottom:14px;line-height:1.5}
+.hero{display:flex;justify-content:center;padding:18px 0 14px;background:#fafaf8;border-radius:10px;border:1px solid var(--line)}
+.sizes{display:flex;align-items:flex-end;gap:16px;justify-content:center;margin:16px 0 4px}
+.sz{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10px;color:var(--faint)}
+.ctx{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.tab{display:flex;align-items:center;gap:7px;background:#e9e8e3;border-radius:8px 8px 0 0;padding:6px 10px;font-size:11.5px;width:fit-content}
+.tab span{color:var(--muted)}
+.bars{display:flex;gap:8px;flex-wrap:wrap}
+.bar{display:flex;gap:4px;align-items:center;border-radius:8px;padding:7px 10px;width:fit-content}
+.bar.darkbar{background:#1f232c}
+.bar.lightbar{background:#e8e8ec;border:1px solid #d6d6dc}
+.bar .app{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:6px}
+.darkbar .app.on{background:rgba(255,255,255,.14)}
+.lightbar .app.on{background:rgba(0,0,0,.08)}
+.bar .ghost{width:30px;height:30px;border-radius:6px}
+.darkbar .ghost{background:rgba(255,255,255,.07)}
+.lightbar .ghost{background:rgba(0,0,0,.05)}
+.take{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);line-height:1.55;font-size:12px}
+.take b{color:var(--text)}
+.note{margin-top:22px;color:var(--muted);line-height:1.65;max-width:840px}
+.note b{color:var(--text)}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- C: the doubled D, exactly as picked -->
+    <symbol id="c" viewBox="0 0 256 256">
+      <rect width="256" height="256" rx="56" fill="#1f232c"/>
+      <path d="M92 64H132A64 64 0 0 1 132 192H92Z" fill="none" stroke="#9a78e8" stroke-width="16"
+            stroke-linejoin="round" transform="translate(-16 -12)"/>
+      <path d="M92 64H132A64 64 0 0 1 132 192H92Z" fill="#f26a1b" transform="translate(12 10)"/>
+    </symbol>
+
+    <!-- D: a ghost whose eyes are two nodes joined by a link -->
+    <symbol id="d" viewBox="0 0 256 256">
+      <rect width="256" height="256" rx="56" fill="#f26a1b"/>
+      <path d="M62 118A66 66 0 0 1 194 118L194 180A22 22 0 0 1 150 180A22 22 0 0 1 106 180A22 22 0 0 1 62 180Z" fill="#ffffff"/>
+      <path d="M98 112H158" stroke="#1f232c" stroke-width="4" stroke-linecap="round"/>
+      <rect x="72" y="99" width="26" height="26" rx="7" fill="#1f232c"/>
+      <rect x="158" y="99" width="26" height="26" rx="7" fill="#1f232c"/>
+    </symbol>
+
+    <!-- E: a cube with one face still dashed -->
+    <symbol id="e" viewBox="0 0 256 256">
+      <rect width="256" height="256" rx="56" fill="#1f232c"/>
+      <!-- the face that is not approved yet: faint fill, dashed edge -->
+      <path d="M128 128L200 86L200 170L128 212Z" fill="#7a4bd6" fill-opacity=".28" stroke="#9a78e8"
+            stroke-width="9" stroke-dasharray="15 11" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- the faces that are: solid, with a seam in the tile colour so they read as separate -->
+      <path d="M128 44L200 86L128 128L56 86Z" fill="#ffa066" stroke="#1f232c" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M56 86L128 128L128 212L56 170Z" fill="#f26a1b" stroke="#1f232c" stroke-width="7" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+<h1>Doppel — C against two different ideas</h1>
+<p class="lede">C is on the left, unchanged. The other two are not variations of it: they are
+different <i>kinds</i> of mark. C is a <b>letter</b>, D is a <b>character</b>, and E is an
+<b>object</b>. Each is one drawing, shown at every size, in a tab, and on a dark and a light
+taskbar.</p>
+
+<div class="grid">
+
+<div class="card pick">
+  <h2>C — The doubled D <span style="color:var(--accent,#f26a1b);font-weight:500">· your pick</span></h2>
+  <div class="tag">A letter. An outlined D behind a solid D.</div>
+  <div class="hero"><svg width="160" height="160"><use href="#c" width="160" height="160"/></svg></div>
+  <div class="sizes">
+    <div class="sz"><svg width="64" height="64"><use href="#c" width="64" height="64"/></svg>64</div>
+    <div class="sz"><svg width="32" height="32"><use href="#c" width="32" height="32"/></svg>32</div>
+    <div class="sz"><svg width="16" height="16"><use href="#c" width="16" height="16"/></svg>16</div>
+  </div>
+  <div class="ctx">
+    <div class="tab"><svg width="16" height="16"><use href="#c" width="16" height="16"/></svg><span>Doppel</span></div>
+    <div class="bars">
+      <div class="bar darkbar"><div class="ghost"></div><div class="app on"><svg width="24" height="24"><use href="#c" width="24" height="24"/></svg></div><div class="ghost"></div></div>
+      <div class="bar lightbar"><div class="ghost"></div><div class="app on"><svg width="24" height="24"><use href="#c" width="24" height="24"/></svg></div><div class="ghost"></div></div>
+    </div>
+  </div>
+  <div class="take"><b>Says:</b> the name, with the double built in. A mark rather than a metaphor, so it is the most <b>ownable</b>. <b>Cost:</b> a letter means nothing until the name is known, and the thin outline is the first thing a small size erases.</div>
+</div>
+
+<div class="card">
+  <h2>D — The ghost</h2>
+  <div class="tag">A character. A ghost with node-and-link eyes. Orange tile.</div>
+  <div class="hero"><svg width="160" height="160"><use href="#d" width="160" height="160"/></svg></div>
+  <div class="sizes">
+    <div class="sz"><svg width="64" height="64"><use href="#d" width="64" height="64"/></svg>64</div>
+    <div class="sz"><svg width="32" height="32"><use href="#d" width="32" height="32"/></svg>32</div>
+    <div class="sz"><svg width="16" height="16"><use href="#d" width="16" height="16"/></svg>16</div>
+  </div>
+  <div class="ctx">
+    <div class="tab"><svg width="16" height="16"><use href="#d" width="16" height="16"/></svg><span>Doppel</span></div>
+    <div class="bars">
+      <div class="bar darkbar"><div class="ghost"></div><div class="app on"><svg width="24" height="24"><use href="#d" width="24" height="24"/></svg></div><div class="ghost"></div></div>
+      <div class="bar lightbar"><div class="ghost"></div><div class="app on"><svg width="24" height="24"><use href="#d" width="24" height="24"/></svg></div><div class="ghost"></div></div>
+    </div>
+  </div>
+  <div class="take"><b>Says:</b> a <i>doppelgänger</i> — a ghost is what a double is — and it fits a hackathon called Kiroween. The eyes are two nodes joined by a link, so it is an architecture tool as well as a ghost. <b>Cost:</b> the only one with a personality, which cuts both ways; and see the note below about Kiro's own mascot.</div>
+</div>
+
+<div class="card">
+  <h2>E — The open cube</h2>
+  <div class="tag">An object. A cube with one face still dashed.</div>
+  <div class="hero"><svg width="160" height="160"><use href="#e" width="160" height="160"/></svg></div>
+  <div class="sizes">
+    <div class="sz"><svg width="64" height="64"><use href="#e" width="64" height="64"/></svg>64</div>
+    <div class="sz"><svg width="32" height="32"><use href="#e" width="32" height="32"/></svg>32</div>
+    <div class="sz"><svg width="16" height="16"><use href="#e" width="16" height="16"/></svg>16</div>
+  </div>
+  <div class="ctx">
+    <div class="tab"><svg width="16" height="16"><use href="#e" width="16" height="16"/></svg><span>Doppel</span></div>
+    <div class="bars">
+      <div class="bar darkbar"><div class="ghost"></div><div class="app on"><svg width="24" height="24"><use href="#e" width="24" height="24"/></svg></div><div class="ghost"></div></div>
+      <div class="bar lightbar"><div class="ghost"></div><div class="app on"><svg width="24" height="24"><use href="#e" width="24" height="24"/></svg></div><div class="ghost"></div></div>
+    </div>
+  </div>
+  <div class="take"><b>Says:</b> building blocks, and the part that is not built yet. Two faces are solid and one is dashed — the same proposed-versus-approved look the diagram uses, in a shape that reads as <i>architecture</i> with no explanation. <b>Cost:</b> cubes are the stock symbol for "blocks", so it is recognisable as a category and less so as Doppel.</div>
+</div>
+
+</div>
+
+<div class="note">
+  <p><b>The three answer different questions.</b> C asks "what is it called?", D asks "what is
+  it like?", and E asks "what does it do?". If you want a name people remember, C. If you want a
+  tool that has a face, D. If you want something that explains itself to a stranger, E.</p>
+  <p><b>About D and Kiro.</b> Kiro's own mascot is a ghost, so D will read as made for Kiro —
+  an advantage for a Kiro hackathon entry, and also a risk of looking like a copy of their mark
+  or of being mistaken for it. This ghost was drawn from scratch as a plain silhouette with
+  square node eyes, and shares nothing with Kiro's artwork beyond being a ghost. But it is a
+  judgement about how it will be perceived, and it is yours to make.</p>
+  <p><b>At 16&nbsp;px</b> — rendered and checked — C's purple outline is almost gone and it
+  becomes an orange D on a dark square. D keeps its shape and its eyes, and E keeps its three
+  faces, with the dashed one reading as a darker, quieter face. D has the highest contrast.
+  Look at the 16 and 32&nbsp;px rows yourself, since a taskbar is where this will actually
+  be judged.</p>
+</div>
+</div>
+</body>
+</html>

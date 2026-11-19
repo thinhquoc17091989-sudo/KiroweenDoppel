@@ -544,3 +544,32 @@ describe('order-platform-grouped.md — seven subsystems over the same graph', (
     expect(bundled(buses(m, layout)).size).toBeGreaterThanOrEqual(12);
   });
 });
+
+/**
+ * The block that landed inside another subsystem's frame.
+ *
+ * Found by running ten different applications through Kiro: two of them (meeting rooms and
+ * telemedicine) drew an unframed block, an external system, on top of the frame of the
+ * subsystem below it. The gap after the unframed band was the ordinary one, but the next
+ * band's frame starts a padding and a caption above its first row.
+ */
+describe('an unframed band above a framed one', () => {
+  const m = parseArch(readFileSync('samples/kiro-trials/telemed.md', 'utf8'));
+  const H2 = nodeHeight(m);
+  const layout = arrangeAll(m);
+
+  it('never puts a block inside the frame of a subsystem it does not belong to', () => {
+    const owner = new Map<string, string>();
+    for (const g of m.groups) for (const id of g.members) owner.set(id, g.id);
+    for (const g of m.groups) {
+      const bs = g.members.map((id) => ({ x: layout[id]!.x, y: layout[id]!.y, w: nodeWidth(m.elements.find((e) => e.id === id)!.name) }));
+      const f = { x: Math.min(...bs.map((b) => b.x)) - 18, y: Math.min(...bs.map((b) => b.y)) - 40, r: Math.max(...bs.map((b) => b.x + b.w)) + 18, b: Math.max(...bs.map((b) => b.y)) + H2 + 18 };
+      for (const e of m.elements) {
+        if (owner.get(e.id) === g.id) continue;
+        const p = layout[e.id]!;
+        const inside = p.x + nodeWidth(e.name) > f.x && p.x < f.r && p.y + H2 > f.y && p.y < f.b;
+        expect(inside, `${e.name} sits inside the ${g.name} frame`).toBe(false);
+      }
+    }
+  });
+});

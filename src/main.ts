@@ -1,11 +1,17 @@
 import bundledSampleText from '../samples/plant-watering/proposals.md?raw';
-import { emptyModel, type Model } from './core/model.ts';
+import { emptyModel, type Element as ArchElement, type Model } from './core/model.ts';
+import { splitProposals } from './core/proposals.ts';
+import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
 import { parse, print } from './core/mermaid.ts';
 import { arrangeAll, mergeLayout, type Layout } from './core/layout.ts';
+import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
+import { contextIds, withoutPorts } from './core/ports.ts';
+import { candidates, matchSaved, type EngineChoice, type Metrics } from './core/auto.ts';
+import type { Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, approvedOnly, overlay, rename, setDescription } from './core/review.ts';
 import { isApprovedArchitectureFile } from './core/trace.ts';
-import { archPath, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
-import { render } from './ui/render.ts';
+import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
+import { render, type Context, type RenderHandlers } from './ui/render.ts';
 import { renderDynamic } from './ui/render-dynamic.ts';
 import type { RouteStyle } from './core/route.ts';
 
@@ -15,7 +21,7 @@ const svgApproved = $('#canvasApproved') as unknown as SVGSVGElement;
 /** For the compare pane only: it is a reference picture of the previous approved
  *  architecture, so nothing in it responds — selecting there would point the inspector at
  *  an element from a file the reviewer is not working on. */
-const inertHandlers = { onSelect() {}, onRename() {}, onDragStart() {} };
+const inertHandlers = { onSelect() {}, onRename() {}, onDragStart() {}, onOpenDetail() {} };
 
 /**
  * One diagram the reviewer can open. Every component diagram can be changed here: blocks
@@ -34,6 +40,8 @@ interface OpenFile {
   /** The proposals file whose changes are laid over this diagram. Approving this diagram
    *  settles them, so that file is emptied once this one is written. */
   proposedBy?: string;
+  /** Which diagram in that file: its `#` heading. A file can propose several at once. */
+  proposedTitle?: string;
   /** Nothing on disk yet: a proposal for a diagram that does not exist, shown where
    *  Approve will write it. */
   isNew?: boolean;
@@ -44,6 +52,18 @@ interface OpenFile {
   /** The file exactly as it is on disk. A dynamic view is not a component diagram, so
    *  reprinting it from `model` would show an empty diagram rather than its contents. */
   text: string;
+  /** The diagram one level up, when there is one: `architecture/ride-hailing.md` for
+   *  `architecture/ride-hailing/trips.md`. */
+  parent?: string;
+  /** Blocks the parent diagram already has, drawn here as ports on the frame's edge rather
+   *  than as blocks of this subsystem. Worked out once every file is loaded (linkLevels). */
+  ports: Set<string>;
+  /** The drawing the chosen engine made, while it still matches the layout (render.ts checks). */
+  geometry?: Geometry | null;
+  /** Which engine and direction drew it, in words, for the card on the canvas. */
+  laidOutBy?: string;
+  /** How the drawing on screen measures: what the card reports, rather than an estimate. */
+  metrics?: Metrics;
 }
 
 interface State {
@@ -65,29 +85,57 @@ interface State {
   panY: number;
   /** Which of the two right-panel tabs is showing. Selecting an element always switches
    *  here to 'inspector', since that is the whole point of selecting something. */
-  rightTab: 'inspector' | 'source';
+  rightTab: 'inspector' | 'source' | 'requirements';
+  /** The requirement whose full statement is open, or null. One at a time, so the list
+   *  stays a scannable index rather than a wall of sentences. */
+  openReq: string | null;
   filterText: string;
   filterStatus: StatusFilter;
   /** Group the tree by feature folder, or by literal path. Same files either way. */
   groupMode: 'feature' | 'folder';
   collapsed: Set<string>;
   /** Where Approve writes, relative to architecture/. Null until a proposals file loads. */
-  target: string | null;
   /** Per-element drift from the server's trace, used to mark a file stale in the tree. */
   drift: Record<string, 'in-sync' | 'stale' | 'no-code'>;
+  /** False when the reviewer has given the whole window to the diagram. The inspector then
+   *  opens over the canvas whenever a block is selected, and closes with it. */
+  panels: boolean;
+  /** Which layout engines may be used: the best of all of them, or one in particular. */
+  engine: EngineChoice;
 }
 
 type StatusFilter = 'all' | 'proposed' | 'modified' | 'approved';
 
-const state: State = { files: [], openTabs: [], activeName: null, selected: null, compareOn: false, source: 'loading…', routeStyle: 'elbow', showBuses: true, view: 'doppel', zoom: 1, panX: 0, panY: 0, rightTab: 'inspector', filterText: '', filterStatus: 'all',
-  groupMode: 'feature', collapsed: new Set(), target: null, drift: {} };
+const state: State = { files: [], openTabs: [], activeName: null, selected: null, compareOn: false, source: 'loading…', routeStyle: 'elbow', showBuses: true, view: 'doppel', zoom: 1, panX: 0, panY: 0, rightTab: 'inspector', openReq: null, filterText: '', filterStatus: 'all',
+  groupMode: 'feature', collapsed: new Set(), drift: {}, panels: readPanels(), engine: readEngine() };
+
+function readEngine(): EngineChoice {
+  try {
+    const v = localStorage.getItem('doppel.engine');
+    return v === 'elk' || v === 'doppel' ? v : 'auto';
+  } catch { return 'auto'; }
+}
+
+/** Canvas first: the side panels start hidden, until the reviewer asks for them once. */
+function readPanels(): boolean {
+  try { return localStorage.getItem('doppel.panels') === 'shown'; } catch { return false; }
+}
+
+let mapFolded = (() => { try { return localStorage.getItem('doppel.map') === 'folded'; } catch { return false; } })();
 
 const active = (): OpenFile | undefined => state.files.find((f) => f.name === state.activeName);
 
 /** What Kiro proposed, read from the proposals file. It is never a tab of its own: its
  *  changes are shown inside the diagram they change. */
-interface Proposal { name: string; model: Model }
-let proposal: Proposal | null = null;
+interface Proposal {
+  /** The proposals file. */
+  name: string;
+  /** The `#` heading of this diagram's section, which is where it lands. */
+  title: string;
+  model: Model;
+}
+/** Every diagram Kiro proposed. A design too big for one diagram arrives as several. */
+let proposals: Proposal[] = [];
 
 /**
  * Layout is DERIVED from the diagram wherever it can be. `arrangeAll` lays a diagram out from
@@ -152,7 +200,9 @@ function persistLayout(f: OpenFile) {
 }
 
 /** A hand-picked write target, remembered per proposals file so it survives a reload. */
-const targetKey = (fileName: string) => `doppel.target.${fileName}`;
+const targetKey = (key: string) => `doppel.target.${key}`;
+/** One proposals file can hold several diagrams, each with its own destination. */
+const proposalKey = (p: Proposal) => `${p.name}#${p.title}`;
 const savedTarget = (fileName: string): string | null => {
   try { return localStorage.getItem(targetKey(fileName)); } catch { return null; }
 };
@@ -169,14 +219,19 @@ function persistTarget(fileName: string, target: string) {
  * a second, top-level `irrigation.md` — approving a revised diagram should replace the
  * one it revises, not fork it.
  */
-function pickTarget(files: OpenFile[], proposals: Proposal): string {
-  const saved = savedTarget(proposals.name);
+function pickTarget(files: OpenFile[], p: Proposal): string {
+  const saved = savedTarget(proposalKey(p));
   const cleaned = saved ? normaliseTarget(saved) : null;
   if (cleaned) return cleaned;
 
-  const stem = slug(proposals.model.title);
-  const existing = files.find((f) => f.dialect === 'static' && f.label === stem);
-  return existing ? archPath(existing.name).rel : defaultTarget(proposals.model.title);
+  // A heading that is a path names its diagram exactly; a plain one is matched to an existing
+  // diagram of the same name wherever it lives, as before.
+  const wanted = defaultTarget(p.title);
+  const byPath = files.find((f) => f.dialect === 'static' && archPath(f.name).rel === wanted);
+  if (byPath) return wanted;
+  const stem = slug(p.title);
+  const existing = p.title.includes('/') ? undefined : files.find((f) => f.dialect === 'static' && f.label === stem);
+  return existing ? archPath(existing.name).rel : wanted;
 }
 
 function toFile(name: string, text: string): OpenFile {
@@ -194,7 +249,7 @@ function toFile(name: string, text: string): OpenFile {
   // sidecar is taken as it stands and layoutFlow decides what to do with each entry.
   const layout = dialect !== 'static'
     ? saved
-    : hadSaved ? mergeLayout(model, saved) : arrangeAll(model);
+    : hadSaved ? mergeLayout(model, saved) : arrangeFor(model, paneSize()).layout;
   return {
     name,
     label: info.label,
@@ -207,8 +262,112 @@ function toFile(name: string, text: string): OpenFile {
     // Any component diagram can be changed; the change only lands when it is approved.
     // A generated view's content comes from the code, so only its arrangement moves.
     editable: dialect === 'static',
+    ports: new Set(),
   };
 }
+
+/** The canvas the diagram will be fitted into, so the layout can pick the direction that
+ *  draws it largest there. Before the page has laid itself out, a typical size stands in. */
+function paneSize(): Pane {
+  const r = document.querySelector('#canvasWrap')?.getBoundingClientRect();
+  return r && r.width > 200 && r.height > 200 ? { w: r.width, h: r.height } : DEFAULT_PANE;
+}
+
+const targetOf = (f: OpenFile) => archPath(f.name).rel.replace(/\.md$/i, '');
+
+/**
+ * Connects each diagram to the one above it, and decides which of its blocks are context.
+ *
+ * Done after every file is loaded, because a child can be read before its parent. A diagram
+ * nobody arranged by hand is laid out again here with its ports left out, so the layout is
+ * spent on the subsystem's own blocks. A saved arrangement is kept — unless it positions a
+ * block that is now a port: it was arranged round that block, for a drawing that no longer
+ * exists, so it is re-derived (and not written back until someone moves something).
+ */
+function linkLevels(files: OpenFile[]): void {
+  const statics = files.filter((f) => f.dialect === 'static');
+  const byTarget = new Map(statics.map((f) => [targetOf(f), f] as const));
+  for (const f of statics) {
+    const t = targetOf(f);
+    const up = t.includes('/') ? byTarget.get(t.slice(0, t.lastIndexOf('/'))) : undefined;
+    f.parent = up?.name;
+    f.ports = contextIds(f.model, up?.model);
+    const stale = [...f.ports].some((id) => f.layout[id]);
+    if (!f.layoutDirty || stale) {
+      f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
+      if (stale) f.layoutDirty = false;
+    } else if (f.ports.size) {
+      f.layout = mergeLayout(withoutPorts(f.model, f.ports), f.layout);
+    }
+  }
+}
+
+/** Room the card takes on the left of the canvas; diagrams are fitted beside it. */
+const CARD_INSET = 324;
+
+/**
+ * Bumped whenever every layout has to be redone (a reload, or a change of engine, line style
+ * or merging). A layout still being worked out for an older round is thrown away when it lands.
+ */
+let layoutRound = 0;
+
+/**
+ * Lays one diagram out with every engine allowed, measures each drawing and keeps the best
+ * (core/auto.ts). Runs in the background: the diagram is already on screen, drawn by Doppel's
+ * own engine, and is redrawn when something better is ready.
+ *
+ * A layout someone arranged by hand is not replaced. If it is one an engine produced (they
+ * pressed Arrange), that engine's drawing is found again and used, lines and labels included;
+ * if they dragged it, it is drawn as they left it.
+ */
+async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> {
+  if (f.dialect !== 'static' || !f.model.elements.length) return;
+  const model = f.model;
+  const o = { ports: f.ports, title: contextOf(f)?.title, style: state.routeStyle, merge: state.showBuses };
+  const pane = { ...paneSize(), inset: CARD_INSET };
+  try {
+    if (f.layoutDirty && !fresh) {
+      const hit = await matchSaved(model, f.layout, o, pane);
+      if (round !== layoutRound || f.model !== model) return;
+      f.geometry = hit?.geometry ?? null;
+      f.laidOutBy = hit ? hit.geometry.setting : 'arranged by hand';
+      f.metrics = hit?.metrics;
+    } else {
+      const [best] = await candidates(model, o, pane, state.engine);
+      if (round !== layoutRound || f.model !== model || !best) return;
+      f.layout = best.layout;
+      f.geometry = best.geometry.engine === 'doppel' ? null : best.geometry;
+      f.laidOutBy = best.geometry.setting;
+      f.metrics = best.metrics;
+    }
+  } catch (err) {
+    // An engine that fails leaves the diagram exactly as Doppel's own engine drew it.
+    console.warn(`layout of ${f.name} failed`, err);
+    return;
+  }
+  if (f.name === state.activeName) draw();
+}
+
+/** Every diagram, the open one first so the one being looked at is never last in line. */
+async function layOutAll(): Promise<void> {
+  const round = ++layoutRound;
+  const order = [...state.files].sort((a, b) => Number(b.name === state.activeName) - Number(a.name === state.activeName));
+  for (const f of order) {
+    if (round !== layoutRound) return;
+    await layOut(f, round);
+  }
+}
+
+/** The subsystem's own name, as the diagram above calls it, for the frame round its blocks. */
+function contextOf(f: OpenFile): Context | null {
+  if (!f.ports.size) return null;
+  const up = state.files.find((x) => x.name === f.parent);
+  const me = up?.model.elements.find((e) => e.detail === targetOf(f));
+  return { ports: f.ports, title: me?.name ?? f.label };
+}
+
+/** Lays a model out for a file, leaving its context out of the arrangement. */
+const innerOf = (f: OpenFile, m: Model = f.model) => withoutPorts(m, f.ports);
 
 /**
  * Lays Kiro's proposal over the diagram it is for, so it is reviewed where it will live.
@@ -225,8 +384,9 @@ function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
     files.push(host);
   }
   host.model = overlay(host.model, p.model);
-  host.layout = mergeLayout(host.model, host.layout);
+  host.layout = mergeLayout(innerOf(host), host.layout);
   host.proposedBy = p.name;
+  host.proposedTitle = p.title;
 }
 
 /**
@@ -293,9 +453,12 @@ function setModel(m: Model) {
   const f = active();
   if (!f) return;
   f.model = m;
-  f.layout = mergeLayout(m, f.layout);
+  f.layout = mergeLayout(innerOf(f, m), f.layout);
   persistLayout(f);
   draw();
+  // A diagram nobody arranged by hand is re-laid out once the edit is in; one they did keeps
+  // its positions, and its new block goes beside what it links to.
+  if (!f.layoutDirty) void layOut(f, layoutRound);
 }
 
 // ---------------------------------------------------------------- tree and tabs
@@ -312,6 +475,17 @@ function openFile(name: string) {
   // A zoom belongs to the diagram it was set on, so a new file opens showing all of itself.
   resetView();
   draw();
+}
+
+/**
+ * Goes to the diagram a block opens into. A block can point at a diagram that does not exist
+ * yet (the proposal is still being written, or it was never written), and saying so beats a
+ * click that appears to do nothing.
+ */
+function openDetail(_id: string, path: string) {
+  const name = `architecture/${path}.md`;
+  if (state.files.some((f) => f.name === name)) { openFile(name); return; }
+  toast(`there is no diagram at ${path} yet`);
 }
 
 function closeTab(name: string) {
@@ -373,7 +547,7 @@ function treeSignature(): string {
   const files = state.files.map((f) => {
     return `${f.name}|${f.isNew ? 1 : 0}|${f.label}|${f.feature}|${f.dialect}|${pendingCount(f.model)}|${isStale(f) ? 1 : 0}`;
   });
-  return [state.activeName, state.groupMode, state.target, [...state.collapsed].sort().join(','), ...files].join('\n');
+  return [state.activeName, state.groupMode, [...state.collapsed].sort().join(','), ...files].join('\n');
 }
 
 let lastTreeSig: string | null = null;
@@ -489,19 +663,21 @@ function drawCrumb() {
  *  architecture/, overwrite a proposals file, or not be a diagram is refused. */
 function editTarget() {
   const host = active();
-  if (!host?.isNew || !proposal || state.target === null) { toast('this file is approved in place'); return; }
+  const hostTarget = host ? archPath(host.name).rel : null;
+  const mine = proposals.find((x) => x.name === host?.proposedBy && x.title === host?.proposedTitle);
+  if (!host?.isNew || !mine || hostTarget === null) { toast('this file is approved in place'); return; }
   const input = window.prompt(
     'Where should Approve write, relative to architecture/?\n\nUse a folder to group a feature, e.g. irrigation/irrigation.md',
-    state.target);
+    hostTarget);
   if (input === null) return;
   const next = normaliseTarget(input);
   if (!next) { toast('needs to be a .md path inside architecture/'); return; }
   // Move the proposal: the diagram it was going to create goes, and it lands on the new one.
   state.files = state.files.filter((x) => x !== host);
   state.openTabs = state.openTabs.filter((n) => n !== host.name);
-  state.target = next;
-  persistTarget(proposal.name, next);
-  carryProposal(state.files, proposal, next);
+  persistTarget(proposalKey(mine), next);
+  carryProposal(state.files, mine, next);
+  linkLevels(state.files);
   openFile(`architecture/${next}`);
   toast(`approve will write architecture/${next}`);
 }
@@ -595,6 +771,306 @@ const matchesFilter = (e: Model['elements'][number], q: string) =>
 
 /** Renders the filter pills and the grouped rows. Called on its own while typing in the
  *  search box, so that a keystroke never rebuilds the input it was typed into. */
+/**
+ * The requirements panel: what each requirement says, and what serves it.
+ *
+ * Elements carry requirement ids, which is enough to trace with and not enough to review
+ * with — `R2` says nothing about whether the thing in front of you satisfies it. So this
+ * reads top-down: every requirement, one clipped line each, with the number of elements
+ * serving it on the right. That number is the column worth scanning, and a 0 is the thing
+ * worth finding — visible without reading any of the text.
+ *
+ * Opening one puts its full statement on the CANVAS rather than in this narrow column, and
+ * lights the blocks that carry it while fading the rest. A long requirement squeezed into a
+ * 330px panel was what made this hard to read; the diagram has the room.
+ *
+ * The reverse question is the one that catches mistakes, so it is answered too: an element
+ * with no requirement at all is listed at the end as untraced — something nobody asked for,
+ * or a tag somebody forgot.
+ */
+function drawRequirements(m: Model): void {
+  const body = $('#reqsBody');
+  const card = $('#reqCard');
+  body.replaceChildren();
+
+  const servedBy = new Map<string, ArchElement[]>();
+  for (const r of m.requirements) servedBy.set(r.id, []);
+  for (const e of m.elements) {
+    for (const id of e.req) {
+      if (!servedBy.has(id)) servedBy.set(id, []); // an id used but never stated
+      servedBy.get(id)!.push(e);
+    }
+  }
+  // An id an element claims but no statement explains is a real requirement with its
+  // sentence missing, so it is listed rather than hidden.
+  const stated = new Set(m.requirements.map((r) => r.id));
+  const rows: Array<{ id: string; text: string }> = [
+    ...m.requirements,
+    ...[...servedBy.keys()].filter((id) => !stated.has(id)).sort().map((id) => ({ id, text: '' })),
+  ];
+
+  if (!rows.length) {
+    const none = document.createElement('p');
+    none.className = 'reqNone';
+    none.textContent = m.elements.length
+      ? 'No requirements in this diagram. Elements can carry requirement ids, and a proposal can say what each one means.'
+      : 'Nothing to show yet.';
+    body.append(none);
+    card.hidden = true;
+    return;
+  }
+
+  const covered = rows.filter((r) => (servedBy.get(r.id) ?? []).length).length;
+  const untraced = m.elements.filter((e) => !e.req.length);
+
+  const stat = (n: number, label: string, bad = false) => {
+    const d = document.createElement('div');
+    d.className = `reqStat${bad && n ? ' bad' : ''}`;
+    const num = document.createElement('div');
+    num.className = 'n';
+    num.textContent = String(n);
+    const l = document.createElement('div');
+    l.className = 'l';
+    l.textContent = label;
+    d.append(num, l);
+    return d;
+  };
+  const stats = document.createElement('div');
+  stats.className = 'reqStats';
+  stats.append(
+    stat(rows.length, 'requirements'),
+    stat(covered, 'covered'),
+    stat(rows.length - covered, 'no element', true),
+  );
+  body.append(stats);
+
+  const cap = document.createElement('p');
+  cap.className = 'reqCap';
+  cap.textContent = 'Requirements';
+  body.append(cap);
+
+  const elementRow = (e: ArchElement, untracedRow = false) => {
+    const row = document.createElement('div');
+    row.className = 'reqSrow';
+    const dot = document.createElement('span');
+    dot.className = `reqDot ${untracedRow ? 'untraced' : e.status}`;
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = e.name;
+    const kind = document.createElement('span');
+    kind.className = 'reqKind';
+    kind.textContent = e.kind;
+    row.append(dot, nm, kind);
+    row.addEventListener('click', () => { state.selected = e.id; draw(); });
+    return row;
+  };
+
+  for (const r of rows) {
+    const serves = servedBy.get(r.id) ?? [];
+    const open = state.openReq === r.id;
+    const wrap = document.createElement('div');
+    wrap.className = `req${serves.length ? '' : ' gap'}${open ? ' open' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'reqHead';
+    const id = document.createElement('span');
+    id.className = 'reqId';
+    id.textContent = r.id;
+    const text = document.createElement('span');
+    text.className = r.text ? 'reqText' : 'reqText missing';
+    text.textContent = r.text || 'No statement written for this id.';
+    const count = document.createElement('span');
+    count.className = 'reqCount';
+    count.textContent = String(serves.length);
+    head.append(id, text, count);
+    // Clicking the open one closes it, so there is always a way back to the plain list.
+    head.addEventListener('click', () => { state.openReq = open ? null : r.id; draw(); });
+    wrap.append(head);
+
+    if (open) {
+      const list = document.createElement('div');
+      list.className = 'reqServes';
+      if (!serves.length) {
+        const empty = document.createElement('p');
+        empty.className = 'reqEmpty';
+        empty.textContent = 'Nothing in this diagram serves this requirement yet.';
+        list.append(empty);
+      }
+      for (const e of serves) list.append(elementRow(e));
+      wrap.append(list);
+    }
+    body.append(wrap);
+  }
+
+  if (untraced.length) {
+    const c = document.createElement('p');
+    c.className = 'reqCap reqCapGap';
+    c.textContent = 'Not traced to any requirement';
+    body.append(c);
+    for (const e of untraced) body.append(elementRow(e, true));
+    const why = document.createElement('p');
+    why.className = 'reqWhy';
+    why.textContent = 'An element nobody asked for. Either it serves a requirement that was never written down, or it should not be built.';
+    body.append(why);
+  }
+
+  // The open statement goes on the canvas, where there is room for a long sentence.
+  const openRow = rows.find((r) => r.id === state.openReq);
+  card.hidden = !openRow;
+  if (!openRow) return;
+
+  card.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'reqCardHead';
+  const cid = document.createElement('span');
+  cid.className = 'reqId';
+  cid.textContent = openRow.id;
+  const n = (servedBy.get(openRow.id) ?? []).length;
+  const sub = document.createElement('span');
+  sub.className = 'reqCardSub';
+  sub.textContent = n ? `serves ${n} element${n === 1 ? '' : 's'}` : 'nothing serves this yet';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'reqCardX';
+  close.textContent = '×';
+  close.title = 'Close';
+  close.addEventListener('click', () => { state.openReq = null; draw(); });
+  head.append(cid, sub, close);
+
+  const statement = document.createElement('p');
+  statement.className = 'reqCardText';
+  statement.textContent = openRow.text
+    || 'No statement written for this id. An element claims it, but nothing says what it means.';
+  card.append(head, statement);
+}
+
+/** The elements the open requirement covers, or null when nothing is open. */
+function litByRequirement(m: Model): ReadonlySet<string> | null {
+  if (state.rightTab !== 'requirements' || !state.openReq) return null;
+  return new Set(m.elements.filter((e) => e.req.includes(state.openReq!)).map((e) => e.id));
+}
+
+/**
+ * Says where this diagram sits in the design, and whether it is small enough to review.
+ *
+ * Both are read before the diagram is: a reviewer who is about to approve eighteen blocks
+ * should be told it is too many before they start, not after they have given up following it.
+ * A diagram inside a hierarchy also shows its way back up, because going down into a block's
+ * own diagram is only comfortable if getting back is one click.
+ */
+function drawSizeNote(f: OpenFile | undefined) {
+  const note = $('#sizeNote');
+  note.replaceChildren();
+  if (!f || f.dialect !== 'static' || !f.model.elements.length) { note.hidden = true; return; }
+
+  const target = archPath(f.name).rel.replace(/\.md$/i, '');
+  const level = levelOfTarget(target);
+  const known = new Set(state.files.filter((x) => x.dialect === 'static').map((x) => archPath(x.name).rel.replace(/\.md$/i, '')));
+  // Counted on what the reviewer has to read: context drawn as ports is not part of the load.
+  const reading = reviewability(innerOf(f), level, known);
+  const opensDown = f.model.elements.some((e) => e.detail);
+  // Crossings are counted on the drawing actually on screen once one has been chosen. The
+  // reading's own count is an estimate from a plain straight-line layout, and saying "9
+  // crossings" over a drawing with 2 sends the reviewer looking for lines that are not there.
+  const drawnCrossings = f.metrics?.crossings;
+  if (drawnCrossings !== undefined) {
+    reading.crossings = drawnCrossings;
+    reading.issues = reading.issues.filter((i) => !(i.code === 'tangled' && drawnCrossings <= LIMITS.crossings));
+  }
+  const bad = needsSplit(reading);
+
+  note.className = bad ? 'sizeNote bad' : 'sizeNote';
+  const where = document.createElement('div');
+  where.className = 'sizeWhere';
+  const chip = document.createElement('span');
+  chip.className = 'levelChip';
+  chip.textContent = `Level ${level} of ${LIMITS.levels}`;
+  where.append(chip);
+
+  // the way back up: each ancestor is a diagram of its own, and a link when it exists
+  const parts = target.split('/');
+  parts.forEach((part, i) => {
+    const sep = document.createElement('span');
+    sep.className = 'crumbSep';
+    sep.textContent = i ? '›' : '';
+    if (i) where.append(sep);
+    const up = parts.slice(0, i + 1).join('/');
+    const reachable = i < parts.length - 1 && known.has(up);
+    const el = document.createElement(reachable ? 'button' : 'span');
+    el.className = reachable ? 'upLink' : 'here';
+    el.textContent = part;
+    if (reachable) (el as HTMLButtonElement).addEventListener('click', () => openDetail('', up));
+    where.append(el);
+  });
+  note.append(where);
+
+  // One line, beside the tabs: the canvas is the scarce thing on this page, and a note that
+  // grew a row per issue took it from the diagram the issues are about. Each issue is a
+  // short pill; its whole sentence is on hover.
+  for (const issue of reading.issues.filter((i) => i.code !== 'no-requirements')) {
+    const pill = document.createElement('span');
+    pill.className = issue.verdict === 'split' ? 'sizeIssue must' : 'sizeIssue';
+    pill.textContent = ISSUE_SHORT[issue.code]?.(reading, level) ?? issue.code;
+    pill.title = issue.message;
+    note.append(pill);
+  }
+  const stats = document.createElement('span');
+  stats.className = 'sizeStats';
+  stats.textContent = `${reading.blocks} blocks${f.ports.size ? ` + ${f.ports.size} context` : ''} · ${reading.links} links`
+    + (f.laidOutBy ? ` · ${f.laidOutBy}` : '')
+    + (bad ? ` · limit ${opensDown ? LIMITS.overviewBlocks : LIMITS.blocks}` : '');
+  note.append(stats);
+  note.hidden = false;
+}
+
+const ISSUE_SHORT: Record<string, (r: ReturnType<typeof reviewability>, level: number) => string> = {
+  'too-many-blocks': (r) => `${r.blocks} blocks: split it`,
+  'too-many-subsystems': () => 'too many subsystems: split it',
+  'tangled': (r) => `${r.crossings} crossings`,
+  'too-deep': (_r, level) => `level ${level}: too deep`,
+  'missing-detail': () => 'a detail diagram is missing',
+  'mutual-subsystems': () => 'subsystems call each other both ways',
+};
+
+// ---------------------------------------------------------------- the map of the level above
+
+let lastMapSig = '';
+
+/**
+ * The diagram one level up, small, with this subsystem picked out. It answers "where am I"
+ * without leaving the diagram, and every block on it is a way to go there: a subsystem opens
+ * its own diagram, anything else opens the parent with that block selected.
+ */
+function drawMap(f: OpenFile | undefined): void {
+  const box = $('#mapBox');
+  const up = f?.parent ? state.files.find((x) => x.name === f.parent) : undefined;
+  if (!f || !up || !up.model.elements.length) { box.hidden = true; lastMapSig = ''; return; }
+  box.hidden = false;
+  const me = up.model.elements.find((e) => e.detail === targetOf(f));
+  $('#mapName').textContent = up.label;
+  $('#mapHere').textContent = me ? `you are in ${me.name}` : '';
+
+  $('#mapCanvas').classList.toggle('folded', mapFolded);
+  $('#mapFold').textContent = mapFolded ? '▸' : '▾';
+  const sig = [f.name, up.name, me?.id ?? '', mapFolded ? 1 : 0, up.model.elements.map((e) => `${e.id}:${e.name}:${e.status}`).join(','), up.model.links.length].join('|');
+  if (sig === lastMapSig || mapFolded) return;
+  lastMapSig = sig;
+  const mapSvg = $('#mapCanvas') as unknown as SVGSVGElement;
+  // Arranged for the map's own box rather than borrowed from the parent's saved layout: a
+  // layout made for a wide canvas is a thin strip in a box this size.
+  const r = mapSvg.getBoundingClientRect();
+  const fittedMap = arrangeFor(up.model, { w: r.width || 280, h: r.height || 170 }, up.ports).layout;
+  render(mapSvg, up.model, fittedMap, me?.id ?? null, {
+    onSelect(id) {
+      const el = up.model.elements.find((e) => e.id === id);
+      if (el?.detail && state.files.some((x) => x.name === `architecture/${el.detail}.md`)) { openDetail(id, el.detail); return; }
+      openFile(up.name);
+      selectElement(id);
+    },
+    onRename() {}, onDragStart() {},
+  }, 'elbow', false, undefined, null, contextOf(up));
+}
+
 function drawList() {
   const m = activeModel();
   const host = $('#elementList');
@@ -669,6 +1145,22 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
   badge.textContent = e.status;
   head.append(nameWrap, badge);
   root.append(head);
+
+  if (e.detail) {
+    const path = e.detail;
+    const row = document.createElement('div');
+    row.className = 'iDetail';
+    const label = document.createElement('span');
+    label.textContent = 'Opens into ';
+    const code = document.createElement('code');
+    code.textContent = path;
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.textContent = 'Open ▸';
+    go.addEventListener('click', () => openDetail(e.id, path));
+    row.append(label, code, go);
+    root.append(row);
+  }
 
   if (e.req.length) {
     const reqRow = document.createElement('div');
@@ -745,6 +1237,21 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
 
 // ---------------------------------------------------------------- drawing
 
+/** What a block on the canvas answers to: everything in a proposal, inspection only in an
+ *  approved file. */
+function handlersFor(f: OpenFile): RenderHandlers {
+  return f.editable
+    ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart, onOpenDetail: openDetail }
+    : { onSelect, onRename() {}, onDragStart() {}, onOpenDetail: openDetail };
+}
+
+/** Draws the open component diagram. The one call every redraw goes through, so the canvas
+ *  can never be painted with a different set of options by one path than by another. */
+function paint(f: OpenFile): void {
+  fitted = render(svg, f.model, f.layout, state.selected, handlersFor(f),
+    state.routeStyle, state.showBuses, viewOf(), litByRequirement(f.model), contextOf(f), f.geometry);
+}
+
 function draw() {
   drawTree();
   drawTabs();
@@ -752,6 +1259,10 @@ function draw() {
   const f = active();
   const m = f?.model ?? emptyModel();
   const empty = $('#canvasEmpty');
+  drawSizeNote(f);
+  drawMap(f);
+  $('#navCard').hidden = $('#sizeNote').hidden && $('#mapBox').hidden;
+  drawPanels();
 
   if (!f) {
     svg.replaceChildren();
@@ -781,11 +1292,7 @@ function draw() {
     // on an approved file is changing it: renaming and dragging would edit architecture
     // that is only supposed to change by going through a review.
     svg.classList.toggle('readonly', !f.editable);
-    fitted = render(svg, m, f.layout, state.selected,
-      f.editable
-        ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart }
-        : { onSelect, onRename() {}, onDragStart() {} },
-      state.routeStyle, state.showBuses, viewOf());
+    paint(f);
   }
 
   $('#readonlyNote').hidden = !f || f.editable || f.dialect !== 'static';
@@ -798,8 +1305,12 @@ function draw() {
 
   $('#tabInspector').classList.toggle('on', state.rightTab === 'inspector');
   $('#tabSource').classList.toggle('on', state.rightTab === 'source');
+  $('#tabReqs').classList.toggle('on', state.rightTab === 'requirements');
   $('#inspectorBody').hidden = state.rightTab !== 'inspector';
   $('#sourceBody').hidden = state.rightTab !== 'source';
+  $('#reqsBody').hidden = state.rightTab !== 'requirements';
+  if (state.rightTab === 'requirements') drawRequirements(m);
+  else { $('#reqCard').hidden = true; }
 
   const selectedEl = state.selected ? m.elements.find((e) => e.id === state.selected) : undefined;
   // Searching and filtering only make sense against the list, so the bar goes with it.
@@ -1063,6 +1574,8 @@ function redrawDynamic(f: OpenFile) {
 function onDragStart(id: string, ev: PointerEvent) {
   const f = active();
   if (!f?.editable) return;
+  // A port's place follows the blocks it links to; it is selected, never dragged.
+  if (f.ports.has(id)) return;
   const start = f.layout[id];
   if (!start) return;
   ev.preventDefault();
@@ -1084,8 +1597,7 @@ function onDragStart(id: string, ev: PointerEvent) {
       x: Math.round((origin.x + pt.x - pt0.x) / 8) * 8,
       y: Math.round((origin.y + pt.y - pt0.y) / 8) * 8,
     };
-    fitted = render(svg, f.model, f.layout, state.selected,
-      { onSelect, onRename: doRename, onDragStart, onNoteDragStart }, state.routeStyle, state.showBuses, viewOf());
+    paint(f);
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
@@ -1128,8 +1640,7 @@ function onNoteDragStart(key: string, ev: PointerEvent) {
       x: Math.round((startX + pt.x - pt0.x) / 8) * 8,
       y: Math.round((startY + pt.y - pt0.y) / 8) * 8,
     };
-    fitted = render(svg, f.model, f.layout, state.selected,
-      { onSelect, onRename: doRename, onDragStart, onNoteDragStart }, state.routeStyle, state.showBuses, viewOf());
+    paint(f);
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
@@ -1162,7 +1673,12 @@ const ZOOM_STEP = 1.25;
 /** The box the last render fitted the diagram into; pan and zoom are measured against it. */
 let fitted: { x: number; y: number; w: number; h: number } | null = null;
 
-const viewOf = () => ({ zoom: state.zoom, panX: state.panX, panY: state.panY });
+/** The card floats over the top left of the canvas; the diagram is fitted beside it. */
+const viewOf = () => {
+  const card = document.querySelector<HTMLElement>('#navCard');
+  const inset = card && !card.hidden ? card.offsetWidth + 24 : 0;
+  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset };
+};
 
 /** Keeps the visible window inside the fitted box, so panning cannot lose the diagram. */
 function clampPan(): void {
@@ -1207,11 +1723,7 @@ function zoomTo(next: number, at?: { clientX: number; clientY: number }): void {
 function redrawCanvasOnly(): void {
   const f = active();
   if (!f || f.dialect !== 'static') return;
-  fitted = render(svg, f.model, f.layout, state.selected,
-    f.editable
-      ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart }
-      : { onSelect, onRename() {}, onDragStart() {} },
-    state.routeStyle, state.showBuses, viewOf());
+  paint(f);
 }
 
 /** Back to showing everything, which is where every file starts. */
@@ -1247,7 +1759,7 @@ async function getProjectDir(): Promise<FileSystemDirectoryHandle | null> {
 }
 
 async function loadApprovedArchitecture(dir: FileSystemDirectoryHandle): Promise<Model> {
-  const merged: Model = { title: 'architecture', elements: [], links: [], notes: [], groups: [] };
+  const merged: Model = { title: 'architecture', elements: [], links: [], notes: [], groups: [], requirements: [] };
   let archDir: FileSystemDirectoryHandle;
   try {
     archDir = await dir.getDirectoryHandle('architecture');
@@ -1307,13 +1819,19 @@ function download(name: string, content: string) {
 const pendingCount = (m: Model) => m.elements.filter((e) => e.status !== 'approved').length;
 
 async function reloadProject(announce = true) {
-  const { files, proposals, source, drift } = await loadProject();
+  const { files, proposals: proposalsFile, source, drift } = await loadProject();
   // An emptied proposals file, or one with nothing in it yet, proposes nothing.
-  const read = proposals ? parse(proposals.text) : null;
-  proposal = read?.elements.length ? { name: proposals!.name, model: read } : null;
-  state.target = proposal ? pickTarget(files, proposal) : null;
-  if (proposal && state.target) carryProposal(files, proposal, state.target);
+  // One with several headings proposes several diagrams, each laid over the one it is for.
+  proposals = proposalsFile
+    ? splitProposals(proposalsFile.text)
+        .map((d) => ({ name: proposalsFile.name, title: d.title, model: parse(d.text) }))
+        .filter((p) => p.model.elements.length)
+    : [];
+  for (const p of proposals) carryProposal(files, p, pickTarget(files, p));
+  linkLevels(files);
   state.files = files;
+  // Doppel's engine has drawn everything already; the best drawing replaces it as it lands.
+  queueMicrotask(() => void layOutAll());
   state.source = source;
   state.drift = drift;
   state.openTabs = state.openTabs.filter((n) => files.some((f) => f.name === n));
@@ -1363,6 +1881,7 @@ $('#btnReset').addEventListener('click', () => void reloadProject());
 
 $('#tabInspector').addEventListener('click', () => { state.rightTab = 'inspector'; draw(); });
 $('#tabSource').addEventListener('click', () => { state.rightTab = 'source'; draw(); });
+$('#tabReqs').addEventListener('click', () => { state.rightTab = 'requirements'; draw(); });
 
 $('#filterText').addEventListener('input', (ev) => {
   state.filterText = (ev.target as HTMLInputElement).value;
@@ -1430,8 +1949,67 @@ svg.addEventListener('pointerdown', (e: PointerEvent) => {
   window.addEventListener('pointerup', up);
 });
 
+/**
+ * The side panels, or the whole window for the diagram.
+ *
+ * Hidden, the canvas takes the full width, and the inspector comes back as a drawer over
+ * the canvas whenever a block is selected — selecting something is asking about it, so the
+ * answer has to appear wherever the panel went. Closing the drawer deselects.
+ */
+function drawPanels(): void {
+  document.body.classList.toggle('panelsHidden', !state.panels);
+  document.body.classList.toggle('drawerOpen', !state.panels && !!state.selected);
+  const btn = $('#btnPanels');
+  btn.classList.toggle('on', state.panels);
+  btn.setAttribute('aria-checked', String(state.panels));
+}
+
+// The largest a diagram is drawn depends on the pane, so a resized window re-fits it.
+window.addEventListener('resize', () => redrawCanvasOnly());
+
+$('#btnPanels').addEventListener('click', () => {
+  state.panels = !state.panels;
+  try { localStorage.setItem('doppel.panels', state.panels ? 'shown' : 'hidden'); } catch { /* private window: fine */ }
+  draw();
+});
+$('#btnDrawerClose').addEventListener('click', () => selectElement(null));
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || state.panels) return;
+  if (e.target instanceof Element && e.target.closest('textarea, input')) return;
+  document.body.classList.remove('treeOpen');
+  if (state.selected) selectElement(null);
+});
+// With the panels hidden the file tree is a drawer too, opened from the tab row, and it
+// closes as soon as a file is picked from it.
+$('#btnFiles').addEventListener('click', () => document.body.classList.toggle('treeOpen'));
+$('#treeBody').addEventListener('click', (e) => {
+  if ((e.target as Element).closest('.treeItem')) document.body.classList.remove('treeOpen');
+});
+$('#mapFold').addEventListener('click', () => {
+  mapFolded = !mapFolded;
+  try { localStorage.setItem('doppel.map', mapFolded ? 'folded' : 'open'); } catch { /* private window: fine */ }
+  lastMapSig = '';
+  draw();
+});
+// With the panels hidden, a click on empty canvas closes the drawer, the way clicking away
+// from a popover does. A drag across it pans instead, and leaves the drawer alone.
+let pressAt = { x: 0, y: 0 };
+svg.addEventListener('pointerdown', (e) => { pressAt = { x: e.clientX, y: e.clientY }; }, true);
+svg.addEventListener('click', (e) => {
+  if (!state.panels) document.body.classList.remove('treeOpen');
+  if (state.panels || !state.selected) return;
+  if ((e.target as Element).closest('.node, .note')) return;
+  if (Math.abs(e.clientX - pressAt.x) > DRAG_SLOP || Math.abs(e.clientY - pressAt.y) > DRAG_SLOP) return;
+  selectElement(null);
+});
+$('#mapUp').addEventListener('click', () => {
+  const f = active();
+  if (f?.parent) openFile(f.parent);
+});
+
 $('#btnBus').addEventListener('click', () => {
   state.showBuses = !state.showBuses;
+  void layOutAll();
   $('#btnBus').classList.toggle('on', state.showBuses);
   $('#btnBus').setAttribute('aria-checked', String(state.showBuses));
   draw();
@@ -1443,7 +2021,19 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('#routeMode butto
     state.routeStyle = btn.dataset['route'] === 'free' ? 'free' : 'elbow';
     for (const b of document.querySelectorAll<HTMLButtonElement>('#routeMode button')) b.classList.toggle('on', b === btn);
     draw();
+    void layOutAll();
     if (state.compareOn) void refreshCompare();
+  });
+}
+
+for (const btn of document.querySelectorAll<HTMLButtonElement>('#engineMode button')) {
+  btn.classList.toggle('on', btn.dataset['engine'] === state.engine);
+  btn.addEventListener('click', () => {
+    const v = btn.dataset['engine'];
+    state.engine = v === 'elk' || v === 'doppel' ? v : 'auto';
+    try { localStorage.setItem('doppel.engine', state.engine); } catch { /* private window: fine */ }
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#engineMode button')) b.classList.toggle('on', b === btn);
+    void layOutAll();
   });
 }
 
@@ -1508,10 +2098,15 @@ $('#btnArrange').addEventListener('click', () => {
   if (!f) return;
   // Arrange re-derives everything from the diagram, including dropping any note a reviewer
   // dragged -- leaving notes pinned beside boxes that have just moved looks broken.
-  f.layout = arrangeAll(f.model);
-  f.layoutDirty = true; // an explicit arrange is a choice worth keeping
-  persistLayout(f);
+  // Arrange is "lay this out again, as well as you can": the same choice Auto makes, now, and
+  // kept. Doppel's engine answers at once; the best drawing replaces it when it is ready.
+  f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
+  f.geometry = null;
   draw();
+  void layOut(f, layoutRound, true).then(() => {
+    f.layoutDirty = true; // an explicit arrange is a choice worth keeping
+    persistLayout(f);
+  });
 });
 
 $('#btnCompare').addEventListener('click', async () => {
@@ -1542,12 +2137,13 @@ async function writeViaServer(target: string, text: string): Promise<boolean> {
 
 /** Empties the proposals file once its changes are saved. Otherwise a proposal the reviewer
  *  rejected would come back on the next load, laid over the file it was rejected from. */
-async function clearProposals(name: string): Promise<void> {
+async function clearProposals(name: string, title?: string): Promise<void> {
   try {
     await fetch('/api/proposals/clear', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name }),
+      // With a title only that diagram's section goes; the others are still waiting for review.
+      body: JSON.stringify({ name, title }),
     });
   } catch { /* no server: nothing to clear */ }
 }
@@ -1584,7 +2180,7 @@ $('#btnApprove').addEventListener('click', async () => {
   // The project server already holds the project root, so when it is there it writes
   // straight into the hierarchy -- no folder picker, no permission prompt, any browser.
   if (await writeViaServer(target, text)) {
-    if (f.proposedBy) await clearProposals(f.proposedBy);
+    if (f.proposedBy) await clearProposals(f.proposedBy, f.proposedTitle);
     toast(`wrote architecture/${target}`);
     await reloadProject(false); // the new file joins the tree where it was written
     if (state.compareOn) await refreshCompare();

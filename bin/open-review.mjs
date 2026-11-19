@@ -15,6 +15,7 @@
  * long-running server would hang the agent's turn.
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,6 +40,10 @@ async function doppelIsRunning() {
 
 if (await doppelIsRunning()) {
   console.log(`Doppel already running at ${URL_ROOT} — it will surface the proposal itself.`);
+} else if (!existsSync(resolve(PACKAGE_DIR, 'bin/doppel.mjs'))) {
+  // The IDE extension ships the review server inside the editor and not as a program, so
+  // there is nothing here to launch. Say so, and leave it to the extension to open the page.
+  console.log('Doppel is not running here. Open it from the IDE: Doppel: Open architecture review.');
 } else {
   const child = spawn(process.execPath, [resolve(PACKAGE_DIR, 'bin/doppel.mjs'), '--port', String(PORT)], {
     cwd: process.cwd(),       // the project the hook fired in, not Doppel's own folder

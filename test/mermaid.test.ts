@@ -98,9 +98,9 @@ describe('identity', () => {
   });
 
   it('writes the id only when the key would not produce it', () => {
-    const plain = print({ title: 't', elements: [{ id: 'pump', kind: 'component', name: 'Pump', alias: 'Pump', req: [], desc: '', status: 'proposed' }], links: [], notes: [], groups: [] });
+    const plain = print({ title: 't', elements: [{ id: 'pump', kind: 'component', name: 'Pump', alias: 'Pump', req: [], desc: '', status: 'proposed' }], links: [], notes: [], groups: [], requirements: [] });
     expect(plain).not.toContain('%% id:');
-    const renamed = print({ title: 't', elements: [{ id: 'old-id', kind: 'component', name: 'Pump', alias: 'Pump', req: [], desc: '', status: 'proposed' }], links: [], notes: [], groups: [] });
+    const renamed = print({ title: 't', elements: [{ id: 'old-id', kind: 'component', name: 'Pump', alias: 'Pump', req: [], desc: '', status: 'proposed' }], links: [], notes: [], groups: [], requirements: [] });
     expect(renamed).toContain('%% id: old-id');
   });
 });
@@ -131,6 +131,7 @@ describe('round trip', () => {
         links: [],
         notes: [],
         groups: [],
+        requirements: [],
       };
       const back = parse(print(model));
       expect(back.elements).toEqual(model.elements);
@@ -203,5 +204,190 @@ describe('groups', () => {
     ])));
     const lines = printed.split('\n').map((l) => l.trim());
     expect(lines.indexOf('Gateway[Gateway]')).toBeLessThan(lines.indexOf('subgraph ordering[Order handling]'));
+  });
+});
+
+/**
+ * Table rows the diagram never drew.
+ *
+ * This is from a real corrupted file. Kiro drew `ShortenApi[Shorten API]` and wrote the
+ * table row as `src/shorten-api.ts`, the way the code would name it. Every row therefore
+ * matched no node, and the parser invented an element per row using the row's text as a
+ * mermaid key — so approving produced `src/shorten-api.ts[src/shorten-api.ts]`, which is
+ * not valid mermaid and rendered nowhere, while the real elements kept blank descriptions
+ * and sat beside phantom twins that held them.
+ */
+describe('a table row with no node of its own', () => {
+  const withRows = (rows: string[]) => parse([
+    '# shortener', '', '```mermaid', 'flowchart TD',
+    '  SubmitForm[/Submit form/]',
+    '  ShortenApi[Shorten API]',
+    '  SubmitForm --> ShortenApi',
+    '```', '',
+    '| Element | Responsibility | Requirements | Status |',
+    '|---|---|---|---|',
+    ...rows, '',
+  ].join('\n'));
+
+  it('never adopts a key mermaid could not write back out', () => {
+    const m = withRows(['| src/shorten-api.ts | Validates the URL | R1 | proposed |']);
+    for (const e of m.elements) {
+      expect(e.alias, `${e.alias} must be a legal mermaid key`).toMatch(/^[A-Za-z0-9_]+$/);
+    }
+  });
+
+  it('moves the responsibility onto the element the row actually names', () => {
+    const m = withRows([
+      '| src/submit-form.ts | Collects a pasted URL | R1 | proposed |',
+      '| src/shorten-api.ts | Validates the URL | R1 R4 | proposed |',
+    ]);
+    expect(m.elements).toHaveLength(2);
+    expect(m.elements.find((e) => e.alias === 'ShortenApi')!.desc).toBe('Validates the URL');
+    expect(m.elements.find((e) => e.alias === 'ShortenApi')!.req).toEqual(['R1', 'R4']);
+    expect(m.elements.find((e) => e.alias === 'SubmitForm')!.desc).toBe('Collects a pasted URL');
+  });
+
+  it('still keeps a row that names an element the diagram forgot to draw', () => {
+    // A legal key is a real omission, not a second name for something already there.
+    const m = withRows(['| Reporting | Answers questions about past links | R5 | proposed |']);
+    expect(m.elements.map((e) => e.alias)).toContain('Reporting');
+    expect(m.elements.find((e) => e.alias === 'Reporting')!.desc).toBe('Answers questions about past links');
+  });
+
+  it('drops a row that names nothing, rather than inventing a block for it', () => {
+    // `(external)` was a real row. It says nothing about which element it means, so there
+    // is no honest way to place it — and a block called "(external)" is worse than none.
+    const m = withRows(['| (external) | Opens a short URL | R2 | proposed |']);
+    expect(m.elements).toHaveLength(2);
+    expect(m.elements.map((e) => e.name)).not.toContain('(external)');
+  });
+
+  it('round-trips into something mermaid can read again', () => {
+    const once = withRows(['| src/shorten-api.ts | Validates the URL | R1 | proposed |']);
+    const printed = print(once);
+    expect(printed).not.toContain('src/shorten-api.ts[');
+    expect(parse(printed).elements.map((e) => e.alias)).toEqual(['SubmitForm', 'ShortenApi']);
+  });
+});
+
+/**
+ * Requirement statements.
+ *
+ * Elements have always carried requirement ids. `R2` is enough to trace with and not enough
+ * to review with — it tells a reader nothing about whether the thing in front of them
+ * satisfies it. The sentences were written in the proposal and thrown away on approve, so
+ * the approved architecture could say what it was FOR only in a code nobody holds in their
+ * head. These pin that they survive, in both shapes a design is written in.
+ */
+describe('requirement statements', () => {
+  const body = ['```mermaid', 'flowchart TD', '  A[A]', '```', ''];
+
+  it('reads the prose list an agent naturally writes', () => {
+    const m = parse(['# f', '', 'Requirements:', '',
+      '- R1: A person pastes a long URL and gets a short URL back.',
+      '- R2: Visiting the short URL redirects to the long URL.', '', ...body].join('\n'));
+    expect(m.requirements).toEqual([
+      { id: 'R1', text: 'A person pastes a long URL and gets a short URL back.' },
+      { id: 'R2', text: 'Visiting the short URL redirects to the long URL.' },
+    ]);
+  });
+
+  it('reads an em dash or a hyphen as the separator', () => {
+    const m = parse(['# f', '', '- R1 — pastes a URL', '* R2 - follows it', '', ...body].join('\n'));
+    expect(m.requirements.map((r) => r.text)).toEqual(['pastes a URL', 'follows it']);
+  });
+
+  it('is not fooled by an ordinary bulleted list', () => {
+    const m = parse(['# f', '', 'Notes:', '', '- Rewrite this later: it is a draft',
+      '- Really: the store should be SQLite', '', ...body].join('\n'));
+    expect(m.requirements).toEqual([]);
+  });
+
+  it('does not mistake the element table for a requirements table', () => {
+    const m = parse(['# f', '', ...body,
+      '| Element | Responsibility | Requirements | Status |',
+      '|---|---|---|---|',
+      '| A | does a thing | R1 R2 | proposed |', ''].join('\n'));
+    expect(m.requirements).toEqual([]);
+    expect(m.elements[0]!.req).toEqual(['R1', 'R2']);
+  });
+
+  it('survives a round trip, as a table', () => {
+    const once = parse(['# f', '', '- R1: A person pastes a long URL.', '', ...body].join('\n'));
+    const printed = print(once);
+    expect(printed).toContain('| Requirement | Statement |');
+    expect(parse(printed).requirements).toEqual(once.requirements);
+    // Printing is idempotent: approving twice must not grow the file.
+    expect(print(parse(printed))).toBe(printed);
+  });
+
+  it('keeps a requirement nothing serves, because that is the gap worth seeing', () => {
+    const m = parse(['# f', '', '- R9: Links expire after 30 days.', '', ...body].join('\n'));
+    expect(m.requirements).toHaveLength(1);
+    expect(m.elements.some((e) => e.req.includes('R9'))).toBe(false);
+    expect(print(m)).toContain('R9');
+  });
+
+  it('writes no requirements table when nobody wrote any down', () => {
+    expect(print(parse(['# f', '', ...body].join('\n')))).not.toContain('| Requirement |');
+  });
+});
+
+/**
+ * Several links on one line.
+ *
+ * Found in a real Kiro proposal: it drew the checkout as chains — `A --> B --> C` — and Doppel
+ * read four of its fourteen links, because the reader understood one arrow per line and dropped
+ * a chain whole, without a word. A review page showing fifteen barely-connected blocks looks
+ * like a design problem and is a parser one.
+ */
+describe('links written several to a line', () => {
+  const links = (body: string[]) => parse(doc(body)).links.map((l) => `${l.from}>${l.to}${l.label ? `[${l.label}]` : ''}${l.proposed ? '~' : ''}`);
+
+  it('reads every link in a chain', () => {
+    expect(links(['  A[A] --> B[B] --> C[C] --> D[D]'])).toEqual(['a>b', 'b>c', 'c>d']);
+  });
+
+  it('keeps the label that sits on each arrow of a chain', () => {
+    expect(links(['  A[A] -->|one| B[B] -->|two| C[C]'])).toEqual(['a>b[one]', 'b>c[two]']);
+  });
+
+  it('reads a fan: every left end to every right end', () => {
+    expect(links(['  A[A] & B[B] --> C[C] & D[D]']).sort()).toEqual(['a>c', 'a>d', 'b>c', 'b>d']);
+  });
+
+  it('reads the other way of writing a label', () => {
+    expect(links(['  A[A] -- sends mail --> B[B]'])).toEqual(['a>b[sends mail]']);
+  });
+
+  it('knows a dashed arrow is a proposed link, anywhere in a chain', () => {
+    expect(links(['  A[A] --> B[B] -.-> C[C]'])).toEqual(['a>b', 'b>c~']);
+  });
+
+  it('reads an external system declared inline, which stopped at the first bracket before', () => {
+    const m = parse(doc(['  A[A] --> X[[Card provider]]']));
+    expect(m.links).toHaveLength(1);
+    expect(m.elements.find((e) => e.alias === 'X')!.kind).toBe('external');
+    expect(m.elements.find((e) => e.alias === 'X')!.name).toBe('Card provider');
+  });
+
+  it('declares each block in a chain by what it was written as', () => {
+    const m = parse(doc(['  Form[/Sign up/] --> Api[Accounts] --> Db[(User store)]']));
+    expect(m.elements.map((e) => [e.alias, e.kind, e.name])).toEqual([
+      ['Form', 'ui', 'Sign up'], ['Api', 'component', 'Accounts'], ['Db', 'store', 'User store'],
+    ]);
+  });
+
+  it('survives a trailing semicolon, which mermaid allows', () => {
+    expect(links(['  A[A] --> B[B] --> C[C];'])).toEqual(['a>b', 'b>c']);
+  });
+
+  it('still reads a plain one-arrow link and a declaration', () => {
+    expect(links(['  A[A] --> B[B]', '  C[C]'])).toEqual(['a>b']);
+  });
+
+  it('round-trips a chain as separate links', () => {
+    const once = parse(doc(['  A[A] --> B[B] --> C[C]']));
+    expect(parse(print(once)).links).toEqual(once.links);
   });
 });

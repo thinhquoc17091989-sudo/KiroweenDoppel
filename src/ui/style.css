@@ -192,8 +192,6 @@ nav#tree { background: var(--panel); border-right: 1px solid var(--line); displa
 .zoomBar .pct { font: 12px var(--mono); color: var(--muted); min-width: 44px; text-align: center; }
 .zoomBar .div { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }
 
-.addBtn { position: absolute; left: 16px; top: 16px; box-shadow: 0 4px 16px -6px #0000002a; font-weight: 600; }
-.addBtn:hover { border-color: var(--proposed); color: var(--proposed); }
 
 /* stock Mermaid: on white, as it would look anywhere else */
 #paneMermaid { background: #fff; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px 32px 40px; overflow: hidden; }
@@ -396,3 +394,171 @@ aside { background: var(--panel); border-left: 1px solid var(--line); overflow: 
 /* The responsibility, on the block itself. */
 .node text.desc { font: 11.5px var(--sans); fill: #5b6270; pointer-events: none; }
 .node.proposed text.desc { fill: #6a5a86; }
+
+/* ---------------------------------------------------------------- requirements panel
+   The list is an INDEX, not a document: one clipped line per requirement, so the column
+   stays scannable however long the sentences are. The full statement goes on the canvas
+   (#reqCard), which has the room a 330px panel does not. */
+#reqsBody { padding: 12px 14px; }
+.reqStats { display: flex; gap: 7px; margin-bottom: 14px; }
+.reqStat { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+.reqStat .n { font-size: 17px; font-weight: 650; }
+.reqStat .l { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+.reqStat.bad { border-color: #f0c9c9; background: #fdeeee; }
+.reqStat.bad .n { color: #c23b3b; }
+
+.reqCap { font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--faint); margin: 0 0 8px; }
+.reqCapGap { margin-top: 18px; }
+
+.req { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 7px; overflow: hidden; }
+.req.gap { border-color: #f0c9c9; }
+.req.open { border-color: var(--accent); }
+.reqHead { display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; cursor: pointer; }
+.reqHead:hover { background: var(--hover); }
+.req.open .reqHead { background: var(--accent-soft); }
+.reqId { font: 600 11px var(--mono); color: var(--accent); background: var(--accent-soft);
+  border-radius: 4px; padding: 1px 5px; flex: none; margin-top: 1px; }
+.req.open .reqId { background: #fff; }
+.req.gap .reqId { color: #c23b3b; background: #fdeeee; }
+/* One line. At two or three a long requirement still clips, so clipping is designed for
+   rather than avoided -- and a fixed rhythm is what makes the list scannable. */
+.reqText { flex: 1; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.req.open .reqText { -webkit-line-clamp: unset; overflow: visible; }
+.reqText.missing { color: var(--faint); font-style: italic; }
+/* The count is the column actually being scanned: a 0 is the thing worth finding. */
+.reqCount { font-size: 10.5px; color: var(--faint); white-space: nowrap; margin-top: 2px; }
+.req.gap .reqCount { color: #c23b3b; font-weight: 600; }
+
+.reqServes { border-top: 1px solid var(--line-2); padding: 3px 9px 7px; }
+.reqSrow { display: flex; align-items: center; gap: 7px; padding: 4px 2px; cursor: pointer; border-radius: 5px; }
+.reqSrow:hover { background: var(--hover); }
+.reqSrow .nm { flex: 1; }
+.reqDot { width: 6px; height: 6px; border-radius: 50%; background: var(--proposed); flex: none; }
+.reqDot.approved { background: var(--approved); }
+.reqDot.modified { background: var(--modified); }
+.reqDot.untraced { background: var(--faint); }
+.reqKind { font-size: 10px; color: var(--faint); }
+.reqEmpty, .reqWhy, .reqNone { color: var(--faint); line-height: 1.5; margin: 6px 2px 0; font-size: 11.5px; }
+
+/* The open statement, over the canvas. */
+#reqCard { position: absolute; left: 14px; right: 14px; top: 14px; z-index: 5;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 9px;
+  padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.09); }
+.reqCardHead { display: flex; align-items: center; gap: 9px; }
+.reqCardSub { flex: 1; font-size: 11px; color: var(--muted); }
+.reqCardX { border: 0; background: none; color: var(--faint); font-size: 17px; line-height: 1;
+  cursor: pointer; padding: 0 2px; }
+.reqCardX:hover { color: var(--text); }
+.reqCardText { margin: 7px 0 0; line-height: 1.5; }
+
+/* Picked out by the open requirement; everything else stands back. */
+.node.faded { opacity: .3; }
+.node.lit rect, .node.lit path { stroke-width: 2.4; }
+
+/* ---------------------------------------------------------------- levels and size
+   Where a diagram sits in a design that was split into levels, and whether it is small enough
+   to follow. Above the canvas, so it is read before the diagram is. */
+#sizeNote { flex: 0 0 auto; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+#sizeNote.bad { background: #fdf3f1; border-bottom-color: #f0cfc8; }
+.sizeWhere { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.levelChip { font: 600 10.5px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--accent);
+  background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; }
+#sizeNote.bad .levelChip { color: #b3361f; background: #fbe3de; }
+.sizeWhere .crumbSep { color: var(--faint); }
+.sizeWhere .here { font-weight: 600; }
+.sizeWhere .upLink { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
+.sizeWhere .upLink:hover { text-decoration: underline; }
+.sizeIssue { margin-top: 5px; color: var(--muted); line-height: 1.45; }
+.sizeIssue.must { color: #8f2a18; }
+.sizeStats { margin-top: 4px; color: var(--faint); font-size: 11px; }
+
+/* A block that opens into a diagram of its own. */
+.openDetail { cursor: pointer; }
+.openDetail rect { fill: #fff; stroke: var(--proposed); stroke-width: 1.2; }
+.openDetail text { font: 600 10px var(--sans); fill: var(--proposed); pointer-events: none; }
+.openDetail:hover rect { fill: var(--proposed); }
+.openDetail:hover text { fill: #fff; }
+.node.faded .openDetail { pointer-events: none; }
+
+.iDetail { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; padding: 7px 9px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--hover); font-size: 12px; color: var(--muted); }
+.iDetail code { font: 11.5px var(--mono); color: var(--text); }
+.iDetail button { margin-left: auto; border: 0; border-radius: 6px; padding: 3px 9px; font: 600 11.5px var(--sans);
+  color: #fff; background: var(--accent); cursor: pointer; }
+
+/* ---------------------------------------------------------------- context as ports
+   A subsystem diagram draws the rest of the system as pills on the edge of a frame round
+   its own blocks: present, linked, selectable, and plainly not part of what is reviewed here. */
+.frame.context { fill: #fbfaf6; stroke: #cfc8b4; stroke-width: 1.4; }
+.framelabel.context { font: 700 12px var(--sans); fill: #8a8270; letter-spacing: .06em; }
+.node.port { cursor: pointer; }
+.node.port rect.body { rx: 16px; fill: #fff; stroke: #b48a4a; stroke-width: 1.4; stroke-dasharray: none; }
+.node.port.proposed rect.body { stroke: var(--proposed); stroke-dasharray: 5 4; fill: #fff; }
+.node.port text.label { font: 600 12px var(--sans); fill: #7a5a28; }
+.node.port.proposed text.label { fill: var(--proposed); }
+/* Context lines are long by nature — they run to the edge of the frame — so they step back
+   and let the subsystem's own lines be read first. Selecting either end brings one forward. */
+.link.port { stroke: #a8834a; stroke-width: 1.1; stroke-dasharray: 4 4; opacity: .55; }
+.link.port.proposed { stroke: var(--proposed); }
+
+/* ---------------------------------------------------------------- one row above the canvas
+   Tabs only. They shrink before they scroll, and never show a scrollbar. */
+.tabRow { display: flex; align-items: flex-end; gap: 6px; background: var(--bg); border-bottom: 1px solid var(--line); min-height: 40px; flex: 0 0 auto; padding-left: 8px; }
+.tabRow #tabbar { flex: 1 1 auto; min-width: 0; border-bottom: 0; overflow: hidden; padding-left: 4px; }
+.tabRow .tab { flex: 0 1 auto; min-width: 70px; max-width: 220px; }
+.tabRow .tab span:not(.x) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.filesBtn { display: none; align-self: center; height: 28px; padding: 0 10px; font-size: 12px; }
+body.panelsHidden .filesBtn { display: inline-flex; }
+body.treeOpen .filesBtn { color: var(--accent); border-color: #f5c3a2; background: var(--accent-soft); }
+
+/* ---------------------------------------------------------------- the card on the canvas
+   Where this diagram sits and how big it is, and the map of the level above. */
+#navCard { position: absolute; left: 14px; top: 14px; z-index: 3; width: 300px; display: flex; flex-direction: column;
+  background: #ffffffeb; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 22px -10px #00000033; overflow: hidden; }
+#navCard #sizeNote { padding: 8px 12px; border: 0; background: none; font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#navCard #sizeNote.bad { background: #fdf3f1; }
+#navCard .sizeWhere { flex-wrap: wrap; width: 100%; }
+#navCard .sizeIssue { margin: 0; padding: 1px 9px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: 11px; cursor: help; }
+#navCard .sizeIssue.must { background: #fbe3de; color: #8f2a18; font-weight: 600; }
+#navCard .sizeStats { margin: 0; width: 100%; }
+
+/* The agent's output is read on demand, over the page, not pushed in above the diagram. */
+#runBanner { padding: 6px 16px; font-size: 12.5px; }
+#runOutput { position: fixed; z-index: 40; right: 16px; top: 104px; width: min(760px, 70vw); max-height: 55vh;
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 50px -12px #0000004d; }
+
+/* ---------------------------------------------------------------- the level above, small */
+#mapBox { border-top: 1px solid var(--line-2); background: var(--paper); }
+.mapHead { display: flex; align-items: center; gap: 8px; padding: 4px 6px 0 4px; }
+#mapUp { height: 24px; padding: 0 6px; border: 0; background: none; font: 600 12px var(--sans); color: var(--accent); }
+#mapUp:hover { background: none; text-decoration: underline; }
+#mapHere { flex: 1; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mapFold { height: 22px; width: 22px; padding: 0; justify-content: center; border: 0; background: none; color: var(--faint); }
+#mapCanvas { display: block; width: 100%; height: 170px; }
+#mapCanvas.folded { display: none; }
+#mapCanvas .node { cursor: pointer; }
+#mapCanvas .node:not(.hl) { opacity: .5; }
+#mapCanvas .node:hover { opacity: 1; }
+#mapCanvas .node.hl rect.body, #mapCanvas .node.hl .body.shaped { stroke: var(--accent); stroke-width: 6; fill: var(--accent-soft); filter: none; }
+#mapCanvas .linklabel, #mapCanvas .kind, #mapCanvas .req, #mapCanvas .desc, #mapCanvas .openDetail, #mapCanvas .framelabel { display: none; }
+#mapCanvas .label { font-size: 26px; }
+#mapCanvas .node.port .label { font-size: 20px; }
+
+/* ---------------------------------------------------------------- the whole window for the diagram
+   Panels hidden: the canvas is full width, and the inspector is a drawer over it that opens
+   when a block is selected and closes with the selection. */
+.drawerClose { display: none; }
+body.panelsHidden main { grid-template-columns: 1fr; }
+body.panelsHidden nav#tree { display: none; }
+body.panelsHidden aside { display: none; }
+body.panelsHidden.drawerOpen aside { display: flex; position: fixed; z-index: 30; right: 14px; top: 70px; bottom: 42px; width: 360px;
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px -16px #00000055; }
+body.panelsHidden .drawerClose { display: inline-flex; position: absolute; z-index: 2; right: 10px; top: 8px; width: 28px; height: 28px; padding: 0;
+  justify-content: center; font-size: 18px; border: 0; background: none; color: var(--muted); }
+body.panelsHidden .drawerClose:hover { background: var(--hover); color: var(--text); }
+body.panelsHidden .panelTabs { padding-right: 48px; }
+/* The drawer must not cover the canvas controls it sits beside. */
+body.panelsHidden.drawerOpen .zoomBar { right: 392px; }
+body.panelsHidden.treeOpen nav#tree { display: flex; position: fixed; z-index: 30; left: 14px; top: 104px; bottom: 42px; width: 300px;
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px -16px #00000055; }

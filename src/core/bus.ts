@@ -19,8 +19,11 @@
  *   - every peer must stand in the same column, and the hub in a different one. A trunk is a
  *     straight segment in the gap between two columns; a peer somewhere else would need the
  *     trunk to bend around the diagram, which is the tangle this is meant to remove.
+ *
+ * In a top-down diagram the same rules hold with rows in place of columns, and the trunk
+ * runs across the gap between two rows instead of down it.
  */
-import type { Layout } from './layout.ts';
+import type { Flow, Layout } from './layout.ts';
 import type { Model } from './model.ts';
 
 export interface Bus {
@@ -39,8 +42,8 @@ export interface Bus {
 /** Fewer than this is a fan a reader can follow, and a trunk would be ceremony. */
 export const MIN_FANOUT = 3;
 
-export function buses(m: Model, layout: Layout, minFanout = MIN_FANOUT): Bus[] {
-  const columnOf = (id: string) => layout[id]?.x;
+export function buses(m: Model, layout: Layout, minFanout = MIN_FANOUT, flow: Flow = 'LR'): Bus[] {
+  const columnOf = (id: string) => (flow === 'TD' ? layout[id]?.y : layout[id]?.x);
 
   // Candidates: for each element, the unlabelled links that leave it for one column, and
   // the unlabelled links that arrive from one column, kept apart so a trunk has a direction.

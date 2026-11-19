@@ -33,6 +33,13 @@ export interface Element {
    *  never undefined, so a diagram's note count stays a plain .filter(e => e.desc). */
   desc: string;
   status: Status;
+  /**
+   * The diagram that opens this block up, as a path under architecture/ with no extension:
+   * `ride-hailing/matching`. A block that is a whole subsystem is drawn small on the overview
+   * and in full in its own diagram, and this is how a reviewer gets from one to the other.
+   * Absent for an ordinary block, which is nearly all of them.
+   */
+  detail?: string;
 }
 
 export interface Link {
@@ -65,6 +72,23 @@ export interface Group {
   members: string[];
 }
 
+/**
+ * What a requirement id actually says.
+ *
+ * Elements have always carried requirement ids, which is enough to trace with and not enough
+ * to review with: `R2` tells a reader nothing about whether the thing in front of them
+ * satisfies it. The sentences were written — in the proposal, in a spec's requirements.md —
+ * and then thrown away on approve, so the approved architecture could say what it was FOR
+ * only in a code nobody holds in their head.
+ *
+ * A requirement with no element is kept like any other: that is the gap worth seeing.
+ */
+export interface Requirement {
+  /** As written: `R1`, `R2.3`. The same string elements carry in their `req` list. */
+  id: string;
+  text: string;
+}
+
 export interface Model {
   title: string;
   elements: Element[];
@@ -72,9 +96,11 @@ export interface Model {
   notes: Note[];
   /** Empty when the design never grouped anything, which is the ordinary case. */
   groups: Group[];
+  /** Empty when nobody wrote the requirements down, which is common and is not an error. */
+  requirements: Requirement[];
 }
 
-export const emptyModel = (): Model => ({ title: '', elements: [], links: [], notes: [], groups: [] });
+export const emptyModel = (): Model => ({ title: '', elements: [], links: [], notes: [], groups: [], requirements: [] });
 
 export function findElement(m: Model, id: string): Element | undefined {
   return m.elements.find((e) => e.id === id);

@@ -1,0 +1,183 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Layout A — repair in place</title><style>
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;--accent:#f26a1b;--accent-soft:#fff1e8;
+  --good:#1f6f4a;--good-soft:#e9f5ee;--bad:#c23b3b;--bad-soft:#fdeeee;--paper:#f5f3ec;--grid:#e6e2d6;
+  --sans:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px;line-height:1.55}
+.wrap{max-width:1280px;margin:0 auto;padding:22px 18px 48px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:26px 0 8px}
+.lede{color:var(--muted);max-width:820px;margin:0 0 18px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.nav a{padding:5px 11px;border:1px solid var(--line);border-radius:999px;color:var(--muted);text-decoration:none;background:var(--panel);font-size:12px}
+.nav a.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.canvas{background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600;font-size:11.5px}
+tr.me td{background:var(--accent-soft);font-weight:600}
+.good{color:var(--good);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.cols .card h3{margin:0 0 6px;font-size:13px}
+.tag{display:inline-block;font-size:10.5px;border-radius:999px;padding:1px 8px;margin-right:6px}
+.tag.g{background:var(--good-soft);color:var(--good)}.tag.r{background:var(--bad-soft);color:var(--bad)}
+ul{margin:6px 0 0;padding-left:18px}li{margin:3px 0}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.shots figure{margin:0}.shots img{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;display:block}
+.shots figcaption{margin-top:6px;color:var(--muted);font-size:12px}
+code{font:11.5px var(--mono);background:#efeee9;padding:1px 5px;border-radius:4px}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin:14px 0;color:var(--muted)}
+.note b{color:var(--text)}
+@media(max-width:1000px){.cols,.shots{grid-template-columns:1fr}}
+</style></head><body><div class="wrap"><div class="nav"><a href="layout-review-current.html" class="">Today, as it looks</a><a href="layout-a-repair.html" class="on">A · Repair in place</a><a href="layout-b-lanes.html" class="">B · Swimlanes</a><a href="layout-c-engine.html" class="">C · Mermaid engine</a></div>
+<h1>A · Repair in place</h1>
+<p class="lede">Keep today's layout and fix what is plainly wrong with it. The smallest change, and the one that cannot make anything worse.</p>
+<div class="canvas"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -22 1659.4 1070" width="100%" style="max-height:760px" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a4bd6"/></marker></defs>
+<rect x="30" y="8" width="1599.4" height="270" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="42" y="25" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">ROOM BOOKING</text>
+<rect x="366" y="460" width="878" height="270" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="378" y="477" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">CALENDAR AND REMINDERS</text>
+<rect x="30" y="748" width="543.6" height="270" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="42" y="765" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">FACILITIES ADMINISTRATION</text>
+<path d="M218,92 L229,92 Q236,92 243,92 L301,92 L301,92 L359,92 Q366,92 373,92 L384,92" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="301" y="87" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">search</text>
+<path d="M218,92 L229,92 Q236,92 243,92 L294,92 Q301,92 301,99 L301,209 Q301,216 308,216 L359,216 Q366,216 373,216 L384,216" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="301" y="149" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">book or cancel</text>
+<path d="M218,92 L229,92 Q236,92 243,92 L294,92 Q301,92 301,99 L301,373 Q301,380 308,380 L359,380 Q366,380 373,380 L384,380" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="301" y="231" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">sign in</text>
+<path d="M142,788 L142,777 Q142,770 142,763 L142,449 Q142,442 149,442 L498.5,442 L498.5,442 L498.5,424" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="320.25" y="437" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">sign in</text>
+<path d="M554,92 L565,92 Q572,92 579,92 L973.5,92 Q980.5,92 980.5,99 L980.5,209 Q980.5,216 987.5,216 L1382,216 Q1389,216 1396,216 L1407,216" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="980.5" y="149" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">read free rooms</text>
+<path d="M554,216 L565,216 Q572,216 579,216 L980.5,216 L980.5,216 L1382,216 Q1389,216 1396,216 L1407,216" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="980.5" y="211" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">insert booking</text>
+<path d="M469,260 L376.88708937069936,276.7478019326001 Q370,278 370,285 L370,435 Q370,442 377,442 L727,442 Q734,442 734,449 L734,599 Q734,606 740.8972603780699,607.1949055515424 L837.9,624" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="552" y="437" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">confirmation</text>
+<path d="M554,216 L565,216 Q572,216 579,216 L644,216 Q651,216 651,223 L651,537 Q651,544 658,544 L723,544 Q730,544 737,544 L748,544" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="651" y="375" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">booking changed</text>
+<path d="M927.8,544 L938.8,544 Q945.8,544 952.8,544 L982.9,544 L982.9,544 L1013,544 Q1020,544 1027,544 L1038,544" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<path d="M1226,544 L1237,544 Q1244,544 1251,544 L1309.5,544 Q1316.5,544 1316.5,537 L1316.5,387 Q1316.5,380 1323.5,380 L1382,380 Q1389,380 1396,380 L1407,380" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1316.5" y="457" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">create or update event</text>
+<path d="M1226,544 L1237,544 Q1244,544 1251,544 L1309.5,544 Q1316.5,544 1316.5,537 L1316.5,223 Q1316.5,216 1323.5,216 L1382,216 Q1389,216 1396,216 L1407,216" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="1316.5" y="375" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">store Outlook event id</text>
+<path d="M555.6,544 L571.5252054958928,492.68544895767866 Q573.6,486 580.6,486 L974.3,486 Q981.3,486 981.3,479 L981.3,223 Q981.3,216 988.3,216 L1382,216 Q1389,216 1396,216 L1407,216" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="981.3" y="346" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">find meetings starting soon</text>
+<path d="M555.6,544 L566.6,544 Q573.6,544 580.6,544 L644.8,544 Q651.8,544 651.8,551 L651.8,661 Q651.8,668 658.8,668 L723,668 Q730,668 737,668 L748,668" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="651.8" y="601" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">reminder</text>
+<path d="M927.8,668 L945.8,668 L945.8,668 L945.8,387 Q945.8,380 952.8,380 L1382,380 Q1389,380 1396,380 L1407,380" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="945.8" y="519" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">send mail</text>
+<path d="M236,832 L247,832 Q254,832 261,832 L310,832 L310,832 L359,832 Q366,832 373,832 L384,832" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="310" y="827" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">add or close room</text>
+<path d="M555.6,832 L566.6,832 Q573.6,832 580.6,832 L974.3,832 Q981.3,832 981.3,825 L981.3,223 Q981.3,216 988.3,216 L1382,216 Q1389,216 1396,216 L1407,216" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="981.3" y="519" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">write room</text>
+<path d="M236,832 L247,832 Q254,832 261,832 L303,832 Q310,832 310,839 L310,949 Q310,956 317,956 L359,956 Q366,956 373,956 L384,956" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="310" y="889" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">view report</text>
+<path d="M555.6,956 L566.6,956 Q573.6,956 580.6,956 L974.3,956 Q981.3,956 981.3,949 L981.3,223 Q981.3,216 988.3,216 L1382,216 Q1389,216 1396,216 L1407,216" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="981.3" y="581" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">read bookings</text>
+<g><rect x="48" y="48" width="170" height="88" rx="8" fill="#fff8e8" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="0"/>
+<text x="57" y="63" font-size="8.5" fill="#8a8d98">«ui»</text>
+<text x="209" y="63" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R1 R2</text>
+<text x="133" y="84" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Booking screens</text>
+<text x="133" y="102" font-size="9.5" text-anchor="middle" fill="#6c6f78">Shows the room search and</text>
+<text x="133" y="114" font-size="9.5" text-anchor="middle" fill="#6c6f78">booking screens to employees</text>
+</g>
+<g><rect x="384" y="48" width="170" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="393" y="63" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="545" y="63" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R1</text>
+<text x="469" y="84" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room search</text>
+<text x="469" y="102" font-size="9.5" text-anchor="middle" fill="#6c6f78">Lists rooms free for a given</text>
+<text x="469" y="114" font-size="9.5" text-anchor="middle" fill="#6c6f78">time and capacity, excluding…</text>
+</g>
+<g><rect x="384" y="172" width="170" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="393" y="187" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="545" y="187" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R2 R4</text>
+<text x="469" y="208" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Booking service</text>
+<text x="469" y="226" font-size="9.5" text-anchor="middle" fill="#6c6f78">Creates and cancels bookings</text>
+<text x="469" y="238" font-size="9.5" text-anchor="middle" fill="#6c6f78">and triggers confirmation and…</text>
+</g>
+<g><rect x="1407" y="172" width="204.39999999999998" height="88" rx="8" fill="#eef5ff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="1416" y="187" font-size="8.5" fill="#8a8d98">«store»</text>
+<text x="1602.4" y="187" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R2 R6</text>
+<text x="1509.2" y="208" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room and booking store</text>
+<text x="1509.2" y="226" font-size="9.5" text-anchor="middle" fill="#6c6f78">Holds rooms and bookings and</text>
+<text x="1509.2" y="238" font-size="9.5" text-anchor="middle" fill="#6c6f78">rejects any overlapping…</text>
+</g>
+<g><rect x="748" y="500" width="179.79999999999998" height="88" rx="8" fill="#effaf3" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="757" y="515" font-size="8.5" fill="#8a8d98">«queue»</text>
+<text x="918.8" y="515" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3</text>
+<text x="837.9" y="536" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Calendar sync queue</text>
+<text x="837.9" y="554" font-size="9.5" text-anchor="middle" fill="#6c6f78">Buffers booking changes so</text>
+<text x="837.9" y="566" font-size="9.5" text-anchor="middle" fill="#6c6f78">calendar sync can retry…</text>
+</g>
+<g><rect x="1038" y="500" width="188" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="1047" y="515" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="1217" y="515" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3</text>
+<text x="1132" y="536" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Calendar sync worker</text>
+<text x="1132" y="554" font-size="9.5" text-anchor="middle" fill="#6c6f78">Creates, updates and deletes</text>
+<text x="1132" y="566" font-size="9.5" text-anchor="middle" fill="#6c6f78">the Outlook event for each…</text>
+</g>
+<g><rect x="384" y="500" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="393" y="515" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="546.6" y="515" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R5</text>
+<text x="469.8" y="536" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Reminder scheduler</text>
+<text x="469.8" y="554" font-size="9.5" text-anchor="middle" fill="#6c6f78">Finds meetings that start in</text>
+<text x="469.8" y="566" font-size="9.5" text-anchor="middle" fill="#6c6f78">15 minutes and asks for a…</text>
+</g>
+<g><rect x="748" y="624" width="179.79999999999998" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="757" y="639" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="918.8" y="639" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R4 R5</text>
+<text x="837.9" y="660" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Notification sender</text>
+<text x="837.9" y="678" font-size="9.5" text-anchor="middle" fill="#6c6f78">Builds and sends confirmation</text>
+<text x="837.9" y="690" font-size="9.5" text-anchor="middle" fill="#6c6f78">and reminder emails</text>
+</g>
+<g><rect x="48" y="788" width="188" height="88" rx="8" fill="#fff8e8" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="0"/>
+<text x="57" y="803" font-size="8.5" fill="#8a8d98">«ui»</text>
+<text x="227" y="803" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R6 R7</text>
+<text x="142" y="824" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Facilities dashboard</text>
+<text x="142" y="842" font-size="9.5" text-anchor="middle" fill="#6c6f78">Shows room management and</text>
+<text x="142" y="854" font-size="9.5" text-anchor="middle" fill="#6c6f78">utilisation screens to…</text>
+</g>
+<g><rect x="384" y="788" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="393" y="803" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="546.6" y="803" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R6</text>
+<text x="469.8" y="824" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room admin service</text>
+<text x="469.8" y="842" font-size="9.5" text-anchor="middle" fill="#6c6f78">Adds rooms and closes rooms so</text>
+<text x="469.8" y="854" font-size="9.5" text-anchor="middle" fill="#6c6f78">that closed rooms are not…</text>
+</g>
+<g><rect x="384" y="912" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="393" y="927" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="546.6" y="927" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R7</text>
+<text x="469.8" y="948" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Utilisation report</text>
+<text x="469.8" y="966" font-size="9.5" text-anchor="middle" fill="#6c6f78">Calculates booked hours per</text>
+<text x="469.8" y="978" font-size="9.5" text-anchor="middle" fill="#6c6f78">room per week</text>
+</g>
+<g><rect x="384" y="336" width="228.99999999999997" height="88" rx="8" fill="#f7f7f7" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="2 3"/>
+<text x="393" y="351" font-size="8.5" fill="#8a8d98">«external»</text>
+<text x="604" y="351" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R8</text>
+<text x="498.5" y="372" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Company identity provider</text>
+<text x="498.5" y="390" font-size="9.5" text-anchor="middle" fill="#6c6f78">Signs employees and facilities</text>
+<text x="498.5" y="402" font-size="9.5" text-anchor="middle" fill="#6c6f78">staff in and tells the app…</text>
+</g>
+<g><rect x="1407" y="336" width="170" height="88" rx="8" fill="#f7f7f7" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="2 3"/>
+<text x="1416" y="351" font-size="8.5" fill="#8a8d98">«external»</text>
+<text x="1568" y="351" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3 R4 R5</text>
+<text x="1492" y="372" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Microsoft Graph</text>
+<text x="1492" y="390" font-size="9.5" text-anchor="middle" fill="#6c6f78">Writes Outlook calendar events</text>
+<text x="1492" y="402" font-size="9.5" text-anchor="middle" fill="#6c6f78">and sends mail for the compan…</text>
+</g>
+</svg></div>
+<h2>Against the others</h2><div class="card"><table><thead><tr><th>Layout of the same 13 blocks</th><th>Crossings</th><th>Average link</th><th>Canvas</th><th>Text size at fit</th><th>Block inside another's frame</th></tr></thead><tbody><tr class=""><td>Today</td><td class="">7</td><td class="">625 px</td><td>1647 × 1018</td><td class="good">71%</td><td class="">1</td></tr><tr class="me"><td>A · Repair in place ◂ this page</td><td class="">9</td><td class="">636 px</td><td>1647 × 1058</td><td class="good">71%</td><td class="good">0</td></tr><tr class=""><td>B · Swimlanes, flowing down</td><td class="">4</td><td class="good">478 px</td><td>1792 × 802</td><td class="">65%</td><td class="good">0</td></tr><tr class=""><td>C · Mermaid engine, top-down</td><td class="good">1</td><td class="">531 px</td><td>991 × 2132</td><td class="">38%</td><td class="good">0</td></tr><tr class=""><td>C · Mermaid engine, left-right</td><td class="">2</td><td class="">778 px</td><td>3311 × 628</td><td class="">35%</td><td class="good">0</td></tr></tbody></table></div>
+<h2>What it is</h2>
+<div class="cols">
+<div class="card"><h3>What changes</h3><ul>
+<li>Spacing after an unframed block: the overlap is gone (1 → 0).</li>
+<li>Labels nudged apart where several links meet one block.</li>
+<li>The store and other sinks are ranked nearer their users, to shorten the longest links.</li></ul></div>
+<div class="card"><h3><span class="tag g">strength</span></h3><ul>
+<li>Small and low risk: a few lines of layout code.</li>
+<li>Nothing about how the diagram is built changes, so saved layouts and every test stay valid.</li></ul></div>
+<div class="card"><h3><span class="tag r">limit</span></h3><ul>
+<li><b>It does not fix the shape.</b> Links are still 636 px on average, and still run across other subsystems.</li>
+<li>Crossings go from 7 to 9 here, because moving one block moves its links. The overlap fix alone is not an improvement in clarity.</li></ul></div>
+</div>
+<div class="note"><b>How to read these.</b> The block positions are real: each layout was computed from the actual room-booking proposal (13 blocks, 18 links, 3 subsystems) and the links are drawn by Doppel's own router. What is not drawn: buses, and the in-app zoom and highlight. The numbers are measured the same way for every layout — crossings and link length between block centres, and "text size at fit" for a 1170 × 800 canvas (100% means the diagram fits at full size).</div></div></body></html>

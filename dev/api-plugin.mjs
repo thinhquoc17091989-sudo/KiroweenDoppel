@@ -22,6 +22,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { recordGeneration } from '../mcp/update-trace.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
+import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
+import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
 import { archPath, layoutPathFor, normaliseTarget } from '../dist-node/core/paths.js';
 import { parse as parseSequence } from '../dist-node/core/sequence.js';
 import { parse as parseState } from '../dist-node/core/state.js';
@@ -52,18 +54,14 @@ const PROPOSALS_CANDIDATES = [
 /** Never counted as approved architecture, wherever someone puts it. */
 const PROPOSALS_BASENAME = 'proposals.md';
 
-/** What a proposals file holds once everything in it has been approved: nothing pending. */
-const PROPOSALS_CLEARED = `# proposals
-
-Nothing awaiting review. Kiro writes proposed changes here; Doppel shows them inside the
-diagram they change, and Approve saves that diagram and empties this file.
-
-\`\`\`mermaid
-flowchart TD
-\`\`\`
-`;
-
-export function doppelDevApi(root, { autoOpen = true } = {}) {
+/**
+ * `onNeedsPage(url, file)` lets whoever started the server decide how a page is opened when a
+ * proposal arrives with nobody looking. The command line has only one answer — hand the URL
+ * to the operating system — but the IDE extension has another: its own sized window, in the
+ * mode the person chose. Without the hook it would have to choose between opening nothing and
+ * opening a plain browser tab it did not size.
+ */
+export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null } = {}) {
   const archDir = join(root, 'architecture');
   const tracePath = join(root, 'trace.json');
   // Hand-placed positions live here, committed with the repo so the whole team opens a
@@ -283,6 +281,10 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
         } else if (clients.size === 0) {
           // Nobody is watching: open the review page so the proposal is seen at all.
           const url = `http://localhost:${server.config.server.port ?? 5173}/`;
+          if (onNeedsPage) {
+            try { onNeedsPage(url, current.name); } catch { /* a host that cannot open one is not our failure */ }
+            return;
+          }
           const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
           const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
           try { spawn(cmd, args, { stdio: 'ignore', detached: true }).unref(); } catch { /* headless: fine */ }
@@ -370,8 +372,13 @@ export function doppelDevApi(root, { autoOpen = true } = {}) {
             const current = loadProposals();
             if (!current || String(body.name ?? '') !== current.name) { sendJson(res, 400, { ok: false, error: 'not the proposals file' }); return; }
             if (current.name.startsWith('samples/')) { sendJson(res, 200, { ok: true, kept: current.name }); return; }
-            writeFileSync(join(root, current.name), PROPOSALS_CLEARED, 'utf8');
-            sendJson(res, 200, { ok: true, path: current.name });
+            // A design split into levels is several diagrams in one file, approved one at a
+            // time. Emptying the whole file on the first approval would throw away the others
+            // before anyone had looked at them, so only the approved section is removed and the
+            // rest keep waiting. With no title, or when it was the last, the scratchpad returns.
+            const left = body.title ? withoutProposal(current.text, String(body.title)) : null;
+            writeFileSync(join(root, current.name), left ?? PROPOSALS_SCRATCHPAD, 'utf8');
+            sendJson(res, 200, { ok: true, path: current.name, remaining: left ? splitProposals(left).length : 0 });
             return;
           }
           if (req.url === '/api/layout' && req.method === 'POST') {

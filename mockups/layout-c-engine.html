@@ -1,0 +1,186 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Layout C — Mermaid engine</title><style>
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;--accent:#f26a1b;--accent-soft:#fff1e8;
+  --good:#1f6f4a;--good-soft:#e9f5ee;--bad:#c23b3b;--bad-soft:#fdeeee;--paper:#f5f3ec;--grid:#e6e2d6;
+  --sans:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:13px;line-height:1.55}
+.wrap{max-width:1280px;margin:0 auto;padding:22px 18px 48px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:26px 0 8px}
+.lede{color:var(--muted);max-width:820px;margin:0 0 18px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.nav a{padding:5px 11px;border:1px solid var(--line);border-radius:999px;color:var(--muted);text-decoration:none;background:var(--panel);font-size:12px}
+.nav a.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.canvas{background:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600;font-size:11.5px}
+tr.me td{background:var(--accent-soft);font-weight:600}
+.good{color:var(--good);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.cols .card h3{margin:0 0 6px;font-size:13px}
+.tag{display:inline-block;font-size:10.5px;border-radius:999px;padding:1px 8px;margin-right:6px}
+.tag.g{background:var(--good-soft);color:var(--good)}.tag.r{background:var(--bad-soft);color:var(--bad)}
+ul{margin:6px 0 0;padding-left:18px}li{margin:3px 0}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.shots figure{margin:0}.shots img{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;display:block}
+.shots figcaption{margin-top:6px;color:var(--muted);font-size:12px}
+code{font:11.5px var(--mono);background:#efeee9;padding:1px 5px;border-radius:4px}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 14px;margin:14px 0;color:var(--muted)}
+.note b{color:var(--text)}
+@media(max-width:1000px){.cols,.shots{grid-template-columns:1fr}}
+</style></head><body><div class="wrap"><div class="nav"><a href="layout-review-current.html" class="">Today, as it looks</a><a href="layout-a-repair.html" class="">A · Repair in place</a><a href="layout-b-lanes.html" class="">B · Swimlanes</a><a href="layout-c-engine.html" class="on">C · Mermaid engine</a></div>
+<h1>C · Let Mermaid's own engine place the blocks</h1>
+<p class="lede">You said stock Mermaid looks clearer. This takes that literally: Mermaid decides where everything goes, Doppel draws its richer blocks on those spots and keeps its own editing on top. Drawn here with Mermaid's own routes and label positions, top-down.</p>
+<div class="canvas"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-45.500472545623765 -21.995084762573242 1002.65678358078 2144.4904460906982" width="100%" style="max-height:760px" font-family="Inter,Segoe UI,sans-serif">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a4bd6"/></marker></defs>
+<rect x="465.1584167480469" y="8.004915237426758" width="461.9978942871094" height="382.9981994628906" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="477.1584167480469" y="25.004915237426758" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">FACILITIES ADMINISTRATION</text>
+<rect x="238.15513610839844" y="1384.9984130859375" width="488.4976806640625" height="500.9976806640625" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="250.15513610839844" y="1401.9984130859375" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">CALENDAR AND REMINDERS</text>
+<rect x="290.7130126953125" y="512.0025634765625" width="567.997314453125" height="671.996826171875" rx="10" fill="#f4f5f9" stroke="#ccd0dc" stroke-width="1.2"/>
+<text x="302.7130126953125" y="529.0025634765625" font-size="10.5" font-weight="600" fill="#767d90" letter-spacing=".04em">ROOM BOOKING</text>
+<path d="M445.8,663.0 L445.8,678.8 L450.1,692.7 L465.9,693.0 L481.7,693.0 L497.5,693.0 L513.3,693.0 L529.1,693.0 L544.9,693.0 L560.7,693.0 L576.6,693.0 L592.4,693.0 L608.2,693.0 L624.0,693.0 L639.8,693.0 L650.5,700.8 L650.5,716.6 L650.5,732.4 L650.5,748.2 L650.5,764.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="649.9969482421875" y="736.5014953613281" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">search</text>
+<path d="M405.7,663.0 L405.7,678.6 L409.3,692.6 L418.5,701.7 L418.5,717.3 L418.5,732.9 L418.5,748.4 L418.5,764.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="418.013671875" y="736.5014953613281" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">book or cancel</text>
+<path d="M365.6,663.0 L365.6,686.7 L345.6,693.0 L321.9,693.0 L298.3,693.0 L281.7,702.8 L281.7,726.5 L281.7,750.2 L281.7,773.8 L281.7,797.5 L281.7,821.2 L281.7,844.9 L281.7,868.5 L281.7,892.2 L281.7,915.9 L281.7,939.6 L281.7,963.2 L281.7,986.9 L281.7,1010.6 L281.7,1034.3 L281.7,1057.9 L281.7,1081.6 L281.7,1105.3 L281.7,1128.9 L281.7,1152.6 L281.7,1176.3 L281.7,1200.0 L281.7,1223.6 L281.7,1247.3 L280.9,1270.9 L258.4,1274.0 L234.7,1274.0 L211.1,1274.0 L187.4,1274.0 L163.7,1274.0 L140.0,1274.0 L126.0,1286.3 L126.0,1310.0 L126.0,1333.7 L126.0,1357.3 L126.0,1381.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="125.73378372192383" y="1327.4987182617188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">sign in</text>
+<path d="M540.1,159.0 L525.4,189.0 L483.4,189.0 L476.2,226.4 L476.2,268.4 L476.2,310.4 L476.2,352.3 L476.2,394.3 L458.2,421.0 L416.2,421.0 L374.2,421.0 L332.2,421.0 L290.2,421.0 L248.3,421.0 L206.3,421.0 L164.3,421.0 L122.3,421.0 L80.3,421.0 L72.0,457.3 L72.0,499.3 L72.0,541.3 L72.0,583.3 L72.0,625.3 L72.0,667.3 L72.0,709.2 L72.0,751.2 L72.0,793.2 L72.0,835.2 L72.0,877.2 L72.0,919.2 L72.0,961.1 L72.0,1003.1 L72.0,1045.1 L72.0,1087.1 L72.0,1129.1 L72.0,1171.1 L72.0,1213.1 L72.0,1255.0 L72.0,1297.0 L72.0,1339.0 L72.0,1381.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="71.99966049194336" y="881.0008239746094" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">sign in</text>
+<path d="M650.5,871.0 L650.5,887.3 L645.2,900.9 L628.9,901.0 L617.7,908.8 L617.7,925.1 L617.7,941.4 L617.7,957.7 L617.7,974.1 L618.3,990.3 L633.1,994.0 L649.4,994.0 L665.7,994.0 L682.0,994.0 L695.5,999.4 L695.6,1015.7 L695.6,1032.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="617.6455383300781" y="956.50048828125" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">read free rooms</text>
+<path d="M458.6,871.0 L458.6,887.2 L458.6,903.4 L467.8,913.0 L484.0,913.0 L500.2,913.0 L516.4,913.0 L532.6,913.0 L548.8,913.0 L565.0,913.0 L581.1,913.0 L597.3,913.0 L612.0,911.2 L623.7,912.1 L639.0,913.0 L655.2,913.0 L671.4,913.0 L687.6,913.0 L703.8,913.0 L720.0,913.0 L731.1,920.8 L731.1,937.0 L731.1,953.2 L731.1,969.4 L731.1,985.5 L727.7,999.6 L727.7,1015.8 L727.7,1032.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="730.6449890136719" y="956.50048828125" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">insert booking</text>
+<path d="M418.5,871.0 L417.4,898.3 L390.8,901.2 L385.7,926.2 L385.7,953.7 L385.7,981.2 L385.7,1008.7 L385.7,1036.3 L385.7,1063.8 L385.7,1091.3 L385.7,1118.8 L385.7,1146.4 L385.7,1173.9 L385.7,1201.4 L385.7,1228.9 L385.7,1256.5 L398.4,1274.0 L425.9,1274.0 L453.4,1274.0 L480.9,1274.0 L508.5,1274.0 L535.4,1276.1 L536.8,1303.3 L536.8,1330.9 L530.8,1355.0 L507.7,1362.1 L507.7,1389.6 L507.7,1417.1 L507.7,1444.6 L507.7,1472.2 L507.7,1499.7 L507.7,1527.2 L507.7,1554.7 L507.7,1582.3 L507.7,1609.8 L507.7,1637.3 L507.7,1664.8 L507.7,1692.4 L507.7,1719.9 L528.7,1729.4 L532.9,1755.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="536.4740447998047" y="1327.4987182617188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">confirmation</text>
+<path d="M378.4,871.0 L378.4,890.5 L366.7,901.0 L347.6,902.6 L345.6,921.6 L345.6,941.1 L345.6,960.6 L345.6,980.2 L345.6,999.7 L345.6,1019.2 L345.6,1038.7 L345.6,1058.2 L345.6,1077.7 L345.6,1097.2 L345.6,1116.7 L345.6,1136.3 L345.6,1155.8 L345.6,1175.3 L345.6,1194.8 L345.6,1214.3 L345.6,1233.8 L345.6,1253.3 L345.6,1272.8 L344.1,1292.0 L325.1,1294.0 L305.6,1294.0 L286.1,1294.0 L266.6,1294.0 L247.8,1296.4 L246.5,1315.7 L246.5,1335.2 L249.1,1353.9 L268.4,1355.0 L287.9,1355.0 L307.4,1355.0 L326.9,1355.0 L346.4,1355.0 L353.2,1370.5 L353.2,1390.0 L353.2,1409.5 L353.2,1429.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="246.37384796142578" y="1327.4987182617188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">booking changed</text>
+<path d="M353.2,1536.0 L353.2,1548.6 L353.4,1561.1 L363.5,1566.0 L375.8,1567.4 L377.9,1579.4 L377.9,1592.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<path d="M404.7,1699.0 L404.7,1714.9 L404.7,1730.8 L404.7,1746.7 L404.7,1762.6 L404.7,1778.5 L404.7,1794.4 L404.7,1810.3 L404.7,1826.2 L404.7,1842.1 L404.7,1858.0 L404.7,1873.9 L404.7,1889.8 L404.7,1905.7 L412.9,1916.0 L422.3,1925.1 L422.3,1941.0 L422.3,1956.9 L422.7,1972.7 L436.7,1977.0 L452.4,1978.0 L455.2,1993.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="421.9042663574219" y="1949.4957885742188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">create or update event</text>
+<path d="M431.4,1596.0 L431.4,1574.5 L447.1,1566.0 L456.2,1550.9 L456.2,1529.3 L456.2,1507.8 L456.2,1486.3 L456.2,1464.7 L456.2,1443.2 L456.2,1421.7 L456.2,1400.2 L456.2,1378.6 L454.9,1357.3 L434.1,1355.0 L412.8,1353.6 L410.7,1332.7 L410.7,1311.2 L403.6,1294.0 L382.1,1294.0 L373.7,1278.2 L373.7,1256.6 L373.7,1235.1 L373.7,1213.6 L375.0,1192.3 L395.9,1190.0 L417.4,1190.0 L438.9,1190.0 L460.5,1190.0 L482.0,1190.0 L503.5,1190.0 L525.0,1190.0 L546.6,1190.0 L568.1,1190.0 L589.6,1190.0 L611.1,1190.0 L632.7,1190.0 L654.2,1190.0 L675.7,1190.0 L697.3,1190.0 L716.7,1185.5 L717.0,1164.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="410.24806213378906" y="1327.4987182617188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">store Outlook event id</text>
+<path d="M611.7,1433.0 L611.7,1417.1 L611.7,1401.2 L611.7,1385.4 L611.7,1369.5 L615.8,1355.4 L631.6,1355.0 L647.5,1355.0 L663.4,1355.0 L679.2,1355.0 L695.1,1355.0 L711.0,1355.0 L726.9,1355.0 L742.8,1355.0 L758.6,1355.0 L774.5,1355.0 L790.4,1355.0 L800.1,1346.1 L800.1,1330.3 L800.1,1314.4 L800.1,1298.5 L800.1,1282.6 L790.1,1274.0 L774.3,1273.5 L770.4,1259.3 L770.4,1243.4 L770.4,1227.5 L770.4,1211.6 L770.4,1195.8 L770.4,1179.9 L770.4,1164.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="799.7435607910156" y="1327.4987182617188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">find meetings starting soon</text>
+<path d="M611.7,1536.0 L611.7,1551.9 L611.7,1567.9 L611.7,1583.8 L611.7,1599.7 L611.7,1615.6 L611.7,1631.6 L611.7,1647.5 L611.7,1663.4 L611.7,1679.4 L611.7,1695.3 L611.7,1711.2 L610.2,1726.8 L594.9,1729.0 L586.4,1739.1 L586.4,1755.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="611.2783813476562" y="1650.4972534179688" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">reminder</text>
+<path d="M559.7,1862.0 L559.7,1877.5 L559.7,1893.1 L559.7,1908.6 L548.9,1916.0 L542.0,1927.3 L542.0,1942.8 L542.0,1958.3 L541.2,1973.8 L526.9,1977.0 L511.6,1978.2 L509.2,1993.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="541.9193267822266" y="1949.4957885742188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">send mail</text>
+<path d="M580.2,159.0 L580.2,175.8 L580.2,192.7 L580.2,209.5 L580.2,226.3 L580.2,243.2 L580.2,260.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="579.6891784667969" y="232.50387573242188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">add or close room</text>
+<path d="M580.2,367.0 L580.2,389.0 L580.2,411.1 L594.9,421.0 L617.0,421.0 L639.0,421.0 L661.1,421.0 L682.3,423.5 L683.5,445.3 L683.5,467.3 L693.5,482.0 L715.6,482.0 L737.6,482.0 L759.7,482.0 L781.7,482.3 L786.2,502.2 L786.2,524.2 L786.2,546.3 L786.2,568.3 L786.2,590.3 L786.2,612.4 L786.2,634.4 L786.2,656.4 L786.2,678.5 L786.2,700.5 L786.2,722.6 L786.2,744.6 L786.2,766.6 L786.2,788.7 L786.2,810.7 L786.2,832.8 L786.2,854.8 L786.2,876.8 L786.2,898.9 L786.2,920.9 L786.2,943.0 L786.2,965.0 L786.2,987.0 L768.5,994.0 L759.8,1010.0 L759.8,1032.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="683.1808776855469" y="454.50282287597656" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">write room</text>
+<path d="M620.3,159.0 L620.3,175.0 L624.9,188.7 L640.9,189.0 L656.8,189.0 L672.8,189.0 L688.8,189.0 L704.8,189.0 L720.7,189.0 L736.7,189.0 L752.7,189.0 L768.7,189.0 L784.6,189.0 L800.6,189.0 L812.2,196.1 L812.2,212.1 L812.2,228.1 L812.2,244.0 L812.2,260.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="811.8912048339844" y="232.50387573242188" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">view report</text>
+<path d="M812.2,367.0 L812.2,385.5 L812.2,404.0 L816.4,420.6 L834.9,421.0 L847.7,429.4 L847.7,447.9 L847.7,466.4 L842.1,481.9 L823.6,482.0 L812.8,492.3 L812.8,510.8 L812.8,529.3 L812.8,547.9 L812.8,566.4 L812.8,584.9 L812.8,603.4 L812.8,621.9 L812.8,640.4 L812.8,658.9 L812.8,677.4 L812.8,695.9 L812.8,714.4 L812.8,732.9 L812.8,751.5 L812.8,770.0 L812.8,788.5 L812.8,807.0 L812.8,825.5 L812.8,844.0 L812.8,862.5 L812.8,881.0 L812.8,899.5 L812.8,918.0 L812.8,936.6 L812.8,955.1 L812.8,973.6 L812.8,992.1 L805.5,1006.0 L791.8,1013.5 L791.8,1032.0" fill="none" stroke="#7a4bd6" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#ar)" opacity=".85"/>
+<text x="847.6566467285156" y="454.50282287597656" font-size="10" text-anchor="middle" fill="#4a4f5c" stroke="#f5f3ec" stroke-width="3" paint-order="stroke">read bookings</text>
+<g><rect x="320.7124938964844" y="567.5020751953125" width="170" height="88" rx="8" fill="#fff8e8" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="0"/>
+<text x="329.7124938964844" y="582.5020751953125" font-size="8.5" fill="#8a8d98">«ui»</text>
+<text x="481.7124938964844" y="582.5020751953125" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R1 R2</text>
+<text x="405.7124938964844" y="603.5020751953125" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Booking screens</text>
+<text x="405.7124938964844" y="621.5020751953125" font-size="9.5" text-anchor="middle" fill="#6c6f78">Shows the room search and</text>
+<text x="405.7124938964844" y="633.5020751953125" font-size="9.5" text-anchor="middle" fill="#6c6f78">booking screens to employees</text>
+</g>
+<g><rect x="565.4813232421875" y="775.5010986328125" width="170" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="574.4813232421875" y="790.5010986328125" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="726.4813232421875" y="790.5010986328125" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R1</text>
+<text x="650.4813232421875" y="811.5010986328125" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room search</text>
+<text x="650.4813232421875" y="829.5010986328125" font-size="9.5" text-anchor="middle" fill="#6c6f78">Lists rooms free for a given</text>
+<text x="650.4813232421875" y="841.5010986328125" font-size="9.5" text-anchor="middle" fill="#6c6f78">time and capacity, excluding…</text>
+</g>
+<g><rect x="333.482421875" y="775.5010986328125" width="170" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="342.482421875" y="790.5010986328125" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="494.482421875" y="790.5010986328125" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R2 R4</text>
+<text x="418.482421875" y="811.5010986328125" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Booking service</text>
+<text x="418.482421875" y="829.5010986328125" font-size="9.5" text-anchor="middle" fill="#6c6f78">Creates and cancels bookings</text>
+<text x="418.482421875" y="841.5010986328125" font-size="9.5" text-anchor="middle" fill="#6c6f78">and triggers confirmation and…</text>
+</g>
+<g><rect x="641.5108764648437" y="1053.9998168945312" width="204.39999999999998" height="88" rx="8" fill="#eef5ff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="650.5108764648437" y="1068.9998168945312" font-size="8.5" fill="#8a8d98">«store»</text>
+<text x="836.9108764648437" y="1068.9998168945312" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R2 R6</text>
+<text x="743.7108764648438" y="1089.9998168945312" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room and booking store</text>
+<text x="743.7108764648438" y="1107.9998168945312" font-size="9.5" text-anchor="middle" fill="#6c6f78">Holds rooms and bookings and</text>
+<text x="743.7108764648438" y="1119.9998168945312" font-size="9.5" text-anchor="middle" fill="#6c6f78">rejects any overlapping…</text>
+</g>
+<g><rect x="263.2546020507813" y="1440.4979248046875" width="179.79999999999998" height="88" rx="8" fill="#effaf3" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="272.2546020507813" y="1455.4979248046875" font-size="8.5" fill="#8a8d98">«queue»</text>
+<text x="434.0546020507812" y="1455.4979248046875" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3</text>
+<text x="353.15460205078125" y="1476.4979248046875" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Calendar sync queue</text>
+<text x="353.15460205078125" y="1494.4979248046875" font-size="9.5" text-anchor="middle" fill="#6c6f78">Buffers booking changes so</text>
+<text x="353.15460205078125" y="1506.4979248046875" font-size="9.5" text-anchor="middle" fill="#6c6f78">calendar sync can retry…</text>
+</g>
+<g><rect x="310.65435791015625" y="1603.4971923828125" width="188" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="319.65435791015625" y="1618.4971923828125" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="489.65435791015625" y="1618.4971923828125" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3</text>
+<text x="404.65435791015625" y="1639.4971923828125" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Calendar sync worker</text>
+<text x="404.65435791015625" y="1657.4971923828125" font-size="9.5" text-anchor="middle" fill="#6c6f78">Creates, updates and deletes</text>
+<text x="404.65435791015625" y="1669.4971923828125" font-size="9.5" text-anchor="middle" fill="#6c6f78">the Outlook event for each…</text>
+</g>
+<g><rect x="525.8533813476563" y="1440.4979248046875" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="534.8533813476563" y="1455.4979248046875" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="688.4533813476563" y="1455.4979248046875" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R5</text>
+<text x="611.6533813476562" y="1476.4979248046875" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Reminder scheduler</text>
+<text x="611.6533813476562" y="1494.4979248046875" font-size="9.5" text-anchor="middle" fill="#6c6f78">Finds meetings that start in</text>
+<text x="611.6533813476562" y="1506.4979248046875" font-size="9.5" text-anchor="middle" fill="#6c6f78">15 minutes and asks for a…</text>
+</g>
+<g><rect x="469.7536254882813" y="1766.4964599609375" width="179.79999999999998" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="478.7536254882813" y="1781.4964599609375" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="640.5536254882812" y="1781.4964599609375" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R4 R5</text>
+<text x="559.6536254882812" y="1802.4964599609375" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Notification sender</text>
+<text x="559.6536254882812" y="1820.4964599609375" font-size="9.5" text-anchor="middle" fill="#6c6f78">Builds and sends confirmation</text>
+<text x="559.6536254882812" y="1832.4964599609375" font-size="9.5" text-anchor="middle" fill="#6c6f78">and reminder emails</text>
+</g>
+<g><rect x="486.1579132080078" y="63.504451751708984" width="188" height="88" rx="8" fill="#fff8e8" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="0"/>
+<text x="495.1579132080078" y="78.50445175170898" font-size="8.5" fill="#8a8d98">«ui»</text>
+<text x="665.1579132080078" y="78.50445175170898" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R6 R7</text>
+<text x="580.1579132080078" y="99.50445175170898" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Facilities dashboard</text>
+<text x="580.1579132080078" y="117.50445175170898" font-size="9.5" text-anchor="middle" fill="#6c6f78">Shows room management and</text>
+<text x="580.1579132080078" y="129.50445175170898" font-size="9.5" text-anchor="middle" fill="#6c6f78">utilisation screens to…</text>
+</g>
+<g><rect x="494.3579132080078" y="271.50347900390625" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="503.3579132080078" y="286.50347900390625" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="656.9579132080078" y="286.50347900390625" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R6</text>
+<text x="580.1579132080078" y="307.50347900390625" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Room admin service</text>
+<text x="580.1579132080078" y="325.50347900390625" font-size="9.5" text-anchor="middle" fill="#6c6f78">Adds rooms and closes rooms so</text>
+<text x="580.1579132080078" y="337.50347900390625" font-size="9.5" text-anchor="middle" fill="#6c6f78">that closed rooms are not…</text>
+</g>
+<g><rect x="726.3567993164063" y="271.50347900390625" width="171.6" height="88" rx="8" fill="#f3efff" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="735.3567993164063" y="286.50347900390625" font-size="8.5" fill="#8a8d98">«component»</text>
+<text x="888.9567993164063" y="286.50347900390625" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R7</text>
+<text x="812.1567993164062" y="307.50347900390625" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Utilisation report</text>
+<text x="812.1567993164062" y="325.50347900390625" font-size="9.5" text-anchor="middle" fill="#6c6f78">Calculates booked hours per</text>
+<text x="812.1567993164062" y="337.50347900390625" font-size="9.5" text-anchor="middle" fill="#6c6f78">room per week</text>
+</g>
+<g><rect x="-15.500472545623765" y="1402.9981079101562" width="228.99999999999997" height="88" rx="8" fill="#f7f7f7" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="2 3"/>
+<text x="-6.500472545623765" y="1417.9981079101562" font-size="8.5" fill="#8a8d98">«external»</text>
+<text x="204.49952745437622" y="1417.9981079101562" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R8</text>
+<text x="98.99952745437622" y="1438.9981079101562" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Company identity provider</text>
+<text x="98.99952745437622" y="1456.9981079101562" font-size="9.5" text-anchor="middle" fill="#6c6f78">Signs employees and facilities</text>
+<text x="98.99952745437622" y="1468.9981079101562" font-size="9.5" text-anchor="middle" fill="#6c6f78">staff in and tells the app…</text>
+</g>
+<g><rect x="397.15399169921875" y="2004.495361328125" width="170" height="88" rx="8" fill="#f7f7f7" stroke="#7a4bd6" stroke-width="1.6" stroke-dasharray="2 3"/>
+<text x="406.15399169921875" y="2019.495361328125" font-size="8.5" fill="#8a8d98">«external»</text>
+<text x="558.1539916992188" y="2019.495361328125" font-size="8.5" text-anchor="end" fill="#7a4bd6" font-weight="600">R3 R4 R5</text>
+<text x="482.15399169921875" y="2040.495361328125" font-size="12" font-weight="650" text-anchor="middle" fill="#1f232c">Microsoft Graph</text>
+<text x="482.15399169921875" y="2058.495361328125" font-size="9.5" text-anchor="middle" fill="#6c6f78">Writes Outlook calendar events</text>
+<text x="482.15399169921875" y="2070.495361328125" font-size="9.5" text-anchor="middle" fill="#6c6f78">and sends mail for the compan…</text>
+</g>
+</svg></div>
+<div class="note"><b>And left-right,</b> the other direction Mermaid offers — shown in the table below. It is wider still, so top-down is the fairer one to show.</div>
+<h2>Against the others</h2><div class="card"><table><thead><tr><th>Layout of the same 13 blocks</th><th>Crossings</th><th>Average link</th><th>Canvas</th><th>Text size at fit</th><th>Block inside another's frame</th></tr></thead><tbody><tr class=""><td>Today</td><td class="">7</td><td class="">625 px</td><td>1647 × 1018</td><td class="good">71%</td><td class="">1</td></tr><tr class=""><td>A · Repair in place</td><td class="">9</td><td class="">636 px</td><td>1647 × 1058</td><td class="good">71%</td><td class="good">0</td></tr><tr class=""><td>B · Swimlanes, flowing down</td><td class="">4</td><td class="good">478 px</td><td>1792 × 802</td><td class="">65%</td><td class="good">0</td></tr><tr class="me"><td>C · Mermaid engine, top-down ◂ this page</td><td class="good">1</td><td class="">531 px</td><td>991 × 2132</td><td class="">38%</td><td class="good">0</td></tr><tr class=""><td>C · Mermaid engine, left-right</td><td class="">2</td><td class="">778 px</td><td>3311 × 628</td><td class="">35%</td><td class="good">0</td></tr></tbody></table></div>
+<h2>What it is</h2>
+<div class="cols">
+<div class="card"><h3>What changes</h3><ul>
+<li>Positions come from Mermaid's layout, run in the browser and read back. Doppel's own layout stays for anywhere Mermaid is unavailable.</li>
+<li>Hand-placed positions still win, saved the same way, so drag and approve do not change.</li>
+<li>Routes can be Mermaid's, which look good until a block is dragged; after that Doppel's router takes over.</li></ul></div>
+<div class="card"><h3><span class="tag g">strength</span></h3><ul>
+<li>The cleanest structure of the four: <b>1 crossing</b> and no block in another's frame.</li>
+<li>Matches what GitHub shows for the same file, so the picture a reviewer sees is the picture in the repo.</li>
+<li>Mermaid's engine is mature; its bugs are not mine to find.</li></ul></div>
+<div class="card"><h3><span class="tag r">limit</span></h3><ul>
+<li><b>It does not fit.</b> Doppel's blocks carry a description, requirements and a kind, so they are several times the size of a Mermaid box: 991 × 2132 fits at 38%, against 71% today.</li>
+<li>Layout becomes asynchronous and depends on a 3 MB library loading, and on the library's version: an upgrade could move every block.</li>
+<li>Mermaid cannot be told to keep a stored position stable when one block is added, which today's layout guarantees.</li></ul></div>
+</div>
+<div class="note"><b>How to read these.</b> The block positions are real: each layout was computed from the actual room-booking proposal (13 blocks, 18 links, 3 subsystems) and the links are drawn by Doppel's own router. What is not drawn: buses, and the in-app zoom and highlight. The numbers are measured the same way for every layout — crossings and link length between block centres, and "text size at fit" for a 1170 × 800 canvas (100% means the diagram fits at full size).</div></div></body></html>

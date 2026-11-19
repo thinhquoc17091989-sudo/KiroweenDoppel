@@ -1,0 +1,163 @@
+/**
+ * ELK, the Eclipse Layout Kernel, as a second layout engine.
+ *
+ * Doppel's own engine places blocks well but routes lines afterwards, one at a time, round
+ * whatever is already there. ELK's layered algorithm does placement, routing and label room as
+ * one job: it spreads lines over the sides of a block, gives each line its own track, keeps a
+ * gap for every label while it lays out, and treats a subsystem as a box with blocks inside
+ * it. On Kiro's four test diagrams that took 44 crossings to 4.
+ *
+ * It is not always better — it draws everything a little smaller, and on one diagram it sent
+ * two lines round the outside — which is why it is one candidate among several (auto.ts)
+ * rather than a replacement. elkjs is EPL-2.0, used as a library and listed in the notices.
+ */
+import ELK from 'elkjs/lib/elk.bundled.js';
+import type { ElkNode } from 'elkjs/lib/elk-api';
+import type { Model } from './model.ts';
+import { nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
+import { labelSize, relationships, LABEL_LINE, type FrameShape, type Geometry, type GeometryOptions, type LineShape, type Pill } from './geometry.ts';
+import { elementOfPill, portWidth, PORT_H, withoutPorts } from './ports.ts';
+import { toPath, type Point, type Rect } from './route.ts';
+
+/** One way of running ELK. The cycle-breaking strategy decides which lines point backwards,
+ *  and no one strategy is best on every diagram, so several are tried. */
+export interface ElkSetting { dir: 'DOWN' | 'RIGHT'; cycles: 'GREEDY' | 'DEPTH_FIRST' | 'MODEL_ORDER' }
+
+export const ELK_SETTINGS: ElkSetting[] = (['DOWN', 'RIGHT'] as const).flatMap((dir) =>
+  (['GREEDY', 'DEPTH_FIRST', 'MODEL_ORDER'] as const).map((cycles) => ({ dir, cycles })));
+
+const CHAR_W = 6.1;
+let engine: InstanceType<typeof ELK> | null = null;
+const elk = () => (engine ??= new ELK());
+
+/** A curve's control points as an SVG path: ELK's splines are cubic Béziers end to end. */
+function curvePath(pts: Point[]): string {
+  if (pts.length < 4 || (pts.length - 1) % 3 !== 0) return toPath(pts);
+  let d = `M${pts[0]!.x},${pts[0]!.y}`;
+  for (let i = 1; i + 2 < pts.length; i += 3) d += ` C${pts[i]!.x},${pts[i]!.y} ${pts[i + 1]!.x},${pts[i + 1]!.y} ${pts[i + 2]!.x},${pts[i + 2]!.y}`;
+  return d;
+}
+
+/**
+ * Lays a diagram out with ELK and returns the drawing, plus the positions of the subsystem's
+ * own blocks (what Doppel stores as its layout).
+ */
+export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): Promise<{ geometry: Geometry; layout: Layout }> {
+  const ports = o.ports;
+  const inner = withoutPorts(m, ports);
+  const H = nodeHeight(inner);
+  const curved = o.style === 'free';
+  const rels = relationships(m, ports, o.merge).filter((r) => r.from !== r.to);
+  const pillKeys = [...new Set(rels.flatMap((r) => [r.from, r.to]).filter((k) => ports.has(elementOfPill(k))))];
+
+  const nodeOf = (id: string, w: number, h: number, extra: Record<string, string> = {}): ElkNode =>
+    ({ id, width: w, height: h, ...(Object.keys(extra).length ? { layoutOptions: extra } : {}) });
+  // Context sits where the flow starts if it sends into the subsystem, where it ends if not.
+  // Left to ELK, ports lined up below and their lines wound round the subsystem.
+  const pillNodes = pillKeys.map((key) => {
+    const e = m.elements.find((x) => x.id === elementOfPill(key))!;
+    const sendsIn = key.endsWith('@in') || (!key.includes('@') && rels.some((r) => r.from === key));
+    return nodeOf(key, portWidth(e.name), PORT_H, { 'elk.layered.layering.layerConstraint': sendsIn ? 'FIRST' : 'LAST' });
+  });
+  const grouped = new Set(inner.groups.flatMap((g) => g.members));
+  const titled = '[top=40,left=22,bottom=22,right=22]';
+  const innerNodes: ElkNode[] = [
+    ...inner.groups.filter((g) => g.members.length).map((g) => ({
+      id: `group:${g.id}`, layoutOptions: { 'elk.padding': titled },
+      children: inner.elements.filter((e) => g.members.includes(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H)),
+    })),
+    ...inner.elements.filter((e) => !grouped.has(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H)),
+  ];
+  const children = ports.size
+    ? [{ id: '@context', layoutOptions: { 'elk.padding': '[top=46,left=26,bottom=26,right=26]' }, children: innerNodes }, ...pillNodes]
+    : innerNodes;
+
+  const graph: ElkNode = {
+    id: 'root',
+    layoutOptions: {
+      'elk.algorithm': 'layered',
+      'elk.direction': s.dir,
+      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+      'elk.edgeRouting': curved ? 'SPLINES' : 'ORTHOGONAL',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '70',
+      'elk.spacing.nodeNode': '36',
+      'elk.spacing.edgeEdge': '14',
+      'elk.spacing.edgeNode': '20',
+      'elk.layered.spacing.edgeNodeBetweenLayers': '20',
+      'elk.spacing.edgeLabel': '4',
+      'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+      'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+      'elk.layered.thoroughness': '30',
+      'elk.layered.cycleBreaking.strategy': s.cycles,
+      'elk.edgeLabels.placement': 'CENTER',
+      ...(curved ? { 'elk.layered.edgeRouting.splines.mode': 'CONSERVATIVE' } : {}),
+    },
+    children,
+    edges: rels.map((r, i) => {
+      const { text, lines } = labelSize(r.labels);
+      return {
+        id: `e${i}`, sources: [r.from], targets: [r.to],
+        labels: r.labels.length ? [{ id: `e${i}l`, text, width: Math.ceil(text.length * CHAR_W) + 8, height: lines * LABEL_LINE + 2 }] : [],
+      };
+    }),
+  };
+
+  const out = await elk().layout(graph);
+
+  // ELK reports each node relative to its parent and each edge relative to its container.
+  const abs = new Map<string, Point>();
+  const boxes = new Map<string, Rect>();
+  const pills: Pill[] = [];
+  const frames: FrameShape[] = [];
+  const layout: Layout = {};
+  const walk = (n: ElkNode, ox: number, oy: number) => {
+    const x = ox + (n.x ?? 0), y = oy + (n.y ?? 0);
+    abs.set(n.id, { x, y });
+    if (n.id !== 'root') {
+      const box = { x, y, w: n.width ?? 0, h: n.height ?? 0 };
+      if (n.children?.length) {
+        const g = n.id.startsWith('group:') ? m.groups.find((x) => `group:${x.id}` === n.id) : undefined;
+        frames.push({ key: g ? g.id : '@context', title: g ? g.name : (o.title ?? ''), box, context: !g });
+      } else if (pillKeys.includes(n.id)) {
+        pills.push({ key: n.id, id: elementOfPill(n.id), box });
+      } else {
+        boxes.set(n.id, box);
+        layout[n.id] = { x: Math.round(x), y: Math.round(y) };
+      }
+    }
+    for (const c of n.children ?? []) walk(c, x, y);
+  };
+  walk(out, 0, 0);
+  // Positions are rounded for storage, so the boxes are drawn from the stored positions: a
+  // drawing must match the layout it claims to be for exactly, or it is thrown away (auto.ts).
+  for (const [id, b] of boxes) boxes.set(id, { ...b, x: layout[id]!.x, y: layout[id]!.y });
+  // The context frame goes first, so subsystems inside it are drawn on top of it.
+  frames.sort((a, b) => Number(b.context) - Number(a.context));
+
+  const lines: LineShape[] = (out.edges ?? []).map((e, i) => {
+    const r = rels[i]!;
+    const container = (e as { container?: string }).container;
+    const off = (container && abs.get(container)) || { x: 0, y: 0 };
+    const sec = e.sections?.[0];
+    const points = sec ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((p) => ({ x: p.x + off.x, y: p.y + off.y })) : [];
+    const lab = e.labels?.[0];
+    return {
+      key: r.key, links: r.links, from: r.from, to: r.to,
+      d: curved ? curvePath(points) : toPath(points), points, curve: curved,
+      both: r.both, proposed: r.proposed, port: r.port, labels: r.labels,
+      ...(lab && r.labels.length ? { labelAt: { x: off.x + (lab.x ?? 0) + (lab.width ?? 0) / 2, y: off.y + (lab.y ?? 0) + 11, anchor: 'middle' as const } } : {}),
+    };
+  });
+  // A link from a block to itself is not given to ELK; it is drawn as a loop on the block.
+  for (const r of relationships(m, ports, o.merge).filter((x) => x.from === x.to)) {
+    const a = boxes.get(r.from);
+    if (!a) continue;
+    const d = `M${a.x + a.w - 20},${a.y} C${a.x + a.w + 30},${a.y - 40} ${a.x + a.w + 50},${a.y + 20} ${a.x + a.w},${a.y + a.h / 2}`;
+    lines.push({ key: r.key, links: r.links, from: r.from, to: r.to, d, points: [{ x: a.x + a.w + 30, y: a.y - 24 }, { x: a.x + a.w + 50, y: a.y - 24 }],
+      curve: false, both: false, proposed: r.proposed, port: false, labels: r.labels,
+      ...(r.labels.length ? { labelAt: { x: a.x + a.w + 40, y: a.y - 30, anchor: 'middle' as const } } : {}) });
+  }
+  const flow: Flow = s.dir === 'DOWN' ? 'TD' : 'LR';
+  const words = `ELK, ${flow === 'TD' ? 'top-down' : 'left to right'}`;
+  return { geometry: { engine: 'elk', setting: words, flow, boxes, pills, frames, lines, buses: [] }, layout };
+}

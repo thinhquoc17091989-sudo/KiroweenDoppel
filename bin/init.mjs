@@ -14,6 +14,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { PROPOSALS_SCRATCHPAD } from './proposals-template.mjs';
 
 /**
  * Doppel's own demo content, by exact path. Only ever removed by an explicit `--clean`,
@@ -65,9 +66,21 @@ function scriptPath(projectRoot, packageDir, rel) {
   return relPath.startsWith('..') ? abs.split('\\').join('/') : relPath;
 }
 
+/**
+ * Which edition of the steering this is. Bump it whenever the steering's rules change in a way
+ * Kiro should pick up, and `Set up` will bring every project that has an older one up to date.
+ *
+ * It exists because setup skips files that are already there, and steering IS already there in
+ * every project that was set up before — so without a version, an upgrade could never reach it,
+ * and the only remedy was asking someone to delete a file by hand and run setup again.
+ */
+export const STEERING_VERSION = 3;
+const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
+
 const STEERING = `---
 inclusion: always
 ---
+<!-- doppel-steering: ${STEERING_VERSION} -->
 # Approved architecture
 
 The approved architecture for this project is in \`architecture/*.md\`. Read it before you
@@ -100,7 +113,20 @@ not have to ask for it: asking for a feature IS asking for the design of that fe
    \`architecture/\`. Status lives in the Status column of the attributes table: a new element
    is \`proposed\`, and an approved element you are changing becomes \`modified\`. Keep each
    element's id stable.
-3. Say in one or two lines what you proposed and why, then **stop and let the reviewer
+
+   **The Element column of that table must be the mermaid key, exactly.** If the diagram
+   says \`ShortenApi[Shorten API]\`, the row is \`| ShortenApi | ... |\` — not
+   \`src/shorten-api.ts\`, not "Shorten API", not a file path. The table and the diagram are
+   two halves of one element, joined by that key, and a row that does not match a node
+   describes an element nobody drew. Say where the code goes in the responsibility text if
+   it matters; the Element column is an identity, not a location.
+3. **Title the proposal after the diagram it belongs to**, as the \`#\` heading of the file.
+   That heading is not decoration: it decides which approved diagram the proposal is
+   reviewed against and approved into. A change to an existing diagram repeats that
+   diagram's title exactly; a new feature gets its own name, like \`# link-shortener\`.
+   Never leave the heading as the word "proposals" — that would approve the feature into
+   \`architecture/proposals.md\`, which is not a thing any architecture should contain.
+4. Say in one or two lines what you proposed and why, then **stop and let the reviewer
    decide**. Do not generate code for a proposed element.
 
 The reviewer approves in Doppel, which writes \`architecture/*.md\`, and the code is
@@ -109,6 +135,54 @@ exists, and nothing is built from a design nobody looked at.
 
 Only skip this and go straight to code when the change touches no element at all — a typo,
 a comment, a test tweak, a config value.
+
+## When one diagram is not enough: split it into levels
+
+A reviewer can only approve what they can follow, and a diagram stops being followable at about a
+dozen blocks. Measured on real designs: up to 12 blocks every one stayed readable; from 14 up the
+branching ones had 20 to 100 lines crossing; one with 22 blocks had 106. So **decide the size
+before you draw**, not after.
+
+**Count the blocks you would draw.** Then:
+
+- **12 or fewer blocks, and 4 or fewer subsystems** — one diagram. Write it as before.
+- **More than that** — split it into **levels**, never one big diagram:
+  1. **Level 1, the overview.** One block per subsystem (not per part), plus the people-facing
+     screens and the external systems. At most **8 blocks**. Each subsystem block carries a
+     \`%% detail: <path>\` line naming the diagram that opens it up.
+  2. **Level 2, one diagram per subsystem.** At most **12 blocks** each: the parts inside it.
+  3. **Level 3, only where a Level 2 diagram is itself over 12 blocks.** Split that subsystem again
+     by what the parts are for.
+- **Never more than 3 levels.** If Level 3 would still be too big, the feature is too big for one
+  design: say so, and propose splitting the feature, rather than nesting deeper.
+
+Group the blocks into subsystems by what they are FOR (Payments, Matching), not by what they are
+made of (Services, Databases). A block belongs to exactly one subsystem. A link between two
+subsystems goes on the overview, between their blocks, and is not repeated inside either.
+
+**How to write it.** All the diagrams go in the one proposals file, one after another. Each starts
+with its own \`#\` heading, and the heading is the path the diagram is saved at:
+
+\`\`\`
+# ride-hailing                  the overview, saved as architecture/ride-hailing.md
+# ride-hailing/matching         a subsystem,  saved as architecture/ride-hailing/matching.md
+# ride-hailing/matching/surge   a part of it, saved as architecture/ride-hailing/matching/surge.md
+\`\`\`
+
+Each has its own mermaid diagram and its own attributes table. On the overview, give a subsystem
+block its link like this, matching the heading of the diagram that opens it:
+
+\`\`\`
+  %% detail: ride-hailing/matching
+  Matching[Matching]
+\`\`\`
+
+State the requirements once, on the overview. In every diagram, tag each block with the requirement
+ids it serves, so each requirement can be traced down to the blocks that satisfy it.
+
+**Then check your own work.** Before you tell the user a proposal is ready, call the
+\`check_diagrams\` tool. It measures every diagram against these limits. If it says any diagram
+must be split, split it and check again. Do not hand over a diagram it has flagged.
 
 
 ## Writing the Architecture section of a spec design
@@ -155,33 +229,13 @@ is generated from it until a person approves it, so it is worth being explicit: 
 whose kind or responsibility is vague gets approved as a vague element.
 `;
 
-const PROPOSALS_STARTER = `# proposals
-
-Proposals awaiting review. Dashed links (\`-.->\`) are proposed. Each element carries a
-stable id, so renaming its display name never changes what the code and trace refer to.
-Approve these in Doppel and they become \`architecture/*.md\`.
-
-\`\`\`mermaid
-flowchart TD
-  subgraph example[Example subsystem]
-    ExampleService[Example service]
-    ExampleStore[(Example store)]
-  end
-
-  ExampleService -.-> ExampleStore
-\`\`\`
-
-| Element | Responsibility | Requirements | Status |
-|---|---|---|---|
-| ExampleService | Replace this with what the service actually does | R1 | proposed |
-| ExampleStore | Replace this with what the store actually holds | R1 | proposed |
-`;
 
 export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   const created = [];
   const skipped = [];
   const merged = [];
   const failed = [];
+  const updated = [];
   // Clear first, so the starter proposals.md and architecture/ below are written into a
   // project with no leftover demo content rather than alongside it.
   const removed = clean ? cleanDemoContent(projectRoot) : [];
@@ -205,8 +259,34 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   if (!existsSync(archDir)) { mkdirSync(archDir, { recursive: true }); created.push('architecture/'); }
   else skipped.push('architecture/');
 
-  write('proposals.md', PROPOSALS_STARTER);
-  write('.kiro/steering/architecture.md', STEERING);
+  write('proposals.md', PROPOSALS_SCRATCHPAD);
+  // Steering is Doppel's to keep current, but it is also a file people edit, so it is updated only
+  // when it is provably Doppel's own and older, and the old one is always kept beside it.
+  const steeringRel = '.kiro/steering/architecture.md';
+  const steeringAbs = join(projectRoot, steeringRel);
+  if (!existsSync(steeringAbs)) {
+    write(steeringRel, STEERING);
+  } else {
+    const have = readFileSync(steeringAbs, 'utf8');
+    const mark = STEERING_MARK.exec(have);
+    // A file from before versions existed carries no mark, but it is recognisably ours: it is
+    // the one Doppel wrote, and it says so in its own first heading and its folder include.
+    const legacyOurs = !mark && /^#\s+Approved architecture/m.test(have) && have.includes('#[[folder:architecture]]');
+    const version = mark ? Number(mark[1]) : legacyOurs ? 0 : null;
+
+    if (version === null) {
+      // Someone's own steering that happens to share the name. Not ours to replace.
+      skipped.push(`${steeringRel} (your own rules; Doppel did not replace it)`);
+    } else if (version >= STEERING_VERSION) {
+      skipped.push(steeringRel);
+    } else {
+      // Beside the file, not in the steering folder's loading path: Kiro reads *.md there, and a
+      // second copy of the old rules would be read alongside the new ones.
+      writeFileSync(`${steeringAbs}.bak`, have);
+      writeFileSync(steeringAbs, STEERING);
+      updated.push(`${steeringRel} — rules updated (${version ? `v${version}` : 'from before versions'} → v${STEERING_VERSION}); the old one is kept as architecture.md.bak`);
+    }
+  }
 
   // One prompt, written into both hook files below, so the two can never say different
   // things about how to generate code.
@@ -339,7 +419,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
     command: 'node',
     args: [serverJs],
     disabled: false,
-    autoApprove: ['check_drift', 'list_trace'],
+    autoApprove: ['check_drift', 'list_trace', 'check_diagrams'],
   };
 
   if (!existsSync(mcpAbs)) {
@@ -354,10 +434,17 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
       // Malformed JSON: leave it completely alone. Overwriting someone's whole MCP config
       // because it had a trailing comma would be far worse than not registering ourselves.
       failed.push(`${mcpRel} — could not be parsed as JSON, so it was left untouched. Add this to "mcpServers" by hand:\n      "doppel-drift": ${JSON.stringify(ourServer)}`);
-      return { created, skipped, removed, merged, failed, projectRoot };
+      return { created, skipped, removed, merged, failed, updated, projectRoot };
     }
     const servers = existing.mcpServers ?? (existing.mcpServers = {});
     const had = Object.prototype.hasOwnProperty.call(servers, 'doppel-drift');
+    if (had) {
+      // The path and the tool list are Doppel's to keep current. A tool the person auto-approved
+      // themselves, and a server they switched off, are theirs and survive an update.
+      const theirs = servers['doppel-drift'] ?? {};
+      ourServer.autoApprove = [...new Set([...ourServer.autoApprove, ...(Array.isArray(theirs.autoApprove) ? theirs.autoApprove : [])])];
+      if (theirs.disabled === true) ourServer.disabled = true;
+    }
     const unchanged = had && JSON.stringify(servers['doppel-drift']) === JSON.stringify(ourServer);
     if (unchanged) {
       skipped.push(`${mcpRel} (doppel-drift already registered)`);
@@ -372,10 +459,10 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
     }
   }
 
-  return { created, skipped, removed, merged, failed, projectRoot };
+  return { created, skipped, removed, merged, failed, updated, projectRoot };
 }
 
-export function reportInit({ created, skipped, removed = [], merged = [], failed = [], projectRoot }) {
+export function reportInit({ created, skipped, removed = [], merged = [], failed = [], updated = [], projectRoot }) {
   console.log(`Doppel init — ${projectRoot}\n`);
   // Deletions are reported first and in full: a command that removes files from someone's
   // project must never be quiet about which ones.
@@ -387,6 +474,10 @@ export function reportInit({ created, skipped, removed = [], merged = [], failed
   if (created.length) {
     console.log('  created:');
     for (const f of created) console.log(`    + ${f}`);
+  }
+  if (updated.length) {
+    console.log('  brought up to date:');
+    for (const f of updated) console.log(`    ^ ${f}`);
   }
   if (merged.length) {
     console.log('  merged into existing config:');
@@ -407,3 +498,24 @@ export function reportInit({ created, skipped, removed = [], merged = [], failed
 }
 
 export { scriptPath as _scriptPath };
+
+/**
+ * Is this project's Doppel setup current? Read-only, and cheap enough to call on every start.
+ * `outdated` names what an update would change, so the prompt can say what it is asking for.
+ */
+export function setupStatus(projectRoot) {
+  const outdated = [];
+  const steeringAbs = join(projectRoot, '.kiro', 'steering', 'architecture.md');
+  if (existsSync(steeringAbs)) {
+    const have = readFileSync(steeringAbs, 'utf8');
+    const mark = STEERING_MARK.exec(have);
+    const ours = mark || (/^#\s+Approved architecture/m.test(have) && have.includes('#[[folder:architecture]]'));
+    if (ours && (mark ? Number(mark[1]) : 0) < STEERING_VERSION) outdated.push('steering rules');
+  }
+  try {
+    const mcp = JSON.parse(readFileSync(join(projectRoot, '.kiro', 'settings', 'mcp.json'), 'utf8'));
+    const entry = mcp.mcpServers && mcp.mcpServers['doppel-drift'];
+    if (entry && !(entry.autoApprove || []).includes('check_diagrams')) outdated.push('the diagram check tool');
+  } catch { /* no mcp.json, or not ours to judge */ }
+  return { outdated, upToDate: outdated.length === 0, version: STEERING_VERSION };
+}

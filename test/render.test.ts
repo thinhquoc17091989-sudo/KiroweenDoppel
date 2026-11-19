@@ -364,3 +364,84 @@ describe('frames and buses', () => {
     expect(after[2]).toBeCloseTo(before[2]!, 6);
   });
 });
+
+describe('a subsystem drawn with its context as ports', () => {
+  const md = (title: string, body: string[]) => parse(['# ' + title, '', '```mermaid', 'flowchart LR', ...body.map((l) => '  ' + l), '```', ''].join('\n'));
+  const child = md('shop/orders', [
+    'Web[/Web shop/]', 'Pay[[Payment provider]]',
+    'Api[Order API]', 'Store[(Order store)]', 'Worker[Fulfilment worker]',
+    'Web -->|place order| Api', 'Api -->|save| Store', 'Store --> Worker', 'Worker -->|charge| Pay',
+  ]);
+  const ports = new Set(['web', 'pay']);
+  const ctx = { ports, title: 'Orders' };
+  const inner = { ...child, elements: child.elements.filter((e) => !ports.has(e.id)), links: child.links.filter((l) => !ports.has(l.from) && !ports.has(l.to)) };
+  const nodeOf = (s: SVGSVGElement, id: string) => all(s as unknown as El).find((n) => n.getAttribute('data-id') === id)!;
+
+  it('draws a port as a port, and a frame named after the subsystem', () => {
+    const s = svg();
+    render(s, child, arrangeAll(inner), null, handlers, 'elbow', true, undefined, null, ctx);
+    expect(nodeOf(s, 'web').getAttribute('class')).toContain('port');
+    expect(nodeOf(s, 'api').getAttribute('class')).not.toContain('port');
+    expect(texts(s)).toContain('↗ Web shop');
+    expect(texts(s)).toContain('Orders');
+    // every link is still drawn, the ones leaving the subsystem marked as such
+    const paths = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').startsWith('link'));
+    expect(paths).toHaveLength(4);
+    expect(paths.filter((p) => p.getAttribute('class')!.includes('port'))).toHaveLength(2);
+  });
+
+  it('keeps a port link quiet until one of its ends is selected', () => {
+    const s = svg();
+    render(s, child, arrangeAll(inner), null, handlers, 'elbow', true, undefined, null, ctx);
+    expect(texts(s)).not.toContain('place order');
+    expect(texts(s)).toContain('save'); // an inner link's label is always shown
+    render(s, child, arrangeAll(inner), 'api', handlers, 'elbow', true, undefined, null, ctx);
+    expect(texts(s)).toContain('place order');
+  });
+
+  it('converges on a fresh render when ports come and go', () => {
+    const s = svg();
+    render(s, child, arrangeAll(child), null, handlers, 'elbow');
+    render(s, child, arrangeAll(inner), null, handlers, 'elbow', true, undefined, null, ctx);
+    const fresh2 = svg();
+    render(fresh2, child, arrangeAll(inner), null, handlers, 'elbow', true, undefined, null, ctx);
+    expect(ser(s)).toBe(ser(fresh2));
+  });
+
+  it('fits what was drawn, with no blank strip down one side', () => {
+    const s = svg();
+    const wide = md('w', Array.from({ length: 6 }, (_, i) => `N${i}[Node ${i}]`).concat(Array.from({ length: 5 }, (_, i) => `N${i} --> N${i + 1}`)));
+    const box = render(s, wide, arrangeAll(wide), null, handlers, 'elbow')!;
+    const layout = arrangeAll(wide);
+    const xs = wide.elements.map((e) => layout[e.id]!.x);
+    const left = Math.min(...xs) - box.x;
+    const right = box.x + box.w - Math.max(...wide.elements.map((e) => layout[e.id]!.x + nodeWidth(e.name)));
+    expect(Math.abs(left - right)).toBeLessThan(1);
+  });
+});
+
+describe('two links between the same pair of blocks', () => {
+  const m = parse(['# p', '', '```mermaid', 'flowchart LR', '  A[Support API]', '  B[Refund policy]',
+    '  A -->|check refund rules| B', '  B -->|allowed or needs second approver| A', '```', ''].join('\n'));
+
+  it('merged, are one two-headed line carrying both labels', () => {
+    const s = svg();
+    render(s, m, arrangeAll(m), null, handlers, 'elbow', true);
+    const paths = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').startsWith('link'));
+    expect(paths).toHaveLength(1);
+    expect(paths[0]!.getAttribute('marker-start')).toBeTruthy();
+    expect(paths[0]!.getAttribute('marker-end')).toBeTruthy();
+    const label = tags(s, 'text').find((t) => (t.getAttribute('class') ?? '') === 'linklabel')!;
+    expect(label.children.map((c) => c.textContent)).toEqual(['→ check refund rules', '← allowed or needs second approver']);
+  });
+
+  it('unmerged, are drawn as two lines side by side, not one on top of the other', () => {
+    const s = svg();
+    render(s, m, arrangeAll(m), null, handlers, 'elbow', false);
+    const ds = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').startsWith('link')).map((p) => p.getAttribute('d'));
+    expect(ds).toHaveLength(2);
+    const ys = ds.map((d) => Number(/^M[-\d.]+,([-\d.]+)/.exec(d!)![1]));
+    expect(Math.abs(ys[0]! - ys[1]!)).toBeGreaterThanOrEqual(10);
+  });
+});
+
