@@ -30,11 +30,14 @@ const INCLUDE = [
   'bin/proposals-template.mjs',
   'bin/cli-agent.mjs',          // the Kiro CLI agent file, and adding its hooks to someone's own
   'bin/cli-hook.mjs',           // run by those hooks: drift before a prompt, review after a write
+  'bin/cli-bridge.mjs',         // typing a request into the Kiro CLI a person already has open
   'bin/review-server.mjs',      // the review for a CLI-only session, with no IDE to open it
   'dev/api-plugin.mjs',         // the API, shared with the CLI
+  'dev/history.mjs',            // every version of a proposed diagram, to step through
   'mcp/arch-files.mjs',
   'mcp/update-trace.mjs',
   'mcp/check-drift.mjs',
+  'mcp/publish.mjs',            // a draft proposal, checked and handed to the reviewer once
 ];
 
 const missing = ['dist/index.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));

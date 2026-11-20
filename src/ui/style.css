@@ -85,7 +85,20 @@ body.mermaidView .dopOnly { opacity: .4; pointer-events: none; }
   70% { box-shadow: 0 0 0 9px rgba(122,75,214,0); }
   100% { box-shadow: 0 0 0 0 rgba(122,75,214,0); }
 }
-#proposalText { flex: 1; }
+#proposalText, #draftText { flex: 1; }
+#versionNav { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 12px; color: var(--muted); }
+#versionNav[hidden] { display: none; }
+#versionNav button { padding: 1px 7px; font-size: 11px; line-height: 18px; }
+#versionNav.older #verLabel { color: #8a5a00; background: #fff4dc; border-radius: 8px; padding: 1px 8px; }
+#versionNav #btnVerUse { margin-left: 4px; }
+#draftBanner { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: #fff7e8;
+  border-bottom: 1px solid #f0d49a; font-size: 13px; }
+#draftBanner[hidden], #draftNote[hidden] { display: none !important; }
+#draftBanner .dot { width: 9px; height: 9px; border-radius: 50%; background: #d08a1c; flex: none; }
+#draftNote { color: #8a5a00; background: #fff4dc; border-color: #f0d49a; }
+#draftNote::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%;
+  background: #d08a1c; animation: drafting 1.2s ease-in-out infinite; vertical-align: 1px; }
+@keyframes drafting { 50% { opacity: .25; } }
 #proposalText b { color: var(--proposed); }
 .srcTag { color: var(--muted); }
 .srcTag b { color: var(--text); font-family: var(--mono); font-weight: 500; font-size: 12px; }
@@ -747,3 +760,69 @@ body[data-bg="dark"] .diagramPane .node .reqchip.more rect { fill: #2f3540; }
 /* The open statement sits beside the navigation card, and clear of the inspector drawer. */
 #paneProposal:has(#navCard:not([hidden])) #reqCard { left: 338px; }
 body.panelsHidden.drawerOpen #reqCard { right: 400px; }
+
+/* Approve and Generate: what waits on the reviewer, counted in the header, marked on each
+   block, and previewed before anything is written or sent. Purple waits for a person,
+   blue for code, green is done. */
+:root { --approve: #6d4bd8; --approve-soft: #efeaff; --gen: #1d6fb8; --gen-soft: #e6f0fb; --done: #1f6f4a; --done-soft: #e5f4e4; }
+button.workBtn { color: #fff; font-weight: 600; }
+button.workBtn.approve { background: var(--approve); border-color: var(--approve); }
+button.workBtn.generate { background: var(--gen); border-color: var(--gen); }
+button.workBtn:hover:not(:disabled) { filter: brightness(1.08); }
+button.workBtn:disabled { background: var(--panel); border-color: var(--line); color: var(--muted, #8a8d96); cursor: default; filter: none; }
+button.workBtn .n { background: #ffffff33; padding: 0 7px; border-radius: 10px; font-size: 11.5px; }
+button.workBtn .n[hidden] { display: none; }
+
+
+#workSheet { position: fixed; right: 18px; top: 66px; width: 480px; max-height: calc(100vh - 90px); overflow: auto; z-index: 60;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 50px -14px #0005; font-size: 12.5px; }
+#workSheet[hidden] { display: none; }
+#workSheet .wsHead { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+#workSheet .wsHead b { font-size: 14px; }
+#workSheet .sp { flex: 1; }
+#workSheet .wsTag { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 9px; }
+#workSheet .wsTag.approve { background: var(--approve-soft); color: var(--approve); }
+#workSheet .wsTag.generate { background: var(--gen-soft); color: var(--gen); }
+#workSheet .wsSec { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+#workSheet .wsLbl { font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--faint, #a0a2a8); font-weight: 700; margin-bottom: 6px; }
+#workSheet .wsFile { display: grid; grid-template-columns: 18px 1fr; gap: 8px; padding: 6px 0; cursor: pointer; }
+#workSheet .wsFile input { margin-top: 3px; accent-color: var(--approve); }
+#workSheet .wsPath { color: var(--muted, #6c6f78); font-size: 11.5px; }
+#workSheet .wsItem { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 2px; }
+#workSheet .wsMark { width: 12px; font-weight: 700; color: var(--approve); }
+#workSheet .wsState { font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 0 7px; background: var(--approve-soft); color: var(--approve); }
+#workSheet .reqs { display: inline-flex; gap: 3px; margin-left: auto; }
+#workSheet .wreq { font: 600 10.5px ui-monospace, Consolas, monospace; background: #e8f0fb; color: #2a6fb8; border-radius: 5px; padding: 0 5px; }
+#workSheet .wsGen { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; }
+#workSheet .wsGen > div { flex: 1; }
+#workSheet .wsFiles { font: 11.5px ui-monospace, Consolas, monospace; color: var(--muted, #6c6f78); }
+#workSheet .wsNote { padding: 8px 14px; font-size: 12px; color: var(--muted, #6c6f78); }
+#workSheet .wsSec .wsNote { padding: 6px 0 0; }
+#workSheet .wsWarn { margin: 10px 14px 0; padding: 7px 10px; border-radius: 8px; background: #fff4e5; color: #8a4b00; font-size: 12px; }
+#workSheet .wsCmd { margin: 0; background: #1f232c; color: #e7e9ee; border-radius: 8px; padding: 8px 10px; font: 11.5px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+#workSheet .wsCode { margin: 0; background: #f7f6f2; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; color: #3b3d44; }
+#workSheet .wsFoot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 14px; position: sticky; bottom: 0; background: var(--panel); }
+body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
+
+/* The Platform tab is drawn as an ordinary diagram (platformModel); a box opens this panel. */
+
+#platformPanel { position: fixed; right: 18px; top: 108px; width: 360px; max-height: calc(100vh - 130px); overflow: auto; z-index: 55;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 50px -14px #0005; font-size: 12.5px; }
+#platformPanel[hidden] { display: none; }
+#platformPanel .ppHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+#platformPanel .ppHead b { display: block; font-size: 15px; margin-top: 4px; }
+#platformPanel .ppSub { color: var(--muted, #6c6f78); font-size: 11.5px; margin-top: 2px; }
+#platformPanel .ppTag { font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: #fff4e5; color: #9a5b00; }
+#platformPanel .ppTag.changed { background: var(--approve-soft); color: var(--approve); }
+#platformPanel .ppTag.approved, #platformPanel .ppTag.src-repo { background: var(--done-soft); color: var(--done); }
+#platformPanel .ppSec { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+#platformPanel .ppLbl { font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--faint, #a0a2a8); font-weight: 700; }
+#platformPanel .ppOpt { justify-content: space-between; width: 100%; height: auto; padding: 6px 10px; font-weight: 500; }
+#platformPanel .ppOpt.on { border-color: var(--approve); background: #faf8ff; font-weight: 600; }
+#platformPanel .ppHint { color: var(--faint, #a0a2a8); font-size: 11px; }
+#platformPanel .ppInput { border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font: 12.5px var(--sans); background: var(--panel); color: var(--text); }
+#platformPanel .ppText { min-height: 64px; resize: vertical; }
+#platformPanel .ppKeep { display: flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
+#platformPanel .ppNote { color: #4d5058; }
+#platformPanel .ppImpact { padding: 7px 10px; border-radius: 8px; background: #fff4e5; color: #7a4b00; font-size: 12px; }
+#platformPanel .workBtn { align-self: flex-end; }

@@ -1,0 +1,106 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Platform E1: deployment view</title>
+<link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="platform.css">
+</head><body><div class="page">
+<div class="nav"><a href="platform-d-new-vs-existing.html">D · New or existing</a><a class="on" href="platform-e1-deploy.html">E1 · Deployment view</a><a href="platform-e2-layers.html">E2 · Layered stack</a><a href="platform-e3-lens.html">E3 · Platform lens on the overview</a></div>
+<h1>E1 · The Platform tab as a deployment view</h1>
+<p class="lede">The tab draws <b>where things run</b>: phones, browser, the cluster, the database and the message broker, each labelled with its technology and holding the subsystems that live in it (not every block). Lines carry the protocol between them. Clicking a box opens its decision on the right: change it, ask Kiro, see what it would affect. A box Kiro assumed has an amber outline.</p>
+<div class="legend"><span class="pill as">amber outline</span> assumed by Kiro <span class="pill pr">purple dashes</span> changed, waiting for approval <span class="pill ok">solid</span> from the prompt or approved</div>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">ev-charging › <b>platform</b></span><span class="sp"></span><span class="b ap">Approve <span class="n">1 here · 4 in all</span></span><span class="b gn" style="opacity:.45">▶ Generate <span class="n">25</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab on plat">⚙ Platform <span class="cnt">to decide</span></span><span class="tab"><i class="dot ap"></i>ev-charging</span><span class="tab">stations</span><span class="tab">charging</span><span class="tab">billing</span></div>
+  <div class="body">
+    <div class="cv" style="min-height:600px">
+      <svg viewBox="0 0 900 600" font-family="Inter,Segoe UI,sans-serif">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#5b5e66"/></marker></defs>
+        <!-- clients -->
+        <g>
+          <rect x="70" y="30" width="200" height="86" rx="12" fill="#fff" stroke="#e7b56a" stroke-width="2"/>
+          <text x="86" y="54" font-size="11" font-weight="700" fill="#0f6f86" letter-spacing=".05em">PHONES · FLUTTER</text>
+          <rect x="86" y="66" width="96" height="26" rx="7" fill="#e3f4f8"/><text x="134" y="84" font-size="12.5" text-anchor="middle" fill="#0f6f86" font-weight="600">Driver app</text>
+          <text x="86" y="108" font-size="10.5" fill="#9a5b00">assumed</text>
+        </g>
+        <g>
+          <rect x="330" y="30" width="200" height="86" rx="12" fill="#fff" stroke="#e7b56a" stroke-width="2"/>
+          <text x="346" y="54" font-size="11" font-weight="700" fill="#127a96" letter-spacing=".05em">BROWSER · REACT</text>
+          <rect x="346" y="66" width="112" height="26" rx="7" fill="#e9f7fb"/><text x="402" y="84" font-size="12.5" text-anchor="middle" fill="#127a96" font-weight="600">Ops dashboard</text>
+          <text x="346" y="108" font-size="10.5" fill="#9a5b00">assumed</text>
+        </g>
+        <!-- outside: chargers -->
+        <g>
+          <rect x="620" y="30" width="230" height="86" rx="12" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4"/>
+          <text x="636" y="54" font-size="11" font-weight="700" fill="#5b5e66" letter-spacing=".05em">AT EACH SITE</text>
+          <text x="636" y="80" font-size="13" font-weight="600" fill="#3b3d44">Chargers</text><text x="636" y="98" font-size="11" fill="#6c6f78">OCPP 1.6 · not ours to build</text>
+        </g>
+        <!-- the cluster -->
+        <rect x="40" y="170" width="660" height="320" rx="16" fill="#f8f7f2" stroke="#c9c5b8" stroke-width="1.5" stroke-dasharray="2 0"/>
+        <text x="58" y="194" font-size="11" font-weight="700" fill="#5b5e66" letter-spacing=".06em">RUNS ON · CONTAINERS ON KUBERNETES</text><text x="346" y="194" font-size="10.5" fill="#9a5b00">assumed</text>
+        <!-- services: selected -->
+        <g>
+          <rect x="66" y="214" width="380" height="120" rx="12" fill="#fff" stroke="#f26a1b" stroke-width="2.6"/>
+          <text x="84" y="238" font-size="11" font-weight="700" fill="#2a5ea8" letter-spacing=".05em">SERVICES · TYPESCRIPT ON NODE 24</text>
+          <rect x="84" y="254" width="96" height="28" rx="7" fill="#e8f0fb"/><text x="132" y="273" font-size="12.5" text-anchor="middle" fill="#2a5ea8" font-weight="600">Stations</text>
+          <rect x="190" y="254" width="96" height="28" rx="7" fill="#e8f0fb"/><text x="238" y="273" font-size="12.5" text-anchor="middle" fill="#2a5ea8" font-weight="600">Charging</text>
+          <rect x="296" y="254" width="96" height="28" rx="7" fill="#e8f0fb"/><text x="344" y="273" font-size="12.5" text-anchor="middle" fill="#2a5ea8" font-weight="600">Billing</text>
+          <text x="84" y="314" font-size="11" fill="#6c6f78">3 subsystems · 15 blocks · one container each</text>
+        </g>
+        <!-- gateway -->
+        <g>
+          <rect x="480" y="214" width="196" height="120" rx="12" fill="#fff" stroke="#a5531a" stroke-width="1.8"/>
+          <text x="496" y="238" font-size="11" font-weight="700" fill="#a5531a" letter-spacing=".05em">GATEWAY · JAVA 21, SPRING</text>
+          <rect x="496" y="254" width="120" height="28" rx="7" fill="#fbeee4"/><text x="556" y="273" font-size="12.5" text-anchor="middle" fill="#a5531a" font-weight="600">OCPP gateway</text>
+          <text x="496" y="314" font-size="11" fill="#6c6f78">part of Charging · from the prompt</text>
+        </g>
+        <!-- data -->
+        <g>
+          <path d="M66 388 a8 8 0 0 1 8-8 h364 a8 8 0 0 1 8 8 v66 a8 8 0 0 1-8 8 h-364 a8 8 0 0 1-8-8z" fill="#fff" stroke="#e7b56a" stroke-width="2"/>
+          <ellipse cx="256" cy="388" rx="190" ry="0" fill="none"/>
+          <text x="84" y="406" font-size="11" font-weight="700" fill="#334f8a" letter-spacing=".05em">POSTGRESQL 16</text><text x="196" y="406" font-size="10.5" fill="#9a5b00">assumed</text>
+          <text x="84" y="428" font-size="12" fill="#334f8a">7 stores · a schema per subsystem</text>
+          <text x="84" y="446" font-size="11" fill="#6c6f78">sessions, ledger, tariffs, invoices, catalog, reservations</text>
+        </g>
+        <g>
+          <rect x="480" y="380" width="196" height="82" rx="12" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/>
+          <text x="496" y="404" font-size="11" font-weight="700" fill="#3b3d44" letter-spacing=".05em">KAFKA</text><text x="546" y="404" font-size="10.5" fill="#6d4bd8">changed · was PostgreSQL</text>
+          <text x="496" y="426" font-size="12" fill="#3b3d44">OCPP event log (R6)</text>
+          <text x="496" y="444" font-size="11" fill="#6c6f78">ordered per charger, replayable</text>
+        </g>
+        <!-- outside: providers -->
+        <rect x="730" y="250" width="140" height="56" rx="10" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4"/><text x="800" y="274" font-size="12.5" text-anchor="middle" fill="#3b3d44">Payment provider</text><text x="800" y="292" font-size="10.5" text-anchor="middle" fill="#6c6f78">REST SDK</text>
+        <rect x="730" y="400" width="140" height="56" rx="10" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4"/><text x="800" y="424" font-size="12.5" text-anchor="middle" fill="#3b3d44">Push provider</text><text x="800" y="442" font-size="10.5" text-anchor="middle" fill="#6c6f78">FCM / APNs</text>
+        <!-- protocols -->
+        <g stroke="#5b5e66" stroke-width="1.4" fill="none" marker-end="url(#ar)">
+          <path d="M170 116V214"/><path d="M430 116V214"/><path d="M735 116V180H578V214"/>
+          <path d="M578 334V380"/><path d="M480 421H446"/><path d="M256 334V380"/><path d="M446 280H480"/>
+          <path d="M400 214V204H800V250"/><path d="M446 322H466V480H800V456"/>
+        </g>
+        <g font-size="10.5" fill="#3b3d44">
+          <text x="176" y="160">HTTPS · REST</text><text x="436" y="160">HTTPS · REST</text><text x="660" y="172">OCPP · WebSocket</text>
+          <text x="584" y="362">events</text><text x="448" y="414">consume</text><text x="262" y="362">SQL</text><text x="448" y="272">REST</text>
+          <text x="690" y="198">REST · payments</text><text x="690" y="476">push · notifications</text>
+        </g>
+        <text x="40" y="560" font-size="11.5" fill="#6c6f78">Subsystems sit in the box they run in; their blocks are on the logical diagrams. A subsystem in no box is flagged.</text>
+      </svg>
+    </div>
+    <div class="drawer">
+      <div class="h"><span class="pill as">assumed</span><br><b>Services</b><div class="why" style="margin-top:4px">Stations, Charging, Billing · 15 blocks</div></div>
+      <div class="sec"><div class="lbl">Built with</div>
+        <div class="opt on"><span><b>TypeScript · Node 24</b></span><span class="src">Kiro's choice</span></div>
+        <div class="opt"><span>Python 3.12 · FastAPI</span><span></span></div>
+        <div class="opt"><span>Java 21 · Spring Boot</span><span class="src">as the gateway</span></div>
+        <div class="opt"><span>Go 1.23</span><span></span></div>
+        <div class="opt" style="color:var(--muted)">Or type your own…</div>
+      </div>
+      <div class="sec"><div class="lbl">Why Kiro chose it</div><div class="why">One language for every service, and the same as the dashboard. Nothing in the prompt or the repository said otherwise.</div></div>
+      <div class="sec"><div class="lbl">Not happy with it?</div><span class="b">💬 Ask Kiro…</span> <span class="b">📌 Keep as is</span>
+        <div class="impact">Changing it makes 15 blocks need their code again. The gateway, the stores and both apps keep theirs.</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>Answers “what runs where, and how do the parts talk?” in one picture.</li><li>Shows subsystems, not blocks: 6 boxes for a 25-block system.</li><li>Protocols on the lines (OCPP over WebSocket, SQL, events) are decisions too.</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>A second layout to keep tidy, separate from the logical overview.</li><li>A subsystem split across runtimes (Charging: Node and Java) shows in two boxes.</li></ul></div>
+  <div class="box"><h3>Fits new and existing</h3><ul><li>New app: every box is up for decision.</li><li>Existing project: boxes read from the repository are solid grey; only a new box (a new runtime) is up for approval.</li></ul></div>
+</div>
+</div></body></html>

@@ -5,6 +5,7 @@
  *   cli-hook.mjs prompt       before each prompt: the drift report, which the CLI hands to Kiro
  *   cli-hook.mjs after-tool   after each tool: a proposal or a spec design was written, so the
  *                             review is brought up, exactly as the IDE's file hooks do it
+ *   cli-hook.mjs stop         Kiro's turn ended: if it left a draft unpublished, Doppel says so
  *
  * Why an agent file and not `.kiro/hooks/`: Kiro's docs say the CLI reads `.kiro/hooks/*.json`,
  * but Kiro CLI 3.5.0 did not, on either engine, trusted or not — a probe hook never ran and the
@@ -22,7 +23,7 @@
  * started detached.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -112,6 +113,17 @@ async function main() {
       encoding: 'utf8', timeout: 15_000, windowsHide: true,
     });
     if (r.stdout) process.stdout.write(r.stdout);
+    return;
+  }
+
+  if (mode === 'stop') {
+    // A file, not a request: the review server may be on any port, or not running yet, and it
+    // watches .doppel/ anyway. Its time against the draft's says the turn ended after the last edit.
+    const root = projectRootFrom(typeof event.cwd === 'string' ? event.cwd : process.cwd());
+    if (existsSync(join(root, '.doppel', 'draft.md'))) {
+      mkdirSync(join(root, '.doppel'), { recursive: true });
+      writeFileSync(join(root, '.doppel', 'agent-stopped'), `${new Date().toISOString()}\n`);
+    }
     return;
   }
 

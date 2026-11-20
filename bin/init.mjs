@@ -75,7 +75,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 5;
+export const STEERING_VERSION = 10;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
 const STEERING = `---
@@ -95,12 +95,50 @@ write or change any code.
   id is not simply its mermaid key, lower-cased and hyphenated.
   Refer to an element by its id in code, tests, comments and trace.json — never by its
   display name or alias, because a reviewer may rename those and the id will not change.
-- Code for an element goes in \`src/<element-id>.ts\`; its test in \`test/<element-id>.test.ts\`.
+- Build each element with the technology of the platform box that holds it (\`architecture/platform.md\`;
+  a block not named there follows the box of its subsystem), in that language's usual folders,
+  file names and test framework: a Python service gets \`app/...\` and \`tests/test_....py\` with
+  pytest, a Spring Boot one \`src/main/java/...\` and \`src/test/java/...Test.java\`. Mark every file
+  as described under "Marking generated code"; the markers, not the file names, say which block
+  a file belongs to. With no \`architecture/platform.md\` and no existing stack, use TypeScript:
+  \`src/<element-id>.ts\` and its test in \`test/<element-id>.test.ts\`.
+- Give each runtime box what it needs to start and to run its tests in that stack (for example
+  \`pyproject.toml\`, \`package.json\`, \`pom.xml\`), and nothing for a store, queue or external box
+  beyond the code in the blocks that use it.
 - After writing or changing an element's files, record it by running the update-trace script
   (see .kiro/hooks/on-architecture-change.json for the exact command). Never hand-write a
   hash into trace.json — it must come from the script, or drift reporting becomes wrong.
 - Do not write code for anything that is not in \`architecture/*.md\`. A proposals file is
   not approved and is not part of this architecture until a reviewer approves it.
+- Generate code only for blocks that are part of this project. An external system (drawn
+  \`Name[[Thing]]\`) is someone else's: write the code that talks to it inside the block that
+  calls it, never a file for the external system itself.
+
+## Marking generated code
+
+Every piece of code you write for an element is wrapped in markers, so each line can be traced
+back to its block, its diagram and the requirements it serves, by reviewers and by tools that
+later draw sequence and state diagrams from the code:
+
+\`\`\`
+// @doppel:begin block=booking-service req=R1,R2 design=clinic-system/scheduling
+export class BookingService {
+  // @doppel:req R2 -- overlapping bookings are rejected
+  book(slot: Slot) { ... }
+}
+// @doppel:end block=booking-service
+\`\`\`
+
+- \`block\` is the element id. \`req\` lists the requirement ids the block serves, from its row in
+  the attributes table, comma-separated with no spaces. \`design\` is the path of the diagram it
+  is drawn in, under \`architecture/\` and without \`.md\`.
+- Use the file's own comment syntax (\`//\`, \`#\`, \`--\`); the words after it stay exactly as shown.
+- Inside a region, put \`@doppel:req <ids> -- <what it does>\` on the line above each function or
+  branch that implements one particular requirement.
+- Tests are marked the same way: the block they test, and \`@doppel:req\` above each test with the
+  requirement it checks.
+- One region per block per file, never nested. Imports may sit above the first region.
+- When you change code later, keep its markers, and update \`req\` when the block's requirements change.
 
 ## At the start of every task
 
@@ -116,9 +154,11 @@ architecture before writing any code**, even if they never mention architecture.
 not have to ask for it: asking for a feature IS asking for the design of that feature.
 
 1. Work out which elements the change needs: new ones, and existing ones that must change.
-2. Write them into the proposals file (\`proposals.md\` at the project root, or whichever
-   proposals file this project already uses) as PROPOSED, never straight into
-   \`architecture/\`. Status lives in the Status column of the attributes table: a new element
+2. Write them into your **draft**, \`.doppel/draft.md\`, as PROPOSED, never straight into
+   \`architecture/\` and never into \`proposals.md\` itself: the reviewer's screen follows that
+   file, and every half-finished version you wrote there would flash up in front of them. The
+   draft has the proposals file's format. To change a proposal that is already waiting for
+   review, start the draft from the proposals file's current content. Status lives in the Status column of the attributes table: a new element
    is \`proposed\`, and an approved element you are changing becomes \`modified\`. Keep each
    element's id stable.
 
@@ -134,8 +174,11 @@ not have to ask for it: asking for a feature IS asking for the design of that fe
    diagram's title exactly; a new feature gets its own name, like \`# link-shortener\`.
    Never leave the heading as the word "proposals" — that would approve the feature into
    \`architecture/proposals.md\`, which is not a thing any architecture should contain.
-4. Say in one or two lines what you proposed and why, then **stop and let the reviewer
-   decide**. Do not generate code for a proposed element.
+4. **Publish it once, when it is finished**: call the \`publish_proposal\` tool. It checks the
+   draft like \`check_diagrams\`, refuses a diagram that still has to be split (fix the draft and
+   publish again), and otherwise hands the whole proposal to the reviewer in one step. Never
+   publish part-way to show progress. Then say in one or two lines what you proposed and why,
+   and **stop and let the reviewer decide**. Do not generate code for a proposed element.
 5. **End your reply by saying the proposal is waiting for review**, for example: "The proposal is
    in proposals.md, waiting for your review in Doppel." Do not assume the reviewer saw it open:
    in a terminal nothing may have appeared, and an unseen proposal is never approved.
@@ -146,6 +189,55 @@ exists, and nothing is built from a design nobody looked at.
 
 Only skip this and go straight to code when the change touches no element at all — a typo,
 a comment, a test tweak, a config value.
+
+## The platform: what it runs on and is built with
+
+Decide this before any code, per box, not per block: one box per place things run (phones, a
+browser, a group of services, a gateway), one per database or message broker, one per outside
+system, and one host for what runs them. A reviewer approves a handful of boxes, not every block.
+
+- **New project**: nothing in the repository says how it is built (no \`package.json\`,
+  \`pom.xml\`, \`build.gradle\`, \`go.mod\`, \`pyproject.toml\`, \`*.csproj\`, \`Cargo.toml\`) and there
+  is no \`architecture/platform.md\`. With your first architecture proposal, add a
+  \`# platform\` section to the draft. Every choice the prompt did not make is yours to
+  propose: mark it Source \`assumed\` and give a one-line reason.
+- **Existing project**: read the stack from those files. Add a \`# platform\` section only when
+  the change needs something the project does not use yet (a mobile app, a broker). List what is
+  already used with Source \`repo\` and Status \`approved\`, and only the new box as \`proposed\`.
+- \`architecture/platform.md\`, when it exists, is approved: build with what it says, and never
+  change a box whose Source is \`yours\`. Asked to update the platform, change only the boxes the
+  request affects, mark each \`changed\` with "was <old>" in its Why, and give the reason.
+
+\`\`\`
+# platform
+
+\`\`\`mermaid
+flowchart TB
+  phones[/Phones · Flutter/]
+  services[Services · TypeScript on Node 24]
+  gateway[Gateway · Java 21, Spring Boot]
+  postgres[(PostgreSQL 16)]
+  chargers[[Chargers]]
+  cluster[Runs on · Containers on Kubernetes]
+  phones -->|HTTPS · REST| services
+  chargers -->|OCPP · WebSocket| gateway
+  services -->|SQL| postgres
+\`\`\`
+
+| Box | Kind | Built with | Holds | Why | Source | Status |
+|---|---|---|---|---|---|---|
+| phones | client | Flutter | DriverApp | One codebase for iOS and Android | assumed | proposed |
+| services | runtime | TypeScript on Node 24 | Stations, Charging, Billing | One language for every service | assumed | proposed |
+| gateway | runtime | Java 21 · Spring Boot | OcppGateway | Mature OCPP libraries | prompt | proposed |
+| postgres | store | PostgreSQL 16 | SessionStore, ChargeLedger | Sessions and money need transactions | assumed | proposed |
+| chargers | external | OCPP 1.6 | Chargers | At each site; not ours to build | prompt | proposed |
+| cluster | host | Containers on Kubernetes | services, gateway, postgres | One container per service | assumed | proposed |
+\`\`\`
+
+- Kind is one of client, runtime, store, queue, external, host. Holds names the subsystems or
+  blocks (by id) that live in the box; a host holds the boxes it runs.
+- A block goes in a box of its own only when it differs from its subsystem, like one Java
+  gateway inside a TypeScript subsystem. Label every link with its protocol.
 
 ## When one diagram is not enough: split it into levels
 
@@ -187,7 +279,7 @@ out has no input or output there, and the reviewer cannot see which part handles
                                               Payments[Payments]
 \`\`\`
 
-**How to write it.** All the diagrams go in the one proposals file, one after another. Each starts
+**How to write it.** All the diagrams go in the one draft, one after another. Each starts
 with its own \`#\` heading, and the heading is the path the diagram is saved at:
 
 \`\`\`
@@ -204,12 +296,13 @@ block its link like this, matching the heading of the diagram that opens it:
   Matching[Matching]
 \`\`\`
 
-State the requirements once, on the overview. In every diagram, tag each block with the requirement
-ids it serves, so each requirement can be traced down to the blocks that satisfy it.
+State the requirements once, on the overview, one per line as \`- R1: <what the user needs>\`.
+In every diagram, tag each block with the requirement ids it serves, so each requirement can be
+traced down to the blocks that satisfy it. Label every link with what travels along it.
 
-**Then check your own work.** Before you tell the user a proposal is ready, call the
-\`check_diagrams\` tool. It measures every diagram against these limits. If it says any diagram
-must be split, split it and check again. Do not hand over a diagram it has flagged.
+**Then check your own work.** While the draft takes shape, call the \`check_diagrams\` tool. It
+measures every diagram of the draft against these limits. If it says any diagram must be split,
+split it and check again; \`publish_proposal\` refuses a draft it has flagged.
 
 
 ## Writing the Architecture section of a spec design
@@ -280,6 +373,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   const driftJs = scriptPath(projectRoot, packageDir, 'mcp/check-drift.mjs');
   const openReviewJs = scriptPath(projectRoot, packageDir, 'bin/open-review.mjs');
   const importDesignJs = scriptPath(projectRoot, packageDir, 'bin/import-design.mjs');
+  const cliHookJs = scriptPath(projectRoot, packageDir, 'bin/cli-hook.mjs');
 
   // architecture/ must exist, or there is nowhere for an approval to land.
   const archDir = join(projectRoot, 'architecture');
@@ -319,8 +413,10 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   // things about how to generate code.
   const hookPrompt =
     'An approved architecture file under architecture/ changed. Read .kiro/steering/architecture.md and the changed file. ' +
-    'For each approved element that is new or whose block changed, generate or update src/<element-id>.ts and ' +
-    'test/<element-id>.test.ts. Do not touch unchanged elements. After writing each element\'s files, run ' +
+    'For each approved element that is new or whose block changed, generate or update its code and its test, ' +
+    'built with the technology of its box in architecture/platform.md (TypeScript in src/ and test/ when there is none), ' +
+    'wrapped in the @doppel:begin and @doppel:end markers the steering describes. ' +
+    'Do not touch unchanged elements. After writing each element\'s files, run ' +
     `\`node ${updateJs} <element-id>\` to record it — never hand-write a trace.json row, its hash must come from that script. ` +
     'Then call the check_drift MCP tool and fix anything it reports.';
 
@@ -396,6 +492,20 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   }, null, 2) + '\n');
 
   /**
+   * Kiro's turn is over. A draft it never published (mcp/publish.mjs) is otherwise invisible:
+   * the reviewer's screen follows the proposals file only. The hook marks the moment, and
+   * Doppel offers to show the draft.
+   */
+  write('.kiro/hooks/draft-on-stop.kiro.hook', JSON.stringify({
+    enabled: true,
+    name: 'Point out an unpublished draft',
+    description: 'When the agent stops with a draft proposal it did not publish, Doppel offers to show it.',
+    version: '1',
+    when: { type: 'agentStop' },
+    then: { type: 'runCommand', command: `node ${cliHookJs} stop` },
+  }, null, 2) + '\n');
+
+  /**
    * The spec workflow's design step, handed to a reviewer.
    *
    * Kiro writes design.md itself, and file hooks fire reliably for saves Kiro makes — which
@@ -455,7 +565,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
     command: 'node',
     args: [serverJs],
     disabled: false,
-    autoApprove: ['check_drift', 'list_trace', 'check_diagrams'],
+    autoApprove: ['check_drift', 'list_trace', 'check_diagrams', 'publish_proposal'],
   };
 
   if (!existsSync(mcpAbs)) {
@@ -554,7 +664,7 @@ export function setupStatus(projectRoot) {
   try {
     const mcp = JSON.parse(readFileSync(join(projectRoot, '.kiro', 'settings', 'mcp.json'), 'utf8'));
     const entry = mcp.mcpServers && mcp.mcpServers['doppel-drift'];
-    if (entry && !(entry.autoApprove || []).includes('check_diagrams')) outdated.push('the diagram check tool');
+    if (entry && !(entry.autoApprove || []).includes('publish_proposal')) outdated.push('the proposal publishing tool');
   } catch { /* no mcp.json, or not ours to judge */ }
   return { outdated, upToDate: outdated.length === 0, version: STEERING_VERSION };
 }

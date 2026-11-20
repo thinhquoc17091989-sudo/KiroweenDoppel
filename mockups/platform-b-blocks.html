@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Platform B: technology on every block</title>
+<link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="platform.css">
+<style>
+.insp{width:360px;border-left:1px solid var(--line);background:#fff;font-size:12.5px}
+.insp .h{padding:12px 16px;border-bottom:1px solid var(--line)}
+.insp .h b{font-size:15px}
+.insp .sec{padding:10px 16px;border-bottom:1px solid #f0eee8}
+.insp .lbl{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);font-weight:700;margin-bottom:6px}
+.fld{display:grid;grid-template-columns:86px 1fr;gap:6px 10px;align-items:center}
+.fld .k{color:var(--muted);font-size:12px}
+.sel{border:1px solid var(--line);border-radius:7px;padding:4px 9px;background:#fff;display:flex;justify-content:space-between}
+.key{position:absolute;left:16px;bottom:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:12px;box-shadow:0 8px 20px -10px #0003;display:flex;flex-direction:column;gap:5px}
+.key b{font-size:12.5px}
+</style></head><body><div class="page">
+<div class="nav"><a href="platform-a-card.html">A · Stack card on the overview</a><a class="on" href="platform-b-blocks.html">B · Technology on every block</a><a href="platform-c-tab.html">C · Platform as its own diagram</a></div>
+<h1>B · Technology on every block</h1>
+<p class="lede">Each block names what it is built with, in a tag on its edge, coloured by language, so a diagram shows where the code will be Java, TypeScript or SQL at a glance. The inspector holds the block's full technology: language, framework, storage, test framework, where its files go, and why. Kiro fills it in the block table's new Tech column; the reviewer changes it per block and approves it with the block.</p>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">ev-charging › <b>charging</b></span><span class="sp"></span><span class="b">◧ Colour by technology</span><span class="b ap">Approve <span class="n">2</span></span><span class="b gn">▶ Generate <span class="n">0</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab">ev-charging</span><span class="tab">stations</span><span class="tab on"><i class="dot ap"></i>charging</span><span class="tab">billing</span></div>
+  <div class="body">
+    <div class="cv" style="min-height:580px">
+      <div class="key"><b>Built with, in this diagram</b><span><span class="tech t-ts">TypeScript · Node</span> 3 blocks</span><span><span class="tech t-java">Java · Spring</span> 1 block</span><span><span class="tech t-pg">PostgreSQL</span> 1 store</span><span><span class="tech t-kafka">Kafka</span> 1 store</span></div>
+      <svg viewBox="0 0 900 580" font-family="Inter,Segoe UI,sans-serif">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2c6b4f"/></marker></defs>
+        <rect x="230" y="40" width="640" height="510" rx="14" fill="#fbfaf6" stroke="#dcd8cc"/><text x="248" y="64" font-size="11" font-weight="700" fill="#8a8678" letter-spacing=".08em">CHARGING</text>
+        <path d="M385 156V220M385 290V360M490 255H560M640 290V360M440 395H560M700 255H760" stroke="#2c6b4f" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+        <g font-size="12.5">
+          <!-- OCPP gateway: selected, Java -->
+          <rect x="296" y="90" width="180" height="66" rx="8" fill="#fff" stroke="#f26a1b" stroke-width="2.6"/><text x="386" y="122" text-anchor="middle" font-weight="600">OCPP gateway</text>
+          <rect x="306" y="146" width="110" height="18" rx="6" fill="#fbeee4" stroke="#e8c4a6"/><text x="361" y="159" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a5531a">Java 21 · Spring</text>
+          <!-- OCPP event log: Kafka, changed -->
+          <rect x="296" y="220" width="180" height="70" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/><text x="386" y="250" text-anchor="middle" font-weight="600">OCPP event log</text>
+          <rect x="306" y="280" width="64" height="18" rx="6" fill="#eeeeee" stroke="#ccc"/><text x="338" y="293" font-size="10.5" font-weight="700" text-anchor="middle" fill="#333">Kafka</text>
+          <text x="386" y="268" font-size="10" text-anchor="middle" fill="#6d4bd8">changed · was PostgreSQL</text>
+          <!-- Offline reconciler -->
+          <rect x="296" y="360" width="180" height="66" rx="8" fill="#fff" stroke="#2c6b4f" stroke-width="1.6"/><text x="386" y="392" text-anchor="middle" font-weight="600">Offline reconciler</text>
+          <rect x="306" y="416" width="84" height="18" rx="6" fill="#e8f0fb" stroke="#c5d6ee"/><text x="348" y="429" font-size="10.5" font-weight="700" text-anchor="middle" fill="#2a5ea8">TypeScript</text>
+          <!-- Session service -->
+          <rect x="560" y="220" width="160" height="70" rx="8" fill="#fff" stroke="#2c6b4f" stroke-width="1.6"/><text x="640" y="252" text-anchor="middle" font-weight="600">Session service</text>
+          <rect x="570" y="280" width="84" height="18" rx="6" fill="#e8f0fb" stroke="#c5d6ee"/><text x="612" y="293" font-size="10.5" font-weight="700" text-anchor="middle" fill="#2a5ea8">TypeScript</text>
+          <!-- Session store -->
+          <rect x="560" y="360" width="160" height="66" rx="8" fill="#f4f8fd" stroke="#2c6b4f" stroke-width="1.6"/><text x="640" y="392" text-anchor="middle" font-weight="600">Session store</text>
+          <rect x="570" y="416" width="84" height="18" rx="6" fill="#e9edf6" stroke="#c6cfe2"/><text x="612" y="429" font-size="10.5" font-weight="700" text-anchor="middle" fill="#334f8a">PostgreSQL</text>
+          <!-- Idle fee tracker -->
+          <rect x="760" y="220" width="96" height="70" rx="8" fill="#fff" stroke="#2c6b4f" stroke-width="1.6"/><text x="808" y="250" text-anchor="middle" font-weight="600" font-size="11.5">Idle fee</text><text x="808" y="264" text-anchor="middle" font-weight="600" font-size="11.5">tracker</text>
+          <rect x="770" y="280" width="76" height="18" rx="6" fill="#e8f0fb" stroke="#c5d6ee"/><text x="808" y="293" font-size="10.5" font-weight="700" text-anchor="middle" fill="#2a5ea8">TypeScript</text>
+          <!-- context pill: chargers -->
+          <rect x="40" y="105" width="150" height="34" rx="17" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4"/><text x="115" y="127" text-anchor="middle" font-size="12">↗ Chargers (OCPP)</text>
+        </g>
+        <path d="M190 122H296" stroke="#2c6b4f" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+      </svg>
+    </div>
+    <div class="insp">
+      <div class="h"><span class="src">«component» · charging</span><br><b>OCPP gateway</b><div class="why" style="margin-top:4px">Keeps a WebSocket open to every charger, logs each message before acknowledging it.</div></div>
+      <div class="sec"><div class="lbl">Built with</div>
+        <div class="fld">
+          <span class="k">Language</span><span class="sel"><span><span class="tech t-java">Java 21</span></span><span class="src">▾</span></span>
+          <span class="k">Framework</span><span class="sel"><span>Spring Boot 3 · WebSocket</span><span class="src">▾</span></span>
+          <span class="k">Libraries</span><span class="sel"><span>ocpp-j (OCPP 1.6, 2.0.1)</span><span class="src">✎</span></span>
+          <span class="k">Tests</span><span class="sel"><span>JUnit 5</span><span class="src">▾</span></span>
+          <span class="k">Files</span><span class="mono" style="font-size:11.5px">gateway/src/main/java/…/OcppGateway.java</span>
+        </div>
+      </div>
+      <div class="sec"><div class="lbl">Why</div><div class="why">The prompt says the chargers speak OCPP. Java has the most complete OCPP libraries, and one long-lived connection per charger suits the JVM. Everything else in this diagram stays TypeScript.</div><div style="margin-top:6px"><span class="pill pr">proposed by Kiro</span> <span class="src">source: prompt</span></div></div>
+      <div class="sec"><div class="lbl">Generate</div><div class="why">Code for this block is written in Java under <span class="mono">gateway/</span>, its test with JUnit, and both carry the <span class="mono">@doppel</span> markers.</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>Where each language and product is used is visible on the diagram itself.</li><li>Choices sit on the block they apply to, so a mixed system is obvious.</li><li>A change is reviewed like any change: dashed block, "was PostgreSQL".</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>One more tag on every block, beside the requirement chips and status chip.</li><li>Project-wide choices (hosting, CI, conventions) have no natural home on a block.</li></ul></div>
+  <div class="box"><h3>What changes for generation</h3><ul><li>Each block's language and files come from its own Tech field.</li><li>Changing a block's technology makes that block stale, and only that block.</li></ul></div>
+</div>
+</div></body></html>

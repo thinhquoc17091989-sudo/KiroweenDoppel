@@ -75,7 +75,8 @@ describe('bringing an open review to the front', () => {
 
   it('only ever acts on the window titled exactly Doppel', () => {
     expect(raise).toContain("$title = 'Doppel'");
-    expect(raise).toContain('sb.ToString() != title');
+    expect(raise).toContain('t == title');
+    expect(raise).toContain("$suffix = ''");
   });
 
   it('restores a minimized window, and leaves a maximized one maximized', () => {
@@ -88,5 +89,17 @@ describe('bringing an open review to the front', () => {
     const notTop = raise.indexOf('[IntPtr](-2)');
     expect(top).toBeGreaterThan(0);
     expect(notTop).toBeGreaterThan(top);
+  });
+});
+
+describe('bringing the IDE to the front after a request is sent to Kiro', () => {
+  const raise: string = buildRaiseScript({ suffix: ' - Kiro', contains: "O'Brien shop", processes: ['Kiro'] });
+
+  it('looks for the IDE window of this workspace, not a window titled Doppel', () => {
+    expect(raise).toContain("$title = ''");
+    expect(raise).toContain("$suffix = ' - Kiro'");
+    expect(raise).toContain("$contains = 'O''Brien shop'"); // quoted for PowerShell
+    expect(raise).toContain("Get-Process 'Kiro'");
+    expect(raise).toContain('t.EndsWith(suffix) && t.Contains(contains)');
   });
 });

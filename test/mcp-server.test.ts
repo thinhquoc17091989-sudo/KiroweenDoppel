@@ -43,7 +43,7 @@ interface RpcMessage { id?: number; result?: { tools?: { name: string }[]; conte
 /** Minimal MCP client: initialize, then whatever calls the test asks for. */
 async function withServer<T>(fn: (rpc: (method: string, params: unknown) => Promise<RpcMessage>) => Promise<T>): Promise<T> {
   const child = spawn(process.execPath, ['mcp/server.mjs'],
-    { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, DOPPEL_ROOT: project } });
+    { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, DOPPEL_ROOT: project, DOPPEL_NO_OPEN: '1' } });
   const pending = new Map<number, (m: RpcMessage) => void>();
   let buf = '';
   let nonProtocolStdout = '';
@@ -190,5 +190,44 @@ describe('check_diagrams', () => {
     rmSync(proposals());
     expect(out.match(/\bdemo \(level/g)).toHaveLength(1);
     expect(out).toContain('demo (level 1, proposed)');
+  });
+});
+
+describe('publish_proposal: Kiro drafts, then hands over the finished proposal once', () => {
+  const draft = () => join(project, '.doppel', 'draft.md');
+  const proposals = () => join(project, 'proposals.md');
+  const call = (name: string) => withServer(async (rpc) => (await rpc('tools/call', { name, arguments: {} })).result?.content?.[0]?.text ?? '');
+  const small = ['# shop', '', '```mermaid', 'flowchart TD', '  Cart[Cart]', '  Pay[Pay]', '  Cart -->|order| Pay', '```', '',
+    '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|', '| Cart | holds items | R1 | proposed |', '| Pay | takes money | R2 | proposed |', ''].join('\n');
+
+  it('checks the draft, not the proposals file, while there is one', async () => {
+    mkdirSync(join(project, '.doppel'), { recursive: true });
+    writeFileSync(draft(), readFileSync('samples/kiro-trials/learning.md', 'utf8'));
+    const out = await call('check_diagrams');
+    expect(out).toContain('Checking the draft');
+    expect(out).toContain('SPLIT');
+  });
+
+  it('refuses a draft with a diagram to split, and leaves the proposals file alone', async () => {
+    writeFileSync(proposals(), '# before\n');
+    writeFileSync(draft(), readFileSync('samples/kiro-trials/learning.md', 'utf8'));
+    const out = await call('publish_proposal');
+    expect(out).toMatch(/Not published: 1 diagram\(s\) must be split/);
+    expect(readFileSync(proposals(), 'utf8')).toBe('# before\n');
+    expect(existsSync(draft())).toBe(true);
+  });
+
+  it('publishes a finished draft in one step and clears it', async () => {
+    writeFileSync(draft(), small);
+    const out = await call('publish_proposal');
+    expect(out).toMatch(/Published to proposals\.md/);
+    expect(readFileSync(proposals(), 'utf8')).toBe(small);
+    expect(existsSync(draft())).toBe(false);
+    expect(existsSync(`${proposals()}.publishing`)).toBe(false);
+    rmSync(proposals());
+  });
+
+  it('says so when there is nothing to publish', async () => {
+    expect(await call('publish_proposal')).toMatch(/There is no draft/);
   });
 });

@@ -377,6 +377,28 @@ function drawRequirements(st: RenderState, g: SVGGElement, id: string, reqs: str
   }
 }
 
+/**
+ * Where a frame's title goes: its top-left corner, unless a pill seated on the frame's edge
+ * covers it there; then the first of the other corners that is clear. On a subsystem the pills
+ * along the top hid "IMPACT" behind "Pickups".
+ */
+function titleSpot(f: { title: string; box: Rect; context: boolean }, pills: Rect[]): { x: number; y: number; anchor: 'start' | 'end' } {
+  const b = f.box;
+  const w = f.title.length * (f.context ? 8.6 : 7.6) + 6, h = 18;
+  const top = b.y + (f.context ? 21 : 18), bottom = b.y + b.h - 10;
+  const spots = [
+    { x: b.x + 14, y: top, anchor: 'start' as const },
+    { x: b.x + b.w - 14, y: top, anchor: 'end' as const },
+    { x: b.x + 14, y: bottom, anchor: 'start' as const },
+    { x: b.x + b.w - 14, y: bottom, anchor: 'end' as const },
+  ];
+  const clear = (s: (typeof spots)[number]) => {
+    const r = { x: s.anchor === 'start' ? s.x : s.x - w, y: s.y - h + 4, w, h };
+    return !pills.some((p) => r.x < p.x + p.w && r.x + r.w > p.x && r.y < p.y + p.h && r.y + r.h > p.y);
+  };
+  return spots.find(clear) ?? spots[0]!;
+}
+
 /** The block style in use: it decides what a block's kind label says. Set by the page. */
 let blockStyle: BlockStyle = 'outline';
 export function setBlockStyle(style: BlockStyle): void { blockStyle = style; }
@@ -487,8 +509,10 @@ export function render(
     attr(parts.rect, 'y', f.box.y);
     attr(parts.rect, 'width', f.box.w);
     attr(parts.rect, 'height', f.box.h);
-    attr(parts.label, 'x', f.box.x + 14);
-    attr(parts.label, 'y', f.box.y + (f.context ? 21 : 18));
+    const spot = titleSpot(f, f.context ? g.pills.map((p) => p.box) : []);
+    attr(parts.label, 'x', spot.x);
+    attr(parts.label, 'y', spot.y);
+    attr(parts.label, 'text-anchor', spot.anchor);
     setText(parts.label, f.title);
     // The frame round a whole subsystem diagram is not a group to move; only subsystems are.
     attr(parts.handle, 'display', f.context || !h.onFrameDragStart ? 'none' : 'inline');
@@ -739,7 +763,9 @@ export function render(
           st.h.onPortDragStart?.(key, e.id, { x: (t?.matrix.e ?? 0) + w / 2, y: (t?.matrix.f ?? 0) + hh / 2 }, ev);
           return;
         }
-        st.h.onSelect(e.id); st.h.onDragStart(e.id, ev);
+        // Selecting waits for the release: a press that becomes a drag only moves the block,
+        // and must not open the description panel over the diagram being arranged.
+        st.h.onDragStart(e.id, ev);
       });
       // Pointing at a block picks out what it is connected to, for as long as the pointer is on it.
       g.addEventListener('pointerenter', () => {
@@ -800,7 +826,7 @@ export function render(
     // dashes, so the stereotype no longer has to spend itself saying "proposed".
     // Tinted blocks name their kind as a header; the others keep the stereotype (the
     // monochrome style hides it in CSS, where the shape says the kind).
-    setText(parts.kind, isPort ? '' : blockStyle === 'tinted' ? (KIND_NAMES[e.kind] ?? 'Component').toUpperCase() : STEREOTYPE[e.kind] ?? '«component»');
+    setText(parts.kind, isPort ? '' : blockStyle === 'tinted' ? (e.tag ?? KIND_NAMES[e.kind] ?? 'Component').toUpperCase() : e.tag ? `«${e.tag}»` : STEREOTYPE[e.kind] ?? '«component»');
     if (e.kind === 'ui' && !isPort) {
       if (!parts.bar) {
         const bar = el('g', { class: 'uibar' });

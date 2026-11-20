@@ -86,13 +86,15 @@ describe('adding Doppel’s hooks to an agent someone already uses', () => {
   const file = () => join(root, 'mine.json');
   beforeEach(() => writeFileSync(file(), `${JSON.stringify(theirs, null, 2)}\n`));
 
-  it('adds only Doppel’s two hooks, and keeps every hook and field of theirs', () => {
+  it('adds only Doppel’s three hooks, and keeps every hook and field of theirs', () => {
     const r = mergeDoppelHooks(file(), PACKAGE_DIR);
     expect(r).toMatchObject({ ok: true, changed: true });
     const agent = JSON.parse(readFileSync(file(), 'utf8'));
     expect(agent.tools).toEqual(theirs.tools);
     expect(agent.allowedTools).toEqual(theirs.allowedTools);
-    expect(agent.hooks.stop).toEqual(theirs.hooks.stop);
+    // Theirs first, then Doppel's: a draft left unpublished when the turn ends.
+    expect(agent.hooks.stop.slice(0, theirs.hooks.stop.length)).toEqual(theirs.hooks.stop);
+    expect(agent.hooks.stop.at(-1).command).toMatch(/cli-hook\.mjs" stop$/);
     expect(agent.hooks.userPromptSubmit[0]).toEqual(theirs.hooks.userPromptSubmit[0]);
     expect(agent.hooks.userPromptSubmit[1].command).toMatch(/cli-hook\.mjs" prompt$/);
     expect(agent.hooks.postToolUse).toHaveLength(1);

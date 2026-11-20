@@ -615,33 +615,80 @@ export function mergeLayout(m: Model, current: Layout): Layout {
   const missing = m.elements.filter((e) => !out[e.id]);
   if (!missing.length) return out;
   if (!Object.keys(out).length) return arrangeAll(m);
-  // A newcomer goes one step further along the flow from what it links to: beside it in a
-  // left-to-right diagram, below it in a top-down one.
   const flow = flowOf(m, out);
+  const td = flow === 'TD';
+  const widthOf = new Map(m.elements.map((e) => [e.id, nodeWidth(e.name)] as const));
+  const groupOf = new Map(m.groups.flatMap((g) => g.members.map((id) => [id, g.id] as const)));
 
-  const placed = Object.values(out);
-  let bottom = Math.max(...placed.map((p) => p.y)) + H + GAP_Y;
+  // Every block already placed, at its real width: a wide block, or one an engine put off the
+  // grid, is a block the newcomer must clear, not a 170-wide slot it may half cover.
+  const taken = Object.entries(out).map(([id, p]) => ({ x: p.x, y: p.y, w: widthOf.get(id) ?? NODE_W, h: H }));
+  const free = (x: number, y: number, w: number) => x >= 0 && y >= 0
+    && !taken.some((r) => x < r.x + r.w + PLACE_CLEAR && x + w + PLACE_CLEAR > r.x && y < r.y + r.h + PLACE_CLEAR && y + H + PLACE_CLEAR > r.y);
+
+  let bottom = Math.max(...taken.map((r) => r.y + r.h)) + GAP_Y;
   for (const e of missing) {
-    const neighbour = m.links
-      .filter((l) => l.from === e.id || l.to === e.id)
-      .map((l) => (l.from === e.id ? l.to : l.from))
-      .find((id) => out[id]);
-    if (neighbour && flow === 'TD') {
-      const n = out[neighbour]!;
-      let x = n.x;
-      const y = n.y + H + ROW_GAP;
-      while (Object.values(out).some((p) => Math.abs(p.x - x) < NODE_W && Math.abs(p.y - y) < H)) x += NODE_W + COL_GAP;
-      out[e.id] = { x, y };
-    } else if (neighbour) {
-      const n = out[neighbour]!;
-      let y = n.y;
-      const x = n.x + NODE_W + GAP_X;
-      while (Object.values(out).some((p) => Math.abs(p.x - x) < NODE_W && Math.abs(p.y - y) < H)) y += H + GAP_Y;
-      out[e.id] = { x, y };
-    } else {
-      out[e.id] = { x: MARGIN, y: bottom };
+    const w = widthOf.get(e.id) ?? NODE_W;
+    // What it links to, its own subsystem's first; and whether the arrow comes in or goes out,
+    // since a block that feeds another belongs before it, not after.
+    const links = m.links.filter((l) => (l.from === e.id && out[l.to]) || (l.to === e.id && out[l.from]));
+    links.sort((x, y) => Number(groupOf.get(other(y, e.id)) === groupOf.get(e.id)) - Number(groupOf.get(other(x, e.id)) === groupOf.get(e.id)));
+    const link = links[0];
+    let spot: Pos | undefined;
+    if (link) {
+      const nId = other(link, e.id);
+      const n = out[nId]!, nw = widthOf.get(nId) ?? NODE_W;
+      const after = link.to === e.id;
+      // The nearest free place to the neighbour: one step along the flow from it, on the side
+      // the arrow points to, or else a step across or a step further along, each counting the
+      // same; the other side of the neighbour only when its own side is full.
+      let best = Infinity;
+      for (const dir of after ? [1, -1] : [-1, 1]) {
+        for (let depth = 1; depth <= 4; depth++) {
+          const along = td ? n.y + dir * depth * (H + ROW_GAP) : (dir > 0 ? n.x + nw + GAP_X + (depth - 1) * (NODE_W + GAP_X) : n.x - depth * (w + GAP_X));
+          for (let off = -4; off <= 4; off++) {
+            const cost = Math.abs(off) + (depth - 1) + (dir === (after ? 1 : -1) ? 0 : 2.5) + (off < 0 ? 0.1 : 0);
+            if (cost >= best) continue;
+            const x = td ? n.x + off * (Math.max(w, nw) + COL_GAP) : along;
+            const y = td ? along : n.y + off * (H + GAP_Y);
+            if (free(x, y, w)) { spot = { x, y }; best = cost; }
+          }
+        }
+      }
+    }
+    if (!spot) {
+      // Nothing it links to, or no room near it: a row of its own below everything.
+      spot = { x: MARGIN, y: bottom };
       bottom += H + GAP_Y;
     }
+    out[e.id] = spot;
+    taken.push({ ...spot, w, h: H });
   }
   return out;
+}
+
+/** Room left round a block placed among blocks someone arranged, so it never touches one. */
+const PLACE_CLEAR = 28;
+const other = (l: { from: string; to: string }, id: string): string => (l.from === id ? l.to : l.from);
+
+/**
+ * Whether a diagram changed so much that an arrangement saved for it no longer fits it.
+ *
+ * A saved arrangement is the reviewer's, and survives Kiro adding or dropping a block or two:
+ * the new block goes beside what it links to and the rest stays where they put it. But when Kiro
+ * reworks the design, the saved positions belong to a diagram that no longer exists, and keeping
+ * them drew the new one as a tangle beside an offer to lay it out again. So past a small change
+ * (2 blocks, or a fifth of them on a big diagram; a quarter of the links, when the earlier
+ * version is known) the diagram is laid out afresh. Earlier versions stay in the history.
+ */
+export function changedALot(ids: readonly string[], saved: Layout, links?: { before: readonly string[]; after: readonly string[] }): boolean {
+  // Notes ("note:…") and pinned pills ("@pin:…") are kept with their blocks, not counted.
+  const had = Object.keys(saved).filter((k) => !k.includes(':'));
+  const now = new Set(ids), was = new Set(had);
+  const blocks = ids.filter((id) => !was.has(id)).length + had.filter((k) => !now.has(k)).length;
+  if (blocks > Math.max(2, Math.round(ids.length * 0.2))) return true;
+  if (!links) return false;
+  const a = new Set(links.before), b = new Set(links.after);
+  const rewired = links.after.filter((l) => !a.has(l)).length + links.before.filter((l) => !b.has(l)).length;
+  return rewired > Math.max(2, Math.round(Math.max(links.after.length, links.before.length) * 0.25));
 }

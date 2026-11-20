@@ -17,6 +17,7 @@ const vscode = require('vscode');
 const path = require('path');
 const { spawn } = require('child_process');
 const { fitWindow, raiseWindow } = require('./window.js');
+const { isKiroChat, chooseTarget } = require('./send.js');
 const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
 
 /** One server per window. Starting it twice would fight over the port and confuse the page. */
@@ -121,6 +122,7 @@ async function ensureServer(context) {
       say(`proposal: ${file} changed with the review open, bringing it to the front`);
       bringReviewToFront();
     },
+    onGenerate: (plan) => sendToKiro(plan, root),
   });
   say(`server: listening at ${server.url} for ${root}`);
   showStatus();
@@ -187,6 +189,112 @@ function openReviewAt(url) {
     say('open: app window did not start, falling back to the default browser');
   }
   vscode.env.openExternal(vscode.Uri.parse(url));
+}
+
+/**
+ * Code generation, where the person can watch it.
+ *
+ * Run in the background, generation was a minute of nothing and then a summary nobody could
+ * check. Instead the request goes to a Kiro CLI in a terminal of the IDE: the person sees each
+ * step, approves each file write, and can steer it. One terminal is kept for this; if a CLI is
+ * already running in it, the request is typed in as its next message, otherwise a CLI is
+ * started with the request as its first one.
+ */
+const CLI_TERMINAL = 'Kiro CLI · Doppel';
+/** Doppel's own files inside the extension, set when it activates. */
+let packageDir = null;
+let cliTerminal = null;
+let cliRunning = false;
+
+function kiroCliCommand() {
+  const fs = require('fs');
+  // The installer puts it here on Windows; a path without spaces needs no quoting in any shell.
+  const exe = path.join(process.env.LOCALAPPDATA || '', 'Kiro-Cli', 'kiro-cli.exe');
+  return process.platform === 'win32' && fs.existsSync(exe) && !/\s/.test(exe) ? exe : 'kiro-cli';
+}
+
+/**
+ * Terminals with a Kiro CLI chat running in them right now, the person's own as well as Doppel's,
+ * most recently started last. Known from the shell's own report of each command it runs, so a
+ * terminal where `kiro-cli chat` has ended (back at a prompt) is not one.
+ */
+const cliTerminals = new Set();
+
+/** The Kiro CLI the person already has open, if any: theirs or the one Doppel started. */
+function runningCli() {
+  const open = [...cliTerminals].filter((t) => vscode.window.terminals.includes(t));
+  if (open.length) return open[open.length - 1];
+  return cliTerminal && cliRunning && vscode.window.terminals.includes(cliTerminal) ? cliTerminal : null;
+}
+
+/**
+ * Where a request for Kiro goes: to the Kiro the person is already talking to, never a new one
+ * on the side. A Kiro CLI running in one of Kiro's terminals gets it as its next message; else
+ * Kiro's chat gets it in the current session; only when neither is there is a CLI started. The
+ * `doppel.sendTo` setting can pin it to the chat or the CLI. Kiro's window is then brought in
+ * front, since Doppel's review window is usually covering it.
+ *
+ * Kiro's chat is reached through `kiroAgent.focusChatInput` with a prompt and `submit`, which is
+ * how Kiro's own editor actions put text in the chat. It is not a published API, so it is looked
+ * for first, and a Kiro without it gets the CLI instead.
+ */
+async function sendToKiro(plan, root) {
+  const prefer = vscode.workspace.getConfiguration('doppel').get('sendTo', 'auto');
+  const what = plan.ids && plan.ids.length ? plan.ids.join(', ') : 'platform';
+  // First the Kiro CLI the person is using in this project, in whatever window: a Command
+  // Prompt of their own as much as a terminal here (bin/cli-bridge.mjs, Windows).
+  if (prefer !== 'chat' && packageDir) {
+    try {
+      const { sendToRunningCli } = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
+      const took = sendToRunningCli(root, String(plan.request));
+      if (took) {
+        say(`send: typed the request into the Kiro CLI already running in this project (process ${took.pid}, ${what})`);
+        return 'your Kiro CLI for this project';
+      }
+    } catch (err) {
+      say(`send: could not reach a running Kiro CLI (${err && err.message ? err.message : err})`);
+    }
+  }
+  const cli = runningCli();
+  const chatAvailable = (await vscode.commands.getCommands(true)).includes('kiroAgent.focusChatInput');
+  const target = chooseTarget({ prefer, runningCli: !!cli, chatAvailable });
+  if (target === 'cli') {
+    cli.show(false);
+    cli.sendText(String(plan.request).replace(/["`$\r\n]/g, ' '), true);
+    raiseIde();
+    say(`send: typed the request into the running Kiro CLI in "${cli.name}" (${what})`);
+    return `the Kiro CLI already running in the "${cli.name}" terminal`;
+  }
+  if (target === 'chat') {
+    try {
+      await vscode.commands.executeCommand('kiroAgent.focusChatInput', { prompt: String(plan.request), submit: true, ensureSession: true });
+      raiseIde();
+      say(`send: sent the request to Kiro's chat (${what})`);
+      return "Kiro's chat";
+    } catch (err) {
+      say(`send: Kiro's chat did not take it (${err && err.message ? err.message : err}); starting a Kiro CLI instead`);
+    }
+  }
+  return startKiroCli(plan, root, what);
+}
+
+/** A Kiro CLI in Doppel's own terminal, started with the request as its first message. */
+function startKiroCli(plan, root, what) {
+  const alive = cliTerminal && vscode.window.terminals.includes(cliTerminal);
+  if (!alive) cliTerminal = vscode.window.createTerminal({ name: CLI_TERMINAL, cwd: root });
+  const command = String(plan.command).replace(/^kiro-cli\b/, kiroCliCommand());
+  cliTerminal.show(false);
+  cliTerminal.sendText(command, true);
+  cliRunning = true;
+  raiseIde();
+  say(`send: started a Kiro CLI with the request (${what})`);
+  return `a new Kiro CLI in the "${CLI_TERMINAL}" terminal in Kiro`;
+}
+
+/** Kiro's window in front of the review, so the person sees Kiro take the request. */
+function raiseIde() {
+  if (!vscode.workspace.getConfiguration('doppel').get('bringToFront', true)) return;
+  raiseWindow(say, { suffix: ` - ${vscode.env.appName}`, contains: vscode.workspace.name || '', processes: ['Kiro', 'Code'] });
 }
 
 /** An open review, in front: wherever it was opened. A browser tab cannot be raised from here. */
@@ -362,6 +470,7 @@ async function offerSetup(context) {
 }
 
 function activate(context) {
+  packageDir = path.join(context.extensionPath, 'doppel');
   log = vscode.window.createOutputChannel('Doppel');
   context.subscriptions.push(log);
   say(`activated, version ${context.extension.packageJSON.version}`);
@@ -381,6 +490,25 @@ function activate(context) {
     }),
 
     vscode.commands.registerCommand('doppel.init', () => setUpProject(context)),
+
+    // Whether the generation terminal still has a CLI in it: the shell reports when the command
+    // it ran ends, so the next request starts a new CLI rather than landing at a shell prompt.
+    vscode.window.onDidCloseTerminal((t) => { cliTerminals.delete(t); if (t === cliTerminal) { cliTerminal = null; cliRunning = false; } }),
+    // Which terminals have a Kiro CLI chat running, the person's own included: the shell says
+    // when each command starts and ends (shell integration; a shell without it is not seen).
+    ...(vscode.window.onDidStartTerminalShellExecution
+      ? [vscode.window.onDidStartTerminalShellExecution((e) => {
+          if (!isKiroChat(e.execution.commandLine.value)) return;
+          cliTerminals.delete(e.terminal);
+          cliTerminals.add(e.terminal);
+        })]
+      : []),
+    ...(vscode.window.onDidEndTerminalShellExecution
+      ? [vscode.window.onDidEndTerminalShellExecution((e) => {
+          if (e.terminal === cliTerminal) cliRunning = false;
+          if (isKiroChat(e.execution.commandLine.value)) cliTerminals.delete(e.terminal);
+        })]
+      : []),
 
     vscode.commands.registerCommand('doppel.addCliHooks', () => addCliHooks(context).catch((err) => {
       say(`cli hooks failed: ${err && err.message ? err.message : err}`);

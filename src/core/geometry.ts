@@ -19,6 +19,10 @@ export type Engine = 'doppel' | 'elk';
 export interface Pill { key: string; id: string; box: Rect }
 export interface FrameShape { key: string; title: string; box: Rect; context: boolean }
 
+/** The strip a frame's title takes along its top edge (render.ts draws it there): a line's
+ *  label placed on it would print over the title, so label placement steers round it. */
+export const frameTitleBox = (f: FrameShape): Rect => ({ x: f.box.x, y: f.box.y, w: Math.min(f.box.w, f.title.length * 7 + 28), h: 26 });
+
 /** One drawn line. It can stand for more than one link: a call and its answer, merged. */
 export interface LineShape {
   key: string;
@@ -322,7 +326,7 @@ export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Ge
 
   const asks: LabelAsk[] = lines.flatMap((x, n) => (labelShown(x, m, o.selected)
     ? [{ key: x.key, ...labelSize(x.labels), points: x.points, line: n }] : []));
-  const spots = placeLabels(asks, [...boxes.values(), ...pills.map((p) => p.box)], [...lines.map((x) => x.points), ...busLines]);
+  const spots = placeLabels(asks, [...boxes.values(), ...pills.map((p) => p.box), ...frames.filter((f) => f.title).map(frameTitleBox)], [...lines.map((x) => x.points), ...busLines]);
   for (const x of lines) {
     const s = spots.get(x.key);
     if (s) x.labelAt = s;
@@ -437,7 +441,7 @@ export function seatPills(m: Model, g: Geometry, ports: ReadonlySet<string>, pin
   const asks: LabelAsk[] = rerouted.filter((n) => g.lines[n]!.labelAt)
     .map((n) => ({ key: lines[n]!.key, ...labelSize(lines[n]!.labels), points: lines[n]!.points, line: n }));
   if (asks.length) {
-    const spots = placeLabels(asks, [...g.boxes.values(), ...pills.map((p) => p.box)], lines.map((x) => x.points));
+    const spots = placeLabels(asks, [...g.boxes.values(), ...pills.map((p) => p.box), ...g.frames.filter((f) => f.title).map(frameTitleBox)], lines.map((x) => x.points));
     for (const n of rerouted) {
       const s = spots.get(lines[n]!.key);
       if (s) lines[n] = { ...lines[n]!, labelAt: s };

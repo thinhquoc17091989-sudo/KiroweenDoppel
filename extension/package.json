@@ -2,7 +2,7 @@
   "name": "doppel",
   "displayName": "Doppel",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.1.27",
+  "version": "0.1.37",
   "publisher": "doppel",
   "icon": "icon.png",
   "license": "MIT",
@@ -67,6 +67,17 @@
             "Inside the IDE, as an editor tab.",
             "A tab in your default browser."
           ]
+        },
+        "doppel.sendTo": {
+          "type": "string",
+          "enum": ["auto", "chat", "cli"],
+          "enumDescriptions": [
+            "The Kiro you already have open: a Kiro CLI running in one of Kiro's terminals, else Kiro's chat. A new Kiro CLI only when there is neither.",
+            "Always Kiro's chat, in the current session.",
+            "Always a Kiro CLI: the one running in a terminal, or a new one."
+          ],
+          "default": "auto",
+          "description": "Where Doppel sends a request for Kiro (Generate, and Ask Kiro on the Platform tab)."
         },
         "doppel.bringToFront": {
           "type": "boolean",

@@ -312,6 +312,20 @@ describe('requirement statements', () => {
     expect(m.elements[0]!.req).toEqual(['R1', 'R2']);
   });
 
+  it('reads the table Kiro writes, led by Id, as well as its own', () => {
+    // Word for word from two evaluated apps, whose statements were all lost on approval.
+    const m = parse(['# f', '', 'Requirements:', '', '| Id | Requirement |', '|---|---|',
+      '| R1 | Customers see online which equipment is available at which depot |',
+      '| R2 | Customers book equipment for dates; a machine can never be double-booked |', '', ...body,
+      '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|', '| A | does a thing | R1 R2 | proposed |', ''].join('\n'));
+    expect(m.requirements.map((r) => r.id)).toEqual(['R1', 'R2']);
+    expect(m.requirements[1]!.text).toMatch(/never be double-booked/);
+    expect(parse(['# f', '', '| # | Description | Priority |', '|:--|:--|:--|', '| R3 | Late fees | must |', '', ...body].join('\n'))
+      .requirements).toEqual([{ id: 'R3', text: 'Late fees' }]);
+    // A table led by an id column that holds no requirement ids is something else.
+    expect(parse(['# f', '', '| Id | Description |', '|---|---|', '| booking | takes bookings |', '', ...body].join('\n')).requirements).toEqual([]);
+  });
+
   it('survives a round trip, as a table', () => {
     const once = parse(['# f', '', '- R1: A person pastes a long URL.', '', ...body].join('\n'));
     const printed = print(once);

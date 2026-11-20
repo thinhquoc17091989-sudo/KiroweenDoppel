@@ -1,0 +1,89 @@
+# Doppel: difficulties and lessons learned
+
+2026-11-19 · Thinh Lam
+
+Doppel lets a person review and approve the architecture Kiro proposes before any code is written. The hard part was rarely drawing boxes: it was the seams between Kiro, the reviewer and the machine, where things failed silently. These are working notes for the final write-up: new lessons go in the log at the end as we find them.
+
+## Working with Kiro: hooks, the CLI and steering
+
+Kiro's integration points looked documented and simple. Each one turned out to have a rule we only found by watching it fail, usually without any error.
+
+| Difficulty | What happened | Lesson |
+| --- | --- | --- |
+| The IDE and the CLI read different hook files | The IDE reads `*.kiro.hook`; the CLI is documented to read `.kiro/hooks/*.json`. We shipped one format, so approving produced no code, twice, and the hook still showed in the IDE's list. | Write both formats, and test what setup writes, not this repo's own copy. |
+| The CLI ignored workspace hooks entirely | Kiro CLI 3.5.0 loaded no hooks from `.kiro/hooks` on either engine, even with the folder trusted. A probe hook that logs on start proved it; the agent started with an empty hook list. Hooks inside an agent file (`.kiro/agents/*.json`) fired every time. | Probe the real runtime with a hook that writes a file. Docs describe intent, not the installed build. |
+| A hook can act, but not always talk | Output from a prompt hook reaches Kiro; output from an after-tool hook does not. | Put anything Kiro must know in the prompt hook (the drift report); after-tool hooks only start things. |
+| File hooks ignore files Kiro did not write | Approving in Doppel wrote `architecture/*.md`, but Kiro's file hook only fires for Kiro's own saves, so no code was generated. The hint was already in our own drift hook's description. | Make the human step an explicit button ("Generate code") instead of hoping a hook notices. |
+| Heavy CLI users have their own agents | A `doppel` agent replaces the user's agent, with its tools, permissions and context. | Ship the agent for default users, plus a command that merges only Doppel's two hooks into an existing agent and can remove them. |
+| Steering include did not expand a glob | `#[[file:architecture/*.puml]]` expands to nothing, so every new project fed Kiro no architecture and showed "1 problem". It was fixed in this repo but not in the template `doppel init` writes. | The template is the product. Fix and test `runInit`'s output. |
+| Steering and importer disagreed | Steering asked Kiro for five node shapes while the importer read two. | Change the instructions to the agent and the parser that reads its output together, in one change. |
+
+## Making diagrams readable: layout, crossings, labels
+
+A reviewer can only approve what they can follow. Kiro's real designs had 6 to 22 blocks and up to 2 links per block, and every layout engine we tried tangled somewhere. What finally worked was measuring readability and letting the numbers choose.
+
+| Difficulty | What happened | Lesson |
+| --- | --- | --- |
+| One engine is never best for every diagram | Doppel's own layout won some diagrams and lost others badly; ELK (an open-source layered layout engine) was the reverse. | "Auto" draws each diagram several ways, measures each drawing and keeps the best, so it is never worse than the old engine. |
+| The score chose the wrong drawing | On a clinic overview Kiro drew, Auto picked a one-column drawing because it was larger. It ignored 1,833 px of lines drawn on top of each other and three slanted lines. | Every way a reader gets lost must be counted: crossings, lines through blocks, lines through labels, shared trunks, slants. An unmeasured flaw will win. |
+| A line checked at 5 points missed a label | Label clashes were sampled at five points per segment, so a long line through a 14 px label counted as clear. | Measure geometry exactly; sampling hides exactly the cases that matter. |
+| Dense diagrams cannot be untangled | Above about 1.25 links per block, every engine crossed lines or looped them round the edge. | Replace the worst lines with lettered connectors (A, B, ...), re-lay out, repeat until nothing crosses. Reviewers preferred letters to crossings. |
+| A router fix slanted the stub | Moving a segment around a block dragged the line's first stretch sideways. A first fix looped forever and ran out of memory. | Fix with a bounded clean-up pass (one corner per slanted stretch), not by inserting points while iterating. |
+| Labels pushed blocks apart | ELK reserved each label's full width: one 250 px label spread a six-block overview to 79%. | A compact variant lays out without labels, wraps long labels at a word, then places them; it took that overview from 79% to 107%. |
+| Too many lines between subsystems | One subsystem diagram (trips) had 18 crossings. | Draw blocks from the level above as "pills" on the frame edge: 18 crossings became 1. |
+
+Open issue: in the tightest layouts a few labels still have a line running behind them. A background halo keeps the text readable.
+
+## The review experience
+
+| Difficulty | What happened | Lesson |
+| --- | --- | --- |
+| Approve lost approved work | Approve overwrote the diagram with the proposals file, dropping approved blocks the proposal did not mention. | A proposal is a delta, laid over the approved diagram; approving merges it. |
+| Requirements looked unexplained | Kiro states requirements once on the overview; a subsystem only tags blocks with ids, so clicking R1 said "no statement written". | Read context from the levels above, and say where it came from ("stated in ride-hailing"). |
+| A proposal arrived behind other windows | Kiro wrote the proposal; the review was open but hidden, and showed the old diagram. | Bring the review to the front and open the diagram the proposal is for, unless that would discard unapproved edits. |
+| A stale status stuck | The page checked the Kiro CLI once at load, so "CLI missing" stayed after it was installed. | Re-check external state on refresh and on focus. |
+| Three displays agreed on a false answer | A state machine was parsed as a component diagram: empty canvas, "0 elements", empty source tab. It looked exactly like the agent had written nothing. | When every view derives from one parse, one bug fools all of them; keep the raw file text visible. |
+| Too many controls | Users found the toolbar confusing. | Mock up 3 options as HTML, let the user pick, then build; it settled each argument in one round. |
+
+## Packaging and the environment
+
+| Difficulty | What happened | Lesson |
+| --- | --- | --- |
+| Installing broke what the repo hid | Shipped code imported devDependencies; Node refuses to strip TypeScript under `node_modules`. | Install the packed tarball into a clean project and run it before calling it done. |
+| Upgrades broke hooks silently | Setup writes absolute paths into the extension's versioned folder; the next version deletes it and the hooks never fire. | Repoint project hooks and the user's own CLI agents on every activation. |
+| Mapped network drive killed the server | `fs.watch` fails with an unhandled async error event. | Treat watching as a convenience: catch the error and degrade to a warning. |
+| Corporate network broke Kiro's chat | Kiro's chat panel would not load. Ruled out Doppel (fails with it disabled, empty folder), proxy settings and trust; Kiro's docs describe TLS-inspecting proxies resetting its post-quantum key exchange. | Isolate first (disable, empty folder), read the logs, test each hop with curl. Note: still unresolved when written. |
+| The Kiro CLI vanished | `kiro-cli.exe` disappeared from disk overnight; only its data folder remained. | Check the binary and `whoami` before blaming code; surface "CLI missing" clearly in the UI. |
+| Licensing | ELK is EPL-2.0; PlantUML's jar must never be bundled; Doppel must be a clean implementation. | Generate THIRD-PARTY-NOTICES from what the bundler actually ships, not from a hand list. |
+
+## Building with AI coding agents
+
+| Difficulty | What happened | Lesson |
+| --- | --- | --- |
+| Tests passed, the app was wrong | Several fixes passed every unit test but looked wrong on screen. | Check every visual change in the real page (headless Edge screenshots on a copy of a test project), not only in tests. |
+| Two agent sessions in one repo | A second Claude session edited the same layout files and bumped the same version number while we worked. | Agree file ownership up front, announce edits to shared files, and let one session build and package. |
+| Shell quoting corrupted edits | Heredocs mangled backslashes (`\n`, `\s`) in code and test scripts. | Use the editor tool for code with backslashes; distrust output from a script that went through the shell. |
+| An "obvious" fix made things worse | Counting connector circles as label obstacles counted each connector's own letter as a clash, so crossings came back. | Re-measure every diagram after a scoring change, and read the numbers, not just the pass/fail. |
+| Real users' prompts are vague | A precise test prompt hid problems a hurried "design the architecture" prompt exposed. | Test with prompts written the way people really type them. |
+
+## Lessons so far
+
+1. Silent failure was the main enemy: hooks that never fire, steering that loads nothing, stale paths. Probe the real runtime and make failure visible.
+2. Test what you ship (setup output, the packed extension, the installed CLI), not the copy in your own repo.
+3. For readability, measure it: count every way a reader gets lost, and let the score pick between layouts.
+4. A human approval step must be explicit, visible and brought to the person, or it gets skipped.
+5. Show options as mockups early; one round of choosing beats rounds of rework.
+
+## Log (add new lessons here)
+
+| Date | Lesson | Area |
+| --- | --- | --- |
+| 2026-11-19 | Kiro CLI runs hooks only from agent files, not `.kiro/hooks`. | Kiro CLI |
+| 2026-11-19 | Crossings should cost more than lettered connectors; reviewers prefer letters. | Layout |
+| 2026-11-19 | Kiro chat fails behind the corporate proxy even with Doppel off; root cause still open. | Environment |
+| 2026-11-20 | Kiro defaults to TypeScript unless something asks; the platform has to be decided and approved before code, per box, not per block. | Platform |
+| 2026-11-20 | Trace code by its `@doppel` markers, not by file names: once the platform picks the language, `src/<id>.ts` traces nothing. | Traceability |
+| 2026-11-20 | Python heredocs through Git Bash eat backslashes in JS regexes; write code containing `\` with the Write/Edit tools. | Tooling |
+| 2026-11-20 | The Kiro service can drop a long generation mid-run; `kiro-cli chat --resume` continues the same conversation with nothing lost, which a visible terminal makes easy. | Kiro CLI |
+| 2026-11-20 | Watching the file the agent edits shows every half-done version; let it draft elsewhere and publish once through a checked tool, and treat "turn ended" as the signal for anything left behind. | Workflow |
+| 2026-11-20 | The IDE only knows its own terminals; to reach the CLI a person actually uses (e.g. an external Command Prompt), find kiro-cli by its working folder and type into its console (AttachConsole + WriteConsoleInput). | Kiro CLI |

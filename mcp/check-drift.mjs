@@ -24,7 +24,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse as parseArch } from '../dist-node/core/mermaid.js';
-import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
+import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
 
 // Which project to check. Doppel's own repo is the tool, not a project with architecture
@@ -37,7 +37,7 @@ const brief = process.argv.includes('--brief');
 
 function loadArchitectureElements() {
   // Only what a reviewer approved: a diagram here may still hold proposed elements.
-  return approvedElements(readArchitectureFiles(archDir).flatMap((f) => parseArch(f.text).elements));
+  return codeElements(readArchitectureFiles(archDir).map((f) => ({ name: f.name, elements: parseArch(f.text).elements })));
 }
 
 function loadTrace() {

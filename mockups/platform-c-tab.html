@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Platform C: its own diagram</title>
+<link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="platform.css">
+<style>
+.split{display:grid;grid-template-columns:1fr 470px;min-height:600px}
+.dec{border-left:1px solid var(--line);background:#fff;overflow:auto}
+.dec .h{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.dec .h b{font-size:14px}
+.chip{display:inline-block;font-size:11px;background:#fff;border:1px solid #d9d6cc;border-radius:6px;padding:1px 7px;margin:2px 3px 0 0;color:#3b3d44}
+</style></head><body><div class="page">
+<div class="nav"><a href="platform-a-card.html">A · Stack card on the overview</a><a href="platform-b-blocks.html">B · Technology on every block</a><a class="on" href="platform-c-tab.html">C · Platform as its own diagram</a></div>
+<h1>C · Platform as a diagram of its own</h1>
+<p class="lede">The platform gets its own file, <span class="mono">architecture/ev-charging/platform.md</span>, opened as a tab beside the logical diagrams. It draws what runs where: each runtime, database and broker as a box holding the blocks that live in it, and lists every technology decision with its reason, like a short decision record. It is proposed by Kiro, reviewed and approved like any other diagram, and generation reads it.</p>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">ev-charging › <b>platform</b></span><span class="sp"></span><span class="b ap">Approve <span class="n">1 here · 3 in all</span></span><span class="b gn">▶ Generate <span class="n">0</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab">ev-charging</span><span class="tab">stations</span><span class="tab">charging</span><span class="tab">billing</span><span class="tab on"><i class="dot ap"></i>⚙ platform</span></div>
+  <div class="split">
+    <div class="cv" style="min-height:600px">
+      <svg viewBox="0 0 760 600" font-family="Inter,Segoe UI,sans-serif">
+        <g font-size="12">
+          <!-- phones -->
+          <rect x="30" y="30" width="200" height="92" rx="12" fill="#fff" stroke="#9fd0dc" stroke-width="1.6"/><text x="44" y="52" font-weight="700" fill="#0f6f86">Phones · Flutter</text>
+          <rect x="44" y="64" width="90" height="22" rx="6" fill="#e3f4f8"/><text x="89" y="79" text-anchor="middle" fill="#0f6f86">Driver app</text>
+          <!-- browser -->
+          <rect x="260" y="30" width="200" height="92" rx="12" fill="#fff" stroke="#a7d9e6" stroke-width="1.6"/><text x="274" y="52" font-weight="700" fill="#127a96">Browser · React</text>
+          <rect x="274" y="64" width="110" height="22" rx="6" fill="#e9f7fb"/><text x="329" y="79" text-anchor="middle" fill="#127a96">Ops dashboard</text>
+          <!-- JVM gateway -->
+          <rect x="490" y="30" width="240" height="92" rx="12" fill="#fff" stroke="#e8c4a6" stroke-width="1.6"/><text x="504" y="52" font-weight="700" fill="#a5531a">Gateway · Java 21, Spring</text>
+          <rect x="504" y="64" width="110" height="22" rx="6" fill="#fbeee4"/><text x="559" y="79" text-anchor="middle" fill="#a5531a">OCPP gateway</text>
+          <text x="504" y="108" font-size="11" fill="#8a8d96">WebSocket to every charger</text>
+          <!-- node services -->
+          <rect x="30" y="170" width="700" height="170" rx="12" fill="#fff" stroke="#c5d6ee" stroke-width="1.6"/><text x="44" y="192" font-weight="700" fill="#2a5ea8">Services · TypeScript on Node 24, one container each</text>
+          <g fill="#2a5ea8">
+            <rect x="44" y="206" width="104" height="22" rx="6" fill="#e8f0fb"/><text x="96" y="221" text-anchor="middle">Station API</text>
+            <rect x="156" y="206" width="148" height="22" rx="6" fill="#e8f0fb"/><text x="230" y="221" text-anchor="middle">Availability tracker</text>
+            <rect x="312" y="206" width="120" height="22" rx="6" fill="#e8f0fb"/><text x="372" y="221" text-anchor="middle">Health monitor</text>
+            <rect x="440" y="206" width="148" height="22" rx="6" fill="#e8f0fb"/><text x="514" y="221" text-anchor="middle">Reservation service</text>
+            <rect x="44" y="238" width="120" height="22" rx="6" fill="#e8f0fb"/><text x="104" y="253" text-anchor="middle">Session service</text>
+            <rect x="172" y="238" width="140" height="22" rx="6" fill="#e8f0fb"/><text x="242" y="253" text-anchor="middle">Offline reconciler</text>
+            <rect x="320" y="238" width="148" height="22" rx="6" fill="#e8f0fb"/><text x="394" y="253" text-anchor="middle">Full-charge detector</text>
+            <rect x="476" y="238" width="120" height="22" rx="6" fill="#e8f0fb"/><text x="536" y="253" text-anchor="middle">Idle fee tracker</text>
+            <rect x="44" y="270" width="96" height="22" rx="6" fill="#e8f0fb"/><text x="92" y="285" text-anchor="middle">Billing API</text>
+            <rect x="148" y="270" width="112" height="22" rx="6" fill="#e8f0fb"/><text x="204" y="285" text-anchor="middle">Session rater</text>
+            <rect x="268" y="270" width="120" height="22" rx="6" fill="#e8f0fb"/><text x="328" y="285" text-anchor="middle">Payment service</text>
+            <rect x="396" y="270" width="112" height="22" rx="6" fill="#e8f0fb"/><text x="452" y="285" text-anchor="middle">Fleet invoicer</text>
+            <text x="44" y="320" font-size="11" fill="#8a8d96">+ Account service, Tariff service, Notification service</text>
+          </g>
+          <!-- postgres -->
+          <rect x="30" y="390" width="440" height="120" rx="12" fill="#fff" stroke="#c6cfe2" stroke-width="1.6"/><text x="44" y="412" font-weight="700" fill="#334f8a">PostgreSQL 16 · one database, a schema per subsystem</text>
+          <g fill="#334f8a"><rect x="44" y="426" width="112" height="22" rx="6" fill="#e9edf6"/><text x="100" y="441" text-anchor="middle">Session store</text>
+          <rect x="164" y="426" width="116" height="22" rx="6" fill="#e9edf6"/><text x="222" y="441" text-anchor="middle">Charge ledger</text>
+          <rect x="288" y="426" width="110" height="22" rx="6" fill="#e9edf6"/><text x="343" y="441" text-anchor="middle">Tariff store</text>
+          <rect x="44" y="458" width="120" height="22" rx="6" fill="#e9edf6"/><text x="104" y="473" text-anchor="middle">Charger catalog</text>
+          <rect x="172" y="458" width="134" height="22" rx="6" fill="#e9edf6"/><text x="239" y="473" text-anchor="middle">Reservation store</text>
+          <rect x="314" y="458" width="110" height="22" rx="6" fill="#e9edf6"/><text x="369" y="473" text-anchor="middle">Invoice store</text></g>
+          <!-- kafka: changed -->
+          <rect x="500" y="390" width="230" height="120" rx="12" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/><text x="514" y="412" font-weight="700" fill="#333">Kafka</text><text x="562" y="412" font-size="11" fill="#6d4bd8">new · was PostgreSQL</text>
+          <rect x="514" y="426" width="120" height="22" rx="6" fill="#eeeeee"/><text x="574" y="441" text-anchor="middle" fill="#333">OCPP event log</text>
+          <text x="514" y="476" font-size="11" fill="#8a8d96">ordered per charger, kept 30 days</text>
+          <text x="30" y="560" font-size="11.5" fill="#6c6f78">Every block of the logical diagrams sits in exactly one box. A block in none is flagged.</text>
+        </g>
+      </svg>
+    </div>
+    <div class="dec">
+      <div class="h"><span class="pill pr">Platform</span><b>Decisions</b><span class="sp"></span><span class="src">8 · 1 changed</span></div>
+      <table class="ptable">
+        <tr><th>Layer</th><th>Choice and why</th><th></th></tr>
+        <tr><td>Services</td><td><span class="tech t-ts">TypeScript · Node 24</span><div class="why">One language for every service.</div></td><td><span class="pill as">assumed</span></td></tr>
+        <tr><td>Gateway</td><td><span class="tech t-java">Java 21 · Spring</span><div class="why">OCPP libraries; one WebSocket per charger. <span class="src">prompt</span></div></td><td><span class="pill ok">approved</span></td></tr>
+        <tr><td>Driver app</td><td><span class="tech t-flutter">Flutter</span><div class="why">iOS and Android from one codebase.</div></td><td><span class="pill as">assumed</span></td></tr>
+        <tr><td>Dashboard</td><td><span class="tech t-react">React · Vite</span></td><td><span class="pill ok">approved</span></td></tr>
+        <tr><td>Database</td><td><span class="tech t-pg">PostgreSQL 16</span><div class="why">Transactions for sessions and money.</div></td><td><span class="pill ok">approved</span></td></tr>
+        <tr class="changed"><td>Event log</td><td><span class="tech t-kafka">Kafka</span> <span class="src">was PostgreSQL</span><div class="why">Ordered per charger and replayable after a disconnect (R6); the table approach could not keep order under load.</div></td><td><span class="pill pr">changed</span></td></tr>
+        <tr><td>Tests</td><td><span class="tech t-ts">Vitest</span> <span class="tech t-java">JUnit 5</span> <span class="tech t-flutter">flutter_test</span></td><td><span class="pill ok">approved</span></td></tr>
+        <tr><td>Runs on</td><td><span class="tech t-ext">Containers · Kubernetes</span><div class="why">One container per service; the gateway scales by charger count.</div></td><td><span class="pill as">assumed</span></td></tr>
+      </table>
+      <div style="padding:10px 14px" class="why">Approving writes <span class="mono">architecture/ev-charging/platform.md</span>. The OCPP event log, the one block in the Event log box, becomes stale, so Generate offers it again.</div>
+    </div>
+  </div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>Shows what runs where, which a logical diagram cannot.</li><li>Decisions read like a short decision record: choice, reason, source, status.</li><li>Project-wide choices (hosting, tests) have a natural place.</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>A second kind of diagram to keep in step with the logical ones.</li><li>The technology of one block is a tab away from the block itself.</li></ul></div>
+  <div class="box"><h3>What changes for generation</h3><ul><li>Each block's language and folder come from the box it sits in.</li><li>Changing a box's technology makes every block in it stale.</li><li>A block in no box cannot be generated until it is placed.</li></ul></div>
+</div>
+</div></body></html>

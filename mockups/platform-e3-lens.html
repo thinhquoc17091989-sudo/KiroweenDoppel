@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Platform E3: lens on the overview</title>
+<link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="platform.css">
+<style>
+.key{position:absolute;left:16px;top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;box-shadow:0 8px 20px -10px #0003;display:flex;flex-direction:column;gap:4px}
+.key b{font-size:12px;margin-bottom:2px}
+.pop{position:absolute;left:16px;top:300px;width:330px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px -12px #0005;font-size:12.5px;overflow:hidden}
+.pop .h{padding:9px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.pop .r{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;border-bottom:1px solid #f2f1ec}
+.pop .ft{display:flex;gap:6px;padding:8px 12px;background:#fcfcfa}
+</style></head><body><div class="page">
+<div class="nav"><a href="platform-d-new-vs-existing.html">D · New or existing</a><a href="platform-e1-deploy.html">E1 · Deployment view</a><a href="platform-e2-layers.html">E2 · Layered stack</a><a class="on" href="platform-e3-lens.html">E3 · Platform lens on the overview</a></div>
+<h1>E3 · The Platform tab as a lens on the overview</h1>
+<p class="lede">No new picture to learn: the Platform tab is the overview diagram you already reviewed, in the same places, seen through the platform. Each block is coloured by what it is built with and says it in one short line; lines carry the protocol instead of what flows; a subsystem built with more than one technology shows a band per technology. Clicking a block lists its choices. The same switch, Logical | Platform, works on the overview itself.</p>
+<div class="legend"><span class="pill as">amber dot</span> assumed by Kiro <span class="pill pr">purple dashes</span> changed <span class="pill ok">no mark</span> from the prompt or approved</div>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">ev-charging › <b>platform</b></span><span class="sp"></span><span class="lens"><span>Logical</span><span class="on">Platform</span></span><span class="b ap">Approve <span class="n">1 here · 4 in all</span></span><span class="b gn" style="opacity:.45">▶ Generate <span class="n">25</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab on plat">⚙ Platform <span class="cnt">to decide</span></span><span class="tab"><i class="dot ap"></i>ev-charging</span><span class="tab">stations</span><span class="tab">charging</span><span class="tab">billing</span></div>
+  <div class="body">
+    <div class="cv" style="min-height:600px">
+      <div class="key"><b>Built with</b><span class="tier mob"><i></i>Flutter</span><span class="tier web"><i></i>React</span><span class="tier svc"><i></i>TypeScript · Node</span><span class="tier gw"><i></i>Java · Spring</span><span class="tier data"><i></i>PostgreSQL</span><span class="tier msg"><i></i>Kafka</span><span class="tier run"><i></i>on Kubernetes</span></div>
+      <svg viewBox="0 0 1000 560" font-family="Inter,Segoe UI,sans-serif">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#5b5e66"/></marker></defs>
+        <!-- links with protocols -->
+        <g stroke="#5b5e66" stroke-width="1.4" fill="none" marker-end="url(#ar)">
+          <path d="M335 112V230"/><path d="M655 112V170H810V230"/><path d="M590 112V170H520V230"/>
+          <path d="M380 262H420"/><path d="M620 262H700"/><path d="M520 366V410"/><path d="M810 296V410"/>
+        </g>
+        <g font-size="10.5" fill="#3b3d44"><text x="341" y="170">HTTPS · REST</text><text x="700" y="160">HTTPS · REST</text><text x="526" y="198">HTTPS</text>
+          <text x="384" y="254">REST</text><text x="630" y="254">events</text><text x="526" y="394">OCPP · WebSocket</text><text x="816" y="364">REST SDK</text></g>
+        <!-- apps -->
+        <g font-weight="600" font-size="13" text-anchor="middle">
+          <rect x="240" y="50" width="190" height="62" rx="8" fill="#e3f4f8" stroke="#0f6f86" stroke-width="1.6"/><text x="335" y="78">Driver app</text><text x="335" y="97" font-size="11" font-weight="500" fill="#0f6f86">Flutter</text>
+          <circle cx="420" cy="60" r="5" fill="#e7a23a"/>
+          <rect x="560" y="50" width="190" height="62" rx="8" fill="#e9f7fb" stroke="#127a96" stroke-width="1.6"/><text x="655" y="78">Ops dashboard</text><text x="655" y="97" font-size="11" font-weight="500" fill="#127a96">React · Vite</text>
+          <circle cx="740" cy="60" r="5" fill="#e7a23a"/>
+          <!-- Stations -->
+          <rect x="190" y="230" width="190" height="66" rx="8" fill="#e8f0fb" stroke="#2a5ea8" stroke-width="1.6"/><text x="285" y="258">Stations</text><text x="285" y="277" font-size="11" font-weight="500" fill="#2a5ea8">TypeScript · PostgreSQL</text>
+          <circle cx="370" cy="240" r="5" fill="#e7a23a"/>
+          <!-- Charging: bands -->
+          <rect x="420" y="230" width="200" height="136" rx="8" fill="#e8f0fb" stroke="#f26a1b" stroke-width="2.6"/><text x="520" y="256">Charging</text>
+          <rect x="430" y="266" width="180" height="22" rx="5" fill="#d9e6f8"/><text x="520" y="281" font-size="11" font-weight="500" fill="#2a5ea8">TypeScript · 5 blocks</text>
+          <rect x="430" y="294" width="180" height="22" rx="5" fill="#fbeee4"/><text x="520" y="309" font-size="11" font-weight="500" fill="#a5531a">Java · OCPP gateway</text>
+          <rect x="430" y="322" width="180" height="22" rx="5" fill="#eeeeee" stroke="#6d4bd8" stroke-dasharray="4 3"/><text x="520" y="337" font-size="11" font-weight="500" fill="#3b3d44">Kafka · event log (changed)</text>
+          <circle cx="610" cy="240" r="5" fill="#e7a23a"/>
+          <!-- Billing -->
+          <rect x="700" y="230" width="220" height="66" rx="8" fill="#e8f0fb" stroke="#2a5ea8" stroke-width="1.6"/><text x="810" y="258">Billing</text><text x="810" y="277" font-size="11" font-weight="500" fill="#2a5ea8">TypeScript · PostgreSQL</text>
+          <circle cx="910" cy="240" r="5" fill="#e7a23a"/>
+          <!-- externals -->
+          <rect x="420" y="410" width="200" height="54" rx="8" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4" font-weight="400"/><text x="520" y="434" font-weight="400">Chargers</text><text x="520" y="451" font-size="11" font-weight="400" fill="#6c6f78">OCPP 1.6 · at each site</text>
+          <rect x="720" y="410" width="180" height="54" rx="8" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4"/><text x="810" y="440" font-weight="400">Payment provider</text>
+        </g>
+        <rect x="170" y="210" width="770" height="180" rx="16" fill="none" stroke="#9a9a92" stroke-dasharray="2 4"/><text x="182" y="404" font-size="10.5" fill="#5b5e66">runs on Kubernetes</text>
+      </svg>
+      <div class="pop">
+        <div class="h"><b>Charging</b><span class="src">8 blocks</span><span class="sp"></span><span class="src">×</span></div>
+        <div class="r"><span><span class="tier svc"><i></i>TypeScript · Node 24</span> <span class="src">5 blocks</span></span><span class="pill as">assumed</span></div>
+        <div class="r"><span><span class="tier gw"><i></i>Java 21 · Spring</span> <span class="src">OCPP gateway</span></span><span class="pill ok">prompt</span></div>
+        <div class="r"><span><span class="tier msg"><i></i>Kafka</span> <span class="src">was PostgreSQL</span></span><span class="pill pr">changed</span></div>
+        <div class="r"><span><span class="tier data"><i></i>PostgreSQL 16</span> <span class="src">session store</span></span><span class="pill as">assumed</span></div>
+        <div class="ft"><span class="b">✎ Change</span><span class="b">💬 Ask Kiro…</span><span class="sp"></span><span class="src">applies to the tier, all subsystems</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>The same layout as the overview: nothing new to find your way around.</li><li>Colour answers “what is this built with?”; one short line per block, no paragraphs.</li><li>A mixed subsystem shows its parts as bands, so the exception is visible without opening it.</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>Shows the system's parts, not where they run: two services in one container look the same as two clusters.</li><li>Project-wide choices (Runs on) are only a frame and a key.</li></ul></div>
+  <div class="box"><h3>Fits new and existing</h3><ul><li>New app: the lens is a tab of its own until the platform is approved, then becomes the switch on the overview.</li><li>Existing project: the colours come from the repository; only a block with new technology carries a mark.</li></ul></div>
+</div>
+</div></body></html>

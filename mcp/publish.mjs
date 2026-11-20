@@ -1,0 +1,117 @@
+/**
+ * Kiro drafts, then publishes once.
+ *
+ * Kiro used to write its proposal straight into proposals.md and keep editing it there: draft,
+ * check, split, fix. Doppel watches that file, so the reviewer saw every one of those in-between
+ * versions, and when Kiro stopped mid-edit to wait for a command approval, a half-finished
+ * proposal sat on screen. Now Kiro writes the draft at `.doppel/draft.md`, which nothing watches,
+ * and hands it over with the `publish_proposal` MCP tool. That checks the draft the way
+ * `check_diagrams` does, refuses one with a diagram too big to review, and replaces the proposals
+ * file in one rename, so Doppel reads a whole proposal, once.
+ *
+ * Shared by the MCP server (the tool), the review server (a draft left unpublished when Kiro's
+ * turn ended) and the CLI hook (which says so).
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { parse as parseArch } from '../dist-node/core/mermaid.js';
+import { readArchitectureFiles } from './arch-files.mjs';
+import { LIMITS, needsSplit, reviewability } from '../dist-node/core/limits.js';
+import { defaultTarget, levelOfTarget } from '../dist-node/core/paths.js';
+import { splitProposals } from '../dist-node/core/proposals.js';
+import { contextIds, withoutPorts } from '../dist-node/core/ports.js';
+import { isPlatformText } from '../dist-node/core/platform.js';
+
+/** Where Kiro writes a proposal while it is still working on it. */
+export const DRAFT_REL = '.doppel/draft.md';
+
+/** The proposals file this project uses: the first that exists, else proposals.md. */
+export function proposalsRel(root) {
+  return ['proposals.md', 'doppel/proposals.md'].find((rel) => existsSync(join(root, rel))) ?? 'proposals.md';
+}
+
+/** The draft's text, or null when there is none. */
+export function readDraft(root) {
+  const file = join(root, DRAFT_REL);
+  if (!existsSync(file)) return null;
+  try { return readFileSync(file, 'utf8'); } catch { return null; }
+}
+
+/**
+ * Every diagram of a proposal (or, with none given, of the proposals file) and every approved
+ * one, measured against the size limits: one line each, and how many must be split.
+ */
+export function checkDiagrams(root, proposalText) {
+  const text = proposalText ?? (existsSync(join(root, proposalsRel(root))) ? readFileSync(join(root, proposalsRel(root)), 'utf8') : '');
+  // The platform is boxes and protocols, not blocks: it has no size to judge.
+  const proposed = splitProposals(text).filter((d) => !isPlatformText(d.text)).map((d) => ({
+    where: 'proposed', target: defaultTarget(d.title).replace(/\.md$/, ''), model: parseArch(d.text),
+  }));
+  const approved = readArchitectureFiles(join(root, 'architecture'))
+    .filter((f) => !/\.(state|seq|activity)\.md$/i.test(f.name))
+    .map((f) => ({ where: 'approved', target: f.name.replace(/\.md$/, ''), model: parseArch(f.text) }));
+
+  // A proposal for a diagram that already exists replaces it in this listing, not duplicates it.
+  const proposedTargets = new Set(proposed.map((d) => d.target));
+  const diagrams = [...proposed, ...approved.filter((d) => !proposedTargets.has(d.target))];
+  if (!diagrams.length) return { lines: ['No diagrams yet: nothing to check.'], mustSplit: 0, diagrams: 0 };
+
+  const known = new Set(diagrams.map((d) => d.target));
+  const byTarget = new Map(diagrams.map((d) => [d.target, d]));
+  const lines = [];
+  let mustSplit = 0;
+  for (const d of diagrams.sort((a, b) => a.target.localeCompare(b.target))) {
+    // Blocks repeated from the level above are the subsystem's inputs and outputs, drawn as
+    // pills on its frame; they are not its parts, and the steering asks for them, so they do
+    // not count toward its size — the same count Doppel's canvas makes.
+    const up = d.target.includes('/') ? byTarget.get(d.target.slice(0, d.target.lastIndexOf('/'))) : undefined;
+    const own = up ? withoutPorts(d.model, contextIds(d.model, up.model)) : d.model;
+    const r = reviewability(own, levelOfTarget(d.target), known);
+    const bad = needsSplit(r);
+    if (bad) mustSplit++;
+    lines.push(
+      `${bad ? 'SPLIT' : '  ok '}  ${d.target} (level ${r.level}, ${d.where}): ${r.blocks} blocks, ` +
+      `${r.links} links, ${r.subsystems} subsystems, ${r.crossings} crossings`,
+    );
+    for (const i of r.issues) lines.push(`        ${i.verdict === 'split' ? 'must fix' : 'note'}: ${i.message}`);
+  }
+  lines.push('');
+  lines.push(
+    `Limits: ${LIMITS.blocks} blocks per diagram (${LIMITS.overviewBlocks} on an overview whose blocks open into ` +
+    `other diagrams), ${LIMITS.subsystems} framed subsystems, ${LIMITS.crossings} crossings, ${LIMITS.levels} levels at most.`,
+  );
+  lines.push(mustSplit
+    ? `${mustSplit} diagram(s) must be split before this is ready for review.`
+    : 'Every diagram is small enough to review.');
+  return { lines, mustSplit, diagrams: diagrams.length };
+}
+
+/**
+ * Hands the draft to the reviewer: checked, then written over the proposals file in one rename,
+ * and the draft removed. `force` publishes a draft that still has a diagram to split; only a
+ * person asks for that (Doppel's "show it anyway"), never Kiro.
+ *
+ * @returns {{ ok: true, file: string, report: string[] } | { ok: false, error: string, report?: string[] }}
+ */
+export function publishDraft(root, { force = false } = {}) {
+  const draft = readDraft(root);
+  if (draft === null) return { ok: false, error: `There is no draft at ${DRAFT_REL}. Write the proposal there first.` };
+  const docs = splitProposals(draft);
+  if (!docs.some((d) => isPlatformText(d.text) || parseArch(d.text).elements.length)) {
+    return { ok: false, error: `${DRAFT_REL} has no diagram in it yet: nothing to publish.` };
+  }
+  const check = checkDiagrams(root, draft);
+  if (check.mustSplit && !force) {
+    return { ok: false, report: check.lines,
+      error: `Not published: ${check.mustSplit} diagram(s) must be split first. Fix the draft and publish again.` };
+  }
+  const rel = proposalsRel(root);
+  const target = join(root, rel);
+  mkdirSync(dirname(target), { recursive: true });
+  // One rename, so a watcher never reads a half-written proposals file.
+  const tmp = `${target}.publishing`;
+  writeFileSync(tmp, draft);
+  renameSync(tmp, target);
+  try { unlinkSync(join(root, DRAFT_REL)); } catch { /* published either way */ }
+  return { ok: true, file: rel, report: check.lines };
+}

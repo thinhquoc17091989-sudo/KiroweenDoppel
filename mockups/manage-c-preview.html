@@ -1,0 +1,103 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Manage C: status on blocks and a preview</title>
+<link rel="stylesheet" href="manage.css">
+<style>
+.sheet{position:absolute;right:18px;top:14px;width:470px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px -14px #0005;font-size:12.5px;overflow:hidden}
+.sheet .sh{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.sheet .sh b{font-size:14px}
+.sheet .sec{padding:10px 16px;border-bottom:1px solid #f0eee8}
+.sheet .lbl{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);font-weight:700;margin-bottom:5px}
+.sheet table{width:100%;border-collapse:collapse}
+.sheet td{padding:4px 0;vertical-align:top}
+.sheet td:last-child{text-align:right}
+.cmd{background:#1f232c;color:#e7e9ee;border-radius:8px;padding:8px 10px;font:11.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+.cmd .p{color:#8fd19e}
+.code{background:#f7f6f2;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:11px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all;color:#3b3d44}
+.code .m{color:#6d4bd8;font-weight:700}
+.sheet .ft{display:flex;gap:8px;justify-content:flex-end;padding:10px 16px;background:#fcfcfa}
+.small{font-size:11.5px;color:var(--muted)}
+</style></head><body><div class="page">
+<div class="nav"><a href="manage-a-queue.html">A · Work queue</a><a href="manage-b-pipeline.html">B · Pipeline board</a><a class="on" href="manage-c-preview.html">C · Status on blocks + preview</a></div>
+<h1>C · Status on each block, and a preview before anything runs</h1>
+<p class="lede">No new panel. Every block shows its state in a ribbon across its top edge, so the diagram itself is the list. The two header buttons carry counts for the whole project, and each opens a <b>preview</b> first: what Approve will write, or the exact request Generate will send to the Kiro CLI, the files it will touch and the requirements they trace to. Nothing happens until you confirm.</p>
+<div class="legend"><span class="st ap">To approve</span><span class="st gn">To generate</span><span class="st wt">Generate after approval</span><span class="st dn">In code</span></div>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">TestKiro2 › clinic-system › <b>scheduling</b></span><span class="sp"></span>
+    <span class="b ghost">⟳</span><span class="b ap">Approve <span class="n">2 here · 5 in all</span></span><span class="b gn">▶ Generate <span class="n">3</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span>
+    <span class="tab"><i class="dot dn"></i>clinic-system</span><span class="tab on"><i class="dot ap"></i>scheduling</span><span class="tab"><i class="dot gn"></i>clinical</span><span class="tab"><i class="dot ap"></i>todo-app</span></div>
+  <div class="body">
+    <div class="cv" style="min-height:700px">
+      <svg viewBox="0 0 900 520" preserveAspectRatio="xMinYMid meet" font-family="Inter,Segoe UI,sans-serif" style="width:62%">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2c6b4f"/></marker>
+          <clipPath id="c1"><rect x="325" y="100" width="180" height="70" rx="8"/></clipPath><clipPath id="c2"><rect x="325" y="236" width="180" height="70" rx="8"/></clipPath>
+          <clipPath id="c3"><rect x="135" y="376" width="180" height="70" rx="8"/></clipPath><clipPath id="c4"><rect x="535" y="376" width="180" height="70" rx="8"/></clipPath></defs>
+        <rect x="70" y="52" width="760" height="420" rx="14" fill="#fbfaf6" stroke="#dcd8cc"/>
+        <text x="88" y="76" font-size="11" font-weight="700" fill="#8a8678" letter-spacing=".08em">SCHEDULING</text>
+        <rect x="340" y="40" width="150" height="24" rx="12" fill="#fff" stroke="#c9a46b"/><text x="415" y="56" font-size="11.5" text-anchor="middle" fill="#7b5a24">↗ Staff app</text>
+        <rect x="380" y="460" width="130" height="24" rx="12" fill="#fff" stroke="#9aa3b5"/><text x="445" y="476" font-size="11.5" text-anchor="middle" fill="#4a5262">↘ Clinical</text>
+        <path d="M415 64V100" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+        <path d="M415 170V236" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+        <path d="M370 306V340H225V376" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+        <path d="M460 306V340H625V376" stroke="#6d4bd8" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#ar)"/>
+        <path d="M430 306V460" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+        <!-- each block: body, then a ribbon across the top edge, clipped to the block -->
+        <rect x="325" y="100" width="180" height="70" rx="8" fill="#fffaf2" stroke="#c9a46b" stroke-width="1.8"/>
+        <g clip-path="url(#c1)"><rect x="325" y="100" width="180" height="17" fill="#e5f4e4"/></g><text x="333" y="112" font-size="10" font-weight="700" fill="#1f6f4a">✓ IN CODE</text>
+        <text x="415" y="140" font-size="13" font-weight="600" text-anchor="middle">Booking screens</text><text x="415" y="157" font-size="10.5" text-anchor="middle" fill="#6c6f78">Lets staff book a slot</text>
+        <rect x="325" y="236" width="180" height="70" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/>
+        <g clip-path="url(#c2)"><rect x="325" y="236" width="180" height="17" fill="#efeaff"/></g><text x="333" y="248" font-size="10" font-weight="700" fill="#6d4bd8">CHANGED · APPROVE FIRST</text>
+        <text x="415" y="276" font-size="13" font-weight="600" text-anchor="middle">Booking API</text><text x="415" y="293" font-size="10.5" text-anchor="middle" fill="#6c6f78">Books and cancels slots</text>
+        <rect x="135" y="376" width="180" height="70" rx="8" fill="#f4f8fd" stroke="#1d6fb8" stroke-width="2"/>
+        <g clip-path="url(#c3)"><rect x="135" y="376" width="180" height="17" fill="#e6f0fb"/></g><text x="143" y="388" font-size="10" font-weight="700" fill="#1d6fb8">GENERATE · NO CODE YET</text>
+        <text x="225" y="416" font-size="13" font-weight="600" text-anchor="middle">Slot store</text><text x="225" y="433" font-size="10.5" text-anchor="middle" fill="#6c6f78">Holds slots and bookings</text>
+        <rect x="535" y="376" width="180" height="70" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/>
+        <g clip-path="url(#c4)"><rect x="535" y="376" width="180" height="17" fill="#efeaff"/></g><text x="543" y="388" font-size="10" font-weight="700" fill="#6d4bd8">NEW · APPROVE FIRST</text>
+        <text x="625" y="416" font-size="13" font-weight="600" text-anchor="middle">Reminder sender</text><text x="625" y="433" font-size="10.5" text-anchor="middle" fill="#6c6f78">Texts patients a day ahead</text>
+      </svg>
+
+      <div class="sheet">
+        <div class="sh"><span class="st gn">Generate</span><b>3 blocks need code</b><span class="sp"></span><span class="muted">×</span></div>
+        <div class="sec"><div class="lbl">Blocks, and the requirements their code will trace to</div>
+          <table>
+            <tr><td><b>Slot store</b> <span class="small">scheduling · no code yet</span><div class="small mono">src/slot-store.ts · test/slot-store.test.ts</div></td><td><span class="req">R2</span><span class="req">R6</span></td></tr>
+            <tr><td><b>Lab result inbox</b> <span class="small">clinical · no code yet</span><div class="small mono">src/lab-result-inbox.ts · test/lab-result-inbox.test.ts</div></td><td><span class="req">R11</span></td></tr>
+            <tr><td><b>Visit notes</b> <span class="small">clinical · out of date</span><div class="small">R5 was added to it after its code was written</div></td><td><span class="req">R5</span></td></tr>
+          </table>
+          <div class="small" style="margin-top:6px">Not included: <b>Booking API</b> and <b>Reminder sender</b> wait for approval first.</div>
+        </div>
+        <div class="sec"><div class="lbl">Sent to the “Kiro CLI · Doppel” terminal in Kiro</div>
+          <div class="cmd"><span class="p">PS TestKiro2&gt;</span> kiro-cli chat --agent doppel "Generate code for the approved Doppel blocks slot-store, lab-result-inbox, visit-notes. Follow .kiro/steering/architecture.md, including the @doppel markers."</div>
+        </div>
+        <div class="sec"><div class="lbl">Each block's code will be marked like this</div>
+          <div class="code"><span class="m">// @doppel:begin block=slot-store req=R2,R6 design=clinic-system/scheduling</span>
+export class SlotStore {
+  <span class="m">// @doppel:req R2 -- overlapping bookings are rejected</span>
+  reserve(slot: Slot) { … }
+}
+<span class="m">// @doppel:end block=slot-store</span></div>
+        </div>
+        <div class="ft"><span class="b">Copy request</span><span class="b gn">▶ Send to Kiro CLI</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Approve opens the same kind of preview</h2>
+<div class="win" style="max-width:520px">
+  <div class="sh" style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)"><span class="st ap">Approve</span><b>scheduling</b><span class="sp"></span><span class="muted">×</span></div>
+  <div style="padding:10px 16px;font-size:12.5px">
+    <div class="muted" style="margin-bottom:6px">Writes <span class="mono">architecture/clinic-system/scheduling.md</span></div>
+    <div>~ <b>Booking API</b> <span class="st ap">changed</span> requirements R1 → R1, R13</div>
+    <div>+ <b>Reminder sender</b> <span class="st ap">new</span> R3, and the link Booking API → Reminder sender</div>
+    <div class="muted" style="margin-top:8px">Afterwards both need code: they join Generate (3 → 5).</div>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;padding:10px 16px;background:#fcfcfa;border-top:1px solid var(--line)"><span class="b">Approve and stop</span><span class="b ap">Approve, then Generate 5</span></div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>The diagram is the list: each block says what will happen to it.</li><li>The preview shows the exact request, files and requirements before anything runs.</li><li>Approve can roll straight into Generate when you want both.</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>Ribbons add text to every block; on a dense diagram they compete with requirement chips.</li><li>Work in other diagrams shows only as counts and tab dots until you open them.</li></ul></div>
+  <div class="box"><h3>Changes to today</h3><ul><li>Header buttons gain counts: “Approve 2 here · 5 in all”, “Generate 3”.</li><li>A ribbon across the top of each block.</li><li>Both buttons open a preview with Cancel; Generate's preview shows the CLI command.</li></ul></div>
+</div>
+</div></body></html>

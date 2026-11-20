@@ -1,0 +1,126 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Platform A2: tiers, and changing them</title>
+<link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="platform.css">
+<style>
+/* tier colours: used for the strip, the shading of blocks, and the card */
+:root{--mob:#0f6f86;--mob-s:#e3f4f8;--web:#127a96;--web-s:#e9f7fb;--svc:#2a5ea8;--svc-s:#e8f0fb;--gw:#a5531a;--gw-s:#fbeee4;--data:#334f8a;--data-s:#e9edf6;--run:#5b5e66;--run-s:#f0efea}
+.strip{position:absolute;left:16px;right:16px;top:12px;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 8px;box-shadow:0 6px 18px -10px #0003;font-size:12px;flex-wrap:wrap}
+.strip .lbl{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);font-weight:700;margin:0 4px}
+.tier{display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:3px 9px;font-weight:600}
+.tier i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.tier .what{font-weight:400;opacity:.85}
+.tier.mob{background:var(--mob-s);color:var(--mob)}.tier.mob i{background:var(--mob)}
+.tier.web{background:var(--web-s);color:var(--web)}.tier.web i{background:var(--web)}
+.tier.svc{background:var(--svc-s);color:var(--svc)}.tier.svc i{background:var(--svc)}
+.tier.gw{background:var(--gw-s);color:var(--gw)}.tier.gw i{background:var(--gw)}
+.tier.data{background:var(--data-s);color:var(--data)}.tier.data i{background:var(--data)}
+.tier.run{background:var(--run-s);color:var(--run)}.tier.run i{background:var(--run)}
+.tier.as{box-shadow:inset 0 0 0 1.5px #e7b56a}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px -12px #0004;font-size:12.5px;overflow:hidden}
+.card .h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.card .h b{font-size:14px}
+.trow{display:grid;grid-template-columns:150px 1fr auto;gap:6px 12px;align-items:start;padding:8px 14px;border-bottom:1px solid #f2f1ec}
+.trow .cov{font-size:11.5px;color:var(--muted)}
+.trow.edit{background:#faf8ff}
+.ft{display:flex;gap:8px;align-items:center;padding:10px 14px;background:#fcfcfa}
+.rules{padding:8px 14px;border-bottom:1px solid #f2f1ec;background:#fbfbf8}
+.rule{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:12px}
+.pin{font-size:11px;color:var(--approve);font-weight:700}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:10px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:12.5px}
+.panel .ph{padding:9px 14px;border-bottom:1px solid var(--line);font-weight:700;display:flex;gap:8px;align-items:center}
+.panel .pb{padding:10px 14px}
+.opt{display:flex;justify-content:space-between;align-items:center;padding:6px 9px;border:1px solid var(--line);border-radius:8px;margin:5px 0}
+.opt.on{border-color:var(--approve);background:#faf8ff}
+.input{border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:#3b3d44;background:#fff;margin:5px 0}
+.impact{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fff4e5;color:#7a4b00;font-size:12px}
+.cmd{background:#1f232c;color:#e7e9ee;border-radius:8px;padding:8px 10px;font:11.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;margin-top:6px}
+.diff{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;padding:6px 0;border-bottom:1px solid #f2f1ec}
+.del{color:#a33;text-decoration:line-through}.add{color:var(--done);font-weight:600}
+@media(max-width:1000px){.three{grid-template-columns:1fr}}
+</style></head><body><div class="page">
+<div class="nav"><a href="platform-a-card.html">A · Stack card</a><a class="on" href="platform-a2-tiers.html">A2 · Tiers, and changing them</a><a href="platform-d-new-vs-existing.html">D · New app or existing project</a><a href="platform-b-blocks.html">B · Technology on every block</a><a href="platform-c-tab.html">C · Platform as its own diagram</a></div>
+<h1>A2 · The platform by tier, and how you change it</h1>
+<p class="lede">The platform is decided per <b>tier</b>, not per block: mobile, web, services, gateway, data, and where it runs. A tier covers whole subsystems, so a 25-block system has six decisions, not twenty-five. On the diagram that is one line at the top and a colour per block, with no technology text on the blocks. A single block gets its own technology only as an exception, kept in its inspector.</p>
+
+<h2>1 · At a glance: one line, and colour on the diagram</h2>
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">ev-charging › <b>overview</b></span><span class="sp"></span><span class="b ap">Approve <span class="n">1</span></span><span class="b gn">▶ Generate <span class="n">0</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab on"><i class="dot ap"></i>ev-charging</span><span class="tab">stations</span><span class="tab">charging</span><span class="tab">billing</span></div>
+  <div class="body"><div class="cv" style="min-height:430px">
+    <div class="strip"><span class="lbl">Platform</span>
+      <span class="tier mob as"><i></i>Mobile <span class="what">Flutter</span></span>
+      <span class="tier web as"><i></i>Web <span class="what">React</span></span>
+      <span class="tier svc as"><i></i>Services <span class="what">TypeScript · Node</span></span>
+      <span class="tier gw"><i></i>Gateway <span class="what">Java · Spring</span></span>
+      <span class="tier data as"><i></i>Data <span class="what">PostgreSQL · Kafka</span></span>
+      <span class="tier run as"><i></i>Runs on <span class="what">Kubernetes</span></span>
+      <span class="sp"></span><span class="pill as">5 assumed</span><span class="b">Open ▾</span></div>
+    <svg viewBox="0 0 1200 430" font-family="Inter,Segoe UI,sans-serif">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2c6b4f"/></marker></defs>
+      <g font-size="13" font-weight="600" text-anchor="middle">
+        <rect x="200" y="80" width="190" height="62" rx="8" fill="#e3f4f8" stroke="#0f6f86" stroke-width="1.6"/><text x="295" y="116">Driver app</text>
+        <rect x="560" y="80" width="190" height="62" rx="8" fill="#e9f7fb" stroke="#127a96" stroke-width="1.6"/><text x="655" y="116">Ops dashboard</text>
+        <rect x="140" y="220" width="200" height="62" rx="8" fill="#e8f0fb" stroke="#2a5ea8" stroke-width="1.6"/><text x="240" y="256">Stations</text>
+        <rect x="420" y="220" width="200" height="62" rx="8" fill="#e8f0fb" stroke="#2a5ea8" stroke-width="1.6"/><text x="520" y="252">Charging</text>
+        <rect x="420" y="275" width="200" height="7" fill="#a5531a" opacity=".85"/>
+        <rect x="700" y="220" width="200" height="62" rx="8" fill="#e8f0fb" stroke="#2a5ea8" stroke-width="1.6"/><text x="800" y="256">Billing</text>
+        <rect x="420" y="350" width="200" height="50" rx="8" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4" font-weight="400"/><text x="520" y="380" font-weight="400">Chargers (OCPP)</text>
+        <rect x="700" y="350" width="200" height="50" rx="8" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4"/><text x="800" y="380" font-weight="400">Payment provider</text>
+      </g>
+      <path d="M295 142V220M655 142V180H800V220M340 251H420M620 251H700M520 282V350M800 282V350" stroke="#2c6b4f" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+      <text x="940" y="250" font-size="12" fill="#6c6f78">Charging's bottom edge in the</text><text x="940" y="266" font-size="12" fill="#6c6f78">gateway colour: part of it is Java.</text>
+    </svg>
+  </div></div>
+</div>
+
+<h2>2 · Opened: six decisions, what each covers, and your rules</h2>
+<div class="card" style="max-width:860px">
+  <div class="h"><span class="pill pr">Platform</span><b>ev-charging</b><span class="sp"></span><span class="b ghost">✎ Ask Kiro to change…</span><span class="b ghost">＋ Add a rule</span></div>
+  <div class="rules"><div class="lbl" style="font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);font-weight:700">Your rules · Kiro must follow these</div>
+    <div class="rule"><span class="pin">📌</span>Must run on our Azure subscription <span class="src">added by you</span></div>
+  </div>
+  <div class="trow"><span class="tier mob as"><i></i>Mobile</span><div><b>Flutter</b><div class="cov">Driver app · one codebase for iOS and Android</div></div><span class="pill as">assumed</span></div>
+  <div class="trow"><span class="tier web as"><i></i>Web</span><div><b>React · Vite</b><div class="cov">Ops dashboard</div></div><span class="pill as">assumed</span></div>
+  <div class="trow edit"><span class="tier svc"><i></i>Services</span><div><b><span class="del">TypeScript · Node 24</span> → Python 3.12 · FastAPI</b> <span class="pin">📌 yours</span><div class="cov">Stations, Charging, Billing · 15 blocks · “our team writes Python”</div></div><span class="pill pr">changed</span></div>
+  <div class="trow"><span class="tier gw"><i></i>Gateway</span><div><b>Java 21 · Spring Boot</b><div class="cov">OCPP gateway, inside Charging · OCPP libraries, a WebSocket per charger · <span class="src">from the prompt</span></div></div><span class="pill ok">approved</span></div>
+  <div class="trow"><span class="tier data as"><i></i>Data</span><div><b>PostgreSQL 16 · Kafka</b><div class="cov">every store; Kafka for the OCPP event log (R6)</div></div><span class="pill as">assumed</span></div>
+  <div class="trow edit"><span class="tier run"><i></i>Runs on</span><div><b><span class="del">Kubernetes</span> → Azure Container Apps</b><div class="cov">all services · follows your rule “must run on Azure” · <span class="src">changed by Kiro</span></div></div><span class="pill pr">changed</span></div>
+  <div class="ft"><span class="src">2 changes wait for approval · approved with the overview</span><span class="sp"></span><span class="b ap">Approve</span></div>
+</div>
+
+<h2>3 · Three ways to change it</h2>
+<div class="three">
+  <div class="panel"><div class="ph"><span class="pill pr">1</span>Change a tier yourself</div><div class="pb">
+    <div class="muted" style="margin-bottom:4px">Services · used by 15 blocks</div>
+    <div class="opt"><span>TypeScript · Node 24</span><span class="src">current</span></div>
+    <div class="opt on"><span><b>Python 3.12 · FastAPI</b></span><span class="src">✓</span></div>
+    <div class="opt"><span>Java 21 · Spring Boot</span><span class="src">as the gateway</span></div>
+    <div class="opt"><span>Go 1.23</span><span></span></div>
+    <div class="input">Or type your own…</div>
+    <div class="input">Why: our team writes Python</div>
+    <label class="rule"><input type="checkbox" checked> 📌 Keep this: Kiro may not change it</label>
+    <div class="impact">15 blocks will need their code again (Python, pytest). Approve, then Generate.</div>
+  </div></div>
+  <div class="panel"><div class="ph"><span class="pill pr">2</span>Ask Kiro, in your own words</div><div class="pb">
+    <div class="input" style="min-height:62px">We must run on our Azure subscription, and the ops team only knows Python. Keep the gateway in Java.</div>
+    <label class="rule"><input type="checkbox" checked> Save “run on Azure” as a rule</label>
+    <div class="muted" style="margin-top:6px">Sent to the “Kiro CLI · Doppel” terminal:</div>
+    <div class="cmd">Update the platform of ev-charging: We must run on our Azure subscription, and the ops team only knows Python. Keep the gateway in Java. Change only the tiers this affects, give a reason for each, and keep pinned choices.</div>
+    <div class="impact">Kiro answers with a changed platform in proposals.md; you see it here as a diff (right).</div>
+  </div></div>
+  <div class="panel"><div class="ph"><span class="pill pr">3</span>Review what changed</div><div class="pb">
+    <div class="diff"><span class="muted">Services</span><span><span class="del">TypeScript · Node</span> <span class="add">Python · FastAPI</span><div class="src">your request</div></span></div>
+    <div class="diff"><span class="muted">Runs on</span><span><span class="del">Kubernetes</span> <span class="add">Azure Container Apps</span><div class="src">your rule</div></span></div>
+    <div class="diff"><span class="muted">Tests</span><span><span class="del">Vitest</span> <span class="add">pytest</span><div class="src">Kiro: follows Services</div></span></div>
+    <div class="diff"><span class="muted">Gateway</span><span>Java 21 · Spring Boot <div class="src">unchanged, as you asked</div></span></div>
+    <div class="impact">Approving makes the 15 Services blocks stale; the Java gateway, the 7 stores and the two apps keep their code.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><span class="b">Reject</span><span class="b ap">Approve</span></div>
+  </div></div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>Six decisions for the whole system; the diagram shows them as colour, not text.</li><li>Each tier says which subsystems it covers, and why it was chosen.</li><li>Your own words and rules go to Kiro, and come back as a diff to approve.</li></ul></div>
+  <div class="box"><h3>How it stays small</h3><ul><li>Tiers, not blocks: a block follows its subsystem's tier.</li><li>An exception (one Java block inside Charging) is an edge in the tier colour on the subsystem, and a field in the block's inspector.</li><li>“Assumed” is a thin outline on the strip, not a word on the diagram.</li></ul></div>
+  <div class="box"><h3>What changes for generation</h3><ul><li>A block is generated in its tier's language, with that tier's test framework and folders.</li><li>Changing a tier makes every block in it stale; pinned tiers and your rules are written into the steering Kiro reads.</li></ul></div>
+</div>
+</div></body></html>

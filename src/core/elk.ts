@@ -15,7 +15,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ElkNode } from 'elkjs/lib/elk-api';
 import type { Model } from './model.ts';
 import { nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
-import { labelSize, relationships, LABEL_LINE, type FrameShape, type Geometry, type GeometryOptions, type LineShape, type Pill } from './geometry.ts';
+import { frameTitleBox, labelSize, relationships, LABEL_LINE, type FrameShape, type Geometry, type GeometryOptions, type LineShape, type Pill } from './geometry.ts';
 import { labelBox, labelTrouble, placeLabels } from './labels.ts';
 import { elementOfPill, portWidth, PORT_CLEAR, PORT_H, roleOf, withoutPorts } from './ports.ts';
 import { flatten, keepStems, toPath, type Point, type Rect } from './route.ts';
@@ -89,15 +89,28 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     : { top: Math.max(46, room(true)), left: 26, bottom: Math.max(26, room(false)), right: 26 };
   const grouped = new Set(inner.groups.flatMap((g) => g.members));
   const titled = '[top=40,left=22,bottom=22,right=22]';
+  // Spacing, at every level of the graph. ELK reads it from the node whose children it is
+  // placing, not from the root: set on the root alone, it never reached the blocks of a
+  // subsystem (all inside its context frame) or of a group, which were packed at ELK's defaults.
+  // Compact reserves no room for labels, so its gaps have to hold them: tighter than this, a
+  // label sat on the block below it or was cut short by a line.
+  const spacing = {
+    'elk.layered.spacing.nodeNodeBetweenLayers': s.compact ? '104' : '70',
+    'elk.spacing.nodeNode': s.compact ? '64' : '36',
+    'elk.spacing.edgeEdge': s.compact ? '44' : '14',
+    'elk.spacing.edgeNode': s.compact ? '34' : '20',
+    'elk.layered.spacing.edgeNodeBetweenLayers': '20',
+    'elk.spacing.edgeLabel': '4',
+  };
   const innerNodes: ElkNode[] = [
     ...inner.groups.filter((g) => g.members.length).map((g) => ({
-      id: `group:${g.id}`, layoutOptions: { 'elk.padding': titled },
+      id: `group:${g.id}`, layoutOptions: { ...spacing, 'elk.padding': titled },
       children: inner.elements.filter((e) => g.members.includes(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H)),
     })),
     ...inner.elements.filter((e) => !grouped.has(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H)),
   ];
   const children = ports.size
-    ? [{ id: '@context', layoutOptions: { 'elk.padding': `[top=${pad.top},left=${pad.left},bottom=${pad.bottom},right=${pad.right}]` }, children: innerNodes }, ...pillNodes]
+    ? [{ id: '@context', layoutOptions: { ...spacing, 'elk.padding': `[top=${pad.top},left=${pad.left},bottom=${pad.bottom},right=${pad.right}]` }, children: innerNodes }, ...pillNodes]
     : innerNodes;
 
   const graph: ElkNode = {
@@ -107,14 +120,7 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
       'elk.direction': s.dir,
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.edgeRouting': curved ? 'SPLINES' : 'ORTHOGONAL',
-      // Compact keeps no room for labels, so it spaces lines further apart instead: at 14 px
-      // between parallel lines even "synced co-payments" had nowhere to sit clear of one.
-      'elk.layered.spacing.nodeNodeBetweenLayers': s.compact ? '80' : '70',
-      'elk.spacing.nodeNode': s.compact ? '48' : '36',
-      'elk.spacing.edgeEdge': s.compact ? '40' : '14',
-      'elk.spacing.edgeNode': s.compact ? '30' : '20',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '20',
-      'elk.spacing.edgeLabel': '4',
+      ...spacing,
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
       'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
       'elk.layered.thoroughness': '30',
@@ -195,7 +201,7 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
   const labelled = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labels.length && l.from !== l.to);
   if (labelled.length) {
     const polylines = lines.map((l) => flatten(l.points, l.curve));
-    const blocks = [...boxes.values(), ...pills.map((p) => p.box)];
+    const blocks = [...boxes.values(), ...pills.map((p) => p.box), ...frames.filter((f) => f.title).map(frameTitleBox)];
     const boxFor = (l: LineShape, at: NonNullable<LineShape['labelAt']>) => labelBox(labelSize(l.labels).text, at, labelSize(l.labels).lines);
     const elkWay = labelled.filter(({ l }) => l.labelAt).map(({ l, i }) => ({ box: boxFor(l, l.labelAt!), line: i }));
     const spots = placeLabels(labelled.map(({ l, i }) => ({ key: l.key, ...labelSize(l.labels), points: polylines[i]!, line: i })), blocks, polylines);

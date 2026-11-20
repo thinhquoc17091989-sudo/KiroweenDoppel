@@ -9,6 +9,8 @@
  *   check_drift  — elements with no code, elements gone stale, orphaned trace rows
  *   list_trace   — requirement → element → code → test, so Kiro can answer "what
  *                  implements R8" by looking it up rather than guessing
+ *   check_diagrams — whether each diagram of the draft proposal is small enough to review
+ *   publish_proposal — the finished draft, checked, handed to the reviewer in one step
  *
  * Transport is stdio: Kiro spawns this process and speaks JSON-RPC over stdin/stdout.
  * Nothing may ever be written to stdout except protocol messages — a stray console.log
@@ -16,6 +18,7 @@
  *
  * Register in .kiro/settings/mcp.json; see that file for the exact block.
  */
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,12 +26,9 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { parse as parseArch } from '../dist-node/core/mermaid.js';
-import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
+import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
-import { LIMITS, needsSplit, reviewability } from '../dist-node/core/limits.js';
-import { defaultTarget, levelOfTarget } from '../dist-node/core/paths.js';
-import { splitProposals } from '../dist-node/core/proposals.js';
-import { contextIds, withoutPorts } from '../dist-node/core/ports.js';
+import { DRAFT_REL, checkDiagrams, publishDraft, readDraft } from './publish.mjs';
 
 // The project root. Kiro launches the server with cwd set to the workspace; DOPPEL_ROOT
 // overrides that for anyone running it from somewhere else.
@@ -47,7 +47,7 @@ const UPDATE_TRACE_CMD = (() => {
 })();
 
 function loadArchitecture() {
-  return approvedElements(readArchitectureFiles(join(ROOT, 'architecture')).flatMap((f) => parseArch(f.text).elements));
+  return codeElements(readArchitectureFiles(join(ROOT, 'architecture')).map((f) => ({ name: f.name, elements: parseArch(f.text).elements })));
 }
 
 function loadTrace() {
@@ -90,7 +90,7 @@ server.registerTool(
     const lines = [`Drift found across ${entries.length} element(s):`];
     if (noCode.length) {
       lines.push('', `${noCode.length} with no generated code:`);
-      for (const e of noCode) lines.push(`  - ${e.id} (${e.name}) — expected src/${e.id}.ts`);
+      for (const e of noCode) lines.push(`  - ${e.id} (${e.name}) — no code recorded for it yet`);
     }
     if (stale.length) {
       lines.push('', `${stale.length} stale (element changed after its code was generated):`);
@@ -146,55 +146,42 @@ server.registerTool(
   {
     title: 'Check that each diagram is small enough to review',
     description:
-      'Check every diagram you have proposed (proposals.md) and every approved one (architecture/) ' +
-      'against the size limits, and say which must be split. Call this after writing or changing ' +
-      'a proposal and BEFORE you tell the user it is ready: a diagram that is too big to follow ' +
-      'cannot be reviewed, so it has to be split into levels first.',
+      `Check every diagram of your draft proposal (${DRAFT_REL}, or the proposals file when there is no draft) ` +
+      'and every approved one (architecture/) against the size limits, and say which must be split. ' +
+      'Call this while you work on a draft: a diagram that is too big to follow cannot be reviewed, ' +
+      'so it has to be split into levels before you publish it.',
     inputSchema: {},
   },
   async () => {
-    const proposed = existsSync(join(ROOT, 'proposals.md'))
-      ? splitProposals(readFileSync(join(ROOT, 'proposals.md'), 'utf8')).map((d) => ({
-          where: 'proposed', target: defaultTarget(d.title).replace(/\.md$/, ''), model: parseArch(d.text),
-        }))
-      : [];
-    const approved = readArchitectureFiles(join(ROOT, 'architecture'))
-      .filter((f) => !/\.(state|seq|activity)\.md$/i.test(f.name))
-      .map((f) => ({ where: 'approved', target: f.name.replace(/\.md$/, ''), model: parseArch(f.text) }));
+    const draft = readDraft(ROOT);
+    const { lines } = checkDiagrams(ROOT, draft ?? undefined);
+    return text([draft !== null ? `Checking the draft, ${DRAFT_REL}:` : 'Checking the proposals file (no draft):', '', ...lines].join('\n'));
+  },
+);
 
-    // a proposal for a diagram that already exists replaces it in this listing, not duplicates it
-    const proposedTargets = new Set(proposed.map((d) => d.target));
-    const diagrams = [...proposed, ...approved.filter((d) => !proposedTargets.has(d.target))];
-    if (!diagrams.length) return text('No diagrams yet: nothing to check.');
-
-    const known = new Set(diagrams.map((d) => d.target));
-    const byTarget = new Map(diagrams.map((d) => [d.target, d]));
-    const lines = [];
-    let mustSplit = 0;
-    for (const d of diagrams.sort((a, b) => a.target.localeCompare(b.target))) {
-      // Blocks repeated from the level above are the subsystem's inputs and outputs, drawn as
-      // pills on its frame; they are not its parts, and the steering asks for them, so they do
-      // not count toward its size — the same count Doppel's canvas makes.
-      const up = d.target.includes('/') ? byTarget.get(d.target.slice(0, d.target.lastIndexOf('/'))) : undefined;
-      const own = up ? withoutPorts(d.model, contextIds(d.model, up.model)) : d.model;
-      const r = reviewability(own, levelOfTarget(d.target), known);
-      const bad = needsSplit(r);
-      if (bad) mustSplit++;
-      lines.push(
-        `${bad ? 'SPLIT' : '  ok '}  ${d.target} (level ${r.level}, ${d.where}): ${r.blocks} blocks, ` +
-        `${r.links} links, ${r.subsystems} subsystems, ${r.crossings} crossings`,
-      );
-      for (const i of r.issues) lines.push(`        ${i.verdict === 'split' ? 'must fix' : 'note'}: ${i.message}`);
-    }
-    lines.push('');
-    lines.push(
-      `Limits: ${LIMITS.blocks} blocks per diagram (${LIMITS.overviewBlocks} on an overview whose blocks open into ` +
-      `other diagrams), ${LIMITS.subsystems} framed subsystems, ${LIMITS.crossings} crossings, ${LIMITS.levels} levels at most.`,
-    );
-    lines.push(mustSplit
-      ? `${mustSplit} diagram(s) must be split before this is ready for review.`
-      : 'Every diagram is small enough to review.');
-    return text(lines.join('\n'));
+server.registerTool(
+  'publish_proposal',
+  {
+    title: 'Hand the finished proposal to the reviewer',
+    description:
+      `Publish your draft (${DRAFT_REL}) to the reviewer, once it is complete. It is checked like ` +
+      'check_diagrams; a draft with a diagram that must be split is refused, with the reasons. ' +
+      'Otherwise it replaces the proposals file in one step and Doppel shows it. Call this once, at ' +
+      'the end, never part-way: the reviewer sees exactly what you publish.',
+    inputSchema: {},
+  },
+  async () => {
+    const r = publishDraft(ROOT);
+    if (!r.ok) return text([r.error, ...(r.report ? ['', ...r.report] : [])].join('\n'));
+    // Doppel not running yet: start it, as the hooks do when a proposal is written by hand.
+    // DOPPEL_NO_OPEN=1 (tests) leaves that to whoever is driving.
+    if (process.env.DOPPEL_NO_OPEN !== '1') try {
+      spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'open-review.mjs')], {
+        cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env },
+      }).unref();
+    } catch { /* the proposal is published either way; the reviewer can open Doppel */ }
+    return text([`Published to ${r.file}. Doppel shows it to the reviewer now.`, '', ...r.report,
+      '', 'Tell the user the proposal is waiting for their review in Doppel, then stop.'].join('\n'));
   },
 );
 

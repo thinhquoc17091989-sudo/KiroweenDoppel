@@ -7,7 +7,7 @@
  * where it belongs in the tree, which is what keeps a large project's tree cheap to draw.
  */
 
-export type Dialect = 'static' | 'seq' | 'state' | 'activity';
+export type Dialect = 'static' | 'seq' | 'state' | 'activity' | 'platform';
 
 const DIALECT_SUFFIX = /^(.*)\.(seq|state|activity)$/i;
 
@@ -36,7 +36,7 @@ export function archPath(name: string): ArchPath {
   return {
     rel,
     feature,
-    dialect: m ? (m[2]!.toLowerCase() as Dialect) : 'static',
+    dialect: m ? (m[2]!.toLowerCase() as Dialect) : noExt.toLowerCase() === 'platform' ? 'platform' : 'static',
     label: m ? m[1]! : noExt,
   };
 }

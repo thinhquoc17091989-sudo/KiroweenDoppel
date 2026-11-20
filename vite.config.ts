@@ -11,5 +11,8 @@ export default defineConfig({
   plugins: [doppelDevApi(process.cwd()), recordPackages('third-party.json')],
   test: {
     include: ['test/**/*.test.ts'],
+    // Auto lays a diagram out up to 20 ways and measures each (1-2 s for a dense one), and
+    // tests run side by side: the 5 s default failed whole-diagram tests under load only.
+    testTimeout: 20_000,
   },
 });

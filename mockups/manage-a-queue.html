@@ -1,0 +1,102 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Manage A: work queue</title>
+<link rel="stylesheet" href="manage.css">
+<style>
+.queue{width:380px;border-left:1px solid var(--line);background:#fff;display:flex;flex-direction:column}
+.qtabs{display:flex;border-bottom:1px solid var(--line)}
+.qtabs div{flex:1;padding:11px 0;text-align:center;font-weight:600;color:var(--muted);font-size:13px}
+.qtabs div.on{color:var(--text);box-shadow:inset 0 -2px 0 var(--approve)}
+.qtabs div.on.g{box-shadow:inset 0 -2px 0 var(--gen)}
+.qbody{flex:1;overflow:auto;padding:4px 0}
+.grp{display:flex;align-items:center;gap:8px;padding:10px 14px 4px;font-weight:700;font-size:12.5px}
+.grp .path{font-weight:400;color:var(--faint);font-size:11.5px}
+.item{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:start;padding:7px 14px 7px 18px;border-bottom:1px solid #f2f1ec}
+.item .what{font-size:12px;color:var(--muted)}
+.item.cur{background:#faf8ff}
+.cb{width:15px;height:15px;border:1.5px solid #b8b6ae;border-radius:4px;margin-top:2px;display:grid;place-items:center;font-size:11px;color:#fff}
+.cb.on{background:var(--approve);border-color:var(--approve)}
+.cb.on.g{background:var(--gen);border-color:var(--gen)}
+.foot{border-top:1px solid var(--line);padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:#fcfcfa}
+.foot .b{justify-content:center}
+.note{font-size:11.5px;color:var(--muted)}
+.later{margin:8px 14px;padding:8px 10px;border-radius:8px;background:var(--wait-soft);font-size:12px;color:#55585f}
+</style></head><body><div class="page">
+<div class="nav"><a class="on" href="manage-a-queue.html">A · Work queue</a><a href="manage-b-pipeline.html">B · Pipeline board</a><a href="manage-c-preview.html">C · Status on blocks + preview</a></div>
+<h1>A · A work queue beside the diagram</h1>
+<p class="lede">One panel lists everything waiting on the reviewer, in two tabs: <b>Approve</b> (new and changed blocks, grouped by diagram) and <b>Generate</b> (approved blocks whose code is missing or out of date). Ticks choose what goes; the button says exactly how much. On the canvas each block carries a small badge in the same colour, so the list and the picture agree.</p>
+<div class="legend"><span class="st ap">Approve</span> new or changed, waiting for you <span class="st gn">Generate</span> approved, code missing or out of date <span class="st wt">After approval</span> will need code once approved <span class="st dn">✓ In code</span> approved and in step</div>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">TestKiro2 › clinic-system › <b>scheduling</b></span><span class="sp"></span>
+    <span class="b ghost">⟳</span><span class="b">☰ Work queue <span class="n">8</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span>
+    <span class="tab"><i class="dot dn"></i>clinic-system</span><span class="tab on"><i class="dot ap"></i>scheduling</span><span class="tab"><i class="dot gn"></i>clinical</span><span class="tab"><i class="dot ap"></i>todo-app</span></div>
+  <div class="body">
+    <div class="cv">
+      <svg viewBox="0 0 900 520" font-family="Inter,Segoe UI,sans-serif">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2c6b4f"/></marker></defs>
+        <rect x="70" y="52" width="760" height="420" rx="14" fill="#fbfaf6" stroke="#dcd8cc"/>
+        <text x="88" y="76" font-size="11" font-weight="700" fill="#8a8678" letter-spacing=".08em">SCHEDULING</text>
+        <rect x="340" y="40" width="150" height="24" rx="12" fill="#fff" stroke="#c9a46b"/><text x="415" y="56" font-size="11.5" text-anchor="middle" fill="#7b5a24">↗ Staff app</text>
+        <rect x="380" y="460" width="130" height="24" rx="12" fill="#fff" stroke="#9aa3b5"/><text x="445" y="476" font-size="11.5" text-anchor="middle" fill="#4a5262">↘ Clinical</text>
+        <path d="M415 64V100" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+        <path d="M415 170V236" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+        <path d="M370 306V340H225V376" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+        <path d="M460 306V340H625V376" stroke="#6d4bd8" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#ar)"/>
+        <path d="M430 306V460" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+        <!-- Booking screens: done -->
+        <rect x="325" y="100" width="180" height="70" rx="8" fill="#fffaf2" stroke="#c9a46b" stroke-width="1.8"/>
+        <text x="335" y="116" font-size="9.5" fill="#8a8678">«ui»</text><text x="415" y="138" font-size="13" font-weight="600" text-anchor="middle">Booking screens</text><text x="415" y="156" font-size="10.5" text-anchor="middle" fill="#6c6f78">Lets staff book a slot</text>
+        <rect x="447" y="108" width="50" height="16" rx="8" fill="#e5f4e4"/><text x="472" y="120" font-size="10" font-weight="700" text-anchor="middle" fill="#1f6f4a">✓ code</text>
+        <!-- Booking API: changed -->
+        <rect x="325" y="236" width="180" height="70" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="335" y="252" font-size="9.5" fill="#8a8678">«component»</text><text x="415" y="274" font-size="13" font-weight="600" text-anchor="middle">Booking API</text><text x="415" y="292" font-size="10.5" text-anchor="middle" fill="#6c6f78">Books and cancels slots</text>
+        <rect x="433" y="244" width="64" height="16" rx="8" fill="#efeaff"/><text x="465" y="256" font-size="10" font-weight="700" text-anchor="middle" fill="#6d4bd8">Approve</text>
+        <!-- Slot store: generate -->
+        <rect x="135" y="376" width="180" height="70" rx="8" fill="#f4f8fd" stroke="#1d6fb8" stroke-width="1.8"/>
+        <text x="145" y="392" font-size="9.5" fill="#8a8678">«store»</text><text x="225" y="414" font-size="13" font-weight="600" text-anchor="middle">Slot store</text><text x="225" y="432" font-size="10.5" text-anchor="middle" fill="#6c6f78">Holds slots and bookings</text>
+        <rect x="241" y="384" width="66" height="16" rx="8" fill="#e6f0fb"/><text x="274" y="396" font-size="10" font-weight="700" text-anchor="middle" fill="#1d6fb8">Generate</text>
+        <!-- Reminder sender: new -->
+        <rect x="535" y="376" width="180" height="70" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="545" y="392" font-size="9.5" fill="#8a8678">«component»</text><text x="625" y="414" font-size="13" font-weight="600" text-anchor="middle">Reminder sender</text><text x="625" y="432" font-size="10.5" text-anchor="middle" fill="#6c6f78">Texts patients a day ahead</text>
+        <rect x="643" y="384" width="64" height="16" rx="8" fill="#efeaff"/><text x="675" y="396" font-size="10" font-weight="700" text-anchor="middle" fill="#6d4bd8">Approve</text>
+      </svg>
+    </div>
+    <div class="queue">
+      <div class="qtabs"><div class="on">Approve · 5</div><div class="g">Generate · 3</div></div>
+      <div class="qbody">
+        <div class="grp"><span class="cb on">✓</span>scheduling <span class="path">→ architecture/clinic-system/scheduling.md</span></div>
+        <div class="item cur"><span class="cb on">✓</span><div><b>Booking API</b> <span class="st ap">changed</span><div class="what">now also serves <span class="req">R13</span> (reschedule)</div></div><span class="req">R1</span></div>
+        <div class="item"><span class="cb on">✓</span><div><b>Reminder sender</b> <span class="st ap">new</span><div class="what">+ link from Booking API · <span class="req">R3</span></div></div></div>
+        <div class="grp"><span class="cb"></span>todo-app <span class="path">→ architecture/todo-app.md · new diagram</span></div>
+        <div class="item"><span class="cb"></span><div><b>Todo page</b> <span class="st ap">new</span></div></div>
+        <div class="item"><span class="cb"></span><div><b>Todo API</b> <span class="st ap">new</span></div></div>
+        <div class="item"><span class="cb"></span><div><b>Todo store</b> <span class="st ap">new</span></div></div>
+        <div class="later">After approval, <b>Booking API</b> and <b>Reminder sender</b> join the Generate tab: their code is missing or out of date.</div>
+      </div>
+      <div class="foot">
+        <span class="b ap">Approve 2 changes in scheduling</span>
+        <span class="note">Writes architecture/clinic-system/scheduling.md. Nothing is generated until you choose to.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>The same panel on its Generate tab</h2>
+<div class="win" style="max-width:420px">
+  <div class="qtabs" style="display:flex;border-bottom:1px solid var(--line)"><div style="flex:1;padding:11px 0;text-align:center;color:var(--muted);font-weight:600">Approve · 5</div><div style="flex:1;padding:11px 0;text-align:center;font-weight:600;box-shadow:inset 0 -2px 0 var(--gen)">Generate · 3</div></div>
+  <div style="padding:4px 0">
+    <div class="grp"><span class="cb on g">✓</span>scheduling</div>
+    <div class="item"><span class="cb on g">✓</span><div><b>Slot store</b> <span class="st gn">no code yet</span><div class="what mono">src/slot-store.ts · test/slot-store.test.ts</div></div><span><span class="req">R2</span><span class="req">R6</span></span></div>
+    <div class="grp"><span class="cb on g">✓</span>clinical</div>
+    <div class="item"><span class="cb on g">✓</span><div><b>Lab result inbox</b> <span class="st gn">no code yet</span><div class="what mono">src/lab-result-inbox.ts</div></div><span class="req">R11</span></div>
+    <div class="item"><span class="cb on g">✓</span><div><b>Visit notes</b> <span class="st gn">code out of date</span><div class="what">its requirements changed after the code was written</div></div><span class="req">R5</span></div>
+  </div>
+  <div class="foot"><span class="b gn">▶ Send 3 blocks to Kiro CLI</span><span class="note">Opens the “Kiro CLI · Doppel” terminal in Kiro and asks Kiro to write their code, marked with @doppel regions. You watch it there and approve each write.</span></div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>One place answers “what is waiting on me?”, with counts on the button.</li><li>Grouped by diagram, which is what Approve writes.</li><li>Ticks let you approve one diagram and leave another for later.</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>A third panel beside the inspector drawer; it has to share the right side.</li><li>Approve and Generate are two tabs, so “what happens next” is one click away, not on screen.</li></ul></div>
+  <div class="box"><h3>Changes to today</h3><ul><li>Header Approve and Generate become one “Work queue (8)” button.</li><li>Badges on blocks: Approve, Generate, ✓ code.</li><li>Tabs get a coloured dot: purple waits for approval, blue for code, green done.</li></ul></div>
+</div>
+</div></body></html>

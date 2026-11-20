@@ -155,10 +155,20 @@ function fitWindow(mode, log) {
  * the review does not then sit over everything for good. A minimized window is restored first.
  *
  * Same exact-title rule as the resize: a person's other browser windows are never touched.
+ *
+ * With a `target`, the IDE's own window instead, after Doppel hands Kiro a request: one whose
+ * title ends with `suffix` (" - Kiro") and names the workspace, owned by one of `processes`.
  */
-function buildRaiseScript() {
+function buildRaiseScript(target) {
+  const q = (s) => String(s).replace(/'/g, "''");
+  const title = target ? '' : TITLE;
+  const suffix = target ? target.suffix || '' : '';
+  const contains = target ? target.contains || '' : '';
+  const processes = target && target.processes && target.processes.length ? target.processes : ['msedge', 'chrome'];
   return `
-$title = '${TITLE}'
+$title = '${q(title)}'
+$suffix = '${q(suffix)}'
+$contains = '${q(contains)}'
 Add-Type @"
 using System;
 using System.Text;
@@ -175,12 +185,14 @@ public class DoppelRaise {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-  public static List<IntPtr> Find(string title, uint[] pids) {
+  public static List<IntPtr> Find(string title, string suffix, string contains, uint[] pids) {
     var found = new List<IntPtr>();
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
-      var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
-      if (sb.ToString() != title) return true;
+      var sb = new StringBuilder(512); GetWindowText(h, sb, 512);
+      var t = sb.ToString();
+      bool match = title.Length > 0 ? t == title : t.EndsWith(suffix) && t.Contains(contains);
+      if (!match) return true;
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (Array.IndexOf(pids, pid) >= 0) found.Add(h);
       return true;
@@ -189,8 +201,8 @@ public class DoppelRaise {
   }
 }
 "@
-$pids = [uint32[]]@(Get-Process msedge, chrome -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-foreach ($h in [DoppelRaise]::Find($title, $pids)) {
+$pids = [uint32[]]@(Get-Process ${processes.map((p) => `'${q(p)}'`).join(', ')} -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+foreach ($h in [DoppelRaise]::Find($title, $suffix, $contains, $pids)) {
   # SW_RESTORE, only when minimized: restoring a maximized window would un-maximize it.
   if ([DoppelRaise]::IsIconic($h)) { [void][DoppelRaise]::ShowWindow($h, 9) }
   # HWND_TOPMOST then HWND_NOTOPMOST, with SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW.
@@ -204,11 +216,11 @@ foreach ($h in [DoppelRaise]::Find($title, $pids)) {
 `;
 }
 
-/** Brings an open review window to the front. Fire and forget, like the resize. */
-function raiseWindow(log) {
+/** Brings an open review window (or, with a `target`, the IDE's) to the front. Fire and forget, like the resize. */
+function raiseWindow(log, target) {
   if (process.platform !== 'win32') return false;
   try {
-    const encoded = Buffer.from(buildRaiseScript(), 'utf16le').toString('base64');
+    const encoded = Buffer.from(buildRaiseScript(target), 'utf16le').toString('base64');
     spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
       stdio: 'ignore', windowsHide: true,
     }).unref();

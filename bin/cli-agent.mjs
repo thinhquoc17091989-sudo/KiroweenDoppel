@@ -32,6 +32,8 @@ export function doppelHooks(packageDir) {
     userPromptSubmit: [{ command: `${hook} prompt` }],
     // Runs after every tool and acts only on a proposal or a spec design being written.
     postToolUse: [{ matcher: '*', command: `${hook} after-tool` }],
+    // Kiro's turn is over: a draft it never published is pointed out to the reviewer.
+    stop: [{ command: `${hook} stop` }],
   };
 }
 

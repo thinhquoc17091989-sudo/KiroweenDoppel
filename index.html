@@ -18,6 +18,11 @@
       <span class="srcTag" title="Which project this page is reading. A bundled sample is never silently passed off as your project.">project <b id="source">…</b></span>
       <i>/</i><b id="crumbFile">—</b>
       <span id="reviewChip" class="chip" hidden></span>
+      <span id="versionNav" hidden title="Every version of this proposal Kiro published">
+        <button id="btnVerPrev" type="button" title="Earlier version">◀</button><span id="verLabel"></span><button id="btnVerNext" type="button" title="Later version">▶</button>
+        <button id="btnVerUse" type="button" hidden title="Make this version the proposal again">Use this version</button>
+      </span>
+      <span id="draftNote" class="chip" hidden title="Kiro is writing a proposal. It shows here once, when Kiro publishes it.">Kiro is drafting…</span>
     </div>
     <div class="spacer"></div>
     <!-- Two ways to look at the same file: Doppel's own layout, or Mermaid's, which is exactly
@@ -59,8 +64,8 @@
     <button id="btnPanels" type="button" class="switch on" role="switch" aria-checked="true" title="Show or hide the side panels. Hidden, the diagram gets the whole window, and selecting a block still opens the inspector over it."><span class="track"></span>Panels</button>
     <span class="divider"></span>
     <button id="btnReset" class="ghost icon" title="Reload from the project">⟳</button>
-    <button id="btnGenerate" class="ghost" title="Ask Kiro to write code and tests for every approved element that needs them. Kiro's own file hooks cannot see files this tool writes, so this is how generation is triggered.">Generate code</button>
-    <button id="btnApprove" class="primary" title="Approves everything still pending and writes it into architecture/*.md. Edit the diagram first to change what gets approved.">Approve <span class="n" id="approveCount" hidden></span></button>
+    <button id="btnApprove" class="workBtn approve"><span id="approveLabel">Approve</span> <span class="n" id="approveCount" hidden></span></button>
+    <button id="btnGenerate" class="workBtn generate">▶ Generate <span class="n" id="generateCount" hidden></span></button>
   </header>
 
   <div id="proposalBanner" hidden>
@@ -68,6 +73,14 @@
     <span id="proposalText">Kiro proposed a change</span>
     <button id="btnLoadProposal" class="primary">Review it</button>
     <button id="btnDismissBanner" class="ghost">Later</button>
+  </div>
+
+  <div id="draftBanner" hidden>
+    <span class="dot"></span>
+    <span id="draftText">Kiro stopped with a draft proposal it did not publish.</span>
+    <button id="btnShowDraft" class="primary">Show it</button>
+    <button id="btnDraftForce" hidden>Show it anyway</button>
+    <button id="btnDraftLater" class="ghost">Later</button>
   </div>
 
   <div id="runBanner" hidden>
@@ -220,6 +233,10 @@
   </main>
   <!-- How diagrams look. Built by drawAppearancePanel in main.ts. -->
   <div id="appearancePanel" hidden></div>
+  <!-- What Approve or Generate will do, before it does it. Built by drawWorkSheet in main.ts. -->
+  <div id="workSheet" hidden></div>
+  <!-- The decision for a box on the Platform tab. Built by drawPlatformPanel in main.ts. -->
+  <div id="platformPanel" hidden></div>
   <div id="toast"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

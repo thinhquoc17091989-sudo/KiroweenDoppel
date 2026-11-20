@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Platform A: stack card</title>
+<link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="platform.css">
+<style>
+.stack{position:absolute;left:16px;top:14px;width:400px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px -12px #0004;font-size:12.5px;overflow:hidden}
+.stack .h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.stack .h b{font-size:14px}
+.stack .row{display:grid;grid-template-columns:96px 1fr;gap:4px 10px;padding:7px 14px;border-bottom:1px solid #f2f1ec}
+.stack .row .k{color:var(--muted);font-size:11.5px;padding-top:2px}
+.stack .ft{display:flex;gap:8px;align-items:center;padding:10px 14px;background:#fcfcfa}
+.stack .note{padding:8px 14px;background:#fff8ec;color:#7a5200;font-size:11.5px;border-bottom:1px solid #f4e6c8}
+</style></head><body><div class="page">
+<div class="nav"><a class="on" href="platform-a-card.html">A · Stack card on the overview</a><a href="platform-b-blocks.html">B · Technology on every block</a><a href="platform-c-tab.html">C · Platform as its own diagram</a></div>
+<h1>A · A stack card on the overview</h1>
+<p class="lede">The overview carries one card: the project's platform, layer by layer, each choice with its reason and where it came from (the prompt, the repository, or Kiro's assumption). It is part of the overview diagram, so it is reviewed, changed and approved with it, and shows up in Compare when it changes. Blocks carry a tag only where they differ from the default, so most of the diagram stays as it is.</p>
+<div class="legend"><span class="pill as">assumption</span> Kiro chose it: nothing in the prompt or the repository said <span class="pill pr">proposed</span> follows from the prompt <span class="pill ok">approved</span></div>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">ev-charging › <b>overview</b></span><span class="sp"></span><span class="b ghost">⟳</span><span class="b ap">Approve <span class="n">1</span></span><span class="b gn">▶ Generate <span class="n">0</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab on"><i class="dot ap"></i>ev-charging</span><span class="tab">stations</span><span class="tab">charging</span><span class="tab">billing</span></div>
+  <div class="body"><div class="cv" style="min-height:700px">
+    <div class="stack">
+      <div class="h"><span class="pill pr">Platform</span><b>How it will be built</b><span class="sp"></span><span class="src">7 choices</span></div>
+      <div class="note">No stack found in the repository and none in the prompt, so most of this is Kiro's proposal. Change any line before approving.</div>
+      <div class="row"><span class="k">Services</span><div><span class="tech t-ts">TypeScript · Node 24</span> <span class="pill as">assumption</span><div class="why">One language for every backend service; fastest to staff.</div></div></div>
+      <div class="row"><span class="k">OCPP gateway</span><div><span class="tech t-java">Java 21 · Spring Boot</span> <span class="pill pr">proposed</span><div class="why">Mature OCPP 1.6/2.0.1 libraries; long-lived WebSocket per charger. <span class="src">prompt: “chargers speak OCPP”</span></div></div></div>
+      <div class="row"><span class="k">Driver app</span><div><span class="tech t-flutter">Flutter</span> <span class="pill as">assumption</span><div class="why">One codebase for iOS and Android; push and maps plugins.</div></div></div>
+      <div class="row"><span class="k">Ops dashboard</span><div><span class="tech t-react">React · Vite</span> <span class="pill as">assumption</span><div class="why">Internal web tool; same language as the services.</div></div></div>
+      <div class="row"><span class="k">Database</span><div><span class="tech t-pg">PostgreSQL 16</span> <span class="pill as">assumption</span><div class="why">Sessions, ledger, tariffs and invoices need transactions.</div></div></div>
+      <div class="row"><span class="k">Event log</span><div><span class="tech t-kafka">Kafka</span> <span class="pill pr">proposed</span><div class="why">Durable, ordered per charger, replayable after a disconnect. <span class="src">R6</span></div></div></div>
+      <div class="row"><span class="k">Tests</span><div><span class="tech t-ts">Vitest</span> <span class="tech t-java">JUnit 5</span> <span class="tech t-flutter">flutter_test</span></div></div>
+      <div class="ft"><span class="b">Edit</span><span class="src">Approved with the overview · written into architecture/ev-charging.md</span></div>
+    </div>
+    <svg viewBox="0 0 1000 600" font-family="Inter,Segoe UI,sans-serif" style="left:420px;width:calc(100% - 420px)">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2c6b4f"/></marker></defs>
+      <g font-size="12.5">
+        <rect x="80" y="40" width="170" height="64" rx="8" fill="#fffaf2" stroke="#c9a46b" stroke-width="1.6"/><text x="165" y="70" text-anchor="middle" font-weight="600">Driver app</text>
+        <rect x="96" y="83" width="58" height="16" rx="5" fill="#e3f4f8"/><text x="125" y="95" font-size="10" font-weight="700" text-anchor="middle" fill="#0f6f86">Flutter</text>
+        <rect x="420" y="40" width="170" height="64" rx="8" fill="#fffaf2" stroke="#c9a46b" stroke-width="1.6"/><text x="505" y="70" text-anchor="middle" font-weight="600">Ops dashboard</text>
+        <rect x="436" y="83" width="58" height="16" rx="5" fill="#e9f7fb"/><text x="465" y="95" font-size="10" font-weight="700" text-anchor="middle" fill="#127a96">React</text>
+        <rect x="60" y="230" width="190" height="64" rx="8" fill="#fff" stroke="#2c6b4f" stroke-width="1.6"/><text x="155" y="266" text-anchor="middle" font-weight="600">Stations</text>
+        <rect x="320" y="230" width="190" height="64" rx="8" fill="#fff" stroke="#2c6b4f" stroke-width="1.6"/><text x="415" y="262" text-anchor="middle" font-weight="600">Charging</text>
+        <rect x="336" y="273" width="104" height="16" rx="5" fill="#fbeee4"/><text x="388" y="285" font-size="10" font-weight="700" text-anchor="middle" fill="#a5531a">gateway: Java</text>
+        <rect x="580" y="230" width="190" height="64" rx="8" fill="#fff" stroke="#2c6b4f" stroke-width="1.6"/><text x="675" y="266" text-anchor="middle" font-weight="600">Billing</text>
+        <rect x="300" y="420" width="190" height="56" rx="8" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4"/><text x="395" y="453" text-anchor="middle">Chargers (OCPP)</text>
+        <rect x="560" y="420" width="190" height="56" rx="8" fill="#fff" stroke="#8a8d96" stroke-dasharray="5 4"/><text x="655" y="453" text-anchor="middle">Payment provider</text>
+      </g>
+      <path d="M165 104V230M505 104V170H675V230M250 262H320M510 262H580M415 294V420M675 294V420" stroke="#2c6b4f" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+      <text x="610" y="560" font-size="12" fill="#6c6f78">Blocks show a tag only where they differ from the card's default.</text>
+    </svg>
+  </div></div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>The whole stack is on one card, next to the design it builds.</li><li>Every choice says why, and whether Kiro assumed it.</li><li>Approving the overview approves the stack: one step, no new concept.</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>The card covers part of the overview canvas while open (it folds to one line).</li><li>Exceptions per block live as tags, so a block's full stack is only in the inspector.</li></ul></div>
+  <div class="box"><h3>What changes for generation</h3><ul><li>The Generate preview shows each block's language and real file paths (e.g. <span class="mono">gateway/src/main/java/…</span>).</li><li>Changing the card's choice for a layer marks every block on it stale.</li></ul></div>
+</div>
+</div></body></html>

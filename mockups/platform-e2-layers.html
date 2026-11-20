@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Platform E2: layered stack</title>
+<link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="platform.css">
+<style>
+.stackgrid{display:grid;grid-template-columns:150px repeat(3,1fr);gap:0;margin:18px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.colh{padding:10px 12px;font-weight:700;font-size:13px;border-bottom:1px solid var(--line);background:#fcfcfa;text-align:center}
+.colh small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.layer{padding:12px;border-bottom:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;display:flex;flex-direction:column;justify-content:center}
+.cell{padding:10px;border-bottom:1px solid var(--line);border-left:1px solid #f0eee8;display:flex;align-items:center;justify-content:center}
+.span3{grid-column:span 3}
+.tile{border-radius:10px;padding:8px 12px;font-size:12.5px;font-weight:600;text-align:center;min-width:140px;position:relative}
+.tile small{display:block;font-weight:400;font-size:11px;opacity:.8}
+.tile.as{box-shadow:0 0 0 2px #e7b56a}
+.tile.chg{box-shadow:0 0 0 2px #6d4bd8;outline:2px dashed #6d4bd8;outline-offset:3px}
+.tile.sel{box-shadow:0 0 0 3px #f26a1b}
+.none{color:#c4c2bb;font-size:11.5px}
+.l-cli{background:#f4fafb;color:#0f6f86}.l-gw{background:#fdf7f2;color:#a5531a}.l-svc{background:#f5f8fd;color:#2a5ea8}.l-data{background:#f5f6fa;color:#334f8a}.l-run{background:#f6f5f1;color:#5b5e66}
+</style></head><body><div class="page">
+<div class="nav"><a href="platform-d-new-vs-existing.html">D · New or existing</a><a href="platform-e1-deploy.html">E1 · Deployment view</a><a class="on" href="platform-e2-layers.html">E2 · Layered stack</a><a href="platform-e3-lens.html">E3 · Platform lens on the overview</a></div>
+<h1>E2 · The Platform tab as a layered stack</h1>
+<p class="lede">Layers run top to bottom, from what people touch to what it all runs on; the subsystems run left to right. Each tile is one decision, placed where it applies: a tile across all columns is shared by every subsystem, a tile in one column belongs to that subsystem alone, and an empty cell means that subsystem does not use the layer. Click a tile to change it.</p>
+<div class="legend"><span class="pill as">amber ring</span> assumed by Kiro <span class="pill pr">purple dashes</span> changed <span class="pill ok">no ring</span> from the prompt or approved</div>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">ev-charging › <b>platform</b></span><span class="sp"></span><span class="b ap">Approve <span class="n">1 here · 4 in all</span></span><span class="b gn" style="opacity:.45">▶ Generate <span class="n">25</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab on plat">⚙ Platform <span class="cnt">to decide</span></span><span class="tab"><i class="dot ap"></i>ev-charging</span><span class="tab">stations</span><span class="tab">charging</span><span class="tab">billing</span></div>
+  <div style="background:var(--paper);padding:2px 0 6px">
+    <div class="stackgrid">
+      <div class="colh" style="text-align:left">Layer</div>
+      <div class="colh">Stations<small>find, reserve, health</small></div>
+      <div class="colh">Charging<small>sessions, OCPP, idle fee</small></div>
+      <div class="colh">Billing<small>prices, payment, invoices</small></div>
+
+      <div class="layer l-cli">Clients</div>
+      <div class="cell span3" style="gap:14px">
+        <div class="tile as" style="background:#e3f4f8;color:#0f6f86">Driver app · Flutter<small>iOS and Android · uses all three</small></div>
+        <div class="tile as" style="background:#e9f7fb;color:#127a96">Ops dashboard · React<small>uses Stations and Billing</small></div>
+      </div>
+
+      <div class="layer l-gw">Edge</div>
+      <div class="cell"><span class="none">—</span></div>
+      <div class="cell"><div class="tile" style="background:#fbeee4;color:#a5531a">Java 21 · Spring<small>OCPP gateway · WebSocket</small></div></div>
+      <div class="cell"><span class="none">—</span></div>
+
+      <div class="layer l-svc">Services</div>
+      <div class="cell span3"><div class="tile as sel" style="background:#e8f0fb;color:#2a5ea8;min-width:60%">TypeScript · Node 24<small>15 blocks across all three · one container per service</small></div></div>
+
+      <div class="layer l-data">Data</div>
+      <div class="cell span3" style="gap:14px">
+        <div class="tile as" style="background:#e9edf6;color:#334f8a;min-width:50%">PostgreSQL 16<small>7 stores · a schema per subsystem</small></div>
+      </div>
+
+      <div class="layer l-data">Messaging</div>
+      <div class="cell"><span class="none">—</span></div>
+      <div class="cell"><div class="tile chg" style="background:#eeeeee;color:#3b3d44">Kafka<small>OCPP event log · was PostgreSQL</small></div></div>
+      <div class="cell"><span class="none">—</span></div>
+
+      <div class="layer l-run">Runs on</div>
+      <div class="cell span3"><div class="tile as" style="background:#f0efea;color:#5b5e66;min-width:60%">Containers on Kubernetes<small>every service</small></div></div>
+    </div>
+    <div style="display:flex;gap:8px;margin:0 18px 12px;align-items:center"><span class="b">💬 Ask Kiro…</span><span class="b">＋ Add a rule</span><span class="sp"></span><span class="src">Services selected: change it in the panel that opens, as in E1</span></div>
+  </div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>One glance answers “what does each subsystem use, at each layer?”.</li><li>Shared choices span the row, exceptions sit in one column: the Java gateway inside Charging is obvious.</li><li>Empty cells say “not used here” rather than hiding it.</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>No lines: it does not show how the parts talk (protocols).</li><li>With many subsystems the columns get narrow; past six it would scroll.</li></ul></div>
+  <div class="box"><h3>Fits new and existing</h3><ul><li>New app: every tile is up for decision.</li><li>Existing project: detected tiles are grey with the file they came from; a feature that adds a layer or a column shows just that tile as new.</li></ul></div>
+</div>
+</div></body></html>

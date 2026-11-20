@@ -1,0 +1,55 @@
+/* Shared look for the "manage Approve and Generate" mockups (manage-a/b/c.html). */
+:root{--bg:#f6f6f3;--panel:#fff;--line:#e6e4dd;--text:#1b1c20;--muted:#6c6f78;--faint:#a0a2a8;--accent:#f26a1b;--accent-soft:#fff1e8;
+  --paper:#f5f3ec;--grid:#e6e2d6;
+  --approve:#6d4bd8;--approve-soft:#efeaff;   /* waiting for a person: new or changed */
+  --gen:#1d6fb8;--gen-soft:#e6f0fb;           /* approved, code to write or rewrite */
+  --done:#1f6f4a;--done-soft:#e5f4e4;         /* approved and its code is in step */
+  --wait:#8a8d96;--wait-soft:#efeee9}         /* generate later, after it is approved */
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:13.5px;line-height:1.55}
+.page{max-width:1320px;margin:0 auto;padding:22px 18px 60px}
+h1{font-size:20px;margin:0 0 6px}
+.lede{color:#4d5058;max-width:1050px;margin:0 0 14px}
+h2{font-size:15px;margin:24px 0 8px}
+.nav{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+.nav a{padding:5px 13px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);text-decoration:none;font-size:12.5px}
+.nav a.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+
+/* the mocked window */
+.win{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.10)}
+.hb{height:56px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#fff;border-bottom:1px solid var(--line);white-space:nowrap}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#ff8a3d,#f25c12);color:#fff;display:grid;place-items:center;font-weight:800}
+.crumb{color:var(--muted)}.crumb b{color:var(--text)}
+.sp{flex:1}
+.b{border:1px solid var(--line);border-radius:8px;padding:6px 12px;background:#fff;font-weight:600;font-size:13px;color:var(--text);display:inline-flex;align-items:center;gap:6px;cursor:default}
+.b.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.b.ap{background:var(--approve);border-color:var(--approve);color:#fff}
+.b.gn{background:var(--gen);border-color:var(--gen);color:#fff}
+.b.ghost{border-color:transparent;background:none;color:#44474f}
+.b .n{background:#ffffff33;border-radius:999px;padding:0 7px;font-size:11.5px}
+.b:not(.ap):not(.gn):not(.pri) .n{background:#f0efea;color:var(--muted)}
+.tb{height:40px;display:flex;align-items:flex-end;gap:4px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+.tab{padding:7px 13px;font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.tab.on{background:#fff;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;color:var(--text);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dot.ap{background:var(--approve)}.dot.gn{background:var(--gen)}.dot.dn{background:var(--done)}.dot.wt{background:var(--wait)}
+.body{display:flex;min-height:520px}
+.cv{position:relative;flex:1;background:var(--paper);background-image:radial-gradient(#d9d5c8 1px,transparent 1px);background-size:18px 18px;min-height:520px}
+.cv svg{position:absolute;inset:0;width:100%;height:100%}
+
+/* status words */
+.st{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap}
+.st.ap{background:var(--approve-soft);color:var(--approve)}
+.st.gn{background:var(--gen-soft);color:var(--gen)}
+.st.dn{background:var(--done-soft);color:var(--done)}
+.st.wt{background:var(--wait-soft);color:var(--wait)}
+.req{display:inline-block;font:600 10.5px ui-monospace,Consolas,monospace;background:#e8f0fb;color:#2a6fb8;border-radius:5px;padding:0 5px;margin-right:3px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.muted{color:var(--muted)}
+
+/* notes under each option */
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.box h3{margin:0 0 6px;font-size:13.5px}.box ul{margin:0;padding-left:18px}.box li{margin:3px 0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 12px;font-size:12.5px;color:#4d5058}
+@media(max-width:1000px){.cols{grid-template-columns:1fr}.body{flex-direction:column}}

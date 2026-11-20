@@ -102,26 +102,33 @@ export function parseRequirementStatements(markdown: string): Requirement[] {
     if (!found.has(id)) found.set(id, clean(m[2] ?? ''));
   }
 
+  // A table led by the id. Doppel writes `| Requirement | Statement |`; Kiro writes
+  // `| Id | Requirement |` as often as not, and reading only Doppel's own header dropped every
+  // statement of two evaluated apps on approval. So the first column is the id under any of
+  // the usual names, and the text is the next column named like text. The element table also
+  // has a Requirements column, but it is led by Element, never by an id.
   const lines = markdown.split(/\r?\n/);
+  const isId = (c: string) => /^(requirements?|req|reqs|ids?|req\.? ?id|requirement ?id|ref|#|no\.?|key)$/.test(c);
+  const isText = (c: string) => /^(statements?|text|descriptions?|details?|requirements?|summary|what)$/.test(c);
   for (let i = 0; i < lines.length; i++) {
     const header = lines[i]!;
-    if (!header.trim().startsWith('|')) continue;
-    const cols = header.split('|').map((c) => c.trim().toLowerCase());
-    const iId = cols.findIndex((c) => /^requirements?$/.test(c));
-    // The element table also has a Requirements COLUMN; only a table led by it is this one.
-    if (iId < 0 || iId > 1 || !(lines[i + 1] ?? '').includes('---')) continue;
-    const iText = cols.findIndex((c) => /^(statement|text|description|detail)s?$/.test(c));
+    if (!header.trim().startsWith('|') || !/^\s*\|[\s:|-]+\|?\s*$/.test(lines[i + 1] ?? '')) continue;
+    const cols = header.split('|').map((c) => c.trim().toLowerCase().replace(/[*_`]/g, ''));
+    if (!isId(cols[1] ?? '')) continue;
+    const iText = cols.findIndex((c, k) => k > 1 && isText(c));
     if (iText < 0) continue;
 
+    let rows = 0;
     for (let j = i + 2; j < lines.length; j++) {
       const line = lines[j]!;
       if (!line.trim().startsWith('|')) break;
-      const cells = line.split('|').map((c) => c.trim().replace(/`/g, ''));
-      const id = clean(cells[iId] ?? '').toUpperCase();
+      const cells = line.split('|').map((c) => c.trim().replace(/[`*]/g, ''));
+      const id = clean(cells[1] ?? '').toUpperCase();
       if (!/^R-?\d+(\.\d+)*$/.test(id)) continue;
       found.set(id.replace('-', ''), clean(cells[iText] ?? ''));
+      rows++;
     }
-    break;
+    if (rows) break;
   }
 
   return [...found]

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import type { Element } from '../src/core/model';
 import {
-  computeStatus, emptyTrace, hashElement, orphanRows, parseTrace, pathsFor,
+  codeElements, computeStatus, emptyTrace, hashElement, orphanRows, parseTrace, pathsFor,
   isApprovedArchitectureFile, printTrace, removeRow, upsertRow, type TraceFile, type TraceRow,
 } from '../src/core/trace';
 
@@ -169,5 +169,36 @@ describe('isApprovedArchitectureFile', () => {
   it('rejects files that are not architecture markdown', () => {
     expect(isApprovedArchitectureFile('layout.json')).toBe(false);
     expect(isApprovedArchitectureFile('README.md')).toBe(false);
+  });
+});
+
+describe('codeElements: what drift counts', () => {
+  // The shape of the equipment-rental evaluation: a screen on the overview, repeated as
+  // context in a subsystem with only that subsystem's requirements.
+  const overview = { name: 'rental.md', elements: [
+    el({ id: 'customer-portal', name: 'Customer portal', kind: 'ui', req: ['R1', 'R2', 'R3'] }),
+    el({ id: 'rentals', name: 'Rentals', detail: 'rental/rentals', req: ['R2'] }),
+    el({ id: 'payment-provider', name: 'Payment provider', kind: 'external', req: ['R3'] }),
+  ] };
+  const rentals = { name: 'rental/rentals.md', elements: [
+    el({ id: 'customer-portal', name: 'Customer portal', kind: 'ui', req: ['R2'] }),
+    el({ id: 'booking-service', name: 'Booking service', req: ['R2'] }),
+    el({ id: 'payment-provider', name: 'Payment provider', kind: 'external', req: ['R3'] }),
+  ] };
+
+  it('leaves out subsystems and external systems, and counts each block once', () => {
+    expect(codeElements([rentals, overview]).map((e) => e.id).sort()).toEqual(['booking-service', 'customer-portal']);
+  });
+
+  it('takes the copy from the shallowest diagram, whatever order the files come in', () => {
+    const portal = codeElements([rentals, overview]).find((e) => e.id === 'customer-portal')!;
+    expect(portal.req).toEqual(['R1', 'R2', 'R3']);
+    // So code recorded from the overview's copy stays in sync instead of reading as stale.
+    const trace: TraceFile = { 'customer-portal': { id: 'customer-portal', req: portal.req, codePath: 'a', testPath: 'b', hash: hashElement(portal) } };
+    expect(computeStatus(codeElements([overview, rentals]), trace).find((x) => x.id === 'customer-portal')!.state).toBe('in-sync');
+  });
+
+  it('still leaves out what is not approved', () => {
+    expect(codeElements([{ name: 'a.md', elements: [el({ id: 'x', status: 'proposed' })] }])).toEqual([]);
   });
 });

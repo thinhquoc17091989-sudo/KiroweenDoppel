@@ -19,6 +19,8 @@ export interface TraceRow {
   req: string[];
   codePath: string;
   testPath: string;
+  /** Every file carrying this element's @doppel region, in whatever language the platform chose. */
+  files?: string[];
   /** Hash of the element's block AT THE MOMENT its code/test were last generated. */
   hash: string;
 }
@@ -76,8 +78,9 @@ export function isApprovedArchitectureFile(name: string): boolean {
   // Markdown, because an architecture file should render for someone without Doppel.
   // README and other notes are not architecture, so only files Doppel writes count: it
   // writes every element table and every mermaid fence itself.
+  // platform.md says what the system runs on, not what it is made of: no blocks, no code.
   const lower = name.toLowerCase();
-  return lower.endsWith('.md') && lower !== 'proposals.md' && lower !== 'readme.md';
+  return lower.endsWith('.md') && lower !== 'proposals.md' && lower !== 'readme.md' && lower !== 'platform.md';
 }
 
 export function emptyTrace(): TraceFile {
@@ -126,6 +129,35 @@ export function removeRow(trace: TraceFile, id: string): TraceFile {
  */
 export const approvedElements = <T extends { status: Status }>(elements: readonly T[]): T[] =>
   elements.filter((e) => e.status === 'approved' || e.status === 'modified');
+
+/** Diagram files, the overview before the diagrams it opens into: by depth, then by name. */
+export const shallowestFirst = <T extends { name: string }>(files: readonly T[]): T[] =>
+  [...files].sort((a, b) => a.name.split('/').length - b.name.split('/').length || a.name.localeCompare(b.name));
+
+/**
+ * The approved elements that get code of their own, once each.
+ *
+ * Not a subsystem block: its code is its parts, in the diagram it opens into. Not an external
+ * system: someone else's code. And a block drawn in two diagrams, a screen on the overview
+ * repeated as context in each subsystem, is one block: the copy that counts is the one in the
+ * shallowest diagram, where it is drawn with all its requirements. Flattening every diagram
+ * instead reported each subsystem and external system as "no code" once per diagram, and each
+ * context copy, which lists only one subsystem's requirements, as "stale" against code
+ * recorded from the overview: 14 false entries out of 19 blocks in one evaluated app.
+ * `recordGeneration` hashes the same copy, by the same order, so the two always agree.
+ */
+export function codeElements(files: readonly { name: string; elements: readonly Element[] }[]): Element[] {
+  const ordered = shallowestFirst(files);
+  const subsystems = new Set(ordered.flatMap((f) => f.elements.filter((e) => e.detail).map((e) => e.id)));
+  const out = new Map<string, Element>();
+  for (const f of ordered) {
+    for (const e of f.elements) {
+      if (out.has(e.id) || e.kind === 'external' || subsystems.has(e.id)) continue;
+      out.set(e.id, e);
+    }
+  }
+  return approvedElements([...out.values()]);
+}
 
 export function computeStatus(elements: readonly Element[], trace: TraceFile): TraceEntry[] {
   return elements.map((e) => {

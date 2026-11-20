@@ -40,6 +40,11 @@ export interface Element {
    * Absent for an ordinary block, which is nearly all of them.
    */
   detail?: string;
+  /**
+   * The label over the block when it is not its kind's: the platform view draws its boxes as
+   * blocks, and a runtime box reads «runtime», not «component». Never written to a file.
+   */
+  tag?: string;
 }
 
 export interface Link {

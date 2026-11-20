@@ -1,0 +1,110 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Platform D: new app or existing project</title>
+<link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="platform.css">
+<style>
+:root{--mob:#0f6f86;--mob-s:#e3f4f8;--web:#127a96;--web-s:#e9f7fb;--svc:#2a5ea8;--svc-s:#e8f0fb;--gw:#a5531a;--gw-s:#fbeee4;--data:#334f8a;--data-s:#e9edf6;--run:#5b5e66;--run-s:#f0efea}
+.tier{display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:3px 9px;font-weight:600;font-size:12px}
+.tier i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.tier .what{font-weight:400;opacity:.85}
+.tier.mob{background:var(--mob-s);color:var(--mob)}.tier.mob i{background:var(--mob)}
+.tier.web{background:var(--web-s);color:var(--web)}.tier.web i{background:var(--web)}
+.tier.svc{background:var(--svc-s);color:var(--svc)}.tier.svc i{background:var(--svc)}
+.tier.gw{background:var(--gw-s);color:var(--gw)}.tier.gw i{background:var(--gw)}
+.tier.data{background:var(--data-s);color:var(--data)}.tier.data i{background:var(--data)}
+.tier.run{background:var(--run-s);color:var(--run)}.tier.run i{background:var(--run)}
+.tab.plat{color:#6d4bd8;font-weight:600}
+.tab .cnt{font-size:10.5px;font-weight:700;border-radius:999px;padding:0 7px;background:var(--approve-soft);color:var(--approve)}
+.banner{margin:16px 18px 0;padding:10px 14px;border-radius:10px;font-size:12.5px;display:flex;gap:10px;align-items:center}
+.banner.new{background:#fff8ec;color:#7a5200;border:1px solid #f4e6c8}
+.banner.ok{background:#eef7f0;color:#1f5f3f;border:1px solid #d3eadb}
+.banner.chg{background:#f6f3ff;color:#4b33a8;border:1px solid #e3dcfb}
+.pane{padding:14px 18px 18px}
+.trow{display:grid;grid-template-columns:130px 1fr auto;gap:6px 12px;align-items:start;padding:9px 12px;border-bottom:1px solid #f2f1ec;background:#fff}
+.trow:first-child{border-radius:10px 10px 0 0}.trow:last-child{border-radius:0 0 10px 10px;border-bottom:0}
+.trow .cov{font-size:11.5px;color:var(--muted)}
+.trow.add{background:#faf8ff}
+.trow.same{opacity:.55}
+.list{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.side{display:flex;gap:8px;margin:10px 0 0;align-items:center}
+.btn-off{opacity:.45}
+.tip{font-size:11.5px;color:var(--muted)}
+.found{font:11.5px ui-monospace,Consolas,monospace;color:#3b3d44;background:#f7f6f2;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-right:4px}
+.mini{position:absolute;left:16px;top:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;box-shadow:0 6px 18px -10px #0003;display:flex;gap:6px;align-items:center}
+.decide{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+.decide .box{font-size:12.5px}
+@media(max-width:1000px){.decide{grid-template-columns:1fr}}
+</style></head><body><div class="page">
+<div class="nav"><a href="platform-a2-tiers.html">A2 · Tiers, and changing them</a><a class="on" href="platform-d-new-vs-existing.html">D · New app or existing project</a><a href="platform-e1-deploy.html">E1 · Deployment view</a><a href="platform-e2-layers.html">E2 · Layered stack</a><a href="platform-e3-lens.html">E3 · Platform lens</a></div>
+<h1>D · The platform depends on where the project is</h1>
+<p class="lede">A new app has no stack yet, so choosing one is a step of its own: a <b>Platform</b> tab, decided and approved before any code. An existing project already has one, written in its repository, so there is nothing to choose unless a new feature needs something the project does not use yet. Then only that change is shown.</p>
+
+<div class="decide">
+  <div class="box"><h3>How Doppel tells which it is</h3><ul><li><b>Existing</b> when the repository says how it is built: <span class="found">package.json</span><span class="found">pom.xml</span><span class="found">go.mod</span><span class="found">pyproject.toml</span><span class="found">*.csproj</span>, or an approved <span class="found">architecture/platform.md</span>.</li><li><b>New</b> when none of those is there.</li></ul></div>
+  <div class="box"><h3>Who writes it</h3><ul><li>New app: Kiro proposes the platform with the first architecture, as <span class="found">architecture/platform.md</span>.</li><li>Existing project: Kiro reads the stack from the repository and proposes only what a feature adds.</li></ul></div>
+  <div class="box"><h3>What Generate does</h3><ul><li>New app: waits until the platform is approved.</li><li>Existing project: writes in the project's own languages, folders and test framework.</li></ul></div>
+</div>
+
+<h2>1 · New app: a Platform tab, decided first</h2>
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">ev-charging › <b>platform</b></span><span class="sp"></span><span class="b ap">Approve <span class="n">1 here · 4 in all</span></span><span class="b gn btn-off" title="Generate waits for the platform">▶ Generate <span class="n">25</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab on plat">⚙ Platform <span class="cnt">to decide</span></span><span class="tab"><i class="dot ap"></i>ev-charging</span><span class="tab">stations</span><span class="tab">charging</span><span class="tab">billing</span></div>
+  <div style="background:var(--paper);min-height:420px">
+    <div class="banner new">⚑ <span><b>New project:</b> nothing in the repository says how to build it, so Kiro proposed a platform. Change any tier, add your own rules, then approve it. Code is generated only after that.</span></div>
+    <div class="pane">
+      <div class="list">
+        <div class="trow"><span class="tier mob"><i></i>Mobile</span><div><b>Flutter</b><div class="cov">Driver app · one codebase for iOS and Android</div></div><span class="pill as">assumed</span></div>
+        <div class="trow"><span class="tier web"><i></i>Web</span><div><b>React · Vite</b><div class="cov">Ops dashboard</div></div><span class="pill as">assumed</span></div>
+        <div class="trow"><span class="tier svc"><i></i>Services</span><div><b>TypeScript · Node 24</b><div class="cov">Stations, Charging, Billing · 15 blocks</div></div><span class="pill as">assumed</span></div>
+        <div class="trow"><span class="tier gw"><i></i>Gateway</span><div><b>Java 21 · Spring Boot</b><div class="cov">OCPP gateway · OCPP libraries · <span class="src">from the prompt</span></div></div><span class="pill pr">proposed</span></div>
+        <div class="trow"><span class="tier data"><i></i>Data</span><div><b>PostgreSQL 16 · Kafka</b><div class="cov">7 stores; Kafka for the OCPP event log (R6)</div></div><span class="pill as">assumed</span></div>
+        <div class="trow"><span class="tier run"><i></i>Runs on</span><div><b>Containers on Kubernetes</b><div class="cov">every service</div></div><span class="pill as">assumed</span></div>
+      </div>
+      <div class="side"><span class="b">✎ Change a tier</span><span class="b">💬 Ask Kiro…</span><span class="b">＋ Add a rule</span><span class="sp"></span><span class="tip">Approve writes architecture/platform.md</span><span class="b ap">Approve platform</span></div>
+    </div>
+  </div>
+</div>
+
+<h2>2 · Existing project, the feature fits: nothing to decide</h2>
+<p class="lede" style="margin-top:-4px">The food-ordering app is already built (TypeScript, PostgreSQL). Kiro proposes a <b>loyalty points</b> feature. It needs nothing new, so there is no Platform tab: one quiet line says what the code will be written in, and where that came from.</p>
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">food-ordering › <b>loyalty</b></span><span class="sp"></span><span class="b ap">Approve <span class="n">3</span></span><span class="b gn">▶ Generate <span class="n">0</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab">food-ordering</span><span class="tab">ordering</span><span class="tab on"><i class="dot ap"></i>loyalty</span><span class="tab">kitchen</span></div>
+  <div class="body" style="min-height:0"><div class="cv" style="min-height:250px;height:250px">
+    <div class="mini"><span class="pill ok">project stack</span><span class="tier svc"><i></i>TypeScript · Node</span><span class="tier data"><i></i>PostgreSQL</span><span class="tip">detected from <span class="found">package.json</span><span class="found">prisma/schema.prisma</span></span></div>
+    <svg viewBox="0 0 1000 300" font-family="Inter,Segoe UI,sans-serif">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2c6b4f"/></marker></defs>
+      <g font-size="13" font-weight="600" text-anchor="middle">
+        <rect x="160" y="110" width="190" height="60" rx="8" fill="#fff" stroke="#9aa3b5"/><text x="255" y="145" font-weight="400">↗ Order service</text>
+        <rect x="430" y="110" width="190" height="60" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/><text x="525" y="145">Points service</text>
+        <rect x="700" y="110" width="190" height="60" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/><text x="795" y="145">Points ledger</text>
+      </g>
+      <path d="M350 140H430M620 140H700" stroke="#6d4bd8" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#ar2)"/>
+      <text x="430" y="240" font-size="12" fill="#6c6f78">No Platform tab: the Approve and Generate previews say “TypeScript · Node, PostgreSQL (project stack)”.</text>
+    </svg>
+  </div></div>
+</div>
+
+<h2>3 · Existing project, the feature needs something new: only the change</h2>
+<p class="lede" style="margin-top:-4px">The same app gets a <b>driver app</b>, and the project has no mobile code. Now there is a decision to make, so the Platform tab appears, holding only what changes. The rest of the stack is listed faded, read from the repository, and is not up for approval.</p>
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">food-ordering › <b>platform</b></span><span class="sp"></span><span class="b ap">Approve <span class="n">1 here · 5 in all</span></span><span class="b gn">▶ Generate <span class="n">0</span></span></div>
+  <div class="tb"><span class="b ghost" style="align-self:center">☰ Files</span><span class="tab on plat">⚙ Platform <span class="cnt">1 change</span></span><span class="tab">food-ordering</span><span class="tab"><i class="dot ap"></i>delivery</span><span class="tab">kitchen</span></div>
+  <div style="background:var(--paper);min-height:300px">
+    <div class="banner chg">◆ <span><b>The project's stack, plus one change.</b> The delivery feature has a driver app, and nothing in the repository builds mobile apps.</span></div>
+    <div class="pane">
+      <div class="list">
+        <div class="trow add"><span class="tier mob"><i></i>Mobile</span><div><b>＋ Flutter</b><div class="cov">Driver app · new tier · one codebase for iOS and Android</div></div><span class="pill pr">new</span></div>
+        <div class="trow same"><span class="tier web"><i></i>Web</span><div><b>Next.js 14</b><div class="cov">from <span class="found">package.json</span></div></div><span class="pill ok">in use</span></div>
+        <div class="trow same"><span class="tier svc"><i></i>Services</span><div><b>TypeScript · Node 22</b><div class="cov">from <span class="found">package.json</span></div></div><span class="pill ok">in use</span></div>
+        <div class="trow same"><span class="tier data"><i></i>Data</span><div><b>PostgreSQL · Prisma</b><div class="cov">from <span class="found">prisma/schema.prisma</span></div></div><span class="pill ok">in use</span></div>
+      </div>
+      <div class="side"><span class="b">✎ Use something else</span><span class="b">💬 Ask Kiro…</span><span class="sp"></span><span class="tip">Approve adds the Mobile tier to architecture/platform.md</span><span class="b ap">Approve change</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>A new app decides its stack once, up front, in its own tab.</li><li>An existing project is not asked about what it already uses.</li><li>A feature that needs something new shows exactly that, and nothing else.</li></ul></div>
+  <div class="box"><h3>Edge cases</h3><ul><li>Kiro proposes a language the project does not use (Python in a TypeScript repo): shown as a change to approve, never applied silently.</li><li>A repository that mixes stacks: each detected stack is listed, with the files it came from.</li></ul></div>
+  <div class="box"><h3>What changes for generation</h3><ul><li>New app: Generate stays disabled until the platform is approved.</li><li>Existing project: code goes into the project's own folders, in its languages, with its test framework.</li></ul></div>
+</div>
+</div></body></html>

@@ -3,7 +3,7 @@ import { emptyModel, type Element as ArchElement, type Model } from './core/mode
 import { splitProposals } from './core/proposals.ts';
 import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
 import { parse, print } from './core/mermaid.ts';
-import { arrangeAll, mergeLayout, type Layout, type Pos } from './core/layout.ts';
+import { arrangeAll, changedALot, mergeLayout, type Layout, type Pos } from './core/layout.ts';
 import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type EngineChoice, type Metrics } from './core/auto.ts';
@@ -14,6 +14,7 @@ import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dia
 import { render, setBlockStyle, type Context, type RenderHandlers } from './ui/render.ts';
 import { DEFAULT_APPEARANCE, KINDS, KIND_NAMES, KIND_SHAPES, SWATCHES, appearanceVars, mix, normaliseAppearance, type Appearance } from './core/appearance.ts';
 import { renderDynamic } from './ui/render-dynamic.ts';
+import { approvePlatform, changeBox, isPlatformText, parsePlatform, pendingBoxes, placeOf, platformModel, printPlatform, suggestionsFor, type Platform, type PlatformBox } from './core/platform.ts';
 import type { RouteStyle } from './core/route.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -30,6 +31,8 @@ const inertHandlers = { onSelect() {}, onRename() {}, onDragStart() {}, onOpenDe
  * file on disk until Approve, so a change is tentative until a person says otherwise.
  */
 interface OpenFile {
+  /** The approved diagram before a proposal was laid over it: what an earlier version is laid over too. */
+  base?: Model;
   name: string;   // path as the project sees it, e.g. "architecture/plant-watering.md"
   label: string;  // what the tab and tree show
   model: Model;
@@ -77,6 +80,8 @@ interface OpenFile {
   /** Changed in the page (renamed, added, removed) and not approved yet. Those changes live
    *  only here, so a reload would lose them: a new proposal must not reload over them unasked. */
   edited?: boolean;
+  /** For platform.md: what the system runs on, by box (core/platform.ts). */
+  platform?: Platform;
 }
 
 interface State {
@@ -137,6 +142,8 @@ function readPanels(): boolean {
 let mapFolded = (() => { try { return localStorage.getItem('doppel.map') === 'folded'; } catch { return false; } })();
 
 const active = (): OpenFile | undefined => state.files.find((f) => f.name === state.activeName);
+/** Drawn by the diagram engines (a component diagram, or the platform drawn as one): arranged, zoomed and panned alike. */
+const isDiagram = (f: OpenFile): boolean => f.dialect === 'static' || f.dialect === 'platform';
 
 /** What Kiro proposed, read from the proposals file. It is never a tab of its own: its
  *  changes are shown inside the diagram they change. */
@@ -266,6 +273,7 @@ function toFile(name: string, text: string): OpenFile {
   // every activity step come back as "components" awaiting review, which then fills the
   // inspector with them and offers to Approve a file that has nothing to approve.
   const model = dialect === 'static' ? parse(text) : emptyModel();
+  const platform = dialect === 'platform' ? parsePlatform(text) : undefined;
   const saved = savedLayout(name);
   const hadSaved = Object.keys(saved).length > 0;
   // A dynamic view's saved positions are keyed by ITS node ids, which the static parser
@@ -290,8 +298,9 @@ function toFile(name: string, text: string): OpenFile {
     layoutDirty: hadSaved,
     // Any component diagram can be changed; the change only lands when it is approved.
     // A generated view's content comes from the code, so only its arrangement moves.
-    editable: dialect === 'static',
+    editable: dialect === 'static' || dialect === 'platform',
     ports: new Set(),
+    ...(platform ? { platform } : {}),
   };
 }
 
@@ -313,8 +322,9 @@ const targetOf = (f: OpenFile) => archPath(f.name).rel.replace(/\.md$/i, '');
  * block that is now a port: it was arranged round that block, for a drawing that no longer
  * exists, so it is re-derived (and not written back until someone moves something).
  */
-function linkLevels(files: OpenFile[]): void {
+function linkLevels(files: OpenFile[], before?: ReadonlyMap<string, Model>): void {
   const statics = files.filter((f) => f.dialect === 'static');
+  for (const f of files) if (f.platform) syncPlatform(f, files, before?.get(f.name));
   const byTarget = new Map(statics.map((f) => [targetOf(f), f] as const));
   for (const f of statics) {
     const t = targetOf(f);
@@ -325,15 +335,45 @@ function linkLevels(files: OpenFile[]): void {
     f.ports = contextIds(f.model, up?.model, self);
     f.pending = f.model.elements.length > 0;
     const stale = [...f.ports].some((id) => f.layout[id]);
-    if (!f.layoutDirty || stale) {
+    const reworked = f.layoutDirty && !stale && reworkedSince(withoutPorts(f.model, f.ports), f.layout, before?.get(f.name));
+    if (!f.layoutDirty || stale || reworked) {
       f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
-      if (stale) f.layoutDirty = false;
+      if (stale || reworked) f.layoutDirty = false;
+      if (reworked) { relaidOut.push(f.label); saveLayoutFor(f.name, {}); } // the old arrangement fits nothing now
     } else {
       // Fills in whatever toFile left raw: new blocks since the last save, and (ports aside)
       // nothing else, since mergeLayout only ever adds a position, never moves one.
       f.layout = mergeLayoutKeepExtra(withoutPorts(f.model, f.ports), f.layout);
     }
   }
+}
+
+/**
+ * The platform drawn as a diagram: its model is derived from the platform each time the platform
+ * changes, so it is laid out, routed and drawn exactly as every other diagram is. Held ids are
+ * named from the component diagrams of `files`, which during a reload are not open yet.
+ */
+function syncPlatform(f: OpenFile, files: readonly OpenFile[] = state.files, previous?: Model): void {
+  if (!f.platform) return;
+  const names = new Map<string, string>();
+  for (const g of files) if (g.dialect === 'static') for (const e of g.model.elements) { names.set(e.id, e.name); names.set(norm(e.name), e.name); }
+  const before = f.model;
+  f.model = platformModel(f.platform, (ref) => names.get(ref) ?? names.get(norm(ref)) ?? ref);
+  f.ports = new Set();
+  const same = before.elements.map((e) => e.id).join() === f.model.elements.map((e) => e.id).join()
+    && before.links.map((l) => `${l.from}>${l.to}`).join() === f.model.links.map((l) => `${l.from}>${l.to}`).join();
+  if (f.layoutDirty && reworkedSince(f.model, f.layout, previous ?? before)) { f.layoutDirty = false; relaidOut.push(f.label); saveLayoutFor(f.name, {}); }
+  if (f.layoutDirty) f.layout = mergeLayoutKeepExtra(f.model, f.layout);
+  else if (!same || !Object.keys(f.layout).length) { f.layout = arrangeFor(f.model, paneSize()).layout; f.geometry = undefined; f.pending = true; }
+}
+
+/** Diagrams laid out afresh on the last reload because Kiro reworked them; said once, then cleared. */
+let relaidOut: string[] = [];
+
+/** Whether a diagram changed too much since its saved arrangement for that to be kept (core/layout.ts). */
+function reworkedSince(m: Model, saved: Layout, previous?: Model): boolean {
+  const linkKeys = (x: Model) => x.links.map((l) => `${l.from}>${l.to}`);
+  return changedALot(m.elements.map((e) => e.id), saved, previous && previous.elements.length ? { before: linkKeys(previous), after: linkKeys(m) } : undefined);
 }
 
 /** Room the card takes on the left of the canvas; diagrams are fitted beside it. */
@@ -355,7 +395,7 @@ let layoutRound = 0;
  * if they dragged it, it is drawn as they left it.
  */
 async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> {
-  if (f.dialect !== 'static' || !f.model.elements.length) { f.pending = false; return; }
+  if ((f.dialect !== 'static' && f.dialect !== 'platform') || !f.model.elements.length) { f.pending = false; return; }
   const model = f.model;
   const o = { ports: f.ports, title: contextOf(f)?.title, style: state.routeStyle, merge: state.showBuses };
   const pane = { ...paneSize(), inset: CARD_INSET };
@@ -434,6 +474,7 @@ function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
     host.isNew = true;
     files.push(host);
   }
+  host.base = host.model;
   host.model = overlay(host.model, p.model);
   host.layout = mergeLayout(innerOf(host), host.layout);
   host.proposedBy = p.name;
@@ -464,15 +505,20 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
         entries?: { id: string; state: 'in-sync' | 'stale' | 'no-code' }[];
         layouts?: Record<string, Layout>;
         appearance?: unknown;
+        draft?: DraftStatus;
+        history?: Record<string, Version[]>;
       };
       if (data.ok) {
+        showDraft(data.draft);
+        projectHistory = data.history ?? {};
         // Must land before toFile runs: that is where a file picks up its arrangement.
         projectLayouts = data.layouts ?? {};
         projectAppearance = data.appearance ? normaliseAppearance(data.appearance) : null;
         chooseAppearance();
         const files: OpenFile[] = [];
         for (const a of data.architectureFiles ?? []) {
-          if (!isApprovedArchitectureFile(a.name)) continue;
+          // platform.md is not a component diagram, but it is shown: as the Platform tab.
+          if (!isApprovedArchitectureFile(a.name) && archPath(a.name).dialect !== 'platform') continue;
           files.push(toFile(`architecture/${a.name}`, a.text));
         }
         // What this names is the PROJECT, not the open file. Naming the proposals file here
@@ -505,7 +551,7 @@ function toast(msg: string) {
 /** Replaces the active file's model after an edit, keeping positions already chosen. */
 function setModel(m: Model) {
   const f = active();
-  if (!f) return;
+  if (!f || f.platform) return; // the platform's blocks come from platform.md, changed in its panel
   f.model = m;
   f.edited = true;
   f.layout = mergeLayout(innerOf(f, m), f.layout);
@@ -563,7 +609,7 @@ const featureTitle = (feature: string) => feature ? feature.charAt(0).toUpperCas
 function statusClass(f: OpenFile): string {
   if (pendingCount(f.model)) return 'prop';
   if (isStale(f)) return 'stale';
-  return f.dialect === 'static' ? 'app' : 'gen';
+  return isDiagram(f) ? 'app' : 'gen';
 }
 
 function treeRow(f: OpenFile): HTMLButtonElement {
@@ -809,7 +855,7 @@ function showSelected(id: string): void {
 }
 
 const DIALECT_NAMES: Record<Dialect, string> = {
-  static: 'component', state: 'state machine', seq: 'sequence', activity: 'activity',
+  static: 'component', state: 'state machine', seq: 'sequence', activity: 'activity', platform: 'platform',
 };
 
 const activeModel = (): Model => active()?.model ?? emptyModel();
@@ -1393,9 +1439,10 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
  *  approved file. */
 function handlersFor(f: OpenFile): RenderHandlers {
   const go = { onOpenDetail: openDetail, onPortDragStart, onStubClick: stubClick, onRequirement: showRequirement };
+  if (f.platform) return { onSelect, onRename() {}, onDragStart, onFrameDragStart, ...go };
   return f.editable
     ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart, onFrameDragStart, ...go }
-    : { onSelect, onRename() {}, onDragStart() {}, ...go };
+    : { onSelect, onRename() {}, onDragStart: selectOnRelease, ...go };
 }
 
 /**
@@ -1437,7 +1484,7 @@ function stubClick(otherId: string): void {
 /** Draws the open component diagram. The one call every redraw goes through, so the canvas
  *  can never be painted with a different set of options by one path than by another. */
 function paint(f: OpenFile): void {
-  fitted = render(svg, f.model, f.layout, state.selected, handlersFor(f),
+  fitted = render(svg, f.model, f.layout, f.platform ? platformBox : state.selected, handlersFor(f),
     state.routeStyle, state.showBuses, viewOf(), litByRequirement(f.model), contextOf(f), f.geometry);
 }
 
@@ -1446,9 +1493,10 @@ function draw() {
   drawTabs();
 
   const f = active();
-  const m = f?.model ?? emptyModel();
+  // An earlier version on screen is what the card and the status bar describe too.
+  const m = (versionView && versionView.name === f?.name ? versionView.file.model : f?.model) ?? emptyModel();
   const empty = $('#canvasEmpty');
-  drawSizeNote(f);
+  drawSizeNote(versionView && versionView.name === f?.name ? versionView.file : f);
   drawMap(f);
   $('#navCard').hidden = $('#sizeNote').hidden && $('#mapBox').hidden;
   drawPanels();
@@ -1457,7 +1505,7 @@ function draw() {
     svg.replaceChildren();
     empty.textContent = state.files.length ? 'Pick a file on the left.' : 'Nothing to show for this project yet.';
     empty.hidden = false;
-  } else if (f.dialect !== 'static') {
+  } else if (f.dialect !== 'static' && f.dialect !== 'platform') {
     // A state, sequence or activity view is not a component diagram and gets its own
     // renderer. Its CONTENT is derived from the code, so there is nothing here to rename,
     // add or delete — but its ARRANGEMENT is the reviewer's, exactly as it is for a static
@@ -1480,19 +1528,21 @@ function draw() {
     // the right, and the canvas disagreeing with it was the inconsistency. What stays shut
     // on an approved file is changing it: renaming and dragging would edit architecture
     // that is only supposed to change by going through a review.
-    svg.classList.toggle('readonly', !f.editable);
-    paint(f);
+    const shown = versionView?.name === f.name ? versionView.file : f;
+    svg.classList.toggle('readonly', !shown.editable);
+    paint(shown);
     // Drawn but not shown while the final drawing is on its way, so only the final one is seen.
-    svg.classList.toggle('pending', !!f.pending);
+    svg.classList.toggle('pending', !!shown.pending);
     empty.textContent = 'Laying out…';
-    empty.hidden = !f.pending;
+    empty.hidden = !shown.pending;
   }
-  if (!f || f.dialect !== 'static') svg.classList.remove('pending');
+  if (!f || (f.dialect !== 'static' && f.dialect !== 'platform')) svg.classList.remove('pending');
 
   $('#doppelSummary').textContent = `· ${state.engine === 'auto' ? 'Auto' : state.engine === 'elk' ? 'ELK' : 'Doppel'}`;
   $('#readonlyNote').hidden = !f || f.editable || f.dialect !== 'static';
   // The hint has to describe the file actually open, or it offers gestures that do nothing.
   $('#canvasHint').textContent = !f ? ''
+    : f.platform ? 'drag to place · click a box to change what it is built with'
     : f.editable ? 'drag to place · double-click to rename'
     : f.dialect === 'seq' ? 'drag a lifeline sideways to reorder · content is generated'
     : f.dialect !== 'static' ? 'drag to place · content is generated'
@@ -1537,34 +1587,42 @@ function draw() {
   $('#source').textContent = state.source;
 
   const pending = m.elements.filter((e) => e.status !== 'approved').length;
-  $('#statElements').textContent = f && f.dialect !== 'static'
+  $('#statElements').textContent = f?.platform
+    ? `platform, ${f.platform.boxes.length} box(es)`
+    : f && f.dialect !== 'static'
     ? `${DIALECT_NAMES[f.dialect]} view, ${f.text.trim().split(/\s*\n\s*/).filter(Boolean).length} line(s)`
     : `${m.elements.length} element(s), ${m.links.length} link(s)`;
   $('#statPending').textContent = pending ? `${pending} awaiting a decision` : 'nothing pending';
   $('#statFile').textContent = f ? `${f.name}${f.editable ? '' : ' (read-only)'}` : 'no file open';
 
+  // Approve and Generate say how much each would act on, across the project, and open a preview
+  // of exactly that; nothing is written or sent from the header itself.
+  const approvable = toApprove();
+  const here = f?.editable ? pending : 0;
   const approve = $('#btnApprove') as HTMLButtonElement;
-  approve.disabled = !f?.editable || !pending;
-  approve.title = !f?.editable ? 'Open a component diagram to approve changes to it.'
-    : pending ? `Accepts the ${pending} pending change(s) and saves ${f.name}.`
-    : 'Nothing to approve: this diagram has no pending changes.';
-  $('#btnAdd').hidden = !f?.editable;
+  // Approving while an earlier version is on screen would approve one not shown.
+  approve.disabled = !approvable.length || !!versionView;
+  $('#approveLabel').textContent = 'Approve';
+  drawVersionNav(f);
+  const ac = $('#approveCount');
+  ac.hidden = !approvable.length;
+  const allPending = approvable.reduce((n, x) => n + pendingOf(x), 0);
+  ac.textContent = here && here !== allPending ? `${here} here · ${allPending} in all` : String(allPending);
+  approve.title = approvable.length
+    ? `${allPending} change(s) in ${approvable.length} diagram(s) wait for approval. Opens a preview of what will be written.`
+    : 'Nothing to approve: no diagram has pending changes.';
+  $('#btnAdd').hidden = !f?.editable || !!f.platform;
 
-  // Saying how much there is to generate stops an agent run being spent on nothing.
-  const pendingGen = needsCode();
-  $('#btnGenerate').textContent = pendingGen ? `Generate code (${pendingGen})` : 'Generate code';
-  if (kiroReady && !kiroReady.installed) {
-    $('#btnGenerate').textContent = 'Generate code — CLI missing';
-  } else if (kiroReady && !kiroReady.loggedIn) {
-    $('#btnGenerate').textContent = 'Generate code — sign in first';
-  }
-  $('#btnGenerate').title = kiroReady && kiroReady.installed && !kiroReady.loggedIn
-    ? 'The Kiro CLI is not signed in. Run `kiro-cli login` in a terminal. Signing in to the IDE does not sign in the CLI.'
-    : kiroReady?.who
-    ? `Kiro CLI ready (${kiroReady.who}). ${pendingGen} element(s) need code.`
-    : pendingGen
-    ? `${pendingGen} approved element(s) have no code yet or have changed since it was written. Kiro's own file hooks cannot see files this tool writes, so this is how generation is triggered.`
-    : 'Every approved element already has matching code.';
+  const gen = toGenerate();
+  const generate = $('#btnGenerate') as HTMLButtonElement;
+  generate.disabled = !gen.length || platformWaiting();
+  const gc = $('#generateCount');
+  gc.hidden = !gen.length;
+  gc.textContent = String(gen.length);
+  generate.title = platformWaiting() ? 'Generate waits for the platform: approve it first, so the code is built on what you agreed.'
+    : gen.length
+    ? `${gen.length} approved block(s) have no code yet or have changed since it was written. Opens a preview of the request sent to the Kiro CLI.`
+    : 'Every approved block already has code that matches it.';
 
   // Layout is still per-browser, so say so rather than implying the team shares it.
   $('#layoutFoot').textContent = 'Layout saved in this browser only';
@@ -1573,8 +1631,7 @@ function draw() {
   const waiting = f?.editable ? pending : 0;
   $('#reviewChip').hidden = !waiting;
   $('#reviewChip').textContent = `${waiting} to review`;
-  $('#approveCount').hidden = !waiting;
-  $('#approveCount').textContent = String(waiting);
+  drawPlatformPanel();
   if (state.view === 'mermaid') void drawMermaid();
 }
 
@@ -1658,7 +1715,11 @@ function applyView(): void {
   draw();
 }
 
-function onSelect(id: string) { selectElement(id); }
+function onSelect(id: string) {
+  // A platform box is decided in its own panel, not inspected as a block.
+  if (active()?.platform) { platformBox = id; draw(); return; }
+  selectElement(id);
+}
 
 function doRename(id: string) {
   const f = active();
@@ -1681,8 +1742,32 @@ function doRename(id: string) {
  * hand-arranged although nothing had moved, wrote the layout to storage, queued a save to
  * the project, and fired a second redraw that rebuilt the description panel the click had
  * just put on screen. Selecting something should cost none of that.
+ *
+ * 5, not 3: an ordinary click wobbles that far, and a wobble that counted as a drag moved the
+ * block, saved the diagram as arranged by hand, and swapped Auto's drawing for a worse one.
  */
-const DRAG_SLOP = 3;
+const DRAG_SLOP = 5;
+
+/**
+ * A drag moves a thing in whole grid steps from where it was. Snapping its position to the grid
+ * instead moved anything an engine had placed off the grid (ELK places everything off it) the
+ * moment it was touched, so a click with a wobble rearranged the diagram. And only a whole step:
+ * rounding moved a block 8 the moment the pointer had gone 4, which a zoomed-in click can.
+ */
+const step = (d: number): number => Math.trunc(d / 8) * 8;
+const samePos = (a: { x: number; y: number } | undefined, b: { x: number; y: number }): boolean => !!a && a.x === b.x && a.y === b.y;
+
+/** Takes back the snapshot a drag took when it turned out to move nothing. */
+function forgetArrangement(f: OpenFile): void {
+  const snap = layoutHistory.get(f.name)?.pop();
+  if (!snap) return;
+  f.layout = snap.layout;
+  f.geometry = snap.geometry;
+  f.laidOutBy = snap.laidOutBy;
+  f.metrics = snap.metrics;
+  f.better = snap.better;
+  f.layoutDirty = snap.dirty;
+}
 
 /**
  * Where the last render of a dynamic view actually put each node. Auto-layout decides the
@@ -1704,7 +1789,7 @@ let drawnPositions: Record<string, { x: number; y: number }> = {};
  */
 function onDynamicDragStart(id: string, ev: PointerEvent) {
   const f = active();
-  if (!f || f.dialect === 'static') return;
+  if (!f || f.dialect === 'static' || f.dialect === 'platform') return;
   const start = f.layout[id] ?? drawnPositions[id];
   if (!start) return;
   if (ev.button !== 0) return;
@@ -1729,8 +1814,8 @@ function onDynamicDragStart(id: string, ev: PointerEvent) {
     if (!e) return;
     const pt = clientToSvg(e.clientX, e.clientY);
     f.layout[id] = {
-      x: Math.round((origin.x + pt.x - pt0.x) / 8) * 8,
-      y: horizontalOnly ? origin.y : Math.round((origin.y + pt.y - pt0.y) / 8) * 8,
+      x: origin.x + step(pt.x - pt0.x),
+      y: horizontalOnly ? origin.y : origin.y + step(pt.y - pt0.y),
     };
     redrawDynamic(f);
   };
@@ -1760,7 +1845,7 @@ function onDynamicDragStart(id: string, ev: PointerEvent) {
 /** Redraws just the canvas mid-drag. The full draw() rebuilds the sidebar, tabs and
  *  inspector too, which is wasted on every frame of a gesture. */
 function redrawDynamic(f: OpenFile) {
-  if (f.dialect === 'static') return;
+  if (f.dialect === 'static' || f.dialect === 'platform') return;
   try {
     drawnPositions = renderDynamic(svg, f.dialect, f.text, { pinned: f.layout, handlers: { onDragStart: onDynamicDragStart } }) ?? {};
   } catch { /* the error state is already on screen from the last full draw */ }
@@ -1804,6 +1889,16 @@ window.addEventListener('keydown', (e) => {
   if (undoArrangement()) e.preventDefault();
 });
 
+/** A press on a block that cannot move: it selects the block if it ends where it began. */
+function selectOnRelease(id: string, ev: PointerEvent): void {
+  const from = { x: ev.clientX, y: ev.clientY };
+  const up = (e: PointerEvent) => {
+    window.removeEventListener('pointerup', up);
+    if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) onSelect(id);
+  };
+  window.addEventListener('pointerup', up);
+}
+
 function onDragStart(id: string, ev: PointerEvent) {
   const f = active();
   if (!f?.editable) return;
@@ -1811,7 +1906,7 @@ function onDragStart(id: string, ev: PointerEvent) {
   // the block itself — the block is drawn here only because it also lives one level up.
   if (f.ports.has(id)) return;
   const start = f.layout[id];
-  if (!start) return;
+  if (!start) { selectOnRelease(id, ev); return; }
   ev.preventDefault();
 
   const g = ev.currentTarget as SVGGElement;
@@ -1829,18 +1924,17 @@ function onDragStart(id: string, ev: PointerEvent) {
       g.classList.add('dragging');
     }
     const pt = clientToSvg(e.clientX, e.clientY);
-    f.layout[id] = {
-      x: Math.round((origin.x + pt.x - pt0.x) / 8) * 8,
-      y: Math.round((origin.y + pt.y - pt0.y) / 8) * 8,
-    };
+    f.layout[id] = { x: origin.x + step(pt.x - pt0.x), y: origin.y + step(pt.y - pt0.y) };
     paint(f);
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     holdView = false;
-    if (!dragging) return; // a click: it selected the block, and that is all it did
+    if (!dragging) { onSelect(id); return; } // a click: select the block, and that is all
     g.classList.remove('dragging');
+    // Moved less than a grid step: a click after all, and the drawing stays Auto's.
+    if (samePos(f.layout[id], origin)) { forgetArrangement(f); draw(); onSelect(id); return; }
     f.layoutDirty = true; // only now is there a position worth remembering
     persistLayout(f);
     draw();
@@ -1917,17 +2011,14 @@ function onNoteDragStart(key: string, ev: PointerEvent) {
       holdView = true;
     }
     const pt = clientToSvg(e.clientX, e.clientY);
-    f.layout[key] = {
-      x: Math.round((startX + pt.x - pt0.x) / 8) * 8,
-      y: Math.round((startY + pt.y - pt0.y) / 8) * 8,
-    };
+    f.layout[key] = { x: startX + step(pt.x - pt0.x), y: startY + step(pt.y - pt0.y) };
     paint(f);
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     holdView = false;
-    if (!dragging) return; // pressing a note without moving it changes nothing
+    if (!dragging || samePos(f.layout[key], { x: startX, y: startY })) return; // nothing moved
     f.layoutDirty = true;
     persistLayout(f);
     draw();
@@ -1954,6 +2045,7 @@ function onPortDragStart(key: string, elementId: string, at: Pos, ev: PointerEve
   const pt0 = clientToSvg(ev.clientX, ev.clientY);
   const from = { x: ev.clientX, y: ev.clientY };
   let dragging = false;
+  let moved = false; // the pill left its place at some point, even if it was put back
 
   const move = (e: PointerEvent) => {
     if (!f.editable) return; // an approved file can still be navigated, never rearranged
@@ -1965,10 +2057,8 @@ function onPortDragStart(key: string, elementId: string, at: Pos, ev: PointerEve
       g.classList.add('dragging');
     }
     const pt = clientToSvg(e.clientX, e.clientY);
-    f.layout[pk] = {
-      x: Math.round((at.x + pt.x - pt0.x) / 8) * 8,
-      y: Math.round((at.y + pt.y - pt0.y) / 8) * 8,
-    };
+    f.layout[pk] = { x: at.x + step(pt.x - pt0.x), y: at.y + step(pt.y - pt0.y) };
+    if (!samePos(f.layout[pk], at)) moved = true;
     paint(f);
   };
   const up = () => {
@@ -1977,6 +2067,9 @@ function onPortDragStart(key: string, elementId: string, at: Pos, ev: PointerEve
     holdView = false;
     if (!dragging) { openContext(elementId); return; } // a click: go to where it lives
     g.classList.remove('dragging');
+    // Back where it started: a wobble was a click and goes where the pill lives; a pill moved
+    // and put back is a change of mind, and stays here.
+    if (samePos(f.layout[pk], at)) { forgetArrangement(f); draw(); if (!moved) openContext(elementId); return; }
     f.layoutDirty = true;
     persistLayout(f);
     draw();
@@ -2064,7 +2157,7 @@ function zoomTo(next: number, at?: { clientX: number; clientY: number }): void {
 /** Redraws the diagram and nothing else: zooming does not change what is selected or open. */
 function redrawCanvasOnly(): void {
   const f = active();
-  if (!f || f.dialect !== 'static') return;
+  if (!f || !isDiagram(f)) return;
   paint(f);
 }
 
@@ -2174,8 +2267,9 @@ async function reloadProject(announce = true, showChanged = false) {
   // An emptied proposals file, or one with nothing in it yet, proposes nothing.
   // One with several headings proposes several diagrams, each laid over the one it is for.
   const split = proposalsFile ? splitProposals(proposalsFile.text) : [];
+  const platformDocs = split.filter((d) => d.title.trim().toLowerCase() === 'platform' || isPlatformText(d.text));
   proposals = proposalsFile
-    ? split
+    ? split.filter((d) => !platformDocs.includes(d))
         .map((d) => ({ name: proposalsFile.name, title: d.title, model: parse(d.text) }))
         .filter((p) => p.model.elements.length)
     : [];
@@ -2186,14 +2280,25 @@ async function reloadProject(announce = true, showChanged = false) {
     carryProposal(files, p, target);
     if (proposalTexts.get(p.title) !== texts.get(p.title)) changed.push(`architecture/${target}`);
   }
+  // A platform proposal replaces what the Platform tab shows until it is approved.
+  for (const d of platformDocs) {
+    let host = files.find((f) => f.dialect === 'platform');
+    if (!host) { host = toFile('architecture/platform.md', ''); host.isNew = true; files.push(host); }
+    host.platform = parsePlatform(d.text);
+    host.text = d.text;
+    host.proposedBy = proposalsFile!.name;
+    host.proposedTitle = d.title;
+    if (proposalTexts.get(d.title) !== d.text) changed.push(host.name);
+  }
   proposalTexts = texts;
-  linkLevels(files);
+  relaidOut = [];
+  linkLevels(files, new Map(state.files.map((x) => [x.name, x.model] as const)));
   // A diagram whose content did not change keeps the drawing it already had: a reload (Kiro
   // writing a file, say) must not blank every diagram while it is laid out again to the same result.
   const before = new Map(state.files.map((x) => [x.name, x] as const));
   for (const f of files) {
     const old = before.get(f.name);
-    if (!old || old.pending || !old.geometry || f.dialect !== 'static' || print(old.model) !== print(f.model)) continue;
+    if (!old || old.pending || !old.geometry || (f.dialect !== 'static' && f.dialect !== 'platform') || print(old.model) !== print(f.model)) continue;
     Object.assign(f, { layout: old.layout, geometry: old.geometry, laidOutBy: old.laidOutBy, metrics: old.metrics, layoutDirty: old.layoutDirty, pending: false });
   }
   state.files = files;
@@ -2202,6 +2307,9 @@ async function reloadProject(announce = true, showChanged = false) {
   state.source = source;
   state.drift = drift;
   state.openTabs = state.openTabs.filter((n) => files.some((f) => f.name === n));
+  // A platform waiting for a decision comes first: for a new app, nothing is built before it.
+  const plat = files.find((f) => f.dialect === 'platform' && pendingOf(f) > 0);
+  if (plat && !state.openTabs.includes(plat.name)) state.openTabs.unshift(plat.name);
   if (!state.activeName || !files.some((f) => f.name === state.activeName)) {
     // Open where the decisions are, if there are any.
     const first = files.find((f) => f.proposedBy) ?? files[0];
@@ -2209,11 +2317,13 @@ async function reloadProject(announce = true, showChanged = false) {
     if (first && !state.openTabs.includes(first.name)) state.openTabs.push(first.name);
   }
   state.selected = null;
+  versionView = null;
   $('#proposalBanner').hidden = true;
   const show = showChanged ? changed.find((n) => files.some((f) => f.name === n)) : undefined;
   if (show) openFile(show); // draws
   else draw();
   if (show) toast(`Kiro proposed ${files.find((f) => f.name === show)?.label ?? show}: showing it`);
+  if (relaidOut.length) toast(`Kiro reworked ${relaidOut.join(', ')}: laid out again (◀ in the header shows earlier versions)`);
   else if (announce) toast(`loaded from ${source}`);
 }
 
@@ -2229,8 +2339,9 @@ function listenForProposals() {
   try { es = new EventSource('/api/events'); } catch { return; }
 
   es.onmessage = (ev) => {
-    let data: { type?: string; file?: string };
+    let data: { type?: string; file?: string } & Partial<DraftStatus>;
     try { data = JSON.parse(ev.data); } catch { return; }
+    if (data.type === 'draft') { showDraft({ exists: !!data.exists, waiting: !!data.waiting }); return; }
     if (data.type !== 'proposals-changed') return;
 
     // Nothing changed in the page: show the new proposal straight away, on its own diagram.
@@ -2254,6 +2365,39 @@ function listenForProposals() {
 
 $('#btnLoadProposal').addEventListener('click', () => void reloadProject(true, true));
 $('#btnDismissBanner').addEventListener('click', () => { $('#proposalBanner').hidden = true; });
+
+/**
+ * Kiro's draft (mcp/publish.mjs). While Kiro works on it, the header says so and nothing else
+ * moves: the canvas changes once, when Kiro publishes. If Kiro's turn ended without publishing,
+ * the reviewer can show the draft themselves.
+ */
+interface DraftStatus { exists: boolean; waiting: boolean }
+function showDraft(d: DraftStatus | undefined): void {
+  $('#draftNote').hidden = !d?.exists || d.waiting;
+  const banner = $('#draftBanner');
+  const wasHidden = banner.hidden;
+  banner.hidden = !d?.exists || !d.waiting;
+  if (banner.hidden || !wasHidden) return;
+  $('#draftText').textContent = 'Kiro stopped with a draft proposal it did not publish.';
+  $('#btnDraftForce').hidden = true;
+  $('#btnShowDraft').hidden = false;
+}
+async function publishDraftFromPage(force: boolean): Promise<void> {
+  try {
+    const res = await fetch('/api/publish-draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force }) });
+    const r = await res.json() as { ok: boolean; error?: string; report?: string[] };
+    if (r.ok) { $('#draftBanner').hidden = true; toast('showing the draft'); return; } // the proposal watcher reloads
+    const split = (r.report ?? []).filter((l) => l.startsWith('SPLIT')).length;
+    $('#draftText').textContent = split
+      ? `Kiro's draft has ${split} diagram(s) too big to review. Ask Kiro to split them, or show it as it is.`
+      : (r.error ?? 'The draft could not be shown.');
+    $('#btnDraftForce').hidden = !split;
+    $('#btnShowDraft').hidden = !!split; // it would only be refused again
+  } catch { toast('no project server: the draft cannot be shown from here'); }
+}
+$('#btnShowDraft').addEventListener('click', () => void publishDraftFromPage(false));
+$('#btnDraftForce').addEventListener('click', () => void publishDraftFromPage(true));
+$('#btnDraftLater').addEventListener('click', () => { $('#draftBanner').hidden = true; });
 $('#btnReset').addEventListener('click', () => { void reloadProject(); void refreshKiroStatus(); });
 // The CLI is installed or signed in outside this page, usually in a terminal while the page is
 // open. Asking only on load left "CLI missing" on the button long after it stopped being true.
@@ -2296,7 +2440,7 @@ $('#btnFit').addEventListener('click', () => { resetView(); redrawCanvasOnly(); 
 // because the page would otherwise scroll behind the diagram on a trackpad.
 svg.addEventListener('wheel', (e: WheelEvent) => {
   const f = active();
-  if (!f || f.dialect !== 'static') return;
+  if (!f || !isDiagram(f)) return;
   e.preventDefault();
   zoomTo(state.zoom * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), e);
 }, { passive: false });
@@ -2308,7 +2452,7 @@ svg.addEventListener('wheel', (e: WheelEvent) => {
 svg.addEventListener('pointerdown', (e: PointerEvent) => {
   if ((e.target as Element).closest('.node, .note, .framehandle')) return;
   const f = active();
-  if (!f || f.dialect !== 'static') return;
+  if (!f || !isDiagram(f)) return;
 
   // Where the pointer last was, in diagram units. It is re-read after each redraw rather
   // than remembered from the press: the view has moved by then, and the clamp may have
@@ -2388,6 +2532,10 @@ svg.addEventListener('pointerdown', (e) => {
 svg.addEventListener('click', (e) => {
   if (pressOnItem) return;
   if (!state.panels) document.body.classList.remove('treeOpen');
+  if (active()?.platform) {
+    if (platformBox && Math.abs(e.clientX - pressAt.x) <= DRAG_SLOP && Math.abs(e.clientY - pressAt.y) <= DRAG_SLOP) { platformBox = null; draw(); }
+    return;
+  }
   if (state.panels || !state.selected) return;
   if ((e.target as Element).closest('.node, .note')) return;
   if (Math.abs(e.clientX - pressAt.x) > DRAG_SLOP || Math.abs(e.clientY - pressAt.y) > DRAG_SLOP) return;
@@ -2495,7 +2643,7 @@ $('#btnArrangeMenu').addEventListener('click', () => { closeDoppelMenu(); arrang
 
 function arrangeActive(): void {
   const dyn = active();
-  if (dyn && dyn.dialect !== 'static') {
+  if (dyn && !isDiagram(dyn)) {
     // Arrange on a generated view means "forget what I placed by hand": with nothing
     // pinned, layoutFlow lays the whole thing out again from the file alone.
     dyn.layout = {};
@@ -2772,37 +2920,36 @@ async function dirFor(root: FileSystemDirectoryHandle, segments: string[]): Prom
   return dir;
 }
 
-$('#btnApprove').addEventListener('click', async () => {
-  const f = active();
-  if (!f?.editable) { toast('open a component diagram to approve'); return; }
-  if (!pendingCount(f.model)) { toast('nothing to approve — no pending changes'); return; }
-
-  // One button: edit the diagram into the shape you want, then this accepts everything
-  // still pending and writes it. setModel mutates the SAME OpenFile object `f` points at,
-  // so f.model already reflects acceptAll by the time approvedOnly reads it below.
-  setModel(acceptAll(f.model));
-  const approved = approvedOnly(f.model);
-
-  const text = print(approved);
-  // Approved in place: the diagram on screen is the file it saves.
+/**
+ * Approves one diagram: everything still pending in it, written where it lives. True when the
+ * project server wrote it; false when there is no server, and the caller falls back.
+ */
+async function approveFile(f: OpenFile): Promise<boolean> {
+  if (f.platform) {
+    f.platform = approvePlatform(f.platform);
+    syncPlatform(f);
+    if (!(await writeViaServer(archPath(f.name).rel, printPlatform(f.platform)))) return false;
+    if (f.proposedBy) await clearProposals(f.proposedBy, f.proposedTitle);
+    return true;
+  }
+  f.model = acceptAll(f.model);
+  f.edited = true;
+  const text = print(approvedOnly(f.model));
   const target = archPath(f.name).rel;
-  const segments = target.split('/');
-  const fileName = segments[segments.length - 1]!;
-
   // The arrangement is saved before the reload reads it back, so the diagram comes back
   // exactly as it was laid out rather than re-arranged from scratch.
   if (f.layoutDirty || f.isNew) await flushLayout(f.name, f.layout);
+  if (!(await writeViaServer(target, text))) return false;
+  if (f.proposedBy) await clearProposals(f.proposedBy, f.proposedTitle);
+  return true;
+}
 
-  // The project server already holds the project root, so when it is there it writes
-  // straight into the hierarchy -- no folder picker, no permission prompt, any browser.
-  if (await writeViaServer(target, text)) {
-    if (f.proposedBy) await clearProposals(f.proposedBy, f.proposedTitle);
-    toast(`wrote architecture/${target}`);
-    await reloadProject(false); // the new file joins the tree where it was written
-    if (state.compareOn) await refreshCompare();
-    return;
-  }
-
+/** No project server: the open diagram is written through the browser, or downloaded. */
+async function approveWithoutServer(f: OpenFile): Promise<void> {
+  const text = print(approvedOnly(f.model));
+  const target = archPath(f.name).rel;
+  const segments = target.split('/');
+  const fileName = segments[segments.length - 1]!;
   const root = await getProjectDir();
   if (root) {
     try {
@@ -2819,19 +2966,452 @@ $('#btnApprove').addEventListener('click', async () => {
   await navigator.clipboard?.writeText(text).catch(() => undefined);
   download(fileName, text);
   toast(`downloaded — put it in architecture/${target}`);
-});
+}
 
-
-// ---------------------------------------------------------------- generate
+// ---------------------------------------------------------------- earlier versions
 
 /**
- * Asking Kiro to write the code for the approved architecture.
- *
- * Kiro's file hooks only fire for saves Kiro itself made, so the approval this tool writes
- * to disk never reaches them — which looked exactly like a broken hook. Rather than pretend
- * otherwise, generation is a button: the reviewer decides when to spend an agent run, and
- * sees what it did.
+ * Every version of a proposed diagram Kiro published (dev/history.mjs), so a reviewer can step
+ * back to an earlier one, compare, and make it the proposal again if it was better. An earlier
+ * version is shown read-only, laid over the same approved diagram the current one is, and laid
+ * out by the same engines.
  */
+interface Version { at: string; text: string }
+let projectHistory: Record<string, Version[]> = {};
+let versionView: { name: string; index: number; file: OpenFile } | null = null;
+
+const versionsOf = (f: OpenFile | undefined): Version[] => (f?.proposedTitle ? projectHistory[f.proposedTitle] ?? [] : []);
+
+function showVersion(f: OpenFile, index: number): void {
+  const versions = versionsOf(f);
+  if (index >= versions.length - 1 || index < 0) { versionView = null; draw(); return; }
+  const text = versions[index]!.text;
+  const view: OpenFile = { ...f, editable: false, geometry: undefined, layoutDirty: false, pending: true, better: undefined };
+  if (f.platform) {
+    view.platform = parsePlatform(text);
+    syncPlatform(view);
+  } else {
+    view.model = overlay(f.base ?? emptyModel(), parse(text));
+  }
+  view.layout = arrangeFor(view.model, paneSize(), view.ports).layout;
+  versionView = { name: f.name, index, file: view };
+  state.selected = null;
+  draw();
+  void layOut(view, layoutRound, true).then(() => { if (versionView?.file === view) draw(); });
+}
+
+function drawVersionNav(f: OpenFile | undefined): void {
+  const versions = versionsOf(f);
+  const nav = $('#versionNav');
+  if (versionView && versionView.name !== f?.name) versionView = null;
+  nav.hidden = versions.length < 2;
+  if (nav.hidden) return;
+  const index = versionView ? versionView.index : versions.length - 1;
+  const at = new Date(versions[index]!.at);
+  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  $('#verLabel').textContent = `version ${index + 1} of ${versions.length} · ${time}${versionView ? '' : ' · latest'}`;
+  nav.classList.toggle('older', !!versionView);
+  ($('#btnVerPrev') as HTMLButtonElement).disabled = index === 0;
+  ($('#btnVerNext') as HTMLButtonElement).disabled = !versionView;
+  $('#btnVerUse').hidden = !versionView;
+}
+
+$('#btnVerPrev').addEventListener('click', () => {
+  const f = active();
+  if (f) showVersion(f, (versionView ? versionView.index : versionsOf(f).length - 1) - 1);
+});
+$('#btnVerNext').addEventListener('click', () => {
+  const f = active();
+  if (f && versionView) showVersion(f, versionView.index + 1);
+});
+$('#btnVerUse').addEventListener('click', async () => {
+  const f = active();
+  const v = f && versionView ? versionsOf(f)[versionView.index] : undefined;
+  if (!f || !v) return;
+  try {
+    const res = await fetch('/api/proposals/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: f.proposedTitle, at: v.at }) });
+    const r = await res.json() as { ok: boolean; error?: string };
+    if (!r.ok) { toast(r.error ?? 'that version could not be restored'); return; }
+    versionView = null;
+    toast(`version ${versionsOf(f).indexOf(v) + 1} is the proposal again`); // the watcher reloads it
+  } catch { toast('no project server: versions cannot be restored here'); }
+});
+
+// ---------------------------------------------------------------- what is left to do
+
+/**
+ * Two things wait on the reviewer: changes to approve, and approved blocks whose code is missing
+ * or out of date. Each block says which on the canvas, the header counts both across the
+ * project, and each button opens a preview of exactly what it will write or send.
+ */
+interface GenItem { id: string; name: string; req: string[]; file: OpenFile; state: 'generate' | 'regenerate' }
+
+/** Approved blocks whose code is missing or out of date, once each. An external system is
+ *  someone else's code, so never; a context pill is drawn where its block really lives. */
+function toGenerate(): GenItem[] {
+  const out = new Map<string, GenItem>();
+  for (const f of state.files) {
+    if (f.dialect !== 'static') continue;
+    for (const e of f.model.elements) {
+      // A subsystem block has no code of its own: its parts do, in the diagram it opens into.
+      if (e.status !== 'approved' || e.kind === 'external' || e.detail || f.ports.has(e.id) || out.has(e.id)) continue;
+      const d = state.drift[e.id];
+      if (d === 'no-code' || d === 'stale') out.set(e.id, { id: e.id, name: e.name, req: e.req, file: f, state: d === 'stale' ? 'regenerate' : 'generate' });
+    }
+  }
+  return [...out.values()];
+}
+
+/** The block's id and name, then those of each subsystem around it, innermost first. */
+function refsOf(it: GenItem): string[] {
+  const refs = [it.id, it.name];
+  const seen = new Set<OpenFile>();
+  for (let f: OpenFile | undefined = it.file; f && !seen.has(f);) {
+    seen.add(f);
+    const rel: string = archPath(f.name).rel.replace(/\.md$/i, '');
+    const outer: OpenFile | undefined = state.files.find((g) => g.dialect === 'static' && g.model.elements.some((e) => e.detail === rel));
+    const e = outer?.model.elements.find((x) => x.detail === rel);
+    if (e) refs.push(e.id, e.name);
+    f = outer;
+  }
+  return refs;
+}
+
+/** What a block's code will be written in: its platform box, or TypeScript when there is none. */
+function builtWith(it: GenItem): string {
+  const p = state.files.find((f) => f.platform)?.platform;
+  if (!p) return `TypeScript · src/${it.id}.ts · test/${it.id}.test.ts`;
+  const kind = state.files.filter((f) => f.dialect === 'static').flatMap((f) => f.model.elements).find((e) => e.id === it.id)?.kind ?? 'component';
+  const at = placeOf(p, refsOf(it), kind);
+  if (!at.runs) return 'No platform box names it, so Kiro picks one from the platform';
+  return `${at.runs.name} · ${at.runs.tech}${at.uses ? ` · kept in ${at.uses.tech}` : ''}`;
+}
+
+/** How many approved blocks the agent would have work to do for. */
+const needsCode = (): number => toGenerate().length;
+
+/** Diagrams with changes waiting for approval. */
+const toApprove = (): OpenFile[] => state.files.filter((f) => f.editable && (f.dialect === 'static' || f.dialect === 'platform') && pendingOf(f) > 0);
+
+/** Changes waiting in a file: blocks in a diagram, boxes in the platform. */
+function pendingOf(f: OpenFile): number {
+  return f.platform ? pendingBoxes(f.platform).length : pendingCount(f.model);
+}
+
+/** True while a platform waits for approval: code is built on it, so Generate waits too. */
+const platformWaiting = (): boolean => state.files.some((f) => f.dialect === 'platform' && pendingOf(f) > 0);
+
+/** Diagrams ticked in the Approve preview; the open one starts ticked, the rest are a choice. */
+let approveTicks = new Set<string>();
+let sheetKind: 'approve' | 'generate' | null = null;
+
+function openWorkSheet(kind: 'approve' | 'generate'): void {
+  sheetKind = kind;
+  if (platformBox) { platformBox = null; draw(); } // one panel at a time
+  if (kind === 'approve') {
+    const open = active();
+    const files = toApprove();
+    approveTicks = new Set(files.filter((f) => f.name === open?.name).map((f) => f.name));
+    if (!approveTicks.size && files.length === 1) approveTicks.add(files[0]!.name);
+  }
+  void drawWorkSheet();
+}
+
+function closeWorkSheet(): void {
+  sheetKind = null;
+  $('#workSheet').hidden = true;
+}
+
+const elt = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+const reqChips = (req: string[]) => { const s = elt('span', 'reqs'); for (const r of req) s.append(elt('span', 'wreq', r)); return s; };
+const designOf = (f: OpenFile) => archPath(f.name).rel.replace(/\.md$/i, '');
+
+async function drawWorkSheet(): Promise<void> {
+  const sheet = $('#workSheet');
+  if (!sheetKind) { sheet.hidden = true; return; }
+  const kind = sheetKind;
+  sheet.replaceChildren();
+  sheet.hidden = false;
+  sheet.className = kind;
+  const head = elt('div', 'wsHead');
+  const close = elt('button', 'ghost icon', '×');
+  close.addEventListener('click', closeWorkSheet);
+
+  if (kind === 'approve') {
+    const files = toApprove();
+    head.append(elt('span', 'wsTag approve', 'Approve'), elt('b', '', files.length ? `${files.length} diagram(s) with changes` : 'Nothing to approve'), elt('span', 'sp'), close);
+    sheet.append(head);
+    const sec = elt('div', 'wsSec');
+    sec.append(elt('div', 'wsLbl', 'Tick the diagrams to approve. Each is written where it lives.'));
+    let newCode = 0;
+    for (const f of files) {
+      const row = elt('label', 'wsFile');
+      const cb = elt('input');
+      cb.type = 'checkbox';
+      cb.checked = approveTicks.has(f.name);
+      cb.addEventListener('change', () => { if (cb.checked) approveTicks.add(f.name); else approveTicks.delete(f.name); void drawWorkSheet(); });
+      const what = elt('div');
+      const title = elt('div');
+      title.append(elt('b', '', f.label), elt('span', 'wsPath', ` → architecture/${archPath(f.name).rel}${f.isNew ? ' · new diagram' : ''}`));
+      what.append(title);
+      for (const b of f.platform ? pendingBoxes(f.platform) : []) {
+        const li = elt('div', 'wsItem');
+        li.append(elt('span', 'wsMark modified', b.status === 'changed' ? '~' : '+'), elt('span', '', b.tech && b.tech.toLowerCase() !== b.name.toLowerCase() ? `${b.name}: ${b.tech}` : b.name),
+          elt('span', 'wsState modified', b.status === 'changed' ? `was ${b.was ?? '?'}` : b.source));
+        what.append(li);
+      }
+      for (const e of f.model.elements.filter((x) => x.status !== 'approved' && !f.ports.has(x.id))) {
+        const li = elt('div', 'wsItem');
+        li.append(elt('span', `wsMark ${e.status}`, e.status === 'proposed' ? '+' : '~'), elt('span', '', e.name), elt('span', `wsState ${e.status}`, e.status === 'proposed' ? 'new' : 'changed'), reqChips(e.req));
+        what.append(li);
+        if (cb.checked && e.kind !== 'external' && !e.detail) newCode++;
+      }
+      row.append(cb, what);
+      sec.append(row);
+    }
+    sheet.append(sec);
+    const ticked = files.filter((f) => approveTicks.has(f.name));
+    const platformTicked = ticked.some((x) => x.platform);
+    sheet.append(elt('div', 'wsNote', !ticked.length ? 'Tick at least one diagram.'
+      : platformTicked && newCode === 0 ? `Approving the platform lets Generate start: ${needsCode()} block(s) are built on it.`
+      : `Afterwards ${newCode} more block(s) need code, so Generate goes from ${needsCode()} to ${needsCode() + newCode}.`));
+    const foot = elt('div', 'wsFoot');
+    const cancel = elt('button', 'ghost', 'Cancel');
+    cancel.addEventListener('click', closeWorkSheet);
+    const only = elt('button', '', 'Approve');
+    const both = elt('button', 'workBtn approve', 'Approve, then Generate');
+    only.disabled = both.disabled = !ticked.length;
+    only.addEventListener('click', () => void approveTicked(false));
+    both.addEventListener('click', () => void approveTicked(true));
+    foot.append(cancel, only, both);
+    sheet.append(foot);
+    return;
+  }
+
+  const items = toGenerate();
+  head.append(elt('span', 'wsTag generate', 'Generate'), elt('b', '', items.length ? `${items.length} block(s) need code` : 'Nothing to generate'), elt('span', 'sp'), close);
+  sheet.append(head);
+  const sec = elt('div', 'wsSec');
+  sec.append(elt('div', 'wsLbl', 'Blocks, and the requirements their code will trace to'));
+  for (const it of items) {
+    const row = elt('div', 'wsGen');
+    const left = elt('div');
+    const t = elt('div');
+    t.append(elt('b', '', it.name), elt('span', 'wsPath', ` ${it.file.label} · ${it.state === 'regenerate' ? 'out of date' : 'no code yet'}`));
+    left.append(t, elt('div', 'wsFiles', builtWith(it)));
+    row.append(left, reqChips(it.req));
+    sec.append(row);
+  }
+  const waiting = toApprove().flatMap((f) => f.model.elements.filter((e) => e.status !== 'approved' && e.kind !== 'external' && !e.detail && !f.ports.has(e.id)));
+  if (waiting.length) sec.append(elt('div', 'wsNote', `Not included: ${waiting.slice(0, 4).map((e) => e.name).join(', ')}${waiting.length > 4 ? ` and ${waiting.length - 4} more` : ''} wait for approval first.`));
+  sheet.append(sec);
+  if (!items.length) return;
+
+  // The exact request and command, from the server, so the preview is what will be sent.
+  const cmdSec = elt('div', 'wsSec');
+  const cmdLbl = elt('div', 'wsLbl', 'Sent to the Kiro CLI');
+  const cmd = elt('pre', 'wsCmd', 'preparing the request…');
+  cmdSec.append(cmdLbl, cmd);
+  sheet.append(cmdSec);
+  const first = items[0]!;
+  const markSec = elt('div', 'wsSec');
+  markSec.append(elt('div', 'wsLbl', "Each block's code is marked so it traces back here"),
+    elt('pre', 'wsCode', `// @doppel:begin block=${first.id} req=${first.req.join(',') || 'R1'} design=${designOf(first.file)}\n…\n  // @doppel:req ${first.req[0] ?? 'R1'} -- what this part does\n…\n// @doppel:end block=${first.id}`));
+  sheet.append(markSec);
+  const foot = elt('div', 'wsFoot');
+  const copy = elt('button', 'ghost', 'Copy command');
+  const send = elt('button', 'workBtn generate', '▶ Send to Kiro');
+  foot.append(copy, send);
+  sheet.append(foot);
+
+  if (kiroReady && !kiroReady.installed) sheet.insertBefore(elt('div', 'wsWarn', 'The Kiro CLI is not installed: install it, then press ⟳.'), cmdSec);
+  else if (kiroReady && !kiroReady.loggedIn) sheet.insertBefore(elt('div', 'wsWarn', 'The Kiro CLI is not signed in: run kiro-cli login in a terminal, then press ⟳.'), cmdSec);
+
+  let plan: { command?: string; viaTerminal?: boolean } = {};
+  try {
+    const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: items.map((x) => x.id), send: false }) });
+    if (res.headers.get('content-type')?.includes('application/json')) plan = await res.json() as typeof plan;
+  } catch { /* no server: nothing to send with */ }
+  if (sheetKind !== 'generate') return;
+  cmd.textContent = plan.command ?? 'No project server here, so there is no request to send.';
+  cmdLbl.textContent = plan.viaTerminal ? 'Sent to the Kiro you have open: its CLI in a terminal, or its chat' : 'Run this in a terminal in the project';
+  copy.addEventListener('click', () => { void navigator.clipboard?.writeText(plan.command ?? '').then(() => toast('command copied')); });
+  send.hidden = !plan.viaTerminal;
+  if (!plan.viaTerminal) copy.className = 'workBtn generate';
+  send.addEventListener('click', () => void sendGeneration(items.map((x) => x.id)));
+}
+
+// ---------------------------------------------------------------- platform
+
+/** The box selected on the Platform tab, whose decision the panel shows. */
+let platformBox: string | null = null;
+
+/** Every block and subsystem of the component diagrams, by id and by name. */
+function elementsById(): Map<string, { name: string; detail?: string; kind: string; status: string }> {
+  const out = new Map<string, { name: string; detail?: string; kind: string; status: string }>();
+  for (const f of state.files) {
+    if (f.dialect !== 'static') continue;
+    for (const e of f.model.elements) if (!out.has(e.id) && !f.ports.has(e.id)) out.set(e.id, e);
+  }
+  return out;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+function findElement(ref: string) {
+  const all = elementsById();
+  return all.get(ref) ?? [...all.values()].find((e) => norm(e.name) === norm(ref));
+}
+
+/** What a chip on a platform box says: the subsystem or block it names. */
+function labelOfHeld(ref: string): string {
+  return findElement(ref)?.name ?? ref;
+}
+
+/**
+ * How many blocks a box's choice decides. A subsystem counts the blocks inside it that this
+ * box runs: its services, not the stores a database box holds or the gateway a box of its own
+ * runs. Without that, Services claimed all 23 blocks of three subsystems; it runs 15.
+ */
+function blocksIn(b: PlatformBox): number {
+  if (b.kind === 'host' || b.kind === 'external') return 0;
+  const p = active()?.platform;
+  const elsewhere = new Set((p?.boxes ?? []).filter((x) => x.id !== b.id && x.kind !== 'host').flatMap((x) => x.holds.map(norm)));
+  const fits = (kind: string) => (b.kind === 'store' ? kind === 'store' : b.kind === 'queue' ? kind === 'queue' : b.kind === 'client' ? kind === 'ui' : kind !== 'store' && kind !== 'queue');
+  let n = 0;
+  for (const ref of b.holds) {
+    const e = findElement(ref);
+    if (!e) continue;
+    if (e.detail) {
+      const inner = state.files.find((f) => f.dialect === 'static' && archPath(f.name).rel.replace(/\.md$/i, '') === e.detail);
+      n += inner ? inner.model.elements.filter((x) => !inner.ports.has(x.id) && x.kind !== 'external' && !x.detail
+        && fits(x.kind) && !elsewhere.has(norm(x.id)) && !elsewhere.has(norm(x.name))).length : 0;
+    } else n += 1;
+  }
+  return n;
+}
+
+function drawPlatformPanel(): void {
+  const panel = $('#platformPanel');
+  const f = active();
+  const b = f?.platform?.boxes.find((x) => x.id === platformBox);
+  if (!f?.platform || !b) { panel.hidden = true; return; }
+  panel.hidden = false;
+  panel.replaceChildren();
+  const head = elt('div', 'ppHead');
+  const close = elt('button', 'ghost icon', '×');
+  close.addEventListener('click', () => { platformBox = null; draw(); });
+  const tag = b.status === 'changed' ? 'changed' : b.source === 'assumed' && b.status !== 'approved' ? 'assumed by Kiro' : b.source === 'repo' ? 'in use' : b.status;
+  const t = elt('div');
+  t.append(elt('span', `ppTag ${b.status} src-${b.source}`, tag), elt('b', '', b.name), elt('div', 'ppSub', `${b.kind}${b.holds.length ? ` · holds ${b.holds.map(labelOfHeld).join(', ')}` : ''}`));
+  head.append(t, close);
+  panel.append(head);
+
+  const n = blocksIn(b);
+  const sec = (label: string) => { const d = elt('div', 'ppSec'); d.append(elt('div', 'ppLbl', label)); panel.append(d); return d; };
+
+  const built = sec('Built with');
+  if (b.kind === 'external' || b.source === 'repo') {
+    built.append(elt('div', 'ppNote', b.source === 'repo'
+      ? `${b.tech} · read from the repository. To change it, change the code, or ask Kiro below.`
+      : `${b.tech || '—'} · someone else's system: Doppel does not build it.`));
+  } else {
+    let pick = b.tech;
+    const options = [...new Set([b.tech, ...suggestionsFor(b.kind)].filter(Boolean))];
+    const custom = elt('input', 'ppInput');
+    custom.placeholder = 'Or type your own…';
+    const why = elt('input', 'ppInput');
+    why.placeholder = 'Why (shown to the reviewer and to Kiro)';
+    const keep = elt('input');
+    keep.type = 'checkbox';
+    keep.checked = true;
+    const rows: HTMLElement[] = [];
+    for (const o of options) {
+      const row = elt('button', `ppOpt${o === pick ? ' on' : ''}`);
+      row.type = 'button';
+      row.append(elt('span', '', o), elt('span', 'ppHint', o === b.tech ? 'current' : ''));
+      row.addEventListener('click', () => { pick = o; custom.value = ''; for (const r of rows) r.classList.toggle('on', r === row); });
+      rows.push(row);
+      built.append(row);
+    }
+    custom.addEventListener('input', () => { pick = custom.value.trim() || b.tech; for (const r of rows) r.classList.remove('on'); });
+    const keepRow = elt('label', 'ppKeep');
+    keepRow.append(keep, elt('span', '', ' Keep this: Kiro may not change it'));
+    const save = elt('button', 'workBtn approve', 'Use this');
+    save.addEventListener('click', () => {
+      if (!pick || pick === b.tech) { toast('pick a different technology first'); return; }
+      f.platform = changeBox(f.platform!, b.id, pick, why.value, keep.checked);
+      syncPlatform(f);
+      f.text = printPlatform(f.platform);
+      f.edited = true;
+      toast(`${b.name}: ${pick}, waiting for approval`);
+      draw();
+    });
+    built.append(custom, why, keepRow, save);
+    if (n) built.append(elt('div', 'ppImpact', `Changing it means ${n} block${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} code in the new technology: approve, then Generate.`));
+  }
+
+  if (b.why) sec('Why').append(elt('div', 'ppNote', b.why));
+
+  const ask = sec('Ask Kiro, in your own words');
+  const text = elt('textarea', 'ppInput ppText');
+  text.placeholder = `e.g. "our team only knows Python" or "must run on our Azure subscription"`;
+  const send = elt('button', '', 'Send to Kiro');
+  send.addEventListener('click', async () => {
+    const request = text.value.trim();
+    if (!request) { toast('write what you want changed first'); return; }
+    try {
+      const res = await fetch('/api/ask-kiro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request, box: b.name }) });
+      const data = await res.json() as { ok?: boolean; where?: string; hint?: string; command?: string };
+      if (!data.ok) { toast(data.hint ?? 'could not send it'); if (data.command) await navigator.clipboard?.writeText(data.command).catch(() => undefined); return; }
+      text.value = '';
+      showRun(`Asked Kiro in ${data.where ?? 'Kiro'}. Its answer comes back here as a change to the platform, to approve.`, false);
+    } catch { toast('could not reach the project server'); }
+  });
+  ask.append(text, send);
+}
+
+async function approveTicked(thenGenerate: boolean): Promise<void> {
+  const files = toApprove().filter((f) => approveTicks.has(f.name));
+  if (!files.length) return;
+  const written: string[] = [];
+  for (const f of files) {
+    if (await approveFile(f)) { written.push(archPath(f.name).rel); continue; }
+    // No project server: only the open diagram can be saved, through the browser.
+    closeWorkSheet();
+    if (f.name === active()?.name) await approveWithoutServer(f);
+    else toast(`could not write ${f.label}: no project server`);
+    return;
+  }
+  toast(`wrote ${written.map((w) => `architecture/${w}`).join(', ')}`);
+  await reloadProject(false);
+  if (state.compareOn) await refreshCompare();
+  if (thenGenerate && needsCode()) openWorkSheet('generate');
+  else closeWorkSheet();
+}
+
+async function sendGeneration(ids: string[]): Promise<void> {
+  try {
+    const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, send: true }) });
+    const data = await res.json() as { ok?: boolean; where?: string; hint?: string };
+    if (!data.ok) { toast(data.hint ?? 'could not send the request'); return; }
+    closeWorkSheet();
+    $('#runOutput').textContent = '';
+    showRun(`Sent to ${data.where ?? 'the Kiro CLI'}. Watch it there and approve each step; press ⟳ here when it is done.`, false);
+    $('#runBanner').classList.add('done');
+  } catch {
+    toast('could not reach the project server');
+  }
+}
+
+$('#btnApprove').addEventListener('click', () => (sheetKind === 'approve' ? closeWorkSheet() : openWorkSheet('approve')));
+$('#btnGenerate').addEventListener('click', () => (sheetKind === 'generate' ? closeWorkSheet() : openWorkSheet('generate')));
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sheetKind) closeWorkSheet(); });
+
 /** Whether the Kiro CLI can actually be asked to do anything, checked up front so the
  *  answer is visible before a run is spent rather than a minute into one. */
 let kiroReady: { installed: boolean; loggedIn: boolean; who?: string } | null = null;
@@ -2842,7 +3422,7 @@ async function refreshKiroStatus() {
     if (!res.headers.get('content-type')?.includes('application/json')) return;
     kiroReady = await res.json() as { installed: boolean; loggedIn: boolean; who?: string };
   } catch {
-    kiroReady = null; // no server: the button will say so when pressed
+    kiroReady = null; // no server: the preview will say so
   }
   draw();
 }
@@ -2853,23 +3433,8 @@ function showRun(text: string, running: boolean) {
   banner.classList.toggle('done', false);
   banner.classList.toggle('failed', false);
   $('#runText').textContent = text;
-  $('#btnRunDetails').hidden = running;
+  $('#btnRunDetails').hidden = running || !$('#runOutput').textContent;
   $('#btnDismissRun').hidden = running;
-}
-
-/** How many approved elements the agent would actually have work to do for: never
- *  generated, or changed since they were. Counted across every approved file, by id. */
-function needsCode(): number {
-  const ids = new Set<string>();
-  for (const f of state.files) {
-    for (const e of f.model.elements) {
-      // A pending change has no approved design to build from yet.
-      if (e.status !== 'approved') continue;
-      const d = state.drift[e.id];
-      if (d === 'no-code' || d === 'stale') ids.add(e.id);
-    }
-  }
-  return ids.size;
 }
 
 $('#btnRunDetails').addEventListener('click', () => {
@@ -2880,61 +3445,6 @@ $('#btnRunDetails').addEventListener('click', () => {
 $('#btnDismissRun').addEventListener('click', () => {
   $('#runBanner').hidden = true;
   $('#runOutput').hidden = true;
-});
-
-$('#btnGenerate').addEventListener('click', async () => {
-  const btn = $('#btnGenerate') as HTMLButtonElement;
-  if (btn.disabled) return;
-  btn.disabled = true;
-  $('#runOutput').hidden = true;
-  $('#runOutput').textContent = '';
-  showRun('Asking Kiro to generate code… this takes a while, and the page stays usable.', true);
-
-  try {
-    const res = await fetch('/api/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    if (!res.headers.get('content-type')?.includes('application/json')) {
-      showRun('No project server, so there is nothing here to run Kiro with.', false);
-      return;
-    }
-    const data = await res.json() as {
-      ok?: boolean; output?: string; error?: string; hint?: string; synced?: string[];
-      diagrams?: { path: string; dialect: string; ok: boolean; error?: string }[];
-    };
-    $('#runOutput').textContent = data.output || data.error || '(the agent returned nothing)';
-
-    const banner = $('#runBanner');
-    const synced = data.synced ?? [];
-    if (data.ok) {
-      // Dynamic views are derived from the code, so one that does not parse is worth saying
-      // out loud: it looks like documentation and reads as nothing.
-      const diagrams = data.diagrams ?? [];
-      const broken = diagrams.filter((d) => !d.ok);
-      const parts = [
-        synced.length ? `code for ${synced.length} element(s): ${synced.join(', ')}` : 'no code changes',
-        diagrams.length - broken.length ? `${diagrams.length - broken.length} dynamic view(s)` : 'no dynamic views',
-      ];
-      if (broken.length) parts.push(`${broken.length} unreadable (${broken.map((d) => d.path).join(', ')})`);
-      showRun(`Kiro finished — ${parts.join(', ')}.`, false);
-      banner.classList.add(broken.length ? 'failed' : 'done');
-    } else {
-      banner.classList.add('failed');
-      // The hint is one actionable sentence; data.error is the whole command line, which
-      // includes our own generation prompt and buries whatever actually went wrong.
-      showRun(data.hint ?? 'Kiro could not finish. Open the details to see what it said.', false);
-      banner.classList.add('failed');
-      $('#runOutput').hidden = false;
-      $('#btnRunDetails').textContent = 'Hide';
-    }
-    await reloadProject(false); // new files on disk change what is stale
-  } catch {
-    showRun('Could not reach the project server to run Kiro.', false);
-  } finally {
-    btn.disabled = false;
-  }
 });
 
 async function init() {

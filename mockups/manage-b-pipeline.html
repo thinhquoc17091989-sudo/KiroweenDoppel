@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Manage B: pipeline board</title>
+<link rel="stylesheet" href="manage.css">
+<style>
+.board{display:grid;grid-template-columns:1fr 26px 1fr 26px 1fr;gap:0;padding:12px 14px;background:#fff;border-bottom:1px solid var(--line)}
+.col{border:1px solid var(--line);border-radius:12px;background:#fcfcfa;display:flex;flex-direction:column;min-height:210px}
+.col.sel{box-shadow:0 0 0 2px var(--gen) inset}
+.ch{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line)}
+.ch .num{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:11.5px;font-weight:800}
+.ch b{font-size:13px}.ch .c{color:var(--muted);font-weight:600}
+.cards{padding:8px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card{background:#fff;border:1px solid var(--line);border-left:3px solid var(--approve);border-radius:8px;padding:6px 9px;font-size:12.5px}
+.card.g{border-left-color:var(--gen)}.card.d{border-left-color:var(--done)}
+.card .meta{font-size:11.5px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.card.dim{opacity:.55}
+.act{padding:8px;border-top:1px solid var(--line)}
+.act .b{width:100%;justify-content:center}
+.arrow{display:grid;place-items:center;color:var(--faint);font-size:20px}
+.cv.short{min-height:400px}
+.hint{position:absolute;left:16px;top:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:12px;color:#4d5058;box-shadow:0 6px 16px -8px #0003}
+</style></head><body><div class="page">
+<div class="nav"><a href="manage-a-queue.html">A · Work queue</a><a class="on" href="manage-b-pipeline.html">B · Pipeline board</a><a href="manage-c-preview.html">C · Status on blocks + preview</a></div>
+<h1>B · A pipeline board above the diagram</h1>
+<p class="lede">Every block of the project sits in one of three stages, left to right: <b>waiting for approval</b>, <b>approved, needs code</b>, <b>in code</b>. Each stage has the one action that moves blocks to the next, so the whole flow from Kiro's proposal to written code is on screen at once. Clicking a stage picks its blocks out on the diagram below; the rest fade.</p>
+<div class="legend"><span class="st ap">1 Approve</span><span class="st gn">2 Generate</span><span class="st dn">3 In code</span><span class="muted">The board folds to a one-line summary when you want the canvas back.</span></div>
+
+<div class="win">
+  <div class="hb"><div class="logo">D</div><b style="font-size:16px">Doppel</b><span class="crumb">TestKiro2 › clinic-system › <b>scheduling</b></span><span class="sp"></span>
+    <span class="b ghost">⟳</span><span class="b">▤ Pipeline ▴</span></div>
+  <div class="board">
+    <div class="col">
+      <div class="ch"><span class="num" style="background:var(--approve)">1</span><b>Waiting for approval</b><span class="c">5</span></div>
+      <div class="cards">
+        <div class="card"><b>Booking API</b> <span class="st ap">changed</span><div class="meta">scheduling · <span class="req">R1</span><span class="req">R13</span></div></div>
+        <div class="card"><b>Reminder sender</b> <span class="st ap">new</span><div class="meta">scheduling · <span class="req">R3</span></div></div>
+        <div class="card"><b>Todo page, Todo API, Todo store</b> <span class="st ap">new diagram</span><div class="meta">todo-app · 3 blocks</div></div>
+      </div>
+      <div class="act"><span class="b ap">Approve scheduling (2) ▾</span></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="col sel">
+      <div class="ch"><span class="num" style="background:var(--gen)">2</span><b>Approved, needs code</b><span class="c">3</span></div>
+      <div class="cards">
+        <div class="card g"><b>Slot store</b> <span class="st gn">no code yet</span><div class="meta">scheduling · <span class="req">R2</span><span class="req">R6</span></div></div>
+        <div class="card g"><b>Lab result inbox</b> <span class="st gn">no code yet</span><div class="meta">clinical · <span class="req">R11</span></div></div>
+        <div class="card g"><b>Visit notes</b> <span class="st gn">out of date</span><div class="meta">clinical · <span class="req">R5</span></div></div>
+      </div>
+      <div class="act"><span class="b gn">▶ Send 3 to Kiro CLI</span></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="col">
+      <div class="ch"><span class="num" style="background:var(--done)">3</span><b>In code</b><span class="c">9</span></div>
+      <div class="cards">
+        <div class="card d dim"><b>Booking screens</b><div class="meta">scheduling · src/booking-screens.ts</div></div>
+        <div class="card d dim"><b>Patient portal</b><div class="meta">clinic-system</div></div>
+        <div class="card d dim" style="text-align:center;color:var(--muted)">+ 7 more</div>
+      </div>
+      <div class="act"><span class="b">Show requirement → code</span></div>
+    </div>
+  </div>
+  <div class="body">
+    <div class="cv short">
+      <div class="hint">Stage 2 picked: <b>Slot store</b> needs code in this diagram; 2 more in clinical.</div>
+      <svg viewBox="0 0 900 520" font-family="Inter,Segoe UI,sans-serif">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2c6b4f"/></marker></defs>
+        <rect x="70" y="52" width="760" height="420" rx="14" fill="#fbfaf6" stroke="#dcd8cc"/>
+        <text x="88" y="76" font-size="11" font-weight="700" fill="#8a8678" letter-spacing=".08em">SCHEDULING</text>
+        <g opacity=".3">
+          <rect x="340" y="40" width="150" height="24" rx="12" fill="#fff" stroke="#c9a46b"/><text x="415" y="56" font-size="11.5" text-anchor="middle" fill="#7b5a24">↗ Staff app</text>
+          <rect x="380" y="460" width="130" height="24" rx="12" fill="#fff" stroke="#9aa3b5"/><text x="445" y="476" font-size="11.5" text-anchor="middle" fill="#4a5262">↘ Clinical</text>
+          <path d="M415 64V100M415 170V236M460 306V340H625V376M430 306V460" stroke="#2c6b4f" stroke-width="1.6" fill="none"/>
+          <rect x="325" y="100" width="180" height="70" rx="8" fill="#fffaf2" stroke="#c9a46b" stroke-width="1.8"/><text x="415" y="140" font-size="13" font-weight="600" text-anchor="middle">Booking screens</text>
+          <rect x="325" y="236" width="180" height="70" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/><text x="415" y="276" font-size="13" font-weight="600" text-anchor="middle">Booking API</text>
+          <rect x="535" y="376" width="180" height="70" rx="8" fill="#faf8ff" stroke="#6d4bd8" stroke-width="2" stroke-dasharray="6 4"/><text x="625" y="416" font-size="13" font-weight="600" text-anchor="middle">Reminder sender</text>
+        </g>
+        <path d="M370 306V340H225V376" stroke="#2c6b4f" stroke-width="1.6" fill="none" marker-end="url(#ar)" opacity=".5"/>
+        <rect x="131" y="372" width="188" height="78" rx="10" fill="none" stroke="#1d6fb8" stroke-width="3" opacity=".35"/>
+        <rect x="135" y="376" width="180" height="70" rx="8" fill="#f4f8fd" stroke="#1d6fb8" stroke-width="2"/>
+        <text x="145" y="392" font-size="9.5" fill="#8a8678">«store»</text><text x="225" y="414" font-size="13" font-weight="600" text-anchor="middle">Slot store</text><text x="225" y="432" font-size="10.5" text-anchor="middle" fill="#6c6f78">Holds slots and bookings</text>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<h2>Folded: the board as one line</h2>
+<div class="win"><div class="hb" style="gap:14px"><span class="st ap">1 · 5 to approve</span><span class="muted">→</span><span class="st gn">2 · 3 need code</span><span class="muted">→</span><span class="st dn">3 · 9 in code</span><span class="sp"></span><span class="b ap">Approve scheduling (2)</span><span class="b gn">▶ Send 3 to Kiro CLI</span><span class="b">▤ Pipeline ▾</span></div></div>
+
+<div class="cols">
+  <div class="box"><h3>Reads well because</h3><ul><li>Shows the whole flow, proposal → approved → code, at a glance.</li><li>Each stage has exactly one action, so there's no doubt which button does what.</li><li>Counts for the whole project, not just the open diagram.</li></ul></div>
+  <div class="box"><h3>Costs</h3><ul><li>Takes about 230 px of height while open; folds to one line.</li><li>Cards repeat what the diagram shows; on a big project the “In code” column is mostly noise.</li></ul></div>
+  <div class="box"><h3>Changes to today</h3><ul><li>Header Approve and Generate move into the board (or its folded line).</li><li>Picking a stage dims every other block on the canvas.</li><li>“Show requirement → code” opens the trace from the @doppel markers.</li></ul></div>
+</div>
+</div></body></html>

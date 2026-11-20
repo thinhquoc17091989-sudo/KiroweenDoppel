@@ -17,10 +17,13 @@
  *                            content comparison replaced it).
  */
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { recordGeneration } from '../mcp/update-trace.mjs';
+import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
+import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
+import { sendToRunningCli } from '../bin/cli-bridge.mjs';
+import { readHistory, recordVersions, replaceProposal } from './history.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
 import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
@@ -29,7 +32,7 @@ import { parse as parseSequence } from '../dist-node/core/sequence.js';
 import { parse as parseState } from '../dist-node/core/state.js';
 import { parse as parseActivity } from '../dist-node/core/activity.js';
 import { parse as parseArch } from '../dist-node/core/mermaid.js';
-import { approvedElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
+import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { normaliseAppearance } from '../dist-node/core/appearance.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -65,7 +68,19 @@ const PROPOSALS_BASENAME = 'proposals.md';
  * `onProposal(url, file, pages)` is the other case: a page IS open, but it may be behind the
  * editor or a terminal, where a banner inside it is never seen. The host can bring it forward.
  */
-export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null } = {}) {
+export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null,
+  toRunningCli = process.platform === 'win32' ? sendToRunningCli : null } = {}) {
+  /**
+   * Hands a request to Kiro: through the IDE when there is one (it knows the terminals and the
+   * chat), else straight into the Kiro CLI running in this project, in whatever window that is.
+   */
+  async function deliver(plan) {
+    if (onGenerate) return { where: (await onGenerate({ ...plan, root })) ?? 'Kiro' };
+    const cli = toRunningCli ? toRunningCli(root, plan.request) : null;
+    if (cli) return { where: 'your Kiro CLI for this project' };
+    return { hint: 'No Kiro CLI is running in this project. Start one here with kiro-cli chat --agent doppel, or copy the command and run it.' };
+  }
+
   const archDir = join(root, 'architecture');
   const tracePath = join(root, 'trace.json');
   // Hand-placed positions live here, committed with the repo so the whole team opens a
@@ -82,7 +97,12 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   function loadArchitecture() {
     const files = readArchitectureFiles(archDir);
     // Proposed elements are in these files too now; they are not architecture yet.
-    return { files, elements: approvedElements(files.flatMap((f) => parseArch(f.text).elements)) };
+    // Each block that gets code, once: not subsystems, not external systems, not context copies.
+    const elements = codeElements(files.map((f) => ({ name: f.name, elements: parseArch(f.text).elements })));
+    // The platform is shown with the diagrams but is not one: it holds no blocks and no code.
+    const platform = join(archDir, 'platform.md');
+    if (existsSync(platform)) files.push({ name: 'platform.md', text: readFileSync(platform, 'utf8') });
+    return { files, elements };
   }
 
   function loadProposals() {
@@ -113,6 +133,19 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     return out;
   }
 
+  /**
+   * Kiro's unpublished draft (mcp/publish.mjs). `waiting` once Kiro's turn ended after the draft's
+   * last change: the stop hooks touch `.doppel/agent-stopped`, so Kiro finished without publishing.
+   */
+  function draftStatus() {
+    const draft = join(root, DRAFT_REL);
+    if (!existsSync(draft)) return { exists: false, waiting: false };
+    const stopped = join(root, '.doppel', 'agent-stopped');
+    let waiting = false;
+    try { waiting = existsSync(stopped) && statSync(stopped).mtimeMs >= statSync(draft).mtimeMs; } catch { /* drafting, then */ }
+    return { exists: true, waiting };
+  }
+
   function currentState() {
     const { files, elements } = loadArchitecture();
     const trace = loadTrace();
@@ -121,14 +154,17 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     // The project's own folder name. The page shows it to say WHOSE architecture this is,
     // which is the one thing a reviewer must never be wrong about.
     const project = basename(root);
-    return { project, architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
+    return { project, draft: draftStatus(), history: readHistory(root), architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
   }
 
   function codeFileContents(elements) {
     const content = new Map();
     for (const e of elements) {
-      const p = join(root, 'src', `${e.id}.ts`);
-      if (existsSync(p)) content.set(e.id, readFileSync(p, 'utf8'));
+      // The block's marked files, in whatever language; the old src/<id>.ts when none are marked.
+      const { code, tests } = findBlockFiles(root, e.id);
+      const files = code.length || tests.length ? [...code, ...tests] : [join('src', `${e.id}.ts`)];
+      const text = files.filter((f) => existsSync(join(root, f))).map((f) => readFileSync(join(root, f), 'utf8')).join('\n');
+      if (text) content.set(e.id, text);
     }
     return content;
   }
@@ -247,6 +283,26 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     return { kiro, synced, state: currentState() };
   }
 
+  /**
+   * The request that asks Kiro to generate code for some blocks, and the command that starts a
+   * Kiro CLI with it. One line, no quotes or shell characters, so it can be typed into any
+   * shell, or into a running CLI as its next message. Where the code goes follows the approved
+   * platform, when there is one. The rules (file names, the @doppel
+   * markers, recording the trace) live in the steering, not here, so they are the same
+   * whether Doppel asks or a person does.
+   */
+  function generationPlan(ids) {
+    const request = `Generate code for these approved Doppel blocks: ${ids.join(', ')}. `
+      + 'Read .kiro/steering/architecture.md first and follow it: '
+      + (existsSync(join(root, 'architecture', 'platform.md'))
+        ? 'each block built with the technology of its box in architecture/platform.md, in the usual folders and test framework of that language, '
+        : 'each block in src/<id> with its test in test/, ')
+      + 'its code wrapped in @doppel:begin and @doppel:end markers naming the block and its requirements, '
+      + 'and each block recorded with the update-trace script when its files are written.';
+    const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
+    return { ids, request, command: `kiro-cli chat${agent} "${request}"` };
+  }
+
   function readBody(req) {
     return new Promise((resolve, reject) => {
       let data = '';
@@ -278,12 +334,15 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
        */
       const clients = new Set();
       let lastSeen = loadProposals()?.text ?? null;
+      // The proposal as it stands when Doppel starts is its first version, if nothing is recorded yet.
+      try { if (lastSeen) recordVersions(root, lastSeen); } catch { /* history is a convenience */ }
       let settle = null;
 
       const notify = () => {
         const current = loadProposals();
         if (!current || current.text === lastSeen) return; // nothing actually changed
         lastSeen = current.text;
+        try { recordVersions(root, current.text); } catch { /* history is a convenience */ }
 
         const payload = `data: ${JSON.stringify({ type: 'proposals-changed', file: current.name })}\n\n`;
         for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
@@ -337,12 +396,36 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         console.warn('  Doppel: could not watch for proposals —', err.message);
       }
 
+      // Kiro's draft, in .doppel/: said to the page as it changes ("Kiro is drafting"), without
+      // reloading anything, since nothing in it is for the reviewer until it is published.
+      let draftWatcher = null;
+      let draftSettle = null;
+      let lastDraft = JSON.stringify(draftStatus());
+      try {
+        mkdirSync(join(root, '.doppel'), { recursive: true });
+        draftWatcher = watch(join(root, '.doppel'), { recursive: false }, (_event, filename) => {
+          if (filename !== 'draft.md' && filename !== 'agent-stopped') return;
+          clearTimeout(draftSettle);
+          draftSettle = setTimeout(() => {
+            const now = draftStatus();
+            if (JSON.stringify(now) === lastDraft && !now.exists) return;
+            lastDraft = JSON.stringify(now);
+            const payload = `data: ${JSON.stringify({ type: 'draft', ...now })}\n\n`;
+            for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+          }, 300);
+        });
+        draftWatcher.unref?.();
+        draftWatcher.on('error', () => { try { draftWatcher.close(); } catch { /* gone */ } draftWatcher = null; });
+      } catch { /* no live drafting note; publishing still shows the proposal */ }
+
       // Release the watcher, the debounce timer and any held-open SSE responses when the
       // server stops. Without this the handles keep the process alive -- which showed up as
       // vitest reporting "something prevents 2 Vite servers from exiting".
       const cleanup = () => {
         clearTimeout(settle);
+        clearTimeout(draftSettle);
         try { watcher?.close(); } catch { /* already closed */ }
+        try { draftWatcher?.close(); } catch { /* already closed */ }
         for (const res of clients) { try { res.end(); } catch { /* already gone */ } }
         clients.clear();
       };
@@ -422,64 +505,64 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             sendJson(res, 200, { ok: true, path: '.doppel/appearance.json' });
             return;
           }
+          // The reviewer shows a draft Kiro left unpublished. Checked the same way Kiro's own
+          // publish is; `force` shows one that still has a diagram to split, at their word.
+          // An earlier version of one proposed diagram made the proposal again (dev/history.mjs).
+          // The rest of the proposals file is left as it is; the watcher shows the change.
+          if (req.url === '/api/proposals/restore' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const version = (readHistory(root)[String(body.title ?? '')] ?? []).find((v) => v.at === body.at);
+            const current = loadProposals();
+            if (!version || !current) return sendJson(res, 200, { ok: false, error: 'That version is not recorded.' });
+            writeFileSync(join(root, current.name), replaceProposal(current.text, String(body.title), version.text));
+            return sendJson(res, 200, { ok: true, file: current.name });
+          }
+          if (req.url === '/api/publish-draft' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            return sendJson(res, 200, publishDraft(root, { force: body.force === true }));
+          }
           if (req.url === '/api/kiro-status' && req.method === 'GET') {
             sendJson(res, 200, { ok: true, ...(await kiroStatus()) });
             return;
           }
           if (req.url === '/api/generate' && req.method === 'POST') {
+            // Generation runs where the person can watch it: the request goes to a Kiro CLI in a
+            // terminal they can see, and they approve each write there. Run hidden in the
+            // background, a minute of nothing ended in a summary nobody could check.
+            // { ids, send: false } answers with the request and the command, for the preview;
+            // { ids, send: true } hands it to the host (the IDE extension) to type into its terminal.
             const body = JSON.parse((await readBody(req)) || '{}');
-            // Kiro's file hooks only see saves it made itself, so an approval written by
-            // this server never reaches them. Asking the agent directly is the same work
-            // the hook would have done, just triggered by the reviewer instead.
-            const samples = join(PACKAGE_DIR, 'samples', 'plant-watering');
-            // Code and the views derived from it are asked for in ONE run: the agent has
-            // just written the code, so the behaviour is already in front of it, and a
-            // second run would cost another slot of a metered quota to rediscover it.
-            const task = [
-              'The approved architecture under architecture/ has changed.',
-              'Read .kiro/steering/architecture.md and every .md file under architecture/, including subfolders.',
-              '',
-              'STEP 1 — code. For each approved element that has no code yet, or whose block changed since its',
-              'code was written, generate or update src/<element-id>.ts and test/<element-id>.test.ts.',
-              'An interface element gets no test file. Leave unchanged elements alone.',
-              'Do not edit trace.json: Doppel records the trace itself once you are done.',
-              '',
-              'STEP 2 — dynamic views, derived from the code you just wrote, NOT invented.',
-              'These describe how the system behaves at runtime, so base them on the actual control flow.',
-              'Write each one beside the static diagram it belongs to, in the same folder under architecture/:',
-              '  <element-id>.state.md       a state machine, for an element whose code has distinct states',
-              '  <scenario-name>.seq.md      a sequence, for an interaction that crosses two or more elements',
-              '  <scenario-name>.activity.md    an activity, for a flow whose point is its decisions',
-              'Only write a view that the code actually supports. A component with no states gets no state',
-              'diagram, and three honest diagrams are worth more than eight invented ones.',
-              '',
-              'The dialects are small and strict, and Doppel parses what you write, so follow these files',
-              'exactly for syntax, including the inline id comments:',
-              `  state:    ${join(samples, 'watering-controller.state.md')}`,
-              `  sequence: ${join(samples, 'skip-watering-on-rain.seq.md')}`,
-              `  activity: ${join(samples, 'skip-watering-decision.activity.md')}`,
-            ].join('\n');
-            const status = await kiroStatus();
-            if (!status.installed || !status.loggedIn) {
-              sendJson(res, 200, {
-                ok: false,
-                output: status.reason ?? '',
-                hint: status.installed
-                  ? 'The Kiro CLI is not signed in. Run `kiro-cli login` in a terminal, then try again. Signing in to the IDE does not sign in the CLI.'
-                  : 'The Kiro CLI could not be found. Install it, or generate by asking Kiro in its chat instead.',
-                synced: [],
-              });
-              return;
+            const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map((x) => String(x)).filter((x) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(x)))];
+            if (!ids.length) { sendJson(res, 200, { ok: false, hint: 'Nothing to generate: every approved block already has code that matches it.' }); return; }
+            const plan = generationPlan(ids);
+            const canSend = !!onGenerate || !!toRunningCli;
+            if (!body.send) { sendJson(res, 200, { ok: true, ...plan, viaTerminal: canSend }); return; }
+            try {
+              const r = await deliver(plan);
+              sendJson(res, 200, { ok: !!r.where, ...plan, viaTerminal: canSend, ...r });
+            } catch (err) {
+              sendJson(res, 200, { ok: false, ...plan, viaTerminal: canSend, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
             }
-            const result = await runTask(task, String(body.model ?? ''));
-            sendJson(res, 200, {
-              ok: result.kiro.ok,
-              output: result.kiro.output,
-              error: result.kiro.error,
-              hint: failureHint(result.kiro),
-              synced: result.synced,
-              diagrams: validateDynamic(),
-            });
+            return;
+          }
+          if (req.url === '/api/ask-kiro' && req.method === 'POST') {
+            // The reviewer's own words about the platform, handed to Kiro in the visible
+            // terminal like a generation request. Kiro answers by changing the platform in
+            // proposals.md, which comes back to the Platform tab as a change to approve.
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const words = String(body.request ?? '').replace(/["`$\r\n]+/g, ' ').trim().slice(0, 600);
+            if (!words) { sendJson(res, 200, { ok: false, hint: 'Write what you want changed first.' }); return; }
+            const about = body.box ? ` (about ${String(body.box).replace(/["`$\r\n]+/g, ' ').slice(0, 80)})` : '';
+            const request = `Update the platform${about}: ${words}. Follow .kiro/steering/architecture.md: start your draft from proposals.md, `
+              + 'change only the platform boxes this affects, give a reason for each, keep every choice whose Source is yours, then publish it with publish_proposal.';
+            const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
+            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"` };
+            try {
+              const r = await deliver(plan);
+              sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
+            } catch (err) {
+              sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+            }
             return;
           }
           if (req.url === '/api/run' && req.method === 'POST') {

@@ -231,8 +231,17 @@ export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, en
     ...(engine !== 'elk' ? doppelCandidates(m, o) : []),
     ...(engine !== 'doppel' && m.elements.length ? await elkCandidates(m, o) : []),
   ];
+  // ELK's cycle-breaking settings often agree on a diagram with no cycles, and a duplicate
+  // would only repeat the connector passes below, each a full layout again, for nothing.
+  const seen = new Set<string>();
+  const distinct = raw.filter((c) => {
+    const key = `${c.geometry.setting}|${JSON.stringify(c.layout)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const drawn = [];
-  for (const c of raw) drawn.push(...(await thinned(m, o, c)));
+  for (const c of distinct) drawn.push(...(await thinned(m, o, c)));
   // Measured as it will be drawn: with its pills on the frame's edge (seatPills).
   return drawn.map((c) => {
     const geometry = seatPills(m, c.geometry, o.ports, new Map(), o.style);
