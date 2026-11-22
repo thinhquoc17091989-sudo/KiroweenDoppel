@@ -605,6 +605,8 @@ export function render(
     }
     attr(parts.path, 'd', line.d);
     attr(parts.path, 'class', `link ${cls}${line.port ? ' port' : ''}${line.both ? ' both' : ''}${line.stub ? ` stub ${line.stub}` : ''}`);
+    // Which links it draws, `from>to`, so a page can pick out the ones a version added.
+    attr(parts.path, 'data-ends', line.links.map((i) => (m.links[i] ? `${m.links[i]!.from}>${m.links[i]!.to}` : '')).join(' '));
     // A stub names the block at its far end; pointing at it picks that block out, and clicking
     // it goes there. The wide invisible path is what the pointer actually lands on.
     if (line.stub && line.other) {

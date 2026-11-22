@@ -22,16 +22,19 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
-import { sendToRunningCli } from '../bin/cli-bridge.mjs';
-import { readHistory, recordVersions, replaceProposal } from './history.mjs';
+import { findClisAsync, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
+import { noteRequest, readCurrent, readHistory, recordVersions, setCurrent } from './history.mjs';
+import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
 import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
-import { archPath, layoutPathFor, normaliseTarget } from '../dist-node/core/paths.js';
+import { archPath, defaultTarget, layoutPathFor, normaliseTarget } from '../dist-node/core/paths.js';
 import { parse as parseSequence } from '../dist-node/core/sequence.js';
 import { parse as parseState } from '../dist-node/core/state.js';
 import { parse as parseActivity } from '../dist-node/core/activity.js';
-import { parse as parseArch } from '../dist-node/core/mermaid.js';
+import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
+import { acceptAll, approvedOnly } from '../dist-node/core/review.js';
+import { approvePlatform, isPlatformText, parsePlatform, printPlatform } from '../dist-node/core/platform.js';
 import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { normaliseAppearance } from '../dist-node/core/appearance.js';
 
@@ -69,15 +72,26 @@ const PROPOSALS_BASENAME = 'proposals.md';
  * editor or a terminal, where a banner inside it is never seen. The host can bring it forward.
  */
 export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null,
-  toRunningCli = process.platform === 'win32' ? sendToRunningCli : null } = {}) {
+  toRunningCli = process.platform === 'win32' ? sendToRunningCli : null,
+  clis = process.platform === 'win32' ? { find: findClisAsync, show: showCli } : null } = {}) {
+  // Looking takes PowerShell a few seconds; a page asking again within a few seconds gets the
+  // same answer, from one look.
+  let clisSeen = { at: 0, list: Promise.resolve([]) };
+  const projectClis = () => {
+    if (Date.now() - clisSeen.at > 5000) clisSeen = { at: Date.now(), list: Promise.resolve(clis ? clis.find(root) : []) };
+    return clisSeen.list;
+  };
   /**
    * Hands a request to Kiro: through the IDE when there is one (it knows the terminals and the
    * chat), else straight into the Kiro CLI running in this project, in whatever window that is.
    */
   async function deliver(plan) {
+    // A request for a design change is kept with the version it leads to (dev/history.mjs);
+    // one to generate code (it names blocks) leads to none.
+    if (!plan.ids?.length) noteRequest(root, plan.request);
     if (onGenerate) return { where: (await onGenerate({ ...plan, root })) ?? 'Kiro' };
-    const cli = toRunningCli ? toRunningCli(root, plan.request) : null;
-    if (cli) return { where: 'your Kiro CLI for this project' };
+    const cli = toRunningCli ? toRunningCli(root, plan.request, plan.cliPid) : null;
+    if (cli) return { where: cli.label ?? 'your Kiro CLI for this project', cli: cli.pid };
     return { hint: 'No Kiro CLI is running in this project. Start one here with kiro-cli chat --agent doppel, or copy the command and run it.' };
   }
 
@@ -149,12 +163,13 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   function currentState() {
     const { files, elements } = loadArchitecture();
     const trace = loadTrace();
-    const entries = computeStatus(elements, trace);
+    // A block mapped to existing code (its Code column) has code, though nothing generated it.
+    const entries = elements.some((e) => e.code?.length) ? withMappedCode(computeStatus(elements, trace), elements, root) : computeStatus(elements, trace);
     const orphans = orphanRows(elements, trace);
     // The project's own folder name. The page shows it to say WHOSE architecture this is,
     // which is the one thing a reviewer must never be wrong about.
     const project = basename(root);
-    return { project, draft: draftStatus(), history: readHistory(root), architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
+    return { project, draft: draftStatus(), history: readHistory(root), historyCurrent: readCurrent(root), architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
   }
 
   function codeFileContents(elements) {
@@ -404,6 +419,16 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       try {
         mkdirSync(join(root, '.doppel'), { recursive: true });
         draftWatcher = watch(join(root, '.doppel'), { recursive: false }, (_event, filename) => {
+          if (filename === 'cli-ack.json') {
+            // A Kiro CLI here took a prompt (cli-hook.mjs): the page checks it against what it sent.
+            setTimeout(() => {
+              let ack = null;
+              try { ack = JSON.parse(readFileSync(join(root, '.doppel', 'cli-ack.json'), 'utf8')); } catch { return; }
+              const payload = `data: ${JSON.stringify({ type: 'cli-received', at: ack.at, prompt: ack.prompt ?? '' })}\n\n`;
+              for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+            }, 150);
+            return;
+          }
           if (filename !== 'draft.md' && filename !== 'agent-stopped') return;
           clearTimeout(draftSettle);
           draftSettle = setTimeout(() => {
@@ -509,17 +534,97 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           // publish is; `force` shows one that still has a diagram to split, at their word.
           // An earlier version of one proposed diagram made the proposal again (dev/history.mjs).
           // The rest of the proposals file is left as it is; the watcher shows the change.
-          if (req.url === '/api/proposals/restore' && req.method === 'POST') {
+          // Back to an earlier version: it becomes the approved diagram again, as it was. Nothing is
+          // added to the history, which only moves its "current" mark back; the later versions stay,
+          // to step forward to. A proposal still waiting for that diagram is set aside, the reviewer
+          // having chosen. Code is not touched: blocks whose design changed show up in Generate, and
+          // the code map compares with the code as it is now.
+          if (req.url === '/api/history/restore' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
-            const version = (readHistory(root)[String(body.title ?? '')] ?? []).find((v) => v.at === body.at);
-            const current = loadProposals();
-            if (!version || !current) return sendJson(res, 200, { ok: false, error: 'That version is not recorded.' });
-            writeFileSync(join(root, current.name), replaceProposal(current.text, String(body.title), version.text));
-            return sendJson(res, 200, { ok: true, file: current.name });
+            const title = String(body.title ?? '');
+            const version = (readHistory(root)[title] ?? []).find((v) => v.at === body.at);
+            if (!version) return sendJson(res, 200, { ok: false, error: 'That version is not recorded.' });
+            const platform = isPlatformText(version.text);
+            const target = platform ? 'platform.md' : normaliseTarget(defaultTarget(title));
+            if (!target) return sendJson(res, 400, { ok: false, error: 'not a diagram inside architecture/' });
+            const text = platform ? printPlatform(approvePlatform(parsePlatform(version.text))) : print(approvedOnly(acceptAll(parseArch(version.text))));
+            const abs = join(archDir, ...target.split('/'));
+            mkdirSync(dirname(abs), { recursive: true });
+            writeFileSync(abs, text, 'utf8');
+            const waiting = loadProposals();
+            if (waiting && !waiting.name.startsWith('samples/') && splitProposals(waiting.text).some((d) => d.title === title)) {
+              writeFileSync(join(root, waiting.name), withoutProposal(waiting.text, title) ?? PROPOSALS_SCRATCHPAD, 'utf8');
+            }
+            setCurrent(root, title, version.at);
+            if (!platform) {
+              const own = parseArch(text).elements.filter((e) => e.code?.length);
+              if (own.length) recordBaseline(root, target.replace(/\.md$/, ''), own.flatMap((e) => e.code), undefined, blockHashes(own),
+                { keepChanged: true, codeOf: Object.fromEntries(own.map((e) => [e.id, e.code])) });
+            }
+            return sendJson(res, 200, { ok: true, path: `architecture/${target}` });
           }
           if (req.url === '/api/publish-draft' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             return sendJson(res, 200, publishDraft(root, { force: body.force === true }));
+          }
+          // The Kiro CLIs running in this project, as a person would recognise them, so the
+          // Generate preview can say where the request will be typed, and let them pick.
+          // The project's code as it is now, and each diagram's snapshot of it from when it was
+          // approved: the page works out coverage and what changed (src/core/codemap.ts).
+          if (req.url === '/api/codemap' && req.method === 'GET') {
+            const files = hashCode(root);
+            return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files) });
+          }
+          // Files that moved: blocks' Code and the snapshots follow them, with no one asked to redraw anything.
+          if (req.url === '/api/codemap/move' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const ok = (x) => typeof x === 'string' && x && !x.includes('..') && !/^[\\/]|^[a-z]:/i.test(x);
+            const moves = (Array.isArray(body.moves) ? body.moves : []).filter((m) => m && ok(m.from) && ok(m.to)).map((m) => ({ block: String(m.block ?? ''), from: m.from, to: m.to }));
+            if (!moves.length) return sendJson(res, 400, { ok: false, error: 'no moves' });
+            return sendJson(res, 200, { ok: true, diagrams: applyMoves(root, moves) });
+          }
+          // A diagram approved, or looked at again and still right: its code as it is now is the new snapshot.
+          if (req.url === '/api/codemap/baseline' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const patterns = (Array.isArray(body.patterns) ? body.patterns : []).map(String);
+            if (!body.diagram) return sendJson(res, 400, { ok: false, error: 'which diagram?' });
+            const blocks = body.blocks && typeof body.blocks === 'object' ? Object.fromEntries(Object.entries(body.blocks).map(([k, v]) => [String(k), String(v)])) : {};
+            const codeOf = body.codeOf && typeof body.codeOf === 'object' ? Object.fromEntries(Object.entries(body.codeOf).map(([k, v]) => [String(k), (Array.isArray(v) ? v : []).map(String)])) : {};
+            const b = recordBaseline(root, String(body.diagram), patterns, undefined, blocks, { keepChanged: body.keepChanged === true, codeOf });
+            return sendJson(res, 200, { ok: true, at: b.at, files: Object.keys(b.files).length });
+          }
+          // The code moved on since the diagram was approved: Kiro is asked to bring the diagram up
+          // to date from what changed, as a proposal to review like any other.
+          if (req.url === '/api/ask-update' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const clean = (s) => String(s ?? '').replace(/["`$\r\n]+/g, ' ').trim();
+            const diagram = clean(body.diagram).slice(0, 120);
+            const blocks = (Array.isArray(body.blocks) ? body.blocks : []).slice(0, 12)
+              .map((b) => `${clean(b.name)} (${clean(b.summary)})`).join('; ');
+            const outside = (Array.isArray(body.outside) ? body.outside : []).slice(0, 12).map(clean).join(', ');
+            const uses = (Array.isArray(body.uses) ? body.uses : []).slice(0, 12).map(clean).join('; ');
+            const request = `The code has changed since the architecture diagram architecture/${diagram}.md was approved. `
+              + (blocks ? `Changed blocks: ${blocks}. ` : '') + (outside ? `New code no block covers: ${outside}. ` : '')
+              + (uses ? `New uses between blocks that no diagram draws: ${uses}. ` : '')
+              + 'Read those files and bring the diagram up to date with what the code does now, following .kiro/steering/architecture.md: '
+              + 'start your draft from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns), then publish it with publish_proposal.';
+            const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
+            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };
+            try {
+              const r = await deliver(plan);
+              return sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
+            } catch (err) {
+              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+            }
+          }
+          if (req.url === '/api/kiro-clis' && req.method === 'GET') {
+            const found = await projectClis();
+            return sendJson(res, 200, { ok: true, bridge: !!clis, clis: found.map((c) => ({ pid: c.pid, label: c.label, startedBy: c.startedBy })) });
+          }
+          // "Which window is that?": brings that CLI's window to the front, typing nothing.
+          if (req.url === '/api/kiro-clis/show' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            return sendJson(res, 200, { ok: !!clis && clis.show(Number(body.pid)) });
           }
           if (req.url === '/api/kiro-status' && req.method === 'GET') {
             sendJson(res, 200, { ok: true, ...(await kiroStatus()) });
@@ -534,7 +639,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const body = JSON.parse((await readBody(req)) || '{}');
             const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map((x) => String(x)).filter((x) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(x)))];
             if (!ids.length) { sendJson(res, 200, { ok: false, hint: 'Nothing to generate: every approved block already has code that matches it.' }); return; }
-            const plan = generationPlan(ids);
+            const plan = { ...generationPlan(ids), cliPid: Number(body.cli) || undefined };
             const canSend = !!onGenerate || !!toRunningCli;
             if (!body.send) { sendJson(res, 200, { ok: true, ...plan, viaTerminal: canSend }); return; }
             try {
@@ -556,7 +661,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const request = `Update the platform${about}: ${words}. Follow .kiro/steering/architecture.md: start your draft from proposals.md, `
               + 'change only the platform boxes this affects, give a reason for each, keep every choice whose Source is yours, then publish it with publish_proposal.';
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
-            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"` };
+            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };
             try {
               const r = await deliver(plan);
               sendJson(res, 200, { ok: !!r.where, ...plan, ...r });

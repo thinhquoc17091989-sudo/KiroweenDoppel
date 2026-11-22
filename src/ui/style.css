@@ -86,11 +86,66 @@ body.mermaidView .dopOnly { opacity: .4; pointer-events: none; }
   100% { box-shadow: 0 0 0 0 rgba(122,75,214,0); }
 }
 #proposalText, #draftText { flex: 1; }
-#versionNav { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 12px; color: var(--muted); }
+.codeMap { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; display: grid; gap: 4px; }
+.codeMap .codeCov b, .codeMap .codeSince b { font-weight: 700; }
+.codeMore summary { cursor: pointer; color: var(--muted); }
+.codeFile { font: 11.5px ui-monospace, Consolas, monospace; color: var(--muted); padding-left: 10px; }
+.codeFile.changed { color: #8a5a00; } .codeFile.new { color: #2f7d4f; } .codeFile.gone { color: #b3261e; }
+.codeSince { display: grid; gap: 3px; }
+.codeSince.ok { color: #2f7d4f; }
+.codeBlock { padding-left: 4px; }
+.codeActs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.codeWhere { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); }
+.codeChanged { margin-top: 4px; }
+.wsTech { display: flex; flex-wrap: wrap; gap: 6px; }
+.wsTechChip { background: var(--gen-soft); color: var(--gen); border-radius: 10px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+#workSheet .wsGenDiag { display: flex; gap: 6px; align-items: flex-start; padding: 6px 0; border-top: 1px dashed var(--line); }
+#workSheet .wsGenDiag:first-of-type { border-top: 0; }
+#workSheet .wsGenDiag input { margin-top: 3px; accent-color: var(--gen); }
+#workSheet .wsGenDiag.off .wsGenWhat, #workSheet .wsGenDiag.off .reqs { opacity: .45; }
+.wsGenWhat { flex: 1; min-width: 0; }
+.wsGenNames { color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.45; }
+/* A chevron beside the diagram's name, not a button-sized box: it turns down when opened. */
+#workSheet .wsGenToggle { all: unset; flex: none; width: 16px; height: 20px; display: inline-flex; align-items: center; justify-content: center;
+  font: 600 17px/1 var(--sans); color: var(--muted, #6c6f78); cursor: pointer; border-radius: 4px; transition: transform .12s ease; }
+#workSheet .wsGenToggle:hover { color: var(--ink, #1f2330); background: var(--line); }
+#workSheet .wsGenToggle:focus-visible { outline: 2px solid var(--gen); outline-offset: 1px; }
+#workSheet .wsGenToggle.open { transform: rotate(90deg); }
+#workSheet .wsGen.wsGenOne { padding: 3px 0 3px 46px; font-size: 12.5px; }
+.wsDest { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; font-size: 12.5px; }
+.wsDestLbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.wsDestWhere { font-weight: 600; }
+.wsDestPick { font: inherit; max-width: 100%; }
+.wsDestShow { padding: 2px 9px; font-size: 11.5px; }
+/* One small pill: ◀ 2/3 ▶, the time only for an earlier version, and Restore beside it. */
+#versionNav { display: inline-flex; align-items: center; gap: 0; margin-left: 6px; height: 22px; font-size: 11.5px;
+  color: var(--muted); border: 1px solid var(--line); border-radius: 999px; background: var(--panel); white-space: nowrap; }
 #versionNav[hidden] { display: none; }
-#versionNav button { padding: 1px 7px; font-size: 11px; line-height: 18px; }
-#versionNav.older #verLabel { color: #8a5a00; background: #fff4dc; border-radius: 8px; padding: 1px 8px; }
-#versionNav #btnVerUse { margin-left: 4px; }
+#versionNav button { all: unset; cursor: pointer; padding: 0 7px; font-size: 10px; line-height: 20px; color: var(--muted); border-radius: 999px; }
+#versionNav button:hover:not(:disabled) { color: var(--ink, #1f2330); background: var(--line); }
+#versionNav button:disabled { opacity: .35; cursor: default; }
+#versionNav #verLabel { padding: 0 2px; font-variant-numeric: tabular-nums; }
+#versionNav.older { border-color: #f0d49a; background: #fff7e8; color: #8a5a00; }
+#versionNav.older button { color: #8a5a00; }
+#versionNav #btnVerChanges { font-size: 11px; font-weight: 600; border-left: 1px solid var(--line); border-radius: 0; padding: 0 8px; }
+#versionNav.older #btnVerChanges { border-left-color: #f0d49a; }
+#versionNav #btnVerChanges.on { background: #2f6f4f; color: #fff; }
+/* What a version added (green), changed (amber) or removed (grey), flashed for a few seconds. */
+#canvas .node.flashNew > .body, #canvas .node.flashChanged > .body, #canvas .node.flashGone > .body { animation: verFlash 1s ease-in-out 3; }
+#canvas .node.flashNew > .body { --flash: #2f9e5b; }
+#canvas .node.flashChanged > .body { --flash: #e0a11b; }
+#canvas .node.flashGone > .body { --flash: #8a8f98; }
+@keyframes verFlash { 0%, 100% { stroke-width: 2; } 50% { stroke: var(--flash); stroke-width: 6; filter: drop-shadow(0 0 6px var(--flash)); } }
+/* While "Changes" is open: what the version added and changed keep a halo, what it removed is
+   drawn faded and struck through, and the links it added are green. */
+#canvas .node.isNew > .body { filter: drop-shadow(0 0 5px #2f9e5bcc); }
+#canvas .node.isChanged > .body { filter: drop-shadow(0 0 5px #e0a11bcc); }
+#canvas .node.ghost { opacity: .38; }
+#canvas .node.ghost > .body { stroke: #8a8f98 !important; stroke-dasharray: 4 3; fill: #f3f3f1 !important; }
+#canvas .node.ghost .label { text-decoration: line-through; }
+#canvas path.link.ghost { stroke: #9aa0a6 !important; opacity: .45; stroke-dasharray: 3 4; }
+#canvas path.link.isNew { stroke: #2f9e5b !important; stroke-width: 2.2; }
+#versionNav #btnVerUse { font-size: 11px; font-weight: 600; border-left: 1px solid #f0d49a; border-radius: 0 999px 999px 0; padding: 0 9px; }
 #draftBanner { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: #fff7e8;
   border-bottom: 1px solid #f0d49a; font-size: 13px; }
 #draftBanner[hidden], #draftNote[hidden] { display: none !important; }
@@ -248,7 +303,10 @@ aside { background: var(--panel); border-left: 1px solid var(--line); overflow: 
 .descText { color: #3b3d44; font-size: 13px; line-height: 1.5; }
 .linkGroup .linkRow { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 7px 0; border-top: 1px solid var(--line-2); }
 .linkGroup .linkRow:first-of-type { border-top: 0; }
-.linkRow .arrow { color: var(--faint); font-family: var(--mono); }
+.linkHead { display: flex; align-items: center; gap: 2px; }
+.linkHead .linkIcon { font: 700 11px var(--mono); letter-spacing: -1px; padding: 1px 5px; border-radius: 6px; margin-right: 4px; }
+.linkHead.in .linkIcon { color: #2f7d4f; background: #e5f4e4; }
+.linkHead.out .linkIcon { color: #1d6fb8; background: #e6f0fb; }
 .linkRow .target { font-weight: 600; cursor: pointer; }
 .linkRow .target:hover { color: var(--accent); }
 .linkRow .label { color: var(--muted); font-size: 12px; margin-left: auto; }
@@ -300,6 +358,14 @@ aside { background: var(--panel); border-left: 1px solid var(--line); overflow: 
 .node.dragging { cursor: grabbing; }
 .node rect.body { fill: #fff; stroke-width: 2; }
 .node.proposed rect.body { stroke: var(--proposed); stroke-dasharray: 7 5; fill: #faf7ff; }
+/* Taken out by the proposal (deleted, or moved into another diagram): still where it was, faded
+   and struck through, so the reviewer sees what goes as well as what comes. */
+.node.removed { opacity: .45; }
+.node.removed .body { stroke: #8a8f98 !important; stroke-dasharray: 3 4; fill: #f3f3f1 !important; }
+.node.removed text.label { text-decoration: line-through; }
+.sw.removed { border: 1.5px dashed #8a8f98; background: #f3f3f1; opacity: .7; }
+.badge.removed, .wsState.removed { background: #ececea; color: #5f646b; }
+.row .dot.removed, .reqDot.removed { background: #b9bcc2; }
 .node.approved rect.body { stroke: var(--approved); }
 .node.modified rect.body { stroke: var(--modified); fill: #fff8e8; }
 .node.interface rect.body { stroke: var(--iface); rx: 18; }
@@ -535,6 +601,40 @@ body.treeOpen .filesBtn { color: var(--accent); border-color: #f5c3a2; backgroun
 #navCard .sizeIssue { margin: 0; padding: 1px 9px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: 11px; cursor: help; }
 #navCard .sizeIssue.must { background: #fbe3de; color: #8f2a18; font-weight: 600; }
 #navCard .sizeStats { margin: 0; width: 100%; }
+
+/* What a version changed: why, what it delivers, where blocks went, then new, changed, gone. */
+#navCard:has(#changeBox:not([hidden])) { width: 360px; }
+#changeBox { border-top: 1px solid var(--line-2); padding: 8px 12px 10px; font-size: 12px; max-height: 58vh; overflow: auto; background: #fbfdfb; }
+#changeBox .chgHead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#changeBox .chgHead b { font-size: 12.5px; }
+#changeBox .chgWhen { color: var(--muted); font-size: 11px; flex: 1; }
+#changeBox .chgClose { border: 0; background: none; height: 20px; width: 20px; padding: 0; justify-content: center; color: var(--faint); font-size: 15px; }
+#changeBox .chgWhy, #changeBox .chgAsk { margin-top: 6px; padding: 5px 8px; border-radius: 8px; line-height: 1.4; }
+#changeBox .chgWhy { background: #eef6f1; color: #1f4d36; }
+#changeBox .chgAsk { background: var(--hover); color: var(--ink-2, #444); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#changeBox .chgWho { font-weight: 700; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; margin-right: 6px; opacity: .7; }
+#changeBox .chgSection { margin-top: 8px; }
+#changeBox .chgTitle { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 3px; }
+#changeBox .chgRow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 2px 0; line-height: 1.45; }
+#changeBox .chgReq { font: 600 10.5px var(--mono, monospace); padding: 0 6px; border-radius: 999px; background: #e4eefc; color: #2a5bb8; }
+#changeBox .chgDrop .chgReq { background: #fbe3de; color: #8f2a18; }
+#changeBox .chgReqText { color: var(--ink-2, #444); flex: 1 1 200px; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#changeBox .chgServes { flex-basis: 100%; padding-left: 38px; }
+#changeBox .chgArrow { color: var(--faint); }
+#changeBox .chgHint { color: var(--muted); font-size: 11px; }
+#changeBox .chgTag { font-size: 10.5px; font-weight: 700; padding: 0 6px; border-radius: 4px; }
+#changeBox .chgTag.new { background: #e3f4ea; color: #1e7a45; }
+#changeBox .chgTag.changed { background: #fbf0d6; color: #8a5a00; }
+#changeBox .chgTag.gone { background: #ececea; color: #5f646b; }
+#changeBox .chgBlock { display: inline; height: auto; padding: 0; border: 0; background: none; font: 600 12px var(--sans); color: var(--accent); cursor: pointer; }
+#changeBox .chgBlock:hover { text-decoration: underline; background: none; }
+#changeBox .chgBlock:disabled { color: var(--muted); cursor: default; text-decoration: line-through; }
+#changeBox .chgLinks { color: var(--muted); cursor: help; }
+#changeBox .chgWording { font-size: 11.5px; }
+#changeBox .chgWas { color: #8f2a18; text-decoration: line-through; text-decoration-color: #e0a59a; }
+#changeBox .chgNow { color: #1e6b3c; font-weight: 600; }
+#changeBox .chgIndent { width: 52px; flex: 0 0 52px; }
+#changeBox .chgNote { margin-top: 6px; color: var(--muted); font-size: 11px; }
 
 /* The agent's output is read on demand, over the page, not pushed in above the diagram. */
 #runBanner { padding: 6px 16px; font-size: 12.5px; }

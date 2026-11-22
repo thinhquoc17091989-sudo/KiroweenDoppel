@@ -86,7 +86,10 @@ export function crossingsIn(m: Model): number {
  * at a detail diagram nobody has written is caught here rather than discovered by a reviewer
  * clicking it. Leave it out and that one check is skipped.
  */
-export function reviewability(m: Model, level: number, known?: ReadonlySet<string>): Reading {
+export function reviewability(all: Model, level: number, known?: ReadonlySet<string>): Reading {
+  // Blocks a proposal takes out are on their way off the diagram, not part of what it will be.
+  const gone = new Set(all.elements.filter((e) => e.status === 'removed').map((e) => e.id));
+  const m = gone.size ? { ...all, elements: all.elements.filter((e) => !gone.has(e.id)), links: all.links.filter((l) => !gone.has(l.from) && !gone.has(l.to)) } : all;
   const blocks = m.elements.length;
   // A diagram whose blocks open into other diagrams is an overview, whatever level it sits at:
   // each block stands for a whole subsystem, so fewer fit.

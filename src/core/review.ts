@@ -16,14 +16,18 @@ import { idFromKey } from './mermaid.ts';
  * draw a link to it is not changing it. A field the proposal leaves empty, a name that is
  * only the mermaid key, and the default `component` kind are read as saying nothing.
  */
-export function overlay(base: Model, proposal: Model): Model {
+export function overlay(base: Model, proposal: Model, moved: ReadonlySet<string> = new Set()): Model {
   const remap = new Map<string, string>(); // proposal id -> the approved element it names
   const sameReq = (a: string[], b: string[]) => a.join(' ') === b.join(' ');
+  // Taking a block out is the one change a delta cannot say by leaving it out: the proposal
+  // names it with Status `removed`, or it moved into a diagram the proposal splits off (movedOut).
+  const takeOut = (e: Element): Element => (e.status === 'approved' || e.status === 'modified' ? { ...e, status: 'removed' } : e);
 
   const elements: Element[] = base.elements.map((e) => {
     const p = proposal.elements.find((x) => x.id === e.id) ?? proposal.elements.find((x) => x.alias === e.alias);
-    if (!p) return e;
+    if (!p) return moved.has(e.id) ? takeOut(e) : e;
     remap.set(p.id, e.id);
+    if (p.status === 'removed') return takeOut(e);
     const next: Element = {
       ...e,
       name: p.name !== p.alias ? p.name : e.name,
@@ -37,15 +41,17 @@ export function overlay(base: Model, proposal: Model): Model {
     const changed = next.name !== e.name || next.kind !== e.kind || next.desc !== e.desc || !sameReq(next.req, e.req) || next.detail !== e.detail;
     return changed ? { ...next, status: e.status === 'approved' ? 'modified' : e.status } : e;
   });
-  for (const p of proposal.elements) if (!remap.has(p.id)) elements.push({ ...p, status: 'proposed' });
+  for (const p of proposal.elements) if (!remap.has(p.id) && p.status !== 'removed') elements.push({ ...p, status: 'proposed' });
 
   const idOf = (id: string) => remap.get(id) ?? id;
   const key = (l: Link) => `${l.from}\u0000${l.to}\u0000${l.label}`;
   const links = [...base.links];
   const seen = new Set(links.map(key));
   const known = new Set(base.elements.map((e) => e.id));
+  const there = new Set(elements.map((e) => e.id));
   for (const l of proposal.links) {
     const next = { ...l, from: idOf(l.from), to: idOf(l.to) };
+    if (!there.has(next.from) || !there.has(next.to)) continue; // to a block it takes out
     if (seen.has(key(next))) continue;
     seen.add(key(next));
     links.push(next);
@@ -101,16 +107,54 @@ export function addElement(m: Model, name: string, kind: ElementKind = 'componen
   return { ...m, elements: [...m.elements, { id, kind, name: clean, alias, req: [], desc: '', status: 'proposed' }] };
 }
 
-/** A link is a proposal while either end is still proposed. */
+/**
+ * The approved blocks a proposal moves into a diagram it splits off: a block it now has open
+ * into a diagram (`detail`) it did not open into before, and in that diagram, approved blocks
+ * of this one the proposal no longer names. A block that is only repeated there as context
+ * names no code of its own; one that moved keeps its code. `diagramAt` gives a diagram by its
+ * path under architecture/ without `.md`: proposed in the same file, or already approved.
+ */
+export function movedOut(base: Model, proposal: Model, diagramAt: (target: string) => Model | undefined): Set<string> {
+  const out = new Set<string>();
+  const named = new Set(proposal.elements.flatMap((p) => [p.id, p.alias]));
+  for (const y of proposal.elements) {
+    if (!y.detail || y.status === 'removed') continue;
+    const was = base.elements.find((e) => e.id === y.id || e.alias === y.alias);
+    if (was?.detail === y.detail) continue; // it opened into that diagram already: nothing split now
+    const inside = diagramAt(y.detail);
+    if (!inside) continue;
+    for (const x of base.elements) {
+      if (named.has(x.id) || named.has(x.alias) || x.id === y.id) continue;
+      const there = inside.elements.find((e) => e.id === x.id || e.alias === x.alias);
+      if (!there || (x.code?.length && !there.code?.length)) continue;
+      out.add(x.id);
+    }
+  }
+  return out;
+}
+
+/** A link is a proposal while either end is still proposed, or is being taken out. */
 export function refreshLinkStatus(m: Model): Model {
-  const proposed = new Set(m.elements.filter((e) => e.status === 'proposed').map((e) => e.id));
+  const proposed = new Set(m.elements.filter((e) => e.status === 'proposed' || e.status === 'removed').map((e) => e.id));
   return { ...m, links: m.links.map((l) => ({ ...l, proposed: proposed.has(l.from) || proposed.has(l.to) })) };
 }
 
 export function accept(m: Model, id: string): Model {
+  if (m.elements.find((e) => e.id === id)?.status === 'removed') return dropElements(m, new Set([id]));
   return refreshLinkStatus({
     ...m,
     elements: m.elements.map((e) => (e.id === id ? { ...e, status: 'approved' } : e)),
+  });
+}
+
+/** The model without these elements, their links, notes and places in a group. */
+function dropElements(m: Model, ids: ReadonlySet<string>): Model {
+  return refreshLinkStatus({
+    ...m,
+    elements: m.elements.filter((e) => !ids.has(e.id)),
+    links: m.links.filter((l) => !ids.has(l.from) && !ids.has(l.to)),
+    notes: m.notes.filter((n) => !ids.has(n.target)),
+    groups: m.groups.map((g) => ({ ...g, members: g.members.filter((x) => !ids.has(x)) })).filter((g) => g.members.length),
   });
 }
 
@@ -121,9 +165,11 @@ export function accept(m: Model, id: string): Model {
  * remaining element individually.
  */
 export function acceptAll(m: Model): Model {
+  // What the proposal took out goes; everything else it says is approved.
+  const out = dropElements(m, new Set(m.elements.filter((e) => e.status === 'removed').map((e) => e.id)));
   return refreshLinkStatus({
-    ...m,
-    elements: m.elements.map((e) => (e.status === 'approved' ? e : { ...e, status: 'approved' })),
+    ...out,
+    elements: out.elements.map((e) => (e.status === 'approved' ? e : { ...e, status: 'approved' })),
   });
 }
 
@@ -136,6 +182,10 @@ export function acceptAll(m: Model): Model {
  * reverted). Flagged rather than silently shipped as if it were right.
  */
 export function reject(m: Model, id: string): Model {
+  // Not taking it out after all: it stays as it was approved.
+  if (m.elements.find((e) => e.id === id)?.status === 'removed') {
+    return refreshLinkStatus({ ...m, elements: m.elements.map((e) => (e.id === id ? { ...e, status: 'approved' } : e)) });
+  }
   return {
     ...m,
     elements: m.elements.filter((e) => e.id !== id),

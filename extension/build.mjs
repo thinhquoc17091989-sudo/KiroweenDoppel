@@ -38,6 +38,7 @@ const INCLUDE = [
   'mcp/update-trace.mjs',
   'mcp/check-drift.mjs',
   'mcp/publish.mjs',            // a draft proposal, checked and handed to the reviewer once
+  'mcp/codemap.mjs',            // an existing project's code: its files, and what changed since approval
 ];
 
 const missing = ['dist/index.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));

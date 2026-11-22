@@ -109,6 +109,15 @@ async function main() {
 
   if (mode === 'prompt') {
     const root = projectRootFrom(typeof event.cwd === 'string' ? event.cwd : process.cwd());
+    // Said back to Doppel: a CLI here took a prompt, and which. After "Send to Kiro" this is how
+    // the reviewer learns the request reached the CLI and not just some console.
+    try {
+      const said = [event.prompt, event.user_prompt, event.input?.prompt, event.message].find((x) => typeof x === 'string') ?? '';
+      mkdirSync(join(root, '.doppel'), { recursive: true });
+      writeFileSync(join(root, '.doppel', 'cli-ack.json'), `${JSON.stringify({ at: new Date().toISOString(), prompt: said.slice(0, 300) })}\n`);
+      // And kept, so the next version of a diagram can say what it was asked for (dev/history.mjs).
+      if (said.trim()) writeFileSync(join(root, '.doppel', 'last-request.json'), `${JSON.stringify({ at: new Date().toISOString(), text: said.trim().slice(0, 2000) })}\n`);
+    } catch { /* never hold up the prompt */ }
     const r = spawnSync(process.execPath, [join(PACKAGE_DIR, 'mcp', 'check-drift.mjs'), '--brief', '--root', root], {
       encoding: 'utf8', timeout: 15_000, windowsHide: true,
     });

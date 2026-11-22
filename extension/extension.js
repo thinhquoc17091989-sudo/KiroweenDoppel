@@ -246,10 +246,10 @@ async function sendToKiro(plan, root) {
   if (prefer !== 'chat' && packageDir) {
     try {
       const { sendToRunningCli } = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
-      const took = sendToRunningCli(root, String(plan.request));
+      const took = sendToRunningCli(root, String(plan.request), plan.cliPid);
       if (took) {
-        say(`send: typed the request into the Kiro CLI already running in this project (process ${took.pid}, ${what})`);
-        return 'your Kiro CLI for this project';
+        say(`send: typed the request into ${took.label} (${what})`);
+        return took.label;
       }
     } catch (err) {
       say(`send: could not reach a running Kiro CLI (${err && err.message ? err.message : err})`);

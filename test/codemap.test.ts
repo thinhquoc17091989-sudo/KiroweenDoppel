@@ -1,0 +1,325 @@
+/**
+ * The map of a project that existed before its architecture: blocks say where they live (a
+ * Code column), Doppel measures how much code they account for, and, against a snapshot taken
+ * at approval, which blocks' code changed since. No git: files are fingerprinted.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { parse, print } from '../src/core/mermaid.ts';
+import { changesSince, coverageOf, filesOf, matches, movesSince, newDependencies, newOutside, refsIn, repath, tracked } from '../src/core/codemap.ts';
+// @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+import { applyMoves, hashCode, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
+// @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+import { startDoppel } from '../bin/serve.mjs';
+
+const mapped = ['# shop', '', '```mermaid', 'flowchart LR', '  Orders[Order service]', '  Billing[Billing]', '  Orders -->|bill| Billing', '```', '',
+  '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|',
+  '| Orders | Takes orders | R1 | approved | src/orders/, tests/test_orders.py |',
+  '| Billing | Bills them | R2 | approved | src/billing/** |', ''].join('\n');
+
+describe('the Code column', () => {
+  it('is read into each block, and written back only when some block has one', () => {
+    const m = parse(mapped);
+    expect(m.elements.find((e) => e.id === 'orders')!.code).toEqual(['src/orders/', 'tests/test_orders.py']);
+    expect(print(m)).toContain('| Element | Responsibility | Requirements | Status | Code |');
+    expect(parse(print(m))).toEqual(m);
+    const plain = parse(mapped.replace(/ \| src\/orders\/, tests\/test_orders.py \|/, ' |').replace(/ \| src\/billing\/\*\* \|/, ' |').replace(' | Code |', ' |').replace('|---|---|---|---|---|', '|---|---|---|---|'));
+    expect(print(plain)).not.toContain('Code |');
+  });
+});
+
+describe('matching code to blocks', () => {
+  it('reads a folder, a glob and a file the way people write them', () => {
+    expect(matches('src/orders/api.py', ['src/orders/'])).toBe(true);
+    expect(matches('src/orders/deep/x.py', ['src/orders'])).toBe(true);
+    expect(matches('src/ordersx.py', ['src/orders'])).toBe(false);
+    expect(matches('app/billing/a/b.py', ['app/billing/**'])).toBe(true);
+    expect(matches('include/sensor_can.hpp', ['include/sensor_*.hpp'])).toBe(true);
+    expect(matches('include/x/sensor_can.hpp', ['include/sensor_*.hpp'])).toBe(false);
+    expect(matches('src/x.py', ['src/**/x.py'])).toBe(true);
+    expect(matches('src/Main.java', ['src\\Main.java'])).toBe(true);
+    expect(matches('src/a.py', ['src/\\*.py'])).toBe(true); // an escaped star from markdown
+  });
+
+  it('says how much code the blocks account for, and where the rest is', () => {
+    const files = ['src/orders/api.py', 'src/orders/db.py', 'src/billing/bill.py', 'src/util/log.py', 'scripts/seed.py', 'README.md'];
+    const blocks = [{ id: 'orders', code: ['src/orders/'] }, { id: 'billing', code: ['src/billing/**'] }, { id: 'ghost', code: ['src/ghost/'] }];
+    const c = coverageOf(blocks, files);
+    expect(c).toMatchObject({ total: 5, covered: 3, empty: ['ghost'] });
+    expect(c.outside.map((o) => o.folder).sort()).toEqual(['scripts', 'src/util']);
+    expect(filesOf(blocks[0]!, files)).toEqual(['src/orders/api.py', 'src/orders/db.py']);
+  });
+});
+
+describe('what changed since the snapshot', () => {
+  const blocks = [{ id: 'orders', code: ['src/orders/'] }, { id: 'billing', code: ['src/billing/'] }];
+  const snap = { at: 't', files: { 'src/orders/api.py': 'a', 'src/orders/db.py': 'b', 'src/billing/bill.py': 'c' }, project: ['src/orders/api.py', 'src/orders/db.py', 'src/billing/bill.py'] };
+
+  it('names each block whose files changed, appeared or went', () => {
+    const now = { 'src/orders/api.py': 'A', 'src/orders/new.py': 'n', 'src/billing/bill.py': 'c', 'src/reports/r.py': 'r' };
+    const ch = changesSince(blocks, snap, now);
+    expect([...ch.keys()]).toEqual(['orders']);
+    expect(ch.get('orders')).toEqual({ changed: ['src/orders/api.py'], added: ['src/orders/new.py'], removed: ['src/orders/db.py'] });
+    expect(newOutside(blocks, snap, now)).toEqual(['src/reports/r.py']);
+  });
+});
+
+describe('the snapshot, on disk', () => {
+  let root: string;
+  let server: { url: string; close: () => Promise<void> } | null = null;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'doppel-map-'));
+    for (const d of ['src/orders', 'src/billing', 'node_modules/x', 'architecture']) mkdirSync(join(root, d), { recursive: true });
+    writeFileSync(join(root, 'src/orders/api.py'), 'def take(): pass\n');
+    writeFileSync(join(root, 'src/billing/bill.py'), 'def bill(): pass\n');
+    writeFileSync(join(root, 'node_modules/x/index.js'), 'never a block\n');
+    writeFileSync(join(root, 'architecture/shop.md'), mapped);
+  });
+  afterEach(async () => { await server?.close(); server = null; rmSync(root, { recursive: true, force: true }); });
+
+  it('fingerprints the code, leaving dependencies out, and sees an edit', () => {
+    const first = hashCode(root);
+    expect(Object.keys(first).sort()).toEqual(['src/billing/bill.py', 'src/orders/api.py']);
+    const snap = recordBaseline(root, 'shop', ['src/orders/', 'src/billing/**'], first);
+    expect(Object.keys(snap.files).length).toBe(2);
+    writeFileSync(join(root, 'src/orders/api.py'), 'def take(order): return order\n');
+    const now = hashCode(root);
+    const ch = changesSince(parse(mapped).elements, readBaselines(root).shop, now);
+    expect(ch.get('orders')?.changed).toEqual(['src/orders/api.py']);
+  });
+
+  it('counts a mapped block as having code, so Generate does not offer to write it again', () => {
+    const els = parse(mapped).elements;
+    const entries = withMappedCode(els.map((e) => ({ id: e.id, name: e.name, req: e.req, state: 'no-code' })), els, root);
+    expect(entries.map((x: { state: string }) => x.state)).toEqual(['in-sync', 'in-sync']);
+  });
+
+  it('serves the map and takes a snapshot when asked', async () => {
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5500, autoOpen: false, clis: null });
+    const map = await (await fetch(`${server!.url}api/codemap`)).json() as { files: Record<string, string>; baselines: Record<string, unknown> };
+    expect(Object.keys(map.files).length).toBe(2);
+    expect(map.baselines).toEqual({});
+    const r = await (await fetch(`${server!.url}api/codemap/baseline`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ diagram: 'shop', patterns: ['src/orders/'] }) })).json() as { ok: boolean; files: number };
+    expect(r).toMatchObject({ ok: true, files: 1 });
+    const state = await (await fetch(`${server!.url}api/state`)).json() as { entries: Array<{ id: string; state: string }> };
+    expect(state.entries.every((x) => x.state === 'in-sync')).toBe(true);
+  });
+});
+
+describe('a mapped block the architecture changed', () => {
+  let root: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'doppel-map2-'));
+    mkdirSync(join(root, 'src/orders'), { recursive: true });
+    writeFileSync(join(root, 'src/orders/api.py'), 'def take(): pass\n');
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('needs its code updated once its definition differs from the approved one', async () => {
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { blockHashes } = await import('../mcp/codemap.mjs');
+    const before = parse(mapped).elements;
+    recordBaseline(root, 'shop', ['src/orders/'], undefined, blockHashes(before));
+    const after = parse(mapped.replace('| Orders | Takes orders | R1 |', '| Orders | Takes orders | R1 R3 |')).elements;
+    const states = (els: typeof before) => withMappedCode(els.map((e) => ({ id: e.id, name: e.name, req: e.req, state: 'no-code' })), els, root)
+      .map((x: { id: string; state: string }) => `${x.id}:${x.state}`);
+    expect(states(before)).toContain('orders:in-sync');
+    expect(states(after)).toContain('orders:stale');
+  });
+});
+
+import { codeElements, hashElement } from '../src/core/trace.ts';
+
+describe('what the first real mapping runs taught', () => {
+  const map = ['# tracker', '', '```mermaid', 'flowchart TD', '  User[/Terminal user/]', '  Cli[Cli]', '  Store[(ExpensesDb)]', '  User -->|commands| Cli', '  Cli -->|sql| Store', '```', '',
+    '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|',
+    '| User | Runs it | R1 | approved | - |', '| Cli | Parses commands | R1 | approved | src/cli.py |', '| ExpensesDb | SQLite file | R2 | approved | - |', ''].join('\n');
+
+  it('reads a row named after a block\'s label as that block, not as a second block', () => {
+    const m = parse(map);
+    expect(m.elements.map((e) => e.id)).toEqual(['user', 'cli', 'store']);
+    expect(m.elements.find((e) => e.id === 'store')).toMatchObject({ desc: 'SQLite file', req: ['R2'], code: [] });
+  });
+
+  it('keeps "-" as no code of its own, and never offers such a block for generation', () => {
+    const m = parse(map);
+    expect(print(m)).toContain('| User | Runs it | R1 | approved | - |');
+    expect(codeElements([{ name: 'tracker.md', elements: m.elements }]).map((e) => e.id)).toEqual(['cli']);
+  });
+
+  it('remembers a changed block as it was until its code catches up', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doppel-map3-'));
+    try {
+      mkdirSync(join(root, 'src'));
+      writeFileSync(join(root, 'src/cli.py'), 'x = 1\n');
+      recordBaseline(root, 'tracker', ['src/cli.py'], undefined, { cli: 'old' });
+      recordBaseline(root, 'tracker', ['src/cli.py'], undefined, { cli: 'new' }, { keepChanged: true });
+      expect(readBaselines(root).tracker.blocks.cli).toBe('old');
+      recordBaseline(root, 'tracker', ['src/cli.py'], undefined, { cli: 'new' }); // "Looks the same"
+      expect(readBaselines(root).tracker.blocks.cli).toBe('new');
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe('a block mapped to a data file', () => {
+  it('exists, like one mapped to code', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doppel-map4-'));
+    try {
+      mkdirSync(join(root, 'examples'));
+      writeFileSync(join(root, 'examples/frames.txt'), '0.0 100 00 00\n');
+      const els = parse(['# x', '', '```mermaid', 'flowchart TD', '  FrameLog[(Frame log)]', '```', '',
+        '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|', '| FrameLog | Recorded frames | R1 | approved | examples/frames.txt |', ''].join('\n')).elements;
+      const [entry] = withMappedCode([{ id: 'frame-log', name: 'Frame log', req: ['R1'], state: 'no-code' }], els, root);
+      expect(entry.state).toBe('in-sync');
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe('a diagram brought up to date with its code', () => {
+  it('leaves a block up to date when its code had moved before the change was approved', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doppel-map5-'));
+    try {
+      mkdirSync(join(root, 'src'));
+      writeFileSync(join(root, 'src/cli.py'), 'x = 1\n');
+      writeFileSync(join(root, 'src/report.py'), 'y = 1\n');
+      const codeOf = { cli: ['src/cli.py'], report: ['src/report.py'] };
+      recordBaseline(root, 'd', ['src/'], undefined, { cli: 'c1', report: 'r1' });
+      writeFileSync(join(root, 'src/cli.py'), 'x = 2  # a developer changed it\n');
+      // Both blocks' definitions changed in the approved update; only cli's code had moved.
+      recordBaseline(root, 'd', ['src/'], undefined, { cli: 'c2', report: 'r2' }, { keepChanged: true, codeOf });
+      expect(readBaselines(root).d.blocks).toEqual({ cli: 'c2', report: 'r1' });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe('the last two rules, from the update run', () => {
+  it('counts a block mapped to a data file as naming a file', () => {
+    const c = coverageOf([{ id: 'frames', code: ['examples/frames.txt'] }], ['src/a.cpp'], ['src/a.cpp', 'examples/frames.txt']);
+    expect(c.empty).toEqual([]);
+  });
+
+  it('lets the approved snapshot overrule an older generated-code record', () => {
+    const root = mkdtempSync(join(tmpdir(), 'doppel-map6-'));
+    try {
+      mkdirSync(join(root, 'src'));
+      writeFileSync(join(root, 'src/cli.py'), 'x = 1\n');
+      const els = parse(mapped.replace('| Orders | Takes orders | R1 |', '| Orders | Takes orders and exports | R1 R9 |')).elements;
+      // trace.json still holds the hash from when Orders was generated; the diagram was since
+      // brought up to date with the code and approved as it is now.
+      recordBaseline(root, 'shop', ['src/'], undefined, { orders: hashElement(els[0]!) });
+      const [entry] = withMappedCode([{ id: 'orders', name: 'Order service', req: ['R1', 'R9'], state: 'stale' }], els, root);
+      expect(entry.state).toBe('in-sync');
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe('a change in logic alone', () => {
+  it('is detected though the file keeps its lines and its size', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'doppel-map7-'));
+    try {
+      mkdirSync(join(root, 'src'));
+      const file = join(root, 'src/limits.py');
+      writeFileSync(file, 'def over(spent, budget):\n    return spent > budget * 0.8\n');
+      const before = hashCode(root);
+      // Same two lines, same byte count: only the comparison changed.
+      await new Promise((r) => setTimeout(r, 20));
+      writeFileSync(file, 'def over(spent, budget):\n    return spent >= budget * 0.8\n'.replace(' * 0.8', '*0.8 '));
+      const after = hashCode(root);
+      expect(after['src/limits.py']!.length).toBe(before['src/limits.py']!.length);
+      expect(after['src/limits.py']).not.toBe(before['src/limits.py']);
+      const ch = changesSince([{ id: 'limits', code: ['src/limits.py'] }], { at: 't', files: before }, after);
+      expect(ch.get('limits')?.changed).toEqual(['src/limits.py']);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe('config that wires the code', () => {
+  const block = [{ id: 'shipping-bus', code: ['shipping-svc/src/bus.ts', 'shipping-svc/topics.json'] }];
+  it('reports a changed topics.json as a change to the block that names it', () => {
+    const snap = { at: 't', files: { 'shipping-svc/src/bus.ts': 'a', 'shipping-svc/topics.json': 'b' }, config: true };
+    const now = { 'shipping-svc/src/bus.ts': 'a', 'shipping-svc/topics.json': 'B' };
+    expect(changesSince(block, snap, now).get('shipping-bus')).toEqual({ changed: ['shipping-svc/topics.json'], added: [], removed: [] });
+  });
+  it('does not call config new against a snapshot taken before config was fingerprinted', () => {
+    const snap = { at: 't', files: { 'shipping-svc/src/bus.ts': 'a' } };
+    expect(changesSince(block, snap, { 'shipping-svc/src/bus.ts': 'a', 'shipping-svc/topics.json': 'B' }).size).toBe(0);
+  });
+  it('fingerprints config but not lock files, and counts neither as code', () => {
+    expect(tracked('stock-svc/topics.json')).toBe(true);
+    expect(tracked('signals.csv')).toBe(true);
+    expect(tracked('orders-svc/package-lock.json')).toBe(false);
+    expect(coverageOf(block, ['shipping-svc/src/bus.ts', 'shipping-svc/topics.json']).total).toBe(1);
+  });
+});
+
+describe('what the code uses, and files that moved', () => {
+  const files = ['app/services/billing_service.py', 'app/repos/order_repo.py', 'app/repos/invoice_repo.py', 'app/container.py',
+    'shipping-svc/src/shipping.ts', 'shipping-svc/src/bus.ts', 'src/lock_sm.c', 'include/lock_sm.h', 'src/main/java/garage/core/Garage.java', 'src/main/java/garage/space/Floor.java'];
+
+  it('reads imports and includes, and a distinctive file name said in the code (wiring by hand)', () => {
+    expect(refsIn('app/services/billing_service.py', 'class BillingService:\n    def __init__(self, invoice_repo, order_repo):\n        self._orders = order_repo\n', files))
+      .toEqual(['app/repos/invoice_repo.py', 'app/repos/order_repo.py']);
+    expect(refsIn('app/container.py', 'from app.repos.order_repo import OrderRepo\nfrom app.services import billing_service\n', files))
+      .toEqual(['app/repos/order_repo.py', 'app/services/billing_service.py']);
+    expect(refsIn('shipping-svc/src/shipping.ts', "import { Bus } from './bus.ts';\n", files)).toEqual(['shipping-svc/src/bus.ts']);
+    expect(refsIn('src/lock_sm.c', '#include "lock_sm.h"\n', files)).toEqual(['include/lock_sm.h']);
+    expect(refsIn('src/main/java/garage/core/Garage.java', 'import garage.space.Floor;\n', files)).toEqual(['src/main/java/garage/space/Floor.java']);
+  });
+
+  it('reports a use of another block that is new since approved and drawn nowhere', () => {
+    const blocks = [{ id: 'billing', code: ['app/services/billing_service.py'] }, { id: 'orders', code: ['app/repos/order_repo.py'] }, { id: 'invoices', code: ['app/repos/invoice_repo.py'] }];
+    const snap = { at: 't', files: {}, refs: { 'app/services/billing_service.py': ['app/repos/invoice_repo.py'] } };
+    const now = { 'app/services/billing_service.py': ['app/repos/invoice_repo.py', 'app/repos/order_repo.py'] };
+    expect(newDependencies(blocks.slice(0, 1), blocks, snap, now, () => false))
+      .toEqual([{ from: 'billing', to: 'orders', file: 'app/services/billing_service.py', uses: 'app/repos/order_repo.py' }]);
+    expect(newDependencies(blocks.slice(0, 1), blocks, snap, now, (a, b) => a === 'billing' && b === 'orders')).toEqual([]);
+    // Orders -> Billing is drawn; Billing now reaching into Orders' data runs against it.
+    expect(newDependencies(blocks.slice(0, 1), blocks, snap, now, (a, b) => a === 'orders' && b === 'billing'))
+      .toEqual([{ from: 'billing', to: 'orders', file: 'app/services/billing_service.py', uses: 'app/repos/order_repo.py', reverse: true }]);
+    expect(newDependencies(blocks.slice(0, 1), blocks, { at: 't', files: {} }, now, () => false)).toEqual([]); // an older snapshot says nothing
+  });
+
+  it('tells a renamed folder from code gone and new code, and writes the patterns where the files are now', () => {
+    const blocks = [{ id: 'order-repo', code: ['app/repos/order_repo.py'] }, { id: 'data', code: ['app/repos/', 'app/db.py'] }];
+    const snap = { at: 't', files: { 'app/repos/order_repo.py': 'h1', 'app/repos/stock_repo.py': 'h2', 'app/db.py': 'h3' }, project: ['app/repos/order_repo.py', 'app/repos/stock_repo.py', 'app/db.py'] };
+    const now = { 'app/persistence/order_repo.py': 'h1', 'app/persistence/stock_repo.py': 'h2x', 'app/db.py': 'h3' };
+    const moves = movesSince(blocks, snap, now);
+    expect(moves).toEqual([
+      { block: 'order-repo', from: 'app/repos/order_repo.py', to: 'app/persistence/order_repo.py' },
+      { block: 'data', from: 'app/repos/stock_repo.py', to: 'app/persistence/stock_repo.py' },
+    ]);
+    expect(repath(['app/repos/order_repo.py'], moves)).toEqual(['app/persistence/order_repo.py']);
+    expect(repath(['app/repos/', 'app/db.py'], moves)).toEqual(['app/persistence/', 'app/db.py']);
+  });
+});
+
+describe('fixing the paths of moved files, on disk', () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'doppel-move-')); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('points every diagram at the new folder and keeps comparing content, with uses kept in the snapshot', () => {
+    mkdirSync(join(dir, 'app', 'repos'), { recursive: true });
+    mkdirSync(join(dir, 'app', 'services'), { recursive: true });
+    mkdirSync(join(dir, 'architecture'), { recursive: true });
+    writeFileSync(join(dir, 'app', 'repos', 'order_repo.py'), 'class OrderRepo: pass\n');
+    writeFileSync(join(dir, 'app', 'services', 'billing_service.py'), 'def bill(order_repo): pass\n');
+    writeFileSync(join(dir, 'architecture', 'shop.md'), print(parse('# shop\n\n```mermaid\nflowchart TD\n  Data[Data]\n  Billing[Billing]\n  Billing --> Data\n```\n\n| Element | Responsibility | Requirements | Status | Code |\n|---|---|---|---|---|\n| Data | stores | R1 | approved | app/repos/ |\n| Billing | bills | R1 | approved | app/services/ |\n')));
+    const snap = recordBaseline(dir, 'shop', ['app/repos/', 'app/services/']);
+    expect(snap.refs['app/services/billing_service.py']).toEqual(['app/repos/order_repo.py']);
+    mkdirSync(join(dir, 'app', 'persistence'));
+    writeFileSync(join(dir, 'app', 'persistence', 'order_repo.py'), 'class OrderRepo: pass\n');
+    rmSync(join(dir, 'app', 'repos'), { recursive: true });
+    const moves = movesSince([{ id: 'data', code: ['app/repos/'] }], readBaselines(dir)['shop'], hashCode(dir));
+    expect(moves).toEqual([{ block: 'data', from: 'app/repos/order_repo.py', to: 'app/persistence/order_repo.py' }]);
+    expect(applyMoves(dir, moves)).toEqual(['shop.md']);
+    expect(parse(readFileSync(join(dir, 'architecture', 'shop.md'), 'utf8')).elements.find((e) => e.id === 'data')?.code).toEqual(['app/persistence/']);
+    expect(Object.keys(readBaselines(dir)['shop'].files)).toContain('app/persistence/order_repo.py');
+    // The use of the moved file is the same use, not a new one.
+    expect(readBaselines(dir)['shop'].refs['app/services/billing_service.py']).toEqual(['app/persistence/order_repo.py']);
+    expect(refsOf(dir)['app/services/billing_service.py']).toEqual(['app/persistence/order_repo.py']);
+  });
+});

@@ -10,7 +10,7 @@
  * Windows only (PowerShell with a little C#); elsewhere `findClis` finds nothing and the caller
  * falls back to the IDE. Nothing here is ever shell-quoted: the request travels base64-encoded.
  */
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 /**
@@ -69,6 +69,12 @@ public static class KiroBridge {
     keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
     SetForegroundWindow(w);
   }
+  // The CLI's window in front without typing anything: "which one is it?" before sending.
+  public static string Show(int pid) {
+    FreeConsole();
+    if (!AttachConsole(pid)) return "attach failed " + Marshal.GetLastWin32Error();
+    try { Raise(GetConsoleWindow()); return "ok"; } finally { FreeConsole(); }
+  }
   public static string Type(int pid, string text) {
     FreeConsole();
     if (!AttachConsole(pid)) return "attach failed " + Marshal.GetLastWin32Error();
@@ -98,6 +104,21 @@ function powershell(script, timeout = 15_000) {
 
 const norm = (p) => resolve(p).replace(/[\\/]+$/, '').toLowerCase();
 
+const SHELLS = { 'cmd.exe': 'Command Prompt', 'powershell.exe': 'PowerShell', 'pwsh.exe': 'PowerShell', 'bash.exe': 'Git Bash', 'wsl.exe': 'WSL' };
+const HOSTS = { 'Kiro.exe': "a terminal in Kiro", 'Code.exe': 'a terminal in VS Code', 'WindowsTerminal.exe': 'Windows Terminal', 'OpenConsole.exe': 'Windows Terminal' };
+
+/**
+ * How a person recognises one CLI among their windows: "Kiro CLI in Command Prompt, started
+ * 16:15", "… in a terminal in Kiro, started 16:00 by Doppel". The process id goes last, for
+ * when two look alike.
+ */
+export function labelOf({ pid, started, startedBy, shell, host }) {
+  const where = HOSTS[host] ? `${SHELLS[shell] ?? shell.replace(/\.exe$/i, '')} in ${HOSTS[host]}` : (SHELLS[shell] ?? (shell ? shell.replace(/\.exe$/i, '') : 'a console'));
+  const at = new Date(started);
+  const time = Number.isNaN(at.getTime()) ? '' : `, started ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  return `Kiro CLI in ${where}${time}${startedBy === 'doppel' ? ' by Doppel' : ''} (process ${pid})`;
+}
+
 /**
  * Kiro CLI chats running in `root` or a folder inside it, newest first: `{ pid, cwd, started }`.
  * Only the CLI a person started counts, not the helpers it starts itself (`bun.exe`, and a
@@ -105,7 +126,24 @@ const norm = (p) => resolve(p).replace(/[\\/]+$/, '').toLowerCase();
  */
 export function findClis(root) {
   if (process.platform !== 'win32') return [];
-  const r = powershell(`
+  const r = powershell(FIND_SCRIPT);
+  return r.status === 0 && r.stdout ? clisIn(r.stdout, root) : [];
+}
+
+/**
+ * The same, without holding up the caller: the review server answers other requests while
+ * PowerShell takes its few seconds. (Asked once per redraw, the blocking form stalled it.)
+ */
+export function findClisAsync(root) {
+  if (process.platform !== 'win32') return Promise.resolve([]);
+  const encoded = Buffer.from(FIND_SCRIPT, 'utf16le').toString('base64');
+  return new Promise((done) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+      { encoding: 'utf8', windowsHide: true, timeout: 15_000 }, (err, stdout) => done(err || !stdout ? [] : clisIn(stdout, root)));
+  });
+}
+
+const FIND_SCRIPT = `
 Add-Type -TypeDefinition @'
 ${CSHARP}
 '@
@@ -117,13 +155,23 @@ foreach ($p in $all) {
   if ($parent -and ($parent.Name -eq 'bun.exe' -or $parent.Name -eq 'kiro-cli.exe')) { continue }
   $cwd = [KiroBridge]::Cwd([int]$p.ProcessId)
   $by = if ($p.CommandLine -match 'Doppel blocks|Update the platform') { 'doppel' } else { 'person' }
-  '{0}|{1}|{2}|{3}' -f $p.ProcessId, $p.CreationDate.ToString('o'), $by, $cwd
-}`);
-  if (r.status !== 0 || !r.stdout) return [];
+  # Where it runs: the shell it was typed into, and the first window host above that.
+  $shell = if ($parent) { $parent.Name } else { '' }
+  $host_ = ''; $up = $parent
+  for ($i = 0; $i -lt 6 -and $up; $i++) {
+    if ($up.Name -match '^(Kiro|Code|WindowsTerminal|OpenConsole)\\.exe$') { $host_ = $up.Name; break }
+    $up = $byId[[int]$up.ParentProcessId]
+  }
+  '{0}|{1}|{2}|{3}|{4}|{5}' -f $p.ProcessId, $p.CreationDate.ToString('o'), $by, $shell, $host_, $cwd
+}`;
+
+/** The CLIs of the script's output that run in `root`, the person's own first, then the newest. */
+function clisIn(stdout, root) {
   const want = norm(root);
-  return r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
-    const [pid, started, by, ...rest] = l.split('|');
-    return { pid: Number(pid), started, startedBy: by, cwd: rest.join('|') };
+  return stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [pid, started, by, shell, host, ...rest] = l.split('|');
+    const c = { pid: Number(pid), started, startedBy: by, shell, host, cwd: rest.join('|') };
+    return { ...c, label: labelOf(c) };
   }).filter((c) => c.pid && c.cwd && (norm(c.cwd) === want || norm(c.cwd).startsWith(`${want}\\`)))
     // One the person started beats one Doppel started with a request; then the newest.
     .sort((a, b) => Number(a.startedBy === 'doppel') - Number(b.startedBy === 'doppel') || b.started.localeCompare(a.started));
@@ -143,10 +191,23 @@ $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b6
 }
 
 /**
- * The request typed into the Kiro CLI running in this project, the person's own first.
- * Returns the CLI that took it, or null when there is none (or none would take it).
+ * The request typed into the Kiro CLI running in this project: the one the person picked
+ * (`pid`), else their own first. Returns the CLI that took it, or null when none would.
  */
-export function sendToRunningCli(root, text) {
-  for (const cli of findClis(root)) if (typeInto(cli.pid, text)) return cli;
+export function sendToRunningCli(root, text, pid) {
+  const clis = findClis(root);
+  const picked = clis.filter((c) => c.pid === Number(pid));
+  for (const cli of picked.length ? picked : clis) if (typeInto(cli.pid, text)) return cli;
   return null;
+}
+
+/** Brings the console of CLI `pid` to the front, typing nothing. True when it was found. */
+export function showCli(pid) {
+  if (process.platform !== 'win32') return false;
+  const r = powershell(`
+Add-Type -TypeDefinition @'
+${CSHARP}
+'@
+[KiroBridge]::Show(${Number(pid)})`);
+  return r.status === 0 && /^ok/m.test(r.stdout ?? '');
 }

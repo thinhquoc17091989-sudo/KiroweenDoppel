@@ -1,0 +1,218 @@
+/**
+ * The file side of a project's code map (src/core/codemap.ts): which files the project has, what
+ * each one holds now (a content hash), and a snapshot per diagram of what its blocks' code held
+ * when the diagram was approved. No git: a project may not use it, or use something else, so
+ * Doppel keeps its own record, in `.doppel/baseline.json`.
+ *
+ * Hashing is kept cheap: `.doppel/hashes.json` remembers each file's size and modification time
+ * with its hash, and a file is read again only when one of those changed.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { CODE_FILE, filesOf, matches, refsIn, repath, tracked } from '../dist-node/core/codemap.js';
+import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
+import { hashElement } from '../dist-node/core/trace.js';
+
+/** Folders that are never a project's own code. */
+const SKIP = new Set(['node_modules', '.git', '.hg', '.svn', '.doppel', '.kiro', 'architecture', 'dist', 'build', 'out', 'target',
+  'bin', 'obj', '.venv', 'venv', 'env', '__pycache__', '.pytest_cache', '.mypy_cache', '.gradle', '.idea', '.vscode', 'coverage',
+  'eval', '.tox', 'site-packages', 'vendor', 'third_party', 'external', '_deps']);
+
+/** Extra patterns from `.doppelignore`, one per line, the way a person keeps generated code out. */
+function ignored(root) {
+  try {
+    return readFileSync(join(root, '.doppelignore'), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  } catch { return []; }
+}
+
+/** Every file of the project, relative, with forward slashes, and its size and modification time. */
+export function listFiles(root) {
+  const extra = ignored(root);
+  const out = [];
+  const walk = (dir) => {
+    let names = [];
+    try { names = readdirSync(dir); } catch { return; }
+    for (const name of names) {
+      if (SKIP.has(name) || /^cmake-build-/.test(name) || (name.startsWith('.') && name !== '.github')) continue;
+      const full = join(dir, name);
+      let st;
+      try { st = statSync(full); } catch { continue; }
+      const rel = relative(root, full).split('\\').join('/');
+      if (extra.length && matches(rel, extra)) continue;
+      if (st.isDirectory()) walk(full);
+      else if (st.size < 5_000_000) out.push({ path: rel, size: st.size, mtime: Math.round(st.mtimeMs) });
+    }
+  };
+  walk(root);
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Every code and config file's content hash now: `{ path: hash }` (codemap.ts `tracked`). */
+export function hashCode(root) {
+  const cachePath = join(root, '.doppel', 'hashes.json');
+  let cache = {};
+  try { cache = JSON.parse(readFileSync(cachePath, 'utf8')); } catch { /* first time */ }
+  const next = {};
+  const out = {};
+  for (const f of listFiles(root)) {
+    if (!tracked(f.path)) continue;
+    const was = cache[f.path];
+    let hash = was && was.size === f.size && was.mtime === f.mtime ? was.hash : null;
+    if (!hash) {
+      try { hash = createHash('sha1').update(readFileSync(join(root, f.path))).digest('hex').slice(0, 16); } catch { continue; }
+    }
+    next[f.path] = { size: f.size, mtime: f.mtime, hash };
+    out[f.path] = hash;
+  }
+  try { mkdirSync(join(root, '.doppel'), { recursive: true }); writeFileSync(cachePath, JSON.stringify(next)); } catch { /* a cache */ }
+  return out;
+}
+
+const baselinePath = (root) => join(root, '.doppel', 'baseline.json');
+
+/** Every diagram's snapshot: `{ [diagram]: { at, files, project } }`, the diagram as its path under architecture/. */
+export function readBaselines(root) {
+  try { return JSON.parse(readFileSync(baselinePath(root), 'utf8')).diagrams ?? {}; } catch { return {}; }
+}
+
+/**
+ * Records what a diagram's blocks' code holds now, as approved: called when the diagram is
+ * approved, and when a person looks at what changed and says it still matches.
+ */
+export function recordBaseline(root, diagram, patterns, now = hashCode(root), blocks = {}, { keepChanged = false, codeOf = {} } = {}) {
+  const all = readBaselines(root);
+  // Approving a change to a block does not change its code: until the code catches up (it is
+  // generated and recorded, or a person says it still matches), the block is remembered as it
+  // was, so it reads as needing its code updated. Without this, approving Report's new 80%
+  // warning made Report look up to date, and Generate left it out.
+  // Unless its code had already moved: then the diagram was brought up to date with the code
+  // ("Ask Kiro to update the diagram"), and the two agree again.
+  if (keepChanged) {
+    const prev = all[diagram];
+    const was = prev?.blocks ?? {};
+    const codeMoved = (id) => {
+      const pats = codeOf[id];
+      if (!prev || !pats?.length) return false;
+      return Object.keys(now).some((f) => matches(f, pats) && (prev.config || prev.files[f] !== undefined) && prev.files[f] !== now[f])
+        || Object.keys(prev.files).some((f) => matches(f, pats) && now[f] === undefined);
+    };
+    blocks = Object.fromEntries(Object.entries(blocks).map(([id, h]) => [id, was[id] !== undefined && was[id] !== h && !codeMoved(id) ? was[id] : h]));
+  }
+  const files = {};
+  for (const [path, hash] of Object.entries(now)) if (patterns.length && matches(path, patterns)) files[path] = hash;
+  // Each block's definition as approved (hashElement), so a block the architecture later changes
+  // reads as needing its code updated, though its files are all still there.
+  // What each of its files uses now, so a later use of another block can be told from an old one.
+  const uses = refsOf(root, now);
+  const refs = Object.fromEntries(Object.keys(files).filter((f) => uses[f]).map((f) => [f, uses[f]]));
+  all[diagram] = { at: new Date().toISOString(), files, project: Object.keys(now), blocks, config: true, refs };
+  mkdirSync(join(root, '.doppel'), { recursive: true });
+  writeFileSync(baselinePath(root), `${JSON.stringify({ diagrams: all }, null, 1)}\n`);
+  return all[diagram];
+}
+
+/**
+ * Drift entries for a project with a map: a block whose Code patterns name files has code, even
+ * though nothing generated it and trace.json has no row for it. Without this, every block of an
+ * existing project read "no generated code", and Generate offered to write it all again.
+ */
+// Every file counts here, not only code: a block mapped to `examples/frames.txt` (a data file
+// the tool reads) exists as much as one mapped to `src/decoder.cpp`, and must not be offered for
+// generation as if it were missing.
+export function withMappedCode(entries, elements, root, files = listFiles(root).map((f) => f.path)) {
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  // The definition each block had when its diagram was last approved, from any diagram.
+  const approvedAs = new Map();
+  for (const b of Object.values(readBaselines(root))) for (const [id, h] of Object.entries(b.blocks ?? {})) approvedAs.set(id, h);
+  return entries.map((x) => {
+    const e = byId.get(x.id);
+    if (x.state === 'in-sync' || !e?.code?.length) return x;
+    const was = approvedAs.get(e.id);
+    const now = hashElement(e);
+    // Generated once, then its diagram was brought up to date with the code: the generated-code
+    // record is older than that approval, which says the code and this definition agree.
+    if (x.state === 'stale') return was === now ? { ...x, state: 'in-sync' } : x;
+    const mine = filesOf(e, files);
+    if (!mine.length) return x;
+    // Its files are there; but if the architecture changed the block since, its code has to follow.
+    const state = was && was !== now ? 'stale' : 'in-sync';
+    return { ...x, state, codePath: mine[0], mapped: mine.length };
+  });
+}
+
+/** Each block's definition now, as a snapshot keeps it. */
+export const blockHashes = (elements) => Object.fromEntries(elements.filter((e) => e.code?.length).map((e) => [e.id, hashElement(e)]));
+
+export const hasCodeMap = (root) => existsSync(baselinePath(root));
+
+/**
+ * What every code file refers to now (codemap.ts refsIn): `{ path: [files] }`. Kept in
+ * `.doppel/refs.json` by content hash, so a file is read again only when it changed.
+ */
+export function refsOf(root, now = hashCode(root)) {
+  const cachePath = join(root, '.doppel', 'refs.json');
+  let cache = {};
+  try { cache = JSON.parse(readFileSync(cachePath, 'utf8')); } catch { /* first time */ }
+  const files = Object.keys(now);
+  // A file names others by what exists: a new file can make an old one refer to it.
+  const world = createHash('sha1').update(files.join('\n')).digest('hex').slice(0, 12);
+  const next = {}, out = {};
+  for (const f of files) {
+    if (!CODE_FILE.test(f)) continue;
+    const hit = cache[f];
+    let refs = hit && hit.hash === now[f] && hit.world === world ? hit.refs : null;
+    if (!refs) { try { refs = refsIn(f, readFileSync(join(root, f), 'utf8'), files); } catch { continue; } }
+    next[f] = { hash: now[f], world, refs };
+    out[f] = refs;
+  }
+  try { mkdirSync(join(root, '.doppel'), { recursive: true }); writeFileSync(cachePath, JSON.stringify(next)); } catch { /* a cache */ }
+  return out;
+}
+
+/**
+ * Files that moved (codemap.ts movesSince), written where they are now: every block in every
+ * diagram whose Code names them is pointed at the new place, and every snapshot remembers them
+ * there, with the content they had, so an edit made while moving still shows as a change.
+ * Returns the diagrams rewritten.
+ */
+export function applyMoves(root, moves) {
+  const archDir = join(root, 'architecture');
+  const written = [];
+  const walk = (dir) => {
+    let names = [];
+    try { names = readdirSync(dir); } catch { return; }
+    for (const name of names) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) { walk(full); continue; }
+      if (!/\.md$/i.test(name) || /\.(state|seq|activity)\.md$/i.test(name) || name === 'platform.md') continue;
+      const text = readFileSync(full, 'utf8');
+      const m = parseArch(text);
+      let changed = false;
+      const elements = m.elements.map((e) => {
+        if (!e.code?.length) return e;
+        const code = repath(e.code, moves);
+        if (code.join('|') === e.code.join('|')) return e;
+        changed = true;
+        return { ...e, code };
+      });
+      if (!changed) continue;
+      writeFileSync(full, print({ ...m, elements }), 'utf8');
+      written.push(relative(archDir, full).split('\\').join('/'));
+    }
+  };
+  walk(archDir);
+  const all = readBaselines(root);
+  const to = new Map(moves.map((m) => [m.from, m.to]));
+  for (const b of Object.values(all)) {
+    // A use of a file that moved is the same use: its old path, wherever recorded, becomes the new one.
+    if (b.refs) for (const f of Object.keys(b.refs)) b.refs[f] = b.refs[f].map((r) => to.get(r) ?? r);
+    for (const mv of moves) {
+      if (b.files[mv.from] !== undefined) { b.files[mv.to] = b.files[mv.from]; delete b.files[mv.from]; }
+      if (b.refs?.[mv.from]) { b.refs[mv.to] = b.refs[mv.from]; delete b.refs[mv.from]; }
+      if (b.project) b.project = b.project.map((f) => (f === mv.from ? mv.to : f));
+    }
+  }
+  writeFileSync(baselinePath(root), `${JSON.stringify({ diagrams: all }, null, 1)}\n`);
+  return written;
+}

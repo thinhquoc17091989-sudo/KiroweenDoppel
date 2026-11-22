@@ -19,6 +19,7 @@ import { readArchitectureFiles } from './arch-files.mjs';
 import { LIMITS, needsSplit, reviewability } from '../dist-node/core/limits.js';
 import { defaultTarget, levelOfTarget } from '../dist-node/core/paths.js';
 import { splitProposals } from '../dist-node/core/proposals.js';
+import { noteWhy, replaceProposal } from '../dev/history.mjs';
 import { contextIds, withoutPorts } from '../dist-node/core/ports.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
 
@@ -93,8 +94,9 @@ export function checkDiagrams(root, proposalText) {
  *
  * @returns {{ ok: true, file: string, report: string[] } | { ok: false, error: string, report?: string[] }}
  */
-export function publishDraft(root, { force = false } = {}) {
-  const draft = readDraft(root);
+export function publishDraft(root, { force = false, why = '' } = {}) {
+  const raw = readDraft(root);
+  const draft = raw === null ? null : raw.replace(/^\uFEFF/, '');
   if (draft === null) return { ok: false, error: `There is no draft at ${DRAFT_REL}. Write the proposal there first.` };
   const docs = splitProposals(draft);
   if (!docs.some((d) => isPlatformText(d.text) || parseArch(d.text).elements.length)) {
@@ -110,7 +112,18 @@ export function publishDraft(root, { force = false } = {}) {
   mkdirSync(dirname(target), { recursive: true });
   // One rename, so a watcher never reads a half-written proposals file.
   const tmp = `${target}.publishing`;
-  writeFileSync(tmp, draft);
+  // The draft's diagrams replace their namesakes; any other proposal still waiting for review
+  // stays. Three updates asked for one after another (one per changed diagram) each replaced
+  // the whole file, and only the last reached the reviewer.
+  let next = draft;
+  const current = existsSync(target) ? readFileSync(target, 'utf8') : '';
+  if (splitProposals(current).length) {
+    next = current;
+    for (const d of splitProposals(draft)) next = replaceProposal(next, d.title, d.text);
+  }
+  writeFileSync(tmp, next);
+  // Kiro's reason goes first: the review server records the version when the file changes.
+  noteWhy(root, why);
   renameSync(tmp, target);
   try { unlinkSync(join(root, DRAFT_REL)); } catch { /* published either way */ }
   return { ok: true, file: rel, report: check.lines };

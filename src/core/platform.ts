@@ -84,6 +84,7 @@ export function isPlatformText(text: string): boolean {
 }
 
 export function parsePlatform(text: string): Platform {
+  text = text.replace(/^\uFEFF/, '');
   const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? 'platform';
   const boxes = new Map<string, PlatformBox>();
   const links: PlatformLink[] = [];

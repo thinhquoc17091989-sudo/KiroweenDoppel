@@ -78,7 +78,7 @@ function readNode(text: string): { key: string; label: string; kind: ElementKind
   return { key, label: key, kind: 'component' };
 }
 
-interface Row { req: string[]; desc: string; status: Status }
+interface Row { req: string[]; desc: string; status: Status; code?: string[] }
 
 /**
  * The requirement statements, in either of the two shapes a design is written in.
@@ -150,6 +150,7 @@ function parseTable(markdown: string): Map<string, Row> {
     const iResp = cols.findIndex((c) => c.includes('responsibilit'));
     const iReq = cols.findIndex((c) => c.includes('requirement') || c === 'req');
     const iStatus = cols.findIndex((c) => c.includes('status'));
+    const iCode = cols.findIndex((c) => /^(code|paths?|files?|location|where)$/.test(c));
 
     for (let j = i + 2; j < lines.length; j++) {
       const line = lines[j]!;
@@ -161,7 +162,9 @@ function parseTable(markdown: string): Map<string, Row> {
       rows.set(key, {
         desc: clean(cells[iResp] ?? ''),
         req: (cells[iReq] ?? '').split(/[,;\s]+/).map(clean).filter(Boolean),
-        status: status === 'approved' || status === 'modified' ? status : 'proposed',
+        status: status === 'approved' || status === 'modified' ? status : /^(removed|deleted|moved)/.test(status) ? 'removed' : 'proposed',
+        // No column: nothing said. An empty cell or `-`: no code of its own (an outside system, a data file).
+        ...(iCode < 0 ? {} : { code: (cells[iCode] ?? '').split(/[,;]\s*|\s+/).map((p) => p.trim()).filter((p) => p && p !== '-') }),
       });
     }
     break;
@@ -170,6 +173,7 @@ function parseTable(markdown: string): Map<string, Row> {
 }
 
 export function parse(markdown: string): Model {
+  markdown = markdown.replace(/^\uFEFF/, ''); // a byte-order mark would hide the title
   const titleLine = /^#\s+(.*)$/m.exec(markdown);
   const fence = RE_FENCE.exec(markdown);
   const table = parseTable(markdown);
@@ -202,6 +206,7 @@ export function parse(markdown: string): Model {
       desc: row?.desc ?? '',
       status: row?.status ?? 'proposed',
       ...(pendingDetail ? { detail: pendingDetail } : {}),
+      ...(row?.code ? { code: row.code } : {}),
     };
     pendingId = null;
     pendingDetail = null;
@@ -275,8 +280,21 @@ export function parse(markdown: string): Model {
   for (const [key, row] of table) {
     if (byKey.has(key)) continue;
 
+    // A row named after a block's label rather than its key ("ExpensesDb" for
+    // `Store[(ExpensesDb)]`) is that block's row. Read as a block of its own, it put a second
+    // ExpensesDb on the diagram and left the real one with no description and no code.
+    const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+    const labelled = elements.find((e) => !table.has(e.alias) && squash(e.name) === squash(key));
+    if (labelled) {
+      if (!labelled.desc) labelled.desc = row.desc;
+      if (!labelled.req.length) labelled.req = row.req;
+      if (!labelled.code?.length && row.code) labelled.code = row.code;
+      if (row.status !== 'proposed') labelled.status = row.status;
+      continue;
+    }
+
     if (LEGAL_KEY.test(key)) {
-      byKey.set(key, { id: idFromKey(key), kind: 'component', name: key, alias: key, req: row.req, desc: row.desc, status: row.status });
+      byKey.set(key, { id: idFromKey(key), kind: 'component', name: key, alias: key, req: row.req, desc: row.desc, status: row.status, ...(row.code ? { code: row.code } : {}) });
       elements.push(byKey.get(key)!);
       continue;
     }
@@ -286,6 +304,7 @@ export function parse(markdown: string): Model {
     // The diagram is the authority on what exists; the table only adds what it knows.
     if (!owner.desc) owner.desc = row.desc;
     if (!owner.req.length) owner.req = row.req;
+    if (!owner.code?.length && row.code) owner.code = row.code;
     if (row.status !== 'proposed') owner.status = row.status;
   }
 
@@ -347,9 +366,13 @@ export function print(m: Model): string {
   }
   out.push('```', '');
 
-  out.push('| Element | Responsibility | Requirements | Status |', '|---|---|---|---|');
+  // Where each block lives in the code, as a fifth column, only when some block says: a diagram
+  // drawn before any code (the usual case) keeps the four columns it always had.
+  const withCode = m.elements.some((e) => e.code !== undefined);
+  out.push(withCode ? '| Element | Responsibility | Requirements | Status | Code |' : '| Element | Responsibility | Requirements | Status |',
+    withCode ? '|---|---|---|---|---|' : '|---|---|---|---|');
   for (const e of m.elements) {
-    out.push(`| ${cell(e.alias)} | ${cell(e.desc)} | ${cell(e.req.join(' '))} | ${e.status} |`);
+    out.push(`| ${cell(e.alias)} | ${cell(e.desc)} | ${cell(e.req.join(' '))} | ${e.status} |${withCode ? ` ${e.code?.length ? cell(e.code.join(', ')) : '-'} |` : ''}`);
   }
   out.push('');
 

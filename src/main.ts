@@ -2,14 +2,17 @@ import bundledSampleText from '../samples/plant-watering/proposals.md?raw';
 import { emptyModel, type Element as ArchElement, type Model } from './core/model.ts';
 import { splitProposals } from './core/proposals.ts';
 import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
+import { changesSince, coverageOf, filesOf, movesSince, newDependencies, newOutside, type Snapshot } from './core/codemap.ts';
 import { parse, print } from './core/mermaid.ts';
 import { arrangeAll, changedALot, mergeLayout, type Layout, type Pos } from './core/layout.ts';
+import { splitStubs, stubEntries, stubsIn } from './core/stubs.ts';
 import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
-import { acceptAll, addElement, approvedOnly, overlay, rename, setDescription } from './core/review.ts';
-import { isApprovedArchitectureFile } from './core/trace.ts';
+import { acceptAll, addElement, approvedOnly, movedOut, overlay, rename, setDescription } from './core/review.ts';
+import { describeChange, type VersionChange } from './core/changes.ts';
+import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
 import { render, setBlockStyle, type Context, type RenderHandlers } from './ui/render.ts';
 import { DEFAULT_APPEARANCE, KINDS, KIND_NAMES, KIND_SHAPES, SWATCHES, appearanceVars, mix, normaliseAppearance, type Appearance } from './core/appearance.ts';
@@ -31,6 +34,8 @@ const inertHandlers = { onSelect() {}, onRename() {}, onDragStart() {}, onOpenDe
  * file on disk until Approve, so a change is tentative until a person says otherwise.
  */
 interface OpenFile {
+  /** The lines its saved arrangement drew as lettered connectors (core/stubs.ts), drawn so again. */
+  savedStubs?: string[];
   /** The approved diagram before a proposal was laid over it: what an earlier version is laid over too. */
   base?: Model;
   name: string;   // path as the project sees it, e.g. "architecture/plant-watering.md"
@@ -76,7 +81,7 @@ interface OpenFile {
   pending?: boolean;
   /** A saved layout is kept, but when Auto can draw the diagram clearly better, the card says
    *  so: this is what it would gain. */
-  better?: { crossings: number; wraps: number; setting: string };
+  better?: { gains: string[]; setting: string };
   /** Changed in the page (renamed, added, removed) and not approved yet. Those changes live
    *  only here, so a reload would lose them: a new proposal must not reload over them unasked. */
   edited?: boolean;
@@ -122,7 +127,7 @@ interface State {
   engine: EngineChoice;
 }
 
-type StatusFilter = 'all' | 'proposed' | 'modified' | 'approved';
+type StatusFilter = 'all' | 'proposed' | 'modified' | 'removed' | 'approved';
 
 const state: State = { files: [], openTabs: [], activeName: null, selected: null, compareOn: false, source: 'loading…', routeStyle: 'elbow', showBuses: true, view: 'doppel', zoom: 1, panX: 0, panY: 0, rightTab: 'inspector', openReq: null, filterText: '', filterStatus: 'all',
   groupMode: 'feature', collapsed: new Set(), drift: {}, panels: readPanels(), engine: readEngine() };
@@ -142,6 +147,17 @@ function readPanels(): boolean {
 let mapFolded = (() => { try { return localStorage.getItem('doppel.map') === 'folded'; } catch { return false; } })();
 
 const active = (): OpenFile | undefined => state.files.find((f) => f.name === state.activeName);
+/** The file drawn on the canvas: an earlier version when one is shown, else the file itself.
+ *  What a drag moves, so rearranging an earlier version never touches the latest. */
+const shown = (): OpenFile | undefined => {
+  const f = active();
+  return f && versionView?.name === f.name ? versionView.file : f;
+};
+/** May the blocks of this drawing be moved? Its own file when editable; an earlier version always,
+ *  its arrangement being its own. */
+const movable = (f: OpenFile | undefined): f is OpenFile => !!f && (f.editable || f === versionView?.file);
+/** Where a drawing's arrangement history is kept: per version for an earlier one. */
+const arrangeKey = (f: OpenFile): string => (f === versionView?.file ? `${f.name}@${versionView.at}` : f.name);
 /** Drawn by the diagram engines (a component diagram, or the platform drawn as one): arranged, zoomed and panned alike. */
 const isDiagram = (f: OpenFile): boolean => f.dialect === 'static' || f.dialect === 'platform';
 
@@ -216,7 +232,11 @@ async function flushLayout(fileName: string, layout: Layout) {
 
 function persistLayout(f: OpenFile) {
   if (!f.layoutDirty) return; // untouched: derivable from the diagram, nothing to store
-  saveLayoutFor(f.name, f.layout);
+  if (f === versionView?.file) { saveVersionLayout(f, versionView.at); return; }
+  // The lettered connectors go with the positions, or a reopened arrangement loses them.
+  const stubs = stubEntries(f.model, f.geometry);
+  f.savedStubs = Object.keys(stubs).length ? Object.keys(stubs) : undefined;
+  saveLayoutFor(f.name, { ...f.layout, ...stubs });
 }
 
 /** A hand-picked write target, remembered per proposals file so it survives a reload. */
@@ -274,7 +294,7 @@ function toFile(name: string, text: string): OpenFile {
   // inspector with them and offers to Approve a file that has nothing to approve.
   const model = dialect === 'static' ? parse(text) : emptyModel();
   const platform = dialect === 'platform' ? parsePlatform(text) : undefined;
-  const saved = savedLayout(name);
+  const { layout: saved, stubs: savedStubs } = splitStubs(savedLayout(name));
   const hadSaved = Object.keys(saved).length > 0;
   // A dynamic view's saved positions are keyed by ITS node ids, which the static parser
   // above knows nothing about — `model` is empty for these files. Merging against it would
@@ -288,6 +308,7 @@ function toFile(name: string, text: string): OpenFile {
   // linkLevels merges in the newcomers once it knows which blocks those are.
   const layout = hadSaved ? saved : dialect === 'static' ? arrangeFor(model, paneSize()).layout : {};
   return {
+    savedStubs,
     name,
     label: info.label,
     text,
@@ -386,6 +407,27 @@ const CARD_INSET = 324;
 let layoutRound = 0;
 
 /**
+ * What another layout would visibly gain over the one on screen, in words, or nothing. Only what
+ * a reviewer sees counts, and only when nothing they see gets worse: the overall score also
+ * weighs corners and lines running side by side, and offering a layout for those read as
+ * "0 crossings instead of 0 crossings", which then changed nothing anyone could see.
+ */
+function clearerBy(own: Metrics, other: Metrics): string[] {
+  const seen: Array<[keyof Metrics, string, string]> = [
+    ['crossings', 'crossing', 'crossings'],
+    ['wraps', 'line round the outside', 'lines round the outside'],
+    ['through', 'line through a block', 'lines through a block'],
+    ['labelClash', 'label on top of another', 'labels on top of others'],
+  ];
+  if (seen.some(([k]) => (other[k] as number) > (own[k] as number))) return [];
+  const gains = seen.filter(([k]) => (other[k] as number) < (own[k] as number))
+    .map(([k, one, many]) => { const n = other[k] as number; return `${n || 'no'} ${n === 1 ? one : many} instead of ${own[k] as number}`; });
+  const pct = (s: number) => Math.round(Math.min(1, s) * 100);
+  if (pct(other.scale) - pct(own.scale) >= 15) gains.push(`drawn at ${pct(other.scale)}% instead of ${pct(own.scale)}%`);
+  return gains;
+}
+
+/**
  * Lays one diagram out with every engine allowed, measures each drawing and keeps the best
  * (core/auto.ts). Runs in the background: the diagram is already on screen, drawn by Doppel's
  * own engine, and is redrawn when something better is ready.
@@ -405,7 +447,7 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       if (round !== layoutRound || f.model !== model) return;
       // A layout arranged by hand is drawn where it was left, with connectors on a dense diagram
       // as an engine's drawing would have them.
-      f.geometry = hit?.geometry ?? doppelThinned(model, f.layout, { ...o, selected: null });
+      f.geometry = hit?.geometry ?? doppelThinned(model, f.layout, { ...o, selected: null }, stubsIn(model, f.savedStubs));
       f.laidOutBy = hit ? hit.geometry.setting : 'arranged by hand';
       // A saved layout is the reviewer's and is kept. But one saved before the engines got
       // better can be far worse than what they draw now, and nothing on screen would say so:
@@ -416,9 +458,8 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       if (!hit) {
         const [best] = await candidates(model, o, pane, state.engine);
         if (round !== layoutRound || f.model !== model) return;
-        if (best && best.score > scoreOf(own) + 0.05) {
-          f.better = { crossings: best.metrics.crossings, wraps: best.metrics.wraps, setting: best.geometry.setting };
-        }
+        const gains = best && best.score > scoreOf(own) + 0.05 ? clearerBy(own, best.metrics) : [];
+        if (gains.length) f.better = { gains, setting: best!.geometry.setting };
       }
     } else {
       const [best] = await candidates(model, o, pane, state.engine);
@@ -465,6 +506,12 @@ const innerOf = (f: OpenFile, m: Model = f.model) => withoutPorts(m, f.ports);
  * A proposal for a diagram that does not exist yet becomes that diagram, marked new, in the
  * place Approve will write it.
  */
+/** A diagram by its path under architecture/ without `.md`: proposed in the same file, else on file. */
+function diagramFor(files: OpenFile[], t: string, except: Proposal): Model | undefined {
+  const q = proposals.find((x) => x !== except && pickTarget(files, x).replace(/\.md$/i, '') === t);
+  return q?.model ?? files.find((f) => archPath(f.name).rel.replace(/\.md$/i, '') === t)?.model;
+}
+
 function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
   const name = `architecture/${target}`;
   let host = files.find((f) => f.name === name);
@@ -475,7 +522,8 @@ function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
     files.push(host);
   }
   host.base = host.model;
-  host.model = overlay(host.model, p.model);
+  // Blocks a split moves into a subsystem's own diagram leave this one (core/review.ts movedOut).
+  host.model = overlay(host.model, p.model, movedOut(host.model, p.model, (t) => diagramFor(files, t, p)));
   host.layout = mergeLayout(innerOf(host), host.layout);
   host.proposedBy = p.name;
   host.proposedTitle = p.title;
@@ -507,10 +555,13 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
         appearance?: unknown;
         draft?: DraftStatus;
         history?: Record<string, Version[]>;
+        historyCurrent?: Record<string, string>;
       };
       if (data.ok) {
         showDraft(data.draft);
         projectHistory = data.history ?? {};
+        historyCurrent = data.historyCurrent ?? {};
+        void refreshCodeMap();
         // Must land before toFile runs: that is where a file picks up its arrangement.
         projectLayouts = data.layouts ?? {};
         projectAppearance = data.appearance ? normaliseAppearance(data.appearance) : null;
@@ -823,6 +874,7 @@ function drawTabs() {
 const STATUS_GROUPS = [
   { key: 'proposed', label: 'Proposed' },
   { key: 'modified', label: 'Modified' },
+  { key: 'removed', label: 'Taken out' },
   { key: 'approved', label: 'Approved' },
 ] as const;
 
@@ -1178,8 +1230,7 @@ function drawSizeNote(f: OpenFile | undefined) {
   if (f.better) {
     const offer = document.createElement('div');
     offer.className = 'betterLayout';
-    const was = f.metrics ? `${f.metrics.crossings} crossing${f.metrics.crossings === 1 ? '' : 's'}` : 'this layout';
-    offer.append(`A clearer layout is available: ${f.better.crossings} crossing${f.better.crossings === 1 ? '' : 's'} instead of ${was}${f.better.wraps ? '' : ', none round the outside'}. `);
+    offer.append(`A clearer layout is available: ${f.better.gains.join(', ')}. `);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'small';
@@ -1189,6 +1240,7 @@ function drawSizeNote(f: OpenFile | undefined) {
     offer.append(btn);
     note.append(offer);
   }
+  drawCodeMap(note, f);
   // The key to the lettered connectors on the canvas: which connection each letter is, or
   // which block, where the far end is not on this diagram.
   const connectors = new Map<string, string>();
@@ -1274,7 +1326,7 @@ function drawList() {
   const host = $('#elementList');
   host.replaceChildren();
 
-  const counts: Record<StatusFilter, number> = { all: m.elements.length, proposed: 0, modified: 0, approved: 0 };
+  const counts: Record<StatusFilter, number> = { all: m.elements.length, proposed: 0, modified: 0, removed: 0, approved: 0 };
   for (const e of m.elements) counts[e.status]++;
   // A filter aimed at a group that has since emptied would hide the whole list, so it
   // falls back to All rather than leaving the reviewer staring at nothing.
@@ -1397,28 +1449,52 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
     root.append(p);
   }
 
-  const links = m.links.filter((l) => l.from === e.id || l.to === e.id);
-  if (links.length) {
-    const linkLabel = document.createElement('label');
-    linkLabel.className = 'fieldLabel';
-    linkLabel.textContent = 'Connections';
-    root.append(linkLabel);
+  // Where it lives in an existing project's code, and what changed there since approval.
+  if (e.code?.length && codeMap) {
+    const lbl = document.createElement('label');
+    lbl.className = 'fieldLabel';
+    lbl.textContent = 'Code';
+    const mine = filesOf(e, Object.keys(codeMap.files));
+    const where = elt('div', 'codeWhere', `${e.code.join(', ')} · ${mine.length} file${mine.length === 1 ? '' : 's'}`);
+    root.append(lbl, where);
+    const f = active();
+    const snap = f ? codeMap.baselines[archPath(f.name).rel.replace(/\.md$/i, '')] : undefined;
+    const ch = snap ? changesSince([e], snap, codeMap.files).get(e.id) : undefined;
+    if (ch) {
+      const list = elt('div', 'codeChanged');
+      for (const [what, xs] of [['changed', ch.changed], ['new', ch.added], ['gone', ch.removed]] as const) {
+        for (const x of xs) list.append(elt('div', `codeFile ${what}`, `${what === 'changed' ? '~' : what === 'new' ? '+' : '−'} ${x}`));
+      }
+      root.append(list);
+    }
+  }
+
+  // Two lists, said in words, not one list told apart by a small arrow in front of each row:
+  // "← Ordering" and "→ Ordering" side by side read as the same thing to most people.
+  const incoming = m.links.filter((l) => l.to === e.id && l.from !== e.id);
+  const outgoing = m.links.filter((l) => l.from === e.id);
+  const list = (title: string, way: 'in' | 'out', ls: typeof m.links) => {
+    if (!ls.length) return;
+    const head = document.createElement('label');
+    head.className = `fieldLabel linkHead ${way}`;
+    const icon = document.createElement('span');
+    icon.className = 'linkIcon';
+    icon.textContent = way === 'in' ? '→■' : '■→';
+    head.append(icon, document.createTextNode(` ${title} · ${ls.length}`));
+    root.append(head);
     const group = document.createElement('div');
     group.className = 'linkGroup';
-    for (const l of links) {
-      const outgoing = l.from === e.id;
-      const otherId = outgoing ? l.to : l.from;
+    for (const l of ls) {
+      const otherId = way === 'out' ? l.to : l.from;
       const other = m.elements.find((x) => x.id === otherId);
       const row = document.createElement('div');
       row.className = 'linkRow';
-      const arrow = document.createElement('span');
-      arrow.className = 'arrow';
-      arrow.textContent = outgoing ? '→' : '←';
       const target = document.createElement('span');
       target.className = 'target';
       target.textContent = other?.name ?? otherId;
+      target.title = way === 'in' ? `${other?.name ?? otherId} → ${e.name}` : `${e.name} → ${other?.name ?? otherId}`;
       target.addEventListener('click', () => selectElement(otherId));
-      row.append(arrow, target);
+      row.append(target);
       if (l.label) {
         const lbl = document.createElement('span');
         lbl.className = 'label';
@@ -1428,7 +1504,9 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
       group.append(row);
     }
     root.append(group);
-  }
+  };
+  list('Receives from', 'in', incoming);
+  list('Sends to', 'out', outgoing);
 
   return root;
 }
@@ -1439,6 +1517,7 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
  *  approved file. */
 function handlersFor(f: OpenFile): RenderHandlers {
   const go = { onOpenDetail: openDetail, onPortDragStart, onStubClick: stubClick, onRequirement: showRequirement };
+  if (f === versionView?.file) return { onSelect, onRename() {}, onDragStart, onFrameDragStart, ...go };
   if (f.platform) return { onSelect, onRename() {}, onDragStart, onFrameDragStart, ...go };
   return f.editable
     ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart, onFrameDragStart, ...go }
@@ -1486,6 +1565,7 @@ function stubClick(otherId: string): void {
 function paint(f: OpenFile): void {
   fitted = render(svg, f.model, f.layout, f.platform ? platformBox : state.selected, handlersFor(f),
     state.routeStyle, state.showBuses, viewOf(), litByRequirement(f.model), contextOf(f), f.geometry);
+  markChanges(f);
 }
 
 function draw() {
@@ -1494,11 +1574,13 @@ function draw() {
 
   const f = active();
   // An earlier version on screen is what the card and the status bar describe too.
-  const m = (versionView && versionView.name === f?.name ? versionView.file.model : f?.model) ?? emptyModel();
+  const described = versionView && versionView.name === f?.name ? withoutGhosts(versionView) : f;
+  const m = described?.model ?? emptyModel();
   const empty = $('#canvasEmpty');
-  drawSizeNote(versionView && versionView.name === f?.name ? versionView.file : f);
+  drawSizeNote(described);
   drawMap(f);
-  $('#navCard').hidden = $('#sizeNote').hidden && $('#mapBox').hidden;
+  drawChangeCard(f);
+  $('#navCard').hidden = $('#sizeNote').hidden && $('#mapBox').hidden && $('#changeBox').hidden;
   drawPanels();
 
   if (!f) {
@@ -1529,7 +1611,7 @@ function draw() {
     // on an approved file is changing it: renaming and dragging would edit architecture
     // that is only supposed to change by going through a review.
     const shown = versionView?.name === f.name ? versionView.file : f;
-    svg.classList.toggle('readonly', !shown.editable);
+    svg.classList.toggle('readonly', !movable(shown));
     paint(shown);
     // Drawn but not shown while the final drawing is on its way, so only the final one is seen.
     svg.classList.toggle('pending', !!shown.pending);
@@ -1541,6 +1623,7 @@ function draw() {
   $('#doppelSummary').textContent = `· ${state.engine === 'auto' ? 'Auto' : state.engine === 'elk' ? 'ELK' : 'Doppel'}`;
   $('#readonlyNote').hidden = !f || f.editable || f.dialect !== 'static';
   // The hint has to describe the file actually open, or it offers gestures that do nothing.
+  $('#legendRemoved').hidden = !m.elements.some((e) => e.status === 'removed');
   $('#canvasHint').textContent = !f ? ''
     : f.platform ? 'drag to place · click a box to change what it is built with'
     : f.editable ? 'drag to place · double-click to rename'
@@ -1627,8 +1710,12 @@ function draw() {
   // Layout is still per-browser, so say so rather than implying the team shares it.
   $('#layoutFoot').textContent = 'Layout saved in this browser only';
 
-  $('#crumbFile').textContent = f ? f.name : 'no file open';
-  const waiting = f?.editable ? pending : 0;
+  // The diagram's own path, "parking-garage / payments": architecture/ and .md say nothing the
+  // reader needs, and the full name crowded out the version control beside it. On hover in full.
+  $('#crumbFile').textContent = f ? targetOf(f).split('/').join(' / ') : 'no file open';
+  $('#crumbFile').title = f ? f.name : '';
+  // An earlier version is stored as it was proposed; nothing in it waits for a review now.
+  const waiting = f?.editable && !(versionView && versionView.name === f.name) ? pending : 0;
   $('#reviewChip').hidden = !waiting;
   $('#reviewChip').textContent = `${waiting} to review`;
   drawPlatformPanel();
@@ -1759,7 +1846,7 @@ const samePos = (a: { x: number; y: number } | undefined, b: { x: number; y: num
 
 /** Takes back the snapshot a drag took when it turned out to move nothing. */
 function forgetArrangement(f: OpenFile): void {
-  const snap = layoutHistory.get(f.name)?.pop();
+  const snap = layoutHistory.get(arrangeKey(f))?.pop();
   if (!snap) return;
   f.layout = snap.layout;
   f.geometry = snap.geometry;
@@ -1860,15 +1947,15 @@ interface LayoutSnapshot { layout: Layout; geometry: Geometry | null | undefined
 const layoutHistory = new Map<string, LayoutSnapshot[]>();
 
 function rememberArrangement(f: OpenFile): void {
-  const stack = layoutHistory.get(f.name) ?? [];
+  const stack = layoutHistory.get(arrangeKey(f)) ?? [];
   stack.push({ layout: structuredClone(f.layout), geometry: f.geometry, laidOutBy: f.laidOutBy, metrics: f.metrics, dirty: f.layoutDirty, better: f.better });
   if (stack.length > 30) stack.shift();
-  layoutHistory.set(f.name, stack);
+  layoutHistory.set(arrangeKey(f), stack);
 }
 
 function undoArrangement(): boolean {
-  const f = active();
-  const snap = f && layoutHistory.get(f.name)?.pop();
+  const f = shown();
+  const snap = f && layoutHistory.get(arrangeKey(f))?.pop();
   if (!f || !snap) return false;
   layoutRound++; // a layout still being worked out must not land over the restored one
   f.layout = snap.layout;
@@ -1900,8 +1987,8 @@ function selectOnRelease(id: string, ev: PointerEvent): void {
 }
 
 function onDragStart(id: string, ev: PointerEvent) {
-  const f = active();
-  if (!f?.editable) return;
+  const f = shown();
+  if (!movable(f)) return;
   // A port drags through onPortDragStart instead, which pins a position rather than moving
   // the block itself — the block is drawn here only because it also lives one level up.
   if (f.ports.has(id)) return;
@@ -1948,9 +2035,9 @@ function onDragStart(id: string, ev: PointerEvent) {
  * be put somewhere else without taking it apart block by block. Undo brings it back.
  */
 function onFrameDragStart(groupId: string, ev: PointerEvent) {
-  const f = active();
+  const f = shown();
   const group = f?.model.groups.find((g) => g.id === groupId);
-  if (!f?.editable || !group) return;
+  if (!movable(f) || !group) return;
   ev.preventDefault();
   ev.stopPropagation();
   const members = group.members.filter((id) => f.layout[id] && !f.ports.has(id));
@@ -1992,8 +2079,8 @@ function onFrameDragStart(groupId: string, ev: PointerEvent) {
  * detaching from its subject. Stored under a note: key in the same Layout as elements.
  */
 function onNoteDragStart(key: string, ev: PointerEvent) {
-  const f = active();
-  if (!f?.editable) return;
+  const f = shown();
+  if (!movable(f)) return;
   ev.preventDefault();
   ev.stopPropagation();
   const g = ev.currentTarget as SVGGElement;
@@ -2036,7 +2123,7 @@ function onNoteDragStart(key: string, ev: PointerEvent) {
  * the pill's other job: it goes to where that block lives, one level up.
  */
 function onPortDragStart(key: string, elementId: string, at: Pos, ev: PointerEvent): void {
-  const f = active();
+  const f = shown();
   if (!f) return;
   ev.preventDefault();
   ev.stopPropagation();
@@ -2156,7 +2243,8 @@ function zoomTo(next: number, at?: { clientX: number; clientY: number }): void {
 
 /** Redraws the diagram and nothing else: zooming does not change what is selected or open. */
 function redrawCanvasOnly(): void {
-  const f = active();
+  // The drawing on screen: an earlier version stays the earlier version when the view moves.
+  const f = shown();
   if (!f || !isDiagram(f)) return;
   paint(f);
 }
@@ -2318,6 +2406,7 @@ async function reloadProject(announce = true, showChanged = false) {
   }
   state.selected = null;
   versionView = null;
+  changesOpen = false;
   $('#proposalBanner').hidden = true;
   const show = showChanged ? changed.find((n) => files.some((f) => f.name === n)) : undefined;
   if (show) openFile(show); // draws
@@ -2342,6 +2431,7 @@ function listenForProposals() {
     let data: { type?: string; file?: string } & Partial<DraftStatus>;
     try { data = JSON.parse(ev.data); } catch { return; }
     if (data.type === 'draft') { showDraft({ exists: !!data.exists, waiting: !!data.waiting }); return; }
+    if (data.type === 'cli-received') { gotReceipt(String((data as { prompt?: string }).prompt ?? ''), String((data as { at?: string }).at ?? '')); return; }
     if (data.type !== 'proposals-changed') return;
 
     // Nothing changed in the page: show the new proposal straight away, on its own diagram.
@@ -2938,9 +3028,12 @@ async function approveFile(f: OpenFile): Promise<boolean> {
   const target = archPath(f.name).rel;
   // The arrangement is saved before the reload reads it back, so the diagram comes back
   // exactly as it was laid out rather than re-arranged from scratch.
-  if (f.layoutDirty || f.isNew) await flushLayout(f.name, f.layout);
+  if (f.layoutDirty || f.isNew) await flushLayout(f.name, { ...f.layout, ...stubEntries(f.model, f.geometry) });
   if (!(await writeViaServer(target, text))) return false;
   if (f.proposedBy) await clearProposals(f.proposedBy, f.proposedTitle);
+  // A mapped diagram, approved: its code as it is now is what later visits compare with; a block
+  // the approval changed keeps its old definition until its code is updated.
+  await snapshotDiagram(f, true);
   return true;
 }
 
@@ -2968,6 +3061,164 @@ async function approveWithoutServer(f: OpenFile): Promise<void> {
   toast(`downloaded — put it in architecture/${target}`);
 }
 
+// ---------------------------------------------------------------- the code map of an existing project
+
+/**
+ * A project that had code before it had an architecture is mapped, not generated: each block
+ * says where it lives (its Code column, core/codemap.ts). The card then says how much of the
+ * code the blocks account for, and, against the snapshot taken when the diagram was approved,
+ * which blocks' code changed since: what someone coming back to the architecture after a while
+ * wants to know. From there it is theirs to say "still right" or to have Kiro update the diagram.
+ */
+let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]> } | null = null;
+
+async function refreshCodeMap(): Promise<void> {
+  try {
+    const res = await fetch('/api/codemap');
+    if (!res.headers.get('content-type')?.includes('application/json')) return;
+    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; baselines: Record<string, Snapshot>; refs?: Record<string, string[]> };
+    if (r.ok) { codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {} }; draw(); }
+  } catch { /* no server: no map */ }
+}
+
+const ownMapped = (f: OpenFile) => innerOf(f).elements.filter((e) => e.code?.length);
+
+async function snapshotDiagram(f: OpenFile, keepChanged = false): Promise<boolean> {
+  const own = ownMapped(f);
+  if (!own.length) return false;
+  try {
+    const res = await fetch('/api/codemap/baseline', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ diagram: archPath(f.name).rel.replace(/\.md$/i, ''), patterns: own.flatMap((e) => e.code!),
+        blocks: Object.fromEntries(own.map((e) => [e.id, hashElement(e)])), keepChanged,
+        codeOf: Object.fromEntries(own.map((e) => [e.id, e.code!])) }) });
+    const ok = (await res.json() as { ok: boolean }).ok;
+    await refreshCodeMap();
+    return ok;
+  } catch { return false; }
+}
+
+function drawCodeMap(note: HTMLElement, f: OpenFile): void {
+  if (f === versionView?.file) return; // an old design against today's code says nothing true
+  const own = ownMapped(f);
+  if (!own.length || !codeMap) return;
+  const files = Object.keys(codeMap.files);
+  const target = archPath(f.name).rel.replace(/\.md$/i, '');
+  const allBlocks = state.files.filter((x) => x.dialect === 'static').flatMap((x) => innerOf(x).elements);
+  const box = elt('div', 'codeMap');
+
+  // How much of the code the architecture accounts for, project-wide.
+  const cov = coverageOf(allBlocks, files, codeMap.all);
+  const covLine = elt('div', 'codeCov');
+  const pct = cov.total ? Math.round((100 * cov.covered) / cov.total) : 100;
+  covLine.append(elt('b', '', 'Code map'), document.createTextNode(` · ${cov.covered} of ${cov.total} code files are in a block (${pct}%)`));
+  box.append(covLine);
+  if (cov.outside.length || cov.empty.length) {
+    const more = document.createElement('details');
+    more.className = 'codeMore';
+    const sum = document.createElement('summary');
+    sum.textContent = [cov.outside.length ? `${cov.total - cov.covered} outside any block` : '', cov.empty.length ? `${cov.empty.length} block(s) with no file` : ''].filter(Boolean).join(' · ');
+    more.append(sum);
+    for (const o of cov.outside.slice(0, 8)) more.append(elt('div', 'codeFile', `${o.folder}/ · ${o.files} file${o.files === 1 ? '' : 's'}`));
+    for (const id of cov.empty) more.append(elt('div', 'codeFile gone', `${allBlocks.find((e) => e.id === id)?.name ?? id}: its Code names no file`));
+    box.append(more);
+  }
+
+  // What changed in this diagram's code since it was approved.
+  const snap = codeMap.baselines[target];
+  const pending = f.editable && pendingCount(f.model) > 0;
+  if (!snap) {
+    if (!pending) {
+      const row = elt('div', 'codeSince');
+      row.append(document.createTextNode('No snapshot of this diagram’s code yet. '));
+      const take = elt('button', 'small', 'Take one now');
+      take.title = 'Remember this diagram’s code as it is now, to see later what changed';
+      take.addEventListener('click', async () => { if (await snapshotDiagram(f)) toast('snapshot taken'); });
+      row.append(take);
+      box.append(row);
+    }
+    note.append(box);
+    return;
+  }
+  const when = new Date(snap.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  // Files that only moved are said as moves, not as code gone and new code nobody covers.
+  const moves = movesSince(own, snap, codeMap.files);
+  const movedFrom = new Set(moves.map((m) => m.from)), movedTo = new Set(moves.map((m) => m.to));
+  const ch = new Map([...changesSince(own, snap, codeMap.files)].map(([id, c]) => [id, { ...c, removed: c.removed.filter((x) => !movedFrom.has(x)) }] as const)
+    .filter(([, c]) => c.changed.length || c.added.length || c.removed.length));
+  const fresh = (levelOfTarget(target) === 1 ? newOutside(allBlocks, snap, codeMap.files) : []).filter((x) => !movedTo.has(x));
+  // Uses of one block by another that are new since approved and that no diagram draws.
+  const linked = new Set(state.files.filter((x) => x.dialect === 'static').flatMap((x) => x.model.links.map((l) => `${l.from}>${l.to}`)));
+  const nameOf = (id: string) => allBlocks.find((e) => e.id === id)?.name ?? id;
+  const uses = newDependencies(own, allBlocks, snap, codeMap.refs, (a, b) => linked.has(`${a}>${b}`));
+  if (!ch.size && !fresh.length && !moves.length && !uses.length) {
+    box.append(elt('div', 'codeSince ok', `✓ Its code is unchanged since approved, ${when}`));
+    note.append(box);
+    return;
+  }
+  const since = elt('div', 'codeSince');
+  since.append(elt('b', '', `Changed since approved, ${when}`));
+  const summaries: Array<{ name: string; summary: string }> = [];
+  for (const [id, c] of ch) {
+    const e = own.find((x) => x.id === id)!;
+    const summary = [c.changed.length ? `${c.changed.length} changed` : '', c.added.length ? `${c.added.length} new` : '', c.removed.length ? `${c.removed.length} gone` : ''].filter(Boolean).join(', ');
+    summaries.push({ name: e.name, summary: `${summary}: ${[...c.changed, ...c.added, ...c.removed].slice(0, 4).join(', ')}` });
+    const row = elt('div', 'codeBlock');
+    const name = elt('button', 'upLink', e.name);
+    name.title = [...c.changed.map((x) => `~ ${x}`), ...c.added.map((x) => `+ ${x}`), ...c.removed.map((x) => `− ${x}`)].join('\n');
+    name.addEventListener('click', () => onSelect(id));
+    row.append(name, elt('span', 'rel', ` ${summary}`));
+    since.append(row);
+  }
+  if (fresh.length) since.append(elt('div', 'codeBlock', `New code no block covers: ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}`));
+  const useLines = uses.map((u) => `${nameOf(u.from)} → ${nameOf(u.to)} (${u.file.split('/').pop()} uses ${u.uses.split('/').pop()}${u.reverse ? '; drawn only the other way' : ''})`);
+  for (const [i, u] of uses.entries()) {
+    const row = elt('div', 'codeBlock codeUse');
+    row.append(elt('span', 'rel', u.reverse ? 'New use, drawn only the other way: ' : 'New use, drawn nowhere: '), elt('b', '', `${nameOf(u.from)} → ${nameOf(u.to)}`));
+    row.title = useLines[i]!;
+    since.append(row);
+  }
+  if (moves.length) {
+    const dirOf = (x: string) => (x.includes('/') ? x.slice(0, x.lastIndexOf('/')) : '.');
+    const pairs = [...new Set(moves.map((m) => `${dirOf(m.from)}/ → ${dirOf(m.to)}/`))];
+    const row = elt('div', 'codeBlock codeMoved');
+    row.append(elt('span', 'rel', `Moved: ${pairs.slice(0, 2).join(', ')}${pairs.length > 2 ? ` and ${pairs.length - 2} more` : ''} (${moves.length} file${moves.length === 1 ? '' : 's'}) `));
+    row.title = moves.map((m) => `${m.from} → ${m.to}`).join('\n');
+    const fix = elt('button', 'small', 'Fix the paths');
+    fix.title = 'Point the blocks at where their files are now, in every diagram, and keep comparing their content';
+    fix.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/codemap/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ moves }) });
+        const r = await res.json() as { ok: boolean; diagrams?: string[]; error?: string };
+        if (!r.ok) { toast(r.error ?? 'could not fix the paths'); return; }
+        await reloadProject(false);
+        await refreshCodeMap();
+        toast(`paths fixed in ${r.diagrams?.length ?? 0} diagram(s)`);
+      } catch { toast('could not reach the project server'); }
+    });
+    row.append(fix);
+    since.append(row);
+  }
+  const acts = elt('div', 'codeActs');
+  const same = elt('button', 'small', 'Looks the same');
+  same.title = 'The diagram still says what this code does: remember the code as it is now';
+  same.addEventListener('click', async () => { if (await snapshotDiagram(f)) toast('snapshot updated'); });
+  const ask = elt('button', 'small', 'Ask Kiro to update the diagram');
+  ask.title = 'Kiro reads what changed and proposes the diagram as the code is now, for you to review';
+  ask.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/ask-update', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ diagram: target, blocks: summaries, outside: fresh, uses: useLines, cli: chosenCli ?? undefined }) });
+      const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
+      if (!data.ok) { toast(data.hint ?? 'could not ask Kiro'); return; }
+      awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its update comes back here as a proposal to review.');
+    } catch { toast('could not reach the project server'); }
+  });
+  acts.append(same, ask);
+  since.append(acts);
+  box.append(since);
+  note.append(box);
+}
+
 // ---------------------------------------------------------------- earlier versions
 
 /**
@@ -2976,65 +3227,363 @@ async function approveWithoutServer(f: OpenFile): Promise<void> {
  * version is shown read-only, laid over the same approved diagram the current one is, and laid
  * out by the same engines.
  */
-interface Version { at: string; text: string }
+interface Version { at: string; text: string; request?: string; why?: string }
 let projectHistory: Record<string, Version[]> = {};
-let versionView: { name: string; index: number; file: OpenFile } | null = null;
+/** The version in effect per diagram when Restore went back to an earlier one (dev/history.mjs). */
+let historyCurrent: Record<string, string> = {};
+/**
+ * A version drawn read-only: an earlier one, or the one in effect while its changes are being
+ * studied. `ghosts` are blocks the version removed, drawn faded where they were, with
+ * `ghostLinks` (`from>to`) the links it removed; `change` is what it changed from the one before.
+ */
+let versionView: { name: string; index: number; at: string; file: OpenFile; ghosts: Set<string>; ghostLinks: Set<string>; change: VersionChange | null } | null = null;
+/** "What this version changed" is open: it stays open while the reviewer steps through versions. */
+let changesOpen = false;
 
-const versionsOf = (f: OpenFile | undefined): Version[] => (f?.proposedTitle ? projectHistory[f.proposedTitle] ?? [] : []);
+/**
+ * An earlier version's own arrangement, kept in this browser by version. Someone stepping back
+ * to read an old design often wants a block moved to see it; that is theirs to do there, and
+ * never moves anything in the latest diagram or its saved layout.
+ */
+const versionLayoutKey = (name: string, at: string) => `doppel.versionLayout.${name}@${at}`;
+function saveVersionLayout(f: OpenFile, at: string): void {
+  try { localStorage.setItem(versionLayoutKey(f.name, at), JSON.stringify({ ...f.layout, ...stubEntries(f.model, f.geometry) })); } catch { /* private window: for this visit only */ }
+}
+function savedVersionLayout(name: string, at: string): Layout | null {
+  try { const t = localStorage.getItem(versionLayoutKey(name, at)); return t ? JSON.parse(t) as Layout : null; } catch { return null; }
+}
+
+/** The versions of a diagram: by its proposal's title while one is open, else by its own path,
+ *  which is the title it was proposed under. An approved diagram still has its history. */
+const historyKey = (f: OpenFile): string => f.proposedTitle ?? (f.platform ? 'platform' : targetOf(f));
+const versionsOf = (f: OpenFile | undefined): Version[] => (f ? projectHistory[historyKey(f)] ?? [] : []);
+
+/** The version the diagram on file is: the newest, unless Restore went back to an earlier one. */
+function liveIndex(f: OpenFile): number {
+  const versions = versionsOf(f);
+  const at = historyCurrent[historyKey(f)];
+  const i = at ? versions.findIndex((v) => v.at === at) : -1;
+  return i >= 0 ? i : versions.length - 1;
+}
+
+const versionModel = (f: OpenFile, text: string): Model => (f.platform ? platformModel(parsePlatform(text)) : parse(text));
+
+/** The code a block maps to. A subsystem block maps to none itself: its code is that of the
+ *  blocks in the diagram it opens into, which is how a split is traced to where things went. */
+function codeOfBlock(e: Model['elements'][number]): string[] {
+  const real = (xs: string[] | undefined) => (xs ?? []).filter((p) => p.trim() && p.trim() !== '-');
+  if (real(e.code).length || !e.detail) return real(e.code);
+  const sub = state.files.find((x) => x.dialect === 'static' && archPath(x.name).rel.replace(/\.md$/i, '') === e.detail);
+  return sub ? sub.model.elements.flatMap((x) => real(x.code)) : [];
+}
+
+/** What version `index` changed from the one before it; nothing for the first. */
+function changeAt(f: OpenFile, index: number, now?: Model): VersionChange | null {
+  const versions = versionsOf(f);
+  if (index <= 0 || index >= versions.length) return null;
+  return describeChange(versionModel(f, versions[index - 1]!.text), now ?? versionModel(f, versions[index]!.text), codeOfBlock);
+}
+
+/** Few enough blocks went that they can be drawn too without crowding the drawing, and not so
+ *  many of the diagram that it was really reorganised (then "Moved" on the card says it better). */
+const smallChange = (c: VersionChange, now: Model) =>
+  c.removed.length <= Math.max(3, Math.round(now.elements.length * 0.3)) && c.removed.length * 2 <= now.elements.length - c.added.length + c.removed.length;
 
 function showVersion(f: OpenFile, index: number): void {
   const versions = versionsOf(f);
-  if (index >= versions.length - 1 || index < 0) { versionView = null; draw(); return; }
+  if (index < 0 || index >= versions.length || (index === liveIndex(f) && !changesOpen)) { versionView = null; draw(); return; }
   const text = versions[index]!.text;
+  // What was on screen, so that the blocks it shares with this version stay where the eye left them.
+  const before = shown();
   const view: OpenFile = { ...f, editable: false, geometry: undefined, layoutDirty: false, pending: true, better: undefined };
   if (f.platform) {
     view.platform = parsePlatform(text);
     syncPlatform(view);
   } else {
-    view.model = overlay(f.base ?? emptyModel(), parse(text));
+    // A version is the whole diagram as it was proposed (dev/history.mjs), so it is drawn by
+    // itself: laid over today's approved diagram, it would show blocks of two designs at once.
+    view.model = parse(text);
   }
-  view.layout = arrangeFor(view.model, paneSize(), view.ports).layout;
-  versionView = { name: f.name, index, file: view };
+  const change = changeAt(f, index, view.model);
+  // While its changes are studied, a small change also draws what it removed, faded. After a
+  // reorganisation that would double the drawing; the card says where those blocks went.
+  const ghosts = new Set<string>(), ghostLinks = new Set<string>();
+  if (changesOpen && change && !f.platform && smallChange(change, view.model)) {
+    // Ones the version itself marks as taken out are drawn already, faded.
+    const drawn = new Set(view.model.elements.map((e) => e.id));
+    const extra = change.removed.filter((e) => !drawn.has(e.id));
+    view.model = { ...view.model, elements: [...view.model.elements, ...extra], links: [...view.model.links] };
+    for (const e of extra) ghosts.add(e.id);
+    const there = new Set(view.model.elements.map((e) => e.id));
+    for (const l of change.linksRemoved) {
+      if (!there.has(l.from) || !there.has(l.to)) continue;
+      view.model.links.push({ ...l, proposed: true });
+      ghostLinks.add(`${l.from}>${l.to}`);
+    }
+  }
+  const at = versions[index]!.at;
+  const own = savedVersionLayout(f.name, at);
+  const anchor = !own && before?.name === f.name && isDiagram(before) ? before.layout : null;
+  const shared = anchor ? view.model.elements.filter((e) => anchor[e.id]).length : 0;
+  let kept = true;
+  if (own) {
+    const { layout, stubs } = splitStubs(own);
+    view.layout = mergeLayout(view.model, layout); // a removed block shown for the first time gets a place
+    view.savedStubs = stubs;
+  } else if (anchor && shared >= Math.max(2, Math.ceil(view.model.elements.length * 0.6))) {
+    view.layout = mergeLayout(view.model, anchor);
+  } else {
+    view.layout = arrangeFor(view.model, paneSize(), view.ports).layout;
+    kept = false;
+  }
+  view.layoutDirty = kept;
+  versionView = { name: f.name, index, at, file: view, ghosts, ghostLinks, change };
   state.selected = null;
   draw();
-  void layOut(view, layoutRound, true).then(() => { if (versionView?.file === view) draw(); });
+  // Laid out by the engines, or kept as it was: arranged by hand, or the blocks it shares with
+  // the drawing before left in place, which is how the eye follows what moved and what is new.
+  void layOut(view, layoutRound, !kept).then(() => {
+    if (versionView?.file !== view) return;
+    draw();
+    if (changesOpen) flashChanges();
+  });
 }
 
 function drawVersionNav(f: OpenFile | undefined): void {
   const versions = versionsOf(f);
   const nav = $('#versionNav');
-  if (versionView && versionView.name !== f?.name) versionView = null;
+  if (versionView && versionView.name !== f?.name) { versionView = null; changesOpen = false; }
   nav.hidden = versions.length < 2;
-  if (nav.hidden) return;
-  const index = versionView ? versionView.index : versions.length - 1;
+  if (nav.hidden) { changesOpen = false; return; }
+  const live = liveIndex(f!);
+  const index = versionView ? versionView.index : live;
+  const older = !!versionView && index !== live;
   const at = new Date(versions[index]!.at);
   const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  $('#verLabel').textContent = `version ${index + 1} of ${versions.length} · ${time}${versionView ? '' : ' · latest'}`;
-  nav.classList.toggle('older', !!versionView);
+  // Short where it sits, in the header: "2/3", the time for one that is not in effect, and
+  // "current" when Restore went back (so 4/4 is not taken for the one in effect).
+  const restored = live < versions.length - 1;
+  $('#verLabel').textContent = `${index + 1}/${versions.length}${older ? ` · ${time}` : ''}${index === live && restored ? ' · current' : ''}`;
+  $('#verLabel').title = `Version ${index + 1} of ${versions.length}, ${at.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+    + (index === live ? ', the one in effect' : ', not in effect: Restore makes it the architecture again');
+  nav.classList.toggle('older', older);
   ($('#btnVerPrev') as HTMLButtonElement).disabled = index === 0;
-  ($('#btnVerNext') as HTMLButtonElement).disabled = !versionView;
-  $('#btnVerUse').hidden = !versionView;
+  ($('#btnVerNext') as HTMLButtonElement).disabled = index === versions.length - 1;
+  $('#btnVerChanges').classList.toggle('on', changesOpen);
+  $('#btnVerUse').hidden = !older;
 }
 
 $('#btnVerPrev').addEventListener('click', () => {
   const f = active();
-  if (f) showVersion(f, (versionView ? versionView.index : versionsOf(f).length - 1) - 1);
+  if (f) showVersion(f, (versionView ? versionView.index : liveIndex(f)) - 1);
 });
 $('#btnVerNext').addEventListener('click', () => {
   const f = active();
-  if (f && versionView) showVersion(f, versionView.index + 1);
+  if (f) showVersion(f, (versionView ? versionView.index : liveIndex(f)) + 1);
 });
+
+/**
+ * Back to the version on screen: it becomes the approved diagram again. Nothing is added to the
+ * history, which marks it as the one in effect; the later versions stay, to step forward to.
+ */
 $('#btnVerUse').addEventListener('click', async () => {
   const f = active();
-  const v = f && versionView ? versionsOf(f)[versionView.index] : undefined;
+  const versions = f ? versionsOf(f) : [];
+  const v = f && versionView ? versions[versionView.index] : undefined;
   if (!f || !v) return;
+  const n = versions.indexOf(v) + 1;
+  if (!window.confirm(`Make version ${n} the architecture of ${f.label} again?\n\nIt replaces the diagram on file. The later versions stay in the history, to come back to. Code is not changed: blocks whose design differs from their code will show in Generate.`)) return;
   try {
-    const res = await fetch('/api/proposals/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: f.proposedTitle, at: v.at }) });
+    const res = await fetch('/api/history/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: historyKey(f), at: v.at }) });
     const r = await res.json() as { ok: boolean; error?: string };
     if (!r.ok) { toast(r.error ?? 'that version could not be restored'); return; }
     versionView = null;
-    toast(`version ${versionsOf(f).indexOf(v) + 1} is the proposal again`); // the watcher reloads it
+    await reloadProject(false);
+    toast(`version ${n} is the architecture again`);
   } catch { toast('no project server: versions cannot be restored here'); }
+});
+
+/** Blocks a version added (green) and changed (amber), flashed for a few seconds. */
+function flashChanges(only?: string): void {
+  const c = versionView?.change;
+  if (!c) return;
+  const flash = (id: string, kind: 'new' | 'changed' | 'gone') => {
+    for (const g of svg.querySelectorAll<SVGGElement>(`.node[data-id="${CSS.escape(id)}"]`)) {
+      g.classList.remove('flashNew', 'flashChanged', 'flashGone');
+      void g.getBoundingClientRect(); // restart the animation
+      g.classList.add(kind === 'new' ? 'flashNew' : kind === 'gone' ? 'flashGone' : 'flashChanged');
+      setTimeout(() => g.classList.remove('flashNew', 'flashChanged', 'flashGone'), 3200);
+    }
+  };
+  if (only) { flash(only, c.added.includes(only) ? 'new' : versionView!.ghosts.has(only) ? 'gone' : 'changed'); return; }
+  c.added.forEach((id) => flash(id, 'new'));
+  c.changed.forEach((x) => flash(x.id, 'changed'));
+}
+
+/** While the changes are studied, the blocks and links a version added, changed or removed
+ *  stay marked; render sets each element's classes afresh, so this follows every paint. */
+function markChanges(f: OpenFile): void {
+  const v = versionView?.file === f && changesOpen ? versionView : null;
+  const added = new Set(v?.change?.added ?? []), changed = new Set(v?.change?.changed.map((x) => x.id) ?? []);
+  const newLinks = new Set(v?.change?.linksAdded.map((l) => `${l.from}>${l.to}`) ?? []);
+  for (const g of svg.querySelectorAll<SVGGElement>('.node[data-id]')) {
+    const id = g.getAttribute('data-id')!;
+    g.classList.toggle('ghost', !!v?.ghosts.has(id));
+    g.classList.toggle('isNew', added.has(id));
+    g.classList.toggle('isChanged', changed.has(id));
+  }
+  for (const p of svg.querySelectorAll<SVGPathElement>('path.link[data-ends]')) {
+    const ends = (p.getAttribute('data-ends') ?? '').split(' ').filter(Boolean);
+    p.classList.toggle('ghost', !!v && ends.length > 0 && ends.every((k) => v.ghostLinks.has(k)));
+    p.classList.toggle('isNew', ends.some((k) => newLinks.has(k)));
+  }
+}
+
+/** The version on screen without the removed blocks drawn for comparison: what it counts as. */
+function withoutGhosts(v: NonNullable<typeof versionView>): OpenFile {
+  if (!v.ghosts.size) return v.file;
+  const m = v.file.model;
+  return { ...v.file, model: { ...m, elements: m.elements.filter((e) => !v.ghosts.has(e.id)), links: m.links.filter((l) => !v.ghostLinks.has(`${l.from}>${l.to}`)) } };
+}
+
+/**
+ * "What this version changed", read as a reviewer asks it: what it was for (the request, and
+ * Kiro's reason), the requirements it delivers, where blocks went, then what is new, changed
+ * and gone. Every block named in it is a button that picks it out on the canvas.
+ */
+function drawChangeCard(f: OpenFile | undefined): void {
+  const box = $('#changeBox');
+  box.replaceChildren();
+  const v = versionView && f && versionView.name === f.name ? versionView : null;
+  const versions = versionsOf(f);
+  box.hidden = !changesOpen || !v || versions.length < 2;
+  if (box.hidden || !v || !f) return;
+  const version = versions[v.index]!;
+  const now = withoutGhosts(v).model;
+  const before = v.index > 0 ? versionModel(f, versions[v.index - 1]!.text) : null;
+  const nameOf = (id: string) => now.elements.find((e) => e.id === id)?.name ?? v.change?.removed.find((e) => e.id === id)?.name ?? id;
+  const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text) n.textContent = text;
+    return n;
+  };
+  const block = (id: string, drawn = true) => {
+    const b = mk('button', 'chgBlock', nameOf(id));
+    b.type = 'button';
+    if (!drawn) { b.disabled = true; b.title = 'Not drawn: this version reorganised the diagram'; return b; }
+    b.title = 'Show it on the diagram';
+    b.addEventListener('click', () => { state.selected = id; draw(); flashChanges(id); });
+    return b;
+  };
+  const list = (ids: string[], drawn = true) => {
+    const out = mk('span', 'chgList');
+    ids.forEach((id, i) => { if (i) out.append(', '); out.append(block(id, drawn)); });
+    return out;
+  };
+  const section = (title: string, ...rows: HTMLElement[]) => {
+    if (!rows.length) return;
+    const s = mk('div', 'chgSection');
+    s.append(mk('div', 'chgTitle', title), ...rows);
+    box.append(s);
+  };
+
+  const head = mk('div', 'chgHead');
+  const when = new Date(version.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  head.append(mk('b', '', v.index ? `What version ${v.index + 1} changed` : 'Version 1: where it started'),
+    mk('span', 'chgWhen', v.index ? `from version ${v.index} · ${when}` : when));
+  const close = mk('button', 'chgClose', '×');
+  close.type = 'button';
+  close.title = 'Close';
+  close.addEventListener('click', () => $('#btnVerChanges').click());
+  head.append(close);
+  box.append(head);
+
+  if (version.why) {
+    const why = mk('div', 'chgWhy');
+    why.append(mk('span', 'chgWho', 'Kiro'), version.why);
+    box.append(why);
+  }
+  if (version.request) {
+    const ask = mk('div', 'chgAsk');
+    ask.title = version.request;
+    ask.append(mk('span', 'chgWho', 'Asked'), version.request);
+    box.append(ask);
+  }
+
+  if (!before || !v.change) {
+    const reqs = [...new Set(now.elements.flatMap((e) => e.req))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    box.append(mk('div', 'chgRow', `${now.elements.length} blocks${reqs.length ? `, serving ${reqs.join(', ')}` : ''}. Step ▶ to see what each later version changed.`));
+    return;
+  }
+  const c = v.change;
+  const drawnGone = v.ghosts.size > 0;
+
+  section('Delivers', ...c.delivers.map((r) => {
+    const row = mk('div', 'chgRow');
+    const chip = mk('span', 'chgReq', r.id);
+    if (r.text) chip.title = r.text;
+    const words = mk('span', 'chgReqText', r.text || 'not stated');
+    words.title = r.text;
+    row.append(chip, words);
+    if (r.blocks.length) { const serves = mk('span', 'chgServes'); serves.append(mk('span', 'chgArrow', '→ '), list(r.blocks)); row.append(serves); }
+    return row;
+  }), ...c.drops.map((r) => {
+    const row = mk('div', 'chgRow chgDrop');
+    row.append(mk('span', 'chgReq', r.id), mk('span', 'chgReqText', `no block serves it any more${r.text ? `: ${r.text}` : ''}`));
+    return row;
+  }));
+
+  // Kept by id, worded differently: a period, a limit, a rule. The words that changed are the news.
+  const wordingRow = (label: HTMLElement, w: { was: string; now: string }) => {
+    const row = mk('div', 'chgRow chgWording');
+    row.append(label, mk('span', 'chgWas', w.was), mk('span', 'chgArrow', '→'), mk('span', 'chgNow', w.now));
+    return row;
+  };
+  section('Reworded', ...c.reworded.map((r) => wordingRow(mk('span', 'chgReq', r.id), r)));
+
+  const removedByName = new Map(c.removed.map((e) => [e.name, e.id] as const));
+  section('Moved', ...c.folds.map((fo) => {
+    const row = mk('div', 'chgRow');
+    row.append(list(fo.from.map((n) => removedByName.get(n) ?? n), drawnGone), mk('span', 'chgArrow', '→'), block(fo.into));
+    if (fo.by !== 'code') row.append(mk('span', 'chgHint', fo.by === 'name' ? 'named in its responsibility' : 'by requirements'));
+    row.title = fo.by === 'code' ? 'Their code is now part of it' : fo.by === 'name' ? 'Its responsibility names them' : 'It serves every requirement they did';
+    return row;
+  }));
+
+  const folded = new Set(c.folds.flatMap((fo) => fo.from));
+  const targets = new Set(c.folds.map((fo) => fo.into));
+  const fresh = c.added.filter((id) => !targets.has(id));
+  const gone = c.removed.filter((e) => !folded.has(e.name));
+  const rows: HTMLElement[] = [];
+  if (fresh.length) { const r = mk('div', 'chgRow'); r.append(mk('span', 'chgTag new', 'New'), list(fresh)); rows.push(r); }
+  for (const x of c.changed) {
+    const r = mk('div', 'chgRow');
+    r.append(mk('span', 'chgTag changed', 'Changed'), block(x.id), mk('span', 'chgHint', x.what.join(', ')));
+    rows.push(r);
+    if (x.said) { const w = wordingRow(mk('span', 'chgIndent', ''), x.said); rows.push(w); }
+  }
+  if (gone.length) { const r = mk('div', 'chgRow'); r.append(mk('span', 'chgTag gone', 'Gone'), list(gone.map((e) => e.id), drawnGone)); rows.push(r); }
+  if (c.linksAdded.length || c.linksRemoved.length) {
+    const r = mk('div', 'chgRow chgLinks');
+    const say = (l: { from: string; to: string; label: string }) => `${nameOf(l.from)} → ${nameOf(l.to)}${l.label ? `: ${l.label}` : ''}`;
+    r.textContent = [c.linksAdded.length ? `${c.linksAdded.length} new link${c.linksAdded.length > 1 ? 's' : ''}` : '', c.linksRemoved.length ? `${c.linksRemoved.length} gone` : ''].filter(Boolean).join(', ');
+    r.title = [...c.linksAdded.map((l) => `+ ${say(l)}`), ...c.linksRemoved.map((l) => `− ${say(l)}`)].join('\n');
+    rows.push(r);
+  }
+  section('Blocks', ...rows);
+  if (c.removed.length && !drawnGone) box.append(mk('div', 'chgNote', 'Removed blocks are not drawn: this version reorganised the diagram. "Moved" says where they went.'));
+  if (!c.delivers.length && !c.drops.length && !c.reworded.length && !c.folds.length && !rows.length) box.append(mk('div', 'chgRow', 'No block changed: only the layout or wording of lines.'));
+}
+
+$('#btnVerChanges').addEventListener('click', () => {
+  const f = active();
+  if (!f) return;
+  const index = versionView ? versionView.index : liveIndex(f);
+  changesOpen = !changesOpen;
+  // Drawn again either way: with what it removed, or back without.
+  if (!changesOpen && index === liveIndex(f)) { versionView = null; draw(); return; }
+  showVersion(f, index);
 });
 
 // ---------------------------------------------------------------- what is left to do
@@ -3079,12 +3628,18 @@ function refsOf(it: GenItem): string[] {
 
 /** What a block's code will be written in: its platform box, or TypeScript when there is none. */
 function builtWith(it: GenItem): string {
+  const b = boxOf(it);
+  return `${b.box} · ${b.tech}${b.kept ? ` · kept in ${b.kept}` : ''}`;
+}
+
+/** The platform box a block is built in, its technology, and the store it is kept in. */
+function boxOf(it: GenItem): { box: string; tech: string; kept?: string } {
   const p = state.files.find((f) => f.platform)?.platform;
-  if (!p) return `TypeScript · src/${it.id}.ts · test/${it.id}.test.ts`;
+  if (!p) return { box: 'TypeScript', tech: `src/${it.id}.ts` };
   const kind = state.files.filter((f) => f.dialect === 'static').flatMap((f) => f.model.elements).find((e) => e.id === it.id)?.kind ?? 'component';
   const at = placeOf(p, refsOf(it), kind);
-  if (!at.runs) return 'No platform box names it, so Kiro picks one from the platform';
-  return `${at.runs.name} · ${at.runs.tech}${at.uses ? ` · kept in ${at.uses.tech}` : ''}`;
+  if (!at.runs) return { box: 'No box', tech: 'Kiro picks one from the platform' };
+  return { box: at.runs.name, tech: at.runs.tech, ...(at.uses ? { kept: at.uses.tech } : {}) };
 }
 
 /** How many approved blocks the agent would have work to do for. */
@@ -3103,10 +3658,14 @@ const platformWaiting = (): boolean => state.files.some((f) => f.dialect === 'pl
 
 /** Diagrams ticked in the Approve preview; the open one starts ticked, the rest are a choice. */
 let approveTicks = new Set<string>();
+/** Diagrams ticked in the Generate preview (all, when it opens), and those opened up to show each block. */
+let generateTicks: Set<string> | null = null;
+const generateOpen = new Set<string>();
 let sheetKind: 'approve' | 'generate' | null = null;
 
 function openWorkSheet(kind: 'approve' | 'generate'): void {
   sheetKind = kind;
+  if (kind === 'generate') { generateTicks = null; generateOpen.clear(); }
   if (platformBox) { platformBox = null; draw(); } // one panel at a time
   if (kind === 'approve') {
     const open = active();
@@ -3167,9 +3726,10 @@ async function drawWorkSheet(): Promise<void> {
       }
       for (const e of f.model.elements.filter((x) => x.status !== 'approved' && !f.ports.has(x.id))) {
         const li = elt('div', 'wsItem');
-        li.append(elt('span', `wsMark ${e.status}`, e.status === 'proposed' ? '+' : '~'), elt('span', '', e.name), elt('span', `wsState ${e.status}`, e.status === 'proposed' ? 'new' : 'changed'), reqChips(e.req));
+        const mark = e.status === 'proposed' ? '+' : e.status === 'removed' ? '−' : '~';
+        li.append(elt('span', `wsMark ${e.status}`, mark), elt('span', '', e.name), elt('span', `wsState ${e.status}`, e.status === 'proposed' ? 'new' : e.status === 'removed' ? 'taken out' : 'changed'), reqChips(e.req));
         what.append(li);
-        if (cb.checked && e.kind !== 'external' && !e.detail) newCode++;
+        if (cb.checked && e.kind !== 'external' && !e.detail && e.status !== 'removed') newCode++;
       }
       row.append(cb, what);
       sec.append(row);
@@ -3193,21 +3753,71 @@ async function drawWorkSheet(): Promise<void> {
     return;
   }
 
-  const items = toGenerate();
-  head.append(elt('span', 'wsTag generate', 'Generate'), elt('b', '', items.length ? `${items.length} block(s) need code` : 'Nothing to generate'), elt('span', 'sp'), close);
+  const all = toGenerate();
+  /**
+   * Grouped by the diagram each block is drawn in, one line per diagram, its blocks named on
+   * a second line and shown one by one only when opened. The technology is said once, at the
+   * top, with how many blocks it builds. Twenty-four blocks each repeating "Application · Java
+   * 21 · Spring Boot, REST/JSON API" was a list nobody could review. A diagram can be left
+   * out, to generate a part at a time.
+   */
+  const groups = new Map<string, GenItem[]>();
+  for (const it of all) groups.set(it.file.name, [...(groups.get(it.file.name) ?? []), it]);
+  if (!generateTicks) generateTicks = new Set(groups.keys());
+  const items = all.filter((it) => generateTicks!.has(it.file.name));
+  head.append(elt('span', 'wsTag generate', 'Generate'),
+    elt('b', '', all.length ? `${items.length} of ${all.length} block(s) · ${[...groups.keys()].filter((n) => generateTicks!.has(n)).length} of ${groups.size} diagram(s)` : 'Nothing to generate'),
+    elt('span', 'sp'), close);
   sheet.append(head);
-  const sec = elt('div', 'wsSec');
-  sec.append(elt('div', 'wsLbl', 'Blocks, and the requirements their code will trace to'));
-  for (const it of items) {
-    const row = elt('div', 'wsGen');
-    const left = elt('div');
-    const t = elt('div');
-    t.append(elt('b', '', it.name), elt('span', 'wsPath', ` ${it.file.label} · ${it.state === 'regenerate' ? 'out of date' : 'no code yet'}`));
-    left.append(t, elt('div', 'wsFiles', builtWith(it)));
-    row.append(left, reqChips(it.req));
-    sec.append(row);
+
+  if (all.length) {
+    const tech = new Map<string, number>();
+    for (const it of items) { const b = boxOf(it); const k = `${b.box} · ${b.tech}`; tech.set(k, (tech.get(k) ?? 0) + 1); }
+    const sum = elt('div', 'wsSec');
+    sum.append(elt('div', 'wsLbl', 'Built with'));
+    const chips = elt('div', 'wsTech');
+    for (const [k, n] of tech) chips.append(elt('span', 'wsTechChip', `${k} · ${n} block${n === 1 ? '' : 's'}`));
+    sum.append(chips);
+    sheet.append(sum);
   }
-  const waiting = toApprove().flatMap((f) => f.model.elements.filter((e) => e.status !== 'approved' && e.kind !== 'external' && !e.detail && !f.ports.has(e.id)));
+
+  const sec = elt('div', 'wsSec');
+  sec.append(elt('div', 'wsLbl', 'By diagram: untick one to leave it for later'));
+  for (const [name, group] of groups) {
+    const f = group[0]!.file;
+    const row = elt('div', 'wsDiag wsGenDiag');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = generateTicks.has(name);
+    cb.addEventListener('change', () => { if (cb.checked) generateTicks!.add(name); else generateTicks!.delete(name); void drawWorkSheet(); });
+    const what = elt('div', 'wsGenWhat');
+    const title = elt('div');
+    const boxes = new Map<string, number>();
+    for (const it of group) { const b = boxOf(it).box; boxes.set(b, (boxes.get(b) ?? 0) + 1); }
+    const stale = group.filter((it) => it.state === 'regenerate').length;
+    title.append(elt('b', '', f.label),
+      elt('span', 'wsPath', ` · ${group.length} block${group.length === 1 ? '' : 's'}${stale ? ` (${stale} out of date)` : ''} · ${[...boxes].map(([b, n]) => (boxes.size > 1 ? `${b} ×${n}` : b)).join(', ')}`));
+    const open = generateOpen.has(name);
+    const toggle = elt('button', `wsGenToggle${open ? ' open' : ''}`, '›');
+    toggle.title = open ? 'Hide the blocks' : 'Show each block';
+    toggle.addEventListener('click', () => { if (generateOpen.has(name)) generateOpen.delete(name); else generateOpen.add(name); void drawWorkSheet(); });
+    what.append(title);
+    if (!open) what.append(elt('div', 'wsGenNames', group.map((it) => `${it.name}${it.state === 'regenerate' ? ' ↻' : ''}`).join(', ')));
+    row.append(cb, toggle, what, reqChips([...new Set(group.flatMap((it) => it.req))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))));
+    row.classList.toggle('off', !cb.checked);
+    sec.append(row);
+    if (open) {
+      for (const it of group) {
+        const one = elt('div', 'wsGen wsGenOne');
+        const left = elt('div');
+        const b = boxOf(it);
+        left.append(elt('b', '', it.name), elt('span', 'wsPath', ` · ${it.state === 'regenerate' ? 'out of date' : 'no code yet'} · ${b.box}${b.kept ? `, kept in ${b.kept}` : ''}`));
+        one.append(left, reqChips(it.req));
+        sec.append(one);
+      }
+    }
+  }
+  const waiting = toApprove().flatMap((f) => f.model.elements.filter((e) => e.status !== 'approved' && e.status !== 'removed' && e.kind !== 'external' && !e.detail && !f.ports.has(e.id)));
   if (waiting.length) sec.append(elt('div', 'wsNote', `Not included: ${waiting.slice(0, 4).map((e) => e.name).join(', ')}${waiting.length > 4 ? ` and ${waiting.length - 4} more` : ''} wait for approval first.`));
   sheet.append(sec);
   if (!items.length) return;
@@ -3216,7 +3826,7 @@ async function drawWorkSheet(): Promise<void> {
   const cmdSec = elt('div', 'wsSec');
   const cmdLbl = elt('div', 'wsLbl', 'Sent to the Kiro CLI');
   const cmd = elt('pre', 'wsCmd', 'preparing the request…');
-  cmdSec.append(cmdLbl, cmd);
+  cmdSec.append(destinationRow(), cmdLbl, cmd);
   sheet.append(cmdSec);
   const first = items[0]!;
   const markSec = elt('div', 'wsSec');
@@ -3225,7 +3835,7 @@ async function drawWorkSheet(): Promise<void> {
   sheet.append(markSec);
   const foot = elt('div', 'wsFoot');
   const copy = elt('button', 'ghost', 'Copy command');
-  const send = elt('button', 'workBtn generate', '▶ Send to Kiro');
+  const send = elt('button', 'workBtn generate', `▶ Send ${items.length} block${items.length === 1 ? '' : 's'} to Kiro`);
   foot.append(copy, send);
   sheet.append(foot);
 
@@ -3239,7 +3849,7 @@ async function drawWorkSheet(): Promise<void> {
   } catch { /* no server: nothing to send with */ }
   if (sheetKind !== 'generate') return;
   cmd.textContent = plan.command ?? 'No project server here, so there is no request to send.';
-  cmdLbl.textContent = plan.viaTerminal ? 'Sent to the Kiro you have open: its CLI in a terminal, or its chat' : 'Run this in a terminal in the project';
+  cmdLbl.textContent = plan.viaTerminal ? 'The request' : 'Run this in a terminal in the project';
   copy.addEventListener('click', () => { void navigator.clipboard?.writeText(plan.command ?? '').then(() => toast('command copied')); });
   send.hidden = !plan.viaTerminal;
   if (!plan.viaTerminal) copy.className = 'workBtn generate';
@@ -3365,14 +3975,103 @@ function drawPlatformPanel(): void {
     const request = text.value.trim();
     if (!request) { toast('write what you want changed first'); return; }
     try {
-      const res = await fetch('/api/ask-kiro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request, box: b.name }) });
-      const data = await res.json() as { ok?: boolean; where?: string; hint?: string; command?: string };
+      const res = await fetch('/api/ask-kiro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request, box: b.name, cli: chosenCli ?? undefined }) });
+      const data = await res.json() as { ok?: boolean; where?: string; hint?: string; command?: string; request?: string };
       if (!data.ok) { toast(data.hint ?? 'could not send it'); if (data.command) await navigator.clipboard?.writeText(data.command).catch(() => undefined); return; }
       text.value = '';
-      showRun(`Asked Kiro in ${data.where ?? 'Kiro'}. Its answer comes back here as a change to the platform, to approve.`, false);
+      awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its answer comes back here as a change to the platform, to approve.');
     } catch { toast('could not reach the project server'); }
   });
-  ask.append(text, send);
+  ask.append(text, destinationRow(), send);
+}
+
+// ---------------------------------------------------------------- which Kiro CLI gets it
+
+/**
+ * Where "Send to Kiro" will type, said before it is pressed: the Kiro CLI running in this
+ * project, as the person would recognise its window ("Kiro CLI in Command Prompt, started
+ * 16:15"), with a choice when there are several and a button that brings that window forward
+ * without typing anything. Then, once sent, the CLI's own prompt hook confirms it took the
+ * request (cli-hook.mjs), so "sent" is never a guess.
+ */
+interface KiroCli { pid: number; label: string; startedBy: string }
+let chosenCli: number | null = null;
+
+/**
+ * The CLIs of this project, looked up once for a while: the platform panel is rebuilt on every
+ * redraw, and asking the server each time had it running PowerShell over and over.
+ */
+let clisSeen: { at: number; answer: Promise<{ list: KiroCli[]; bridge: boolean }> } | null = null;
+function projectClis(): Promise<{ list: KiroCli[]; bridge: boolean }> {
+  if (clisSeen && Date.now() - clisSeen.at < 15_000) return clisSeen.answer;
+  const answer = fetch('/api/kiro-clis')
+    .then((res) => res.json() as Promise<{ bridge: boolean; clis: KiroCli[] }>)
+    .then((r) => ({ list: r.clis ?? [], bridge: !!r.bridge }))
+    .catch(() => ({ list: [] as KiroCli[], bridge: false }));
+  clisSeen = { at: Date.now(), answer };
+  return answer;
+}
+
+function destinationRow(): HTMLElement {
+  const row = elt('div', 'wsDest');
+  const label = elt('span', 'wsDestLbl', 'Goes to');
+  const where = elt('span', 'wsDestWhere', 'looking for your Kiro CLI…');
+  row.append(label, where);
+  void (async () => {
+    const { list, bridge } = await projectClis();
+    if (!list.length) {
+      chosenCli = null;
+      where.textContent = bridge
+        ? 'no Kiro CLI is running in this project, so Kiro chat (or a new Kiro CLI)'
+        : 'Kiro in the IDE: a Kiro CLI in its terminals, else its chat';
+      return;
+    }
+    if (!list.some((c) => c.pid === chosenCli)) chosenCli = list[0]!.pid;
+    if (list.length === 1) where.textContent = list[0]!.label;
+    else {
+      const pick = document.createElement('select');
+      pick.className = 'wsDestPick';
+      for (const c of list) { const o = document.createElement('option'); o.value = String(c.pid); o.textContent = c.label; pick.append(o); }
+      pick.value = String(chosenCli);
+      pick.addEventListener('change', () => { chosenCli = Number(pick.value); });
+      where.replaceChildren(pick);
+    }
+    const show = elt('button', 'ghost wsDestShow', 'Show it');
+    show.title = 'Bring that window to the front, typing nothing';
+    show.addEventListener('click', async () => {
+      const r = await (await fetch('/api/kiro-clis/show', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: chosenCli }) })).json() as { ok: boolean };
+      if (!r.ok) toast('that Kiro CLI could not be found any more');
+    });
+    row.append(show);
+  })();
+  return row;
+}
+
+let receipt: { request: string; where: string; then: string; since: number; timer: number } | null = null;
+
+function awaitReceipt(request: string, where: string, then: string): void {
+  if (receipt) clearTimeout(receipt.timer);
+  showRun(`Typed into ${where}. Waiting for it to take the request…`, false);
+  const timer = window.setTimeout(() => {
+    if (receipt?.timer !== timer) return;
+    showRun(`Typed into ${where}, but it has not said it took the request. A Kiro CLI started without --agent doppel cannot say so: check its window. ${then}`, false);
+    receipt = null;
+  }, 30_000);
+  receipt = { request, where, then, since: Date.now(), timer };
+}
+
+function gotReceipt(prompt: string, at: string): void {
+  if (!receipt) return;
+  const when = new Date(at);
+  if (!Number.isNaN(when.getTime()) && when.getTime() < receipt.since - 3000) return;
+  // The CLI says what it took; an older Kiro CLI may not, and then any prompt just now counts.
+  const head = (x: string) => x.replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (prompt && head(prompt) !== head(receipt.request)) return;
+  clearTimeout(receipt.timer);
+  const time = (Number.isNaN(when.getTime()) ? new Date() : when).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  showRun(`✓ ${receipt.where} took the request at ${time}. ${receipt.then}`, false);
+  $('#runBanner').classList.add('done');
+  receipt = null;
 }
 
 async function approveTicked(thenGenerate: boolean): Promise<void> {
@@ -3396,13 +4095,12 @@ async function approveTicked(thenGenerate: boolean): Promise<void> {
 
 async function sendGeneration(ids: string[]): Promise<void> {
   try {
-    const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, send: true }) });
-    const data = await res.json() as { ok?: boolean; where?: string; hint?: string };
+    const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, send: true, cli: chosenCli ?? undefined }) });
+    const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
     if (!data.ok) { toast(data.hint ?? 'could not send the request'); return; }
     closeWorkSheet();
     $('#runOutput').textContent = '';
-    showRun(`Sent to ${data.where ?? 'the Kiro CLI'}. Watch it there and approve each step; press ⟳ here when it is done.`, false);
-    $('#runBanner').classList.add('done');
+    awaitReceipt(data.request ?? '', data.where ?? 'the Kiro CLI', 'Watch it there and approve each step; press ⟳ here when it is done.');
   } catch {
     toast('could not reach the project server');
   }

@@ -26,6 +26,7 @@ import { join, resolve } from 'node:path';
 import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
+import { withMappedCode } from './codemap.mjs';
 
 // Which project to check. Doppel's own repo is the tool, not a project with architecture
 // in it, so the demo under example/ is checked by pointing this at its folder.
@@ -51,7 +52,7 @@ function loadTrace() {
 
 const elements = loadArchitectureElements();
 const trace = loadTrace();
-const entries = computeStatus(elements, trace);
+const entries = elements.some((e) => e.code?.length) ? withMappedCode(computeStatus(elements, trace), elements, root) : computeStatus(elements, trace);
 const orphans = orphanRows(elements, trace);
 const noCode = entries.filter((e) => e.state === 'no-code');
 const stale = entries.filter((e) => e.state === 'stale');

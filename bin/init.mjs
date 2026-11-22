@@ -75,7 +75,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 10;
+export const STEERING_VERSION = 14;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
 const STEERING = `---
@@ -159,8 +159,10 @@ not have to ask for it: asking for a feature IS asking for the design of that fe
    file, and every half-finished version you wrote there would flash up in front of them. The
    draft has the proposals file's format. To change a proposal that is already waiting for
    review, start the draft from the proposals file's current content. Status lives in the Status column of the attributes table: a new element
-   is \`proposed\`, and an approved element you are changing becomes \`modified\`. Keep each
-   element's id stable.
+   is \`proposed\`, and an approved element you are changing becomes \`modified\`. An approved
+   element you take out of a diagram, because it is deleted, merged into another, or moved into
+   a subsystem's own diagram, keeps its row with Status \`removed\`: leaving it out says nothing,
+   and it would stay. Keep each element's id stable, also when it moves to another diagram.
 
    **The Element column of that table must be the mermaid key, exactly.** If the diagram
    says \`ShortenApi[Shorten API]\`, the row is \`| ShortenApi | ... |\` — not
@@ -177,7 +179,9 @@ not have to ask for it: asking for a feature IS asking for the design of that fe
 4. **Publish it once, when it is finished**: call the \`publish_proposal\` tool. It checks the
    draft like \`check_diagrams\`, refuses a diagram that still has to be split (fix the draft and
    publish again), and otherwise hands the whole proposal to the reviewer in one step. Never
-   publish part-way to show progress. Then say in one or two lines what you proposed and why,
+   publish part-way to show progress. Pass \`why\`: one or two sentences on what the change does
+   to the design and why, naming any blocks merged, split or moved into a subsystem. It is kept
+   with this version, for whoever steps back through the history later. Then say in one or two lines what you proposed and why,
    and **stop and let the reviewer decide**. Do not generate code for a proposed element.
 5. **End your reply by saying the proposal is waiting for review**, for example: "The proposal is
    in proposals.md, waiting for your review in Doppel." Do not assume the reviewer saw it open:
@@ -189,6 +193,68 @@ exists, and nothing is built from a design nobody looked at.
 
 Only skip this and go straight to code when the change touches no element at all — a typo,
 a comment, a test tweak, a config value.
+
+## A project that already has code: map it as it is
+
+When the project already has code but \`architecture/\` has no diagram of it, and someone asks
+for its architecture (or to "map", "document" or "draw" the project), propose the architecture
+**as it is**, not as you would build it:
+
+- Read the code, its README, \`docs/\` and any specs. Draw the blocks that exist, in levels as
+  below when there are many.
+- Give the attributes table a fifth column, **Code**: where each block lives, as path patterns
+  relative to the project root, comma-separated: a folder (\`src/orders/\`), a glob
+  (\`app/billing/**\`, \`include/sensor_*.hpp\`) or a file. Put every code file in exactly one
+  block where you can; tests belong to the block they test. A block with no code of its own
+  (an outside system) has \`-\`.
+- **Do not edit any code file and do not add markers to existing code.** Mapping only writes the draft.
+- Requirements: take them from the README, docs or specs, as \`- R1: …\` lines. Where none are
+  written down, state what the code does today, one capability per line, the same way.
+- Add a \`# platform\` section with what the code is built with, Source \`repo\`, Status \`approved\`.
+- **Draw what the system does, not how its folders are laid out.** Code organised by layer
+  (\`api/\`, \`services/\`, \`repos/\`) runs every feature through every layer: draw the features
+  (Orders, Inventory, Billing) as the blocks, each with its files from every layer in its Code
+  column, and say the layering in their responsibilities. One block per layer hides who uses
+  whom, which is what a reviewer needs to see. Wiring by hand (a container that builds the
+  services and hands each its repositories) is a link from the user to what it is handed.
+- **Parts that talk through events or a message bus:** draw a link from the publisher to each
+  subscriber, labelled with the topic (\`order.placed\`). The bus, broker or shared folder is
+  infrastructure: one block at most, or only in the platform, never a hub every line passes
+  through, which hides who reacts to whom. Name the files that declare topics or routes (a
+  \`topics.json\`, a routing table) in the Code column of the block they configure.
+
+## Behaviour: state machines, flows and timing
+
+A component diagram shows who talks to whom, not what happens in what order. Where the order is
+the design, draw it as well, next to the diagram it belongs to, and keep it true when the code
+changes, in the same turn:
+
+- **A state machine** in the code (a transition table, an enum of states with a switch): draw it
+  as \`architecture/<diagram>/<name>.state.md\`, a mermaid \`stateDiagram-v2\` with every state
+  and transition the code has, each state preceded by \`%% id: <id>\` and, where a requirement
+  asks for it, \`%% req: R1\`. Label a transition with its event and guard (\`stall 50 ms\`).
+- **A flow across blocks** (a request through several services, events from one to the next):
+  \`architecture/<diagram>/<name>.seq.md\`, a mermaid \`sequenceDiagram\` of the blocks involved.
+- **Timing and order that matter** (periods, priorities, timeouts, deadlines, debounce): put the
+  numbers in the responsibility of the block that owns them and in the requirement that asks for
+  them, e.g. "runs the control task every 10 ms at priority 2". A change to a number is then a
+  change a reviewer sees.
+
+These views describe the code as it is: write them directly into \`architecture/\`, not into the
+draft, and say in your reply which ones you wrote or changed.
+
+| Element | Responsibility | Requirements | Status | Code |
+|---|---|---|---|---|
+| OrderService | Takes and validates orders | R1 R2 | proposed | src/orders/, tests/test_orders.py |
+
+**Changing a mapped project.** Propose the change first, as always. A new block's Code column
+says where its code will live; keep every block's Code patterns true when files move. New code
+you write is also wrapped in \`@doppel\` markers, as below.
+
+**Bringing a diagram up to date.** Asked to update a diagram because its code changed, read the
+changed files, start the draft from the approved diagram, and change only what the code changed:
+a new block, a responsibility, a link, a Code pattern, and a block the code no longer has
+(Status \`removed\`). Publish it like any other proposal.
 
 ## The platform: what it runs on and is built with
 

@@ -16,7 +16,10 @@ export type ElementKind = 'component' | 'interface' | 'ui' | 'store' | 'external
  *  and approved ends stays solid (refreshLinkStatus dashes a link only when one of its
  *  ends is 'proposed' — brand new, not yet in the architecture at all). The UI still
  *  shows it as a pending decision, distinct from 'approved', via its own color. */
-export type Status = 'proposed' | 'approved' | 'modified';
+export type Status = 'proposed' | 'approved' | 'modified' | 'removed';
+/* 'removed': an approved element a proposal takes out of this diagram, deleted or moved into
+ * another one (a subsystem's own diagram, when a diagram is split). It is a decision like the
+ * others: drawn faded until approved, then dropped; kept, as it was, if the proposal is not. */
 export type NoteSide = 'right' | 'left' | 'top' | 'bottom';
 
 export interface Element {
@@ -45,6 +48,12 @@ export interface Element {
    * blocks, and a runtime box reads «runtime», not «component». Never written to a file.
    */
   tag?: string;
+  /**
+   * Where the block lives in the code, as path patterns (`src/orders/**`, `app/billing.py`):
+   * the map of a project that existed before its architecture was drawn. Its files are traced
+   * by these, without a marker in any of them; code Doppel generates is traced by its markers.
+   */
+  code?: string[];
 }
 
 export interface Link {

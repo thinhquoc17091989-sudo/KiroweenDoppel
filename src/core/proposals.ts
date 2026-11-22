@@ -26,6 +26,9 @@ export interface ProposalDoc {
 
 /** Splits on `#` headings, ignoring any that sit inside a code fence. */
 export function splitProposals(text: string): ProposalDoc[] {
+  // A byte-order mark (Windows tools write one) hid the first `# ` heading, and with it the
+  // first diagram: an overview Kiro rewrote was dropped and the old one stayed approved.
+  text = text.replace(/^\uFEFF/, '');
   const docs: ProposalDoc[] = [];
   let current: { title: string; lines: string[] } | null = null;
   let inFence = false;

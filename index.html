@@ -20,7 +20,8 @@
       <span id="reviewChip" class="chip" hidden></span>
       <span id="versionNav" hidden title="Every version of this proposal Kiro published">
         <button id="btnVerPrev" type="button" title="Earlier version">◀</button><span id="verLabel"></span><button id="btnVerNext" type="button" title="Later version">▶</button>
-        <button id="btnVerUse" type="button" hidden title="Make this version the proposal again">Use this version</button>
+        <button id="btnVerChanges" type="button" title="What this version changed: why, the requirements it delivers, where blocks went">Changes</button>
+        <button id="btnVerUse" type="button" hidden title="Make this version the architecture again">Restore</button>
       </span>
       <span id="draftNote" class="chip" hidden title="Kiro is writing a proposal. It shows here once, when Kiro publishes it.">Kiro is drafting…</span>
     </div>
@@ -136,6 +137,7 @@
                On the canvas, so it is there whether or not the side panels are. -->
           <div id="navCard" hidden>
             <div id="sizeNote" hidden></div>
+            <div id="changeBox" hidden></div>
             <div id="mapBox" hidden>
               <div class="mapHead">
                 <button type="button" id="mapUp" title="Open the diagram one level up">↑ <span id="mapName"></span></button>
@@ -148,6 +150,7 @@
           <div id="legend">
             <span><i class="sw dashed"></i>proposed</span>
             <span><i class="sw solid"></i>approved</span>
+            <span id="legendRemoved" hidden><i class="sw removed"></i>taken out</span>
             <span><i class="sw iface"></i>interface</span>
             <span class="hint" id="canvasHint"></span>
           </div>
@@ -215,6 +218,7 @@
           <button class="pill on" type="button" data-status="all">All <i></i></button>
           <button class="pill" type="button" data-status="proposed">Proposed <i></i></button>
           <button class="pill" type="button" data-status="modified">Modified <i></i></button>
+          <button class="pill" type="button" data-status="removed">Taken out <i></i></button>
           <button class="pill" type="button" data-status="approved">Approved <i></i></button>
         </div>
       </div>

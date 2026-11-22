@@ -48,6 +48,12 @@ describe('publishing a draft', () => {
     expect(publishDraft(root)).toMatchObject({ ok: true, file: 'proposals.md' });
   });
 
+  it('keeps Kiro\'s reason for the change, for the version it makes', () => {
+    writeDraft(SMALL);
+    expect(publishDraft(root, { why: 'Adds a cache in front of the store.' })).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(join(root, '.doppel', 'change-note.json'), 'utf8'))).toMatchObject({ why: 'Adds a cache in front of the store.' });
+  });
+
   it('refuses a draft with no diagram in it', () => {
     writeDraft('# notes\n\nstill thinking\n');
     expect(publishDraft(root)).toMatchObject({ ok: false, error: expect.stringMatching(/no diagram/) });
@@ -133,5 +139,23 @@ describe('setup', () => {
     expect(ide.then.command).toMatch(/cli-hook\.mjs stop$/);
     const agent = JSON.parse(readFileSync(join(root, '.kiro', 'agents', 'doppel.json'), 'utf8'));
     expect(agent.hooks.stop[0].command).toMatch(/cli-hook\.mjs" stop$/);
+  });
+});
+
+describe('what the major-change run taught', () => {
+  it('keeps the first diagram of a draft that starts with a byte-order mark', () => {
+    writeDraft(`﻿${SMALL}`);
+    expect(publishDraft(root)).toMatchObject({ ok: true });
+    expect(readFileSync(join(root, 'proposals.md'), 'utf8').startsWith('# shop')).toBe(true);
+  });
+
+  it('keeps the other proposals waiting for review when one diagram is published', () => {
+    const other = SMALL.replace('# shop', '# shop/payments').replace(/Cart/g, 'Card').replace(/Pay\b/g, 'Bank');
+    writeFileSync(join(root, 'proposals.md'), `${SMALL}\n${other}`);
+    writeDraft(SMALL.replace('holds items', 'holds items and coupons'));
+    expect(publishDraft(root)).toMatchObject({ ok: true });
+    const now = readFileSync(join(root, 'proposals.md'), 'utf8');
+    expect(now).toContain('holds items and coupons');
+    expect(now).toContain('# shop/payments');
   });
 });

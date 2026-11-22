@@ -83,3 +83,24 @@ describe('a block added to an arrangement someone kept', () => {
     expect(clear(m, l, 'cart')).toBe(true);
   });
 });
+
+import { splitStubs, stubEntries, stubsIn } from '../src/core/stubs.ts';
+
+describe('an arrangement keeps its lettered connectors', () => {
+  const m = { title: 't', notes: [], groups: [], requirements: [], elements: ['a', 'b', 'c'].map((id) => ({ id, kind: 'component' as const, name: id, alias: id, req: [], desc: '', status: 'proposed' as const })),
+    links: [{ from: 'a', to: 'b', label: '', proposed: true }, { from: 'b', to: 'c', label: '', proposed: true }, { from: 'a', to: 'c', label: '', proposed: true }] };
+
+  it('saves the connectors beside the positions and reads them back as the same links', () => {
+    const drawing = { lines: [{ links: [2], stub: 'out' }, { links: [2], stub: 'in' }, { links: [0] }] } as never;
+    const saved = { a: { x: 0, y: 0 }, b: { x: 200, y: 0 }, ...stubEntries(m, drawing) };
+    expect(Object.keys(saved)).toContain('@stub:a>c');
+    const { layout, stubs } = splitStubs(saved);
+    expect(Object.keys(layout)).toEqual(['a', 'b']);
+    expect([...stubsIn(m, stubs)!]).toEqual([2]);
+  });
+
+  it('says nothing about connectors for an arrangement saved without any', () => {
+    expect(splitStubs({ a: { x: 0, y: 0 } }).stubs).toBeUndefined();
+    expect(stubsIn(m, undefined)).toBeUndefined();
+  });
+});

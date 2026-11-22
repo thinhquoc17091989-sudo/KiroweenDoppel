@@ -217,12 +217,48 @@ export function addStubs(m: Model, g: Geometry, back: number[], drop: ReadonlySe
     const k = `${Math.round(inner.x)}|${Math.round(inner.y)}`;
     bySide.set(k, [...(bySide.get(k) ?? []), s]);
   }
+  // Each takes the nearest place along its side that is clear: of the lines that already meet
+  // that side (their arrowheads), and of the connectors placed before it. Spread evenly about
+  // the middle instead, "A" and "B" sat exactly where "report" and "due, card, cash" left the
+  // Console app, and read as part of those lines.
+  const STEP = 2 * CONNECTOR_R + 8;
+  const placed: Point[] = [];
+  const clear = (p0: Point, v: Point) => {
+    const p1 = { x: p0.x + v.x * STUB, y: p0.y + v.y * STUB };
+    const c = { x: p1.x + v.x * CONNECTOR_R, y: p1.y + v.y * CONNECTOR_R };
+    const mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+    return !nearLine(c) && !nearLine(mid) && !placed.some((q) => Math.hypot(q.x - c.x, q.y - c.y) < STEP);
+  };
   for (const group of bySide.values()) {
+    const box = [...g.boxes.values(), ...g.pills.map((p) => p.box)].find((b) => {
+      const { inner } = ends(group[0]!);
+      return inner.x >= b.x - 1 && inner.x <= b.x + b.w + 1 && inner.y >= b.y - 1 && inner.y <= b.y + b.h + 1;
+    });
     group.forEach((s, j) => {
-      const { inner, v } = ends(s);
-      const shift = (j - (group.length - 1) / 2) * (2 * CONNECTOR_R + 8);
-      const p0 = v.x !== 0 ? { x: inner.x, y: inner.y + shift } : { x: inner.x + shift, y: inner.y };
+      const first = ends(s);
+      // Its own side first; when every place there is taken by lines (a short side with two
+      // arrows already on it), the block's other sides, the roomiest first.
+      const options = [{ p: first.inner, v: first.v }, ...(box ? sides(box)
+        .filter((sd) => sd.v.x !== first.v.x || sd.v.y !== first.v.y)
+        .filter((sd) => room(box, sd) >= NEED)
+        .sort((a, b) => room(box, b) - room(box, a)) : [])];
+      let chosen: { p0: Point; v: Point } | null = null;
+      for (const o of options) {
+        const along = (shift: number) => (o.v.x !== 0 ? { x: o.p.x, y: o.p.y + shift } : { x: o.p.x + shift, y: o.p.y });
+        // How far along the side a connector may sit, keeping clear of the block's corners.
+        const half = box ? (o.v.x !== 0 ? box.h : box.w) / 2 - CONNECTOR_R - 4 : STEP * group.length;
+        const tries = [0];
+        for (let k = 1; k * STEP / 2 <= half; k++) tries.push((k * STEP) / 2, (-k * STEP) / 2);
+        const shift = tries.find((t) => clear(along(t), o.v));
+        if (shift !== undefined) { chosen = { p0: along(shift), v: o.v }; break; }
+      }
+      if (!chosen) {
+        const shift = (j - (group.length - 1) / 2) * STEP;
+        chosen = { p0: first.v.x !== 0 ? { x: first.inner.x, y: first.inner.y + shift } : { x: first.inner.x + shift, y: first.inner.y }, v: first.v };
+      }
+      const { p0, v } = chosen;
       const p1 = { x: p0.x + v.x * STUB, y: p0.y + v.y * STUB };
+      placed.push({ x: p1.x + v.x * CONNECTOR_R, y: p1.y + v.y * CONNECTOR_R });
       s.points = s.stub === 'out' ? [p0, p1] : [p1, p0];
     });
   }
@@ -244,3 +280,40 @@ export const stubbedLinks = (g: Geometry): Set<number> => new Set(g.lines.filter
 
 /** The element at the far end of a stub, as an element id even when it is drawn as a pill. */
 export const stubOther = (s: LineShape): string | undefined => (s.other ? elementOfPill(s.other) : undefined);
+
+/**
+ * Which lines an arrangement drew as lettered connectors, saved with its positions.
+ *
+ * Positions alone did not bring them back: on opening, the connectors were found again by
+ * matching the saved positions to what the engines draw now, and once an engine changed (its
+ * spacing, say) nothing matched and every connector came back as a long crossing line. So the
+ * choice is kept beside the positions, one `@stub:<from>><to>` entry per connector, and a
+ * reopened arrangement draws exactly those.
+ */
+export const STUB_PREFIX = '@stub:';
+const linkKey = (l: { from: string; to: string }) => `${STUB_PREFIX}${l.from}>${l.to}`;
+
+/** The entries to save for the connectors of a drawing. */
+export function stubEntries(m: Model, g: Geometry | null | undefined): Record<string, { x: number; y: number }> {
+  const out: Record<string, { x: number; y: number }> = {};
+  if (!g) return out;
+  for (const i of stubbedLinks(g)) { const l = m.links[i]; if (l) out[linkKey(l)] = { x: 0, y: 0 }; }
+  return out;
+}
+
+/** A saved layout split into its positions and the connectors it was saved with (undefined: none were). */
+export function splitStubs<T extends Record<string, unknown>>(saved: T): { layout: T; stubs: string[] | undefined } {
+  const layout = {} as Record<string, unknown>;
+  const stubs: string[] = [];
+  for (const [k, v] of Object.entries(saved)) {
+    if (k.startsWith(STUB_PREFIX)) stubs.push(k); else layout[k] = v;
+  }
+  return { layout: layout as T, stubs: stubs.length ? stubs : undefined };
+}
+
+/** The links of `m` those saved entries name, as the set doppelThinned keeps as connectors. */
+export function stubsIn(m: Model, keys: readonly string[] | undefined): Set<number> | undefined {
+  if (!keys) return undefined;
+  const want = new Set(keys);
+  return new Set(m.links.flatMap((l, i) => (want.has(linkKey(l)) ? [i] : [])));
+}

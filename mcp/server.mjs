@@ -29,6 +29,7 @@ import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { readArchitectureFiles } from './arch-files.mjs';
 import { DRAFT_REL, checkDiagrams, publishDraft, readDraft } from './publish.mjs';
+import { withMappedCode } from './codemap.mjs';
 
 // The project root. Kiro launches the server with cwd set to the workspace; DOPPEL_ROOT
 // overrides that for anyone running it from somewhere else.
@@ -78,7 +79,7 @@ server.registerTool(
     if (!elements.length) return text('No architecture/*.md files found — nothing to check yet.');
 
     const trace = loadTrace();
-    const entries = computeStatus(elements, trace);
+    const entries = elements.some((e) => e.code?.length) ? withMappedCode(computeStatus(elements, trace), elements, ROOT) : computeStatus(elements, trace);
     const noCode = entries.filter((e) => e.state === 'no-code');
     const stale = entries.filter((e) => e.state === 'stale');
     const orphans = orphanRows(elements, trace);
@@ -125,7 +126,7 @@ server.registerTool(
     if (!elements.length) return text('No architecture/*.md files found — nothing to list yet.');
 
     const trace = loadTrace();
-    let entries = computeStatus(elements, trace);
+    let entries = elements.some((e) => e.code?.length) ? withMappedCode(computeStatus(elements, trace), elements, ROOT) : computeStatus(elements, trace);
     if (requirement) {
       const want = requirement.trim().toUpperCase();
       entries = entries.filter((e) => e.req.some((r) => r.toUpperCase() === want));
@@ -167,11 +168,16 @@ server.registerTool(
       `Publish your draft (${DRAFT_REL}) to the reviewer, once it is complete. It is checked like ` +
       'check_diagrams; a draft with a diagram that must be split is refused, with the reasons. ' +
       'Otherwise it replaces the proposals file in one step and Doppel shows it. Call this once, at ' +
-      'the end, never part-way: the reviewer sees exactly what you publish.',
-    inputSchema: {},
+      'the end, never part-way: the reviewer sees exactly what you publish. Give `why`: it is kept with ' +
+      'this version of the diagram, so a reviewer stepping through the history later knows what it was for.',
+    inputSchema: {
+      why: z.string().optional().describe('One or two sentences in the user\'s terms: what this change does to the design and why, '
+        + 'e.g. "Adds subscriptions (R7-R9): a registry and monthly invoicing; Garage now lets subscriber plates in." '
+        + 'Say when blocks were merged, split or moved into a subsystem, and into which.'),
+    },
   },
-  async () => {
-    const r = publishDraft(ROOT);
+  async ({ why }) => {
+    const r = publishDraft(ROOT, { why });
     if (!r.ok) return text([r.error, ...(r.report ? ['', ...r.report] : [])].join('\n'));
     // Doppel not running yet: start it, as the hooks do when a proposal is written by hand.
     // DOPPEL_NO_OPEN=1 (tests) leaves that to whoever is driving.

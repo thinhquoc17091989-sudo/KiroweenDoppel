@@ -1,0 +1,55 @@
+/**
+ * A proposal can take blocks out of a diagram (core/review.ts): by naming them with Status
+ * `removed`, or by splitting them off into a subsystem's own diagram. Found by the firmware
+ * evaluation, where Kiro's split showed the old blocks and the new ones together, and approving
+ * would have kept all of them.
+ */
+import { describe, expect, it } from 'vitest';
+import { parse } from '../src/core/mermaid.ts';
+import { acceptAll, approvedOnly, movedOut, overlay, reject } from '../src/core/review.ts';
+import { reviewability } from '../src/core/limits.ts';
+import type { Model } from '../src/core/model.ts';
+
+const diagram = (title: string, rows: Array<[string, string, string]>, links: string[] = []) => parse([`# ${title}`, '', '```mermaid', 'flowchart TD',
+  ...rows.map(([k, , ]) => `  ${k}[${k}]`), ...links.map((l) => `  ${l}`), '```', '',
+  '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|',
+  ...rows.map(([k, status, code]) => `| ${k} | does ${k} | R1 | ${status} | ${code} |`), ''].join('\n'));
+
+const firmware = diagram('fw', [['Sim', 'approved', 'sim/'], ['Sched', 'approved', 'src/sched.c'], ['Tasks', 'approved', 'src/tasks.c'], ['Gen', 'approved', 'gen/']],
+  ['Sim --> Sched', 'Tasks --> Sched', 'Tasks --> Gen']);
+
+describe('taking blocks out', () => {
+  it('takes out a block the proposal names with Status removed, and approving drops it', () => {
+    const m = overlay(firmware, diagram('fw', [['Gen', 'removed', 'gen/']]));
+    expect(m.elements.find((e) => e.id === 'gen')?.status).toBe('removed');
+    const approved = approvedOnly(acceptAll(m));
+    expect(approved.elements.map((e) => e.id)).toEqual(['sim', 'sched', 'tasks']);
+    expect(approved.links.some((l) => l.to === 'gen')).toBe(false);
+  });
+
+  it('keeps it as it was when the reviewer does not take it out', () => {
+    const m = reject(overlay(firmware, diagram('fw', [['Gen', 'removed', 'gen/']])), 'gen');
+    expect(m.elements.find((e) => e.id === 'gen')?.status).toBe('approved');
+  });
+
+  it('moves the blocks a split puts into a subsystem\'s own diagram, and only those', () => {
+    const parent = parse(['# fw', '', '```mermaid', 'flowchart TD', '  Sim[Sim]', '  %% detail: fw/core', '  Core[Core]', '  Sim --> Core', '```', '',
+      '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|',
+      '| Sim | does Sim | R1 | approved | sim/ |', '| Core | the core | R1 | proposed | - |', ''].join('\n'));
+    // Inside the core: Sim is context (repeated, no code of its own there); Sched and Tasks moved in.
+    const core = diagram('fw/core', [['Sim', 'approved', '-'], ['Sched', 'proposed', 'src/sched.c'], ['Tasks', 'proposed', 'src/tasks.c']]);
+    const diagrams: Record<string, Model> = { 'fw/core': core };
+    const moved = movedOut(firmware, parent, (t) => diagrams[t]);
+    expect([...moved].sort()).toEqual(['sched', 'tasks']);
+    const m = overlay(firmware, parent, moved);
+    expect(Object.fromEntries(m.elements.map((e) => [e.id, e.status]))).toEqual({ sim: 'approved', sched: 'removed', tasks: 'removed', gen: 'approved', core: 'proposed' });
+    // What it will be is what is measured: the blocks on their way out are not counted.
+    expect(reviewability(m, 1).blocks).toBe(3);
+  });
+
+  it('moves nothing when the proposal does not split anything off', () => {
+    const delta = diagram('fw', [['Tasks', 'modified', 'src/tasks.c']]);
+    expect(movedOut(firmware, delta, () => undefined).size).toBe(0);
+    expect(overlay(firmware, delta).elements.every((e) => e.status !== 'removed')).toBe(true);
+  });
+});

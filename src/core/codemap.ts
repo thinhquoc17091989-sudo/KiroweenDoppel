@@ -1,0 +1,300 @@
+/**
+ * The map of a project that existed before its architecture was drawn.
+ *
+ * Code written before Doppel carries no `@doppel` markers, and nobody should have to edit every
+ * file to get them. So a block of such a project says where it lives instead: path patterns in
+ * the Code column of its diagram (`src/orders/**`, `app/billing.py`). From those, Doppel can tell
+ * how much of the code the architecture covers, and, against a snapshot taken when a diagram was
+ * approved, which blocks' code has changed since: the question a person coming back to the
+ * architecture after a while actually has.
+ *
+ * Pure: the file list and the snapshots come from the server (mcp/codemap.mjs).
+ */
+import type { Element } from './model.ts';
+
+/** Files that count as code: what coverage is measured on. Build files and docs are not blocks. */
+export const CODE_FILE = /\.(py|pyi|java|kt|kts|scala|c|cc|cpp|cxx|h|hh|hpp|hxx|ipp|cs|go|rs|swift|dart|rb|php|ts|tsx|js|jsx|mjs|cjs|vue|svelte|sql|proto)$/i;
+
+/**
+ * Files that are not code but say how it is wired: which topics a service subscribes to, which
+ * signals a message carries, which implementation a container builds. Their changes are as much
+ * a change to a block as its code's, so they are fingerprinted too, wherever a block's patterns
+ * name them; they do not count toward coverage. Lock files churn on every install and are left out.
+ */
+export const CONFIG_FILE = /\.(json|ya?ml|toml|ini|cfg|conf|properties|csv|xml|arxml|dbc)$/i;
+const LOCK_FILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|poetry\.lock|Pipfile\.lock|Cargo\.lock)$/i;
+/** What a snapshot fingerprints: code, and the config that wires it. */
+export const tracked = (f: string): boolean => CODE_FILE.test(f) || (CONFIG_FILE.test(f) && !LOCK_FILE.test(f));
+/** In a snapshot taken before config was fingerprinted, a config file is not news. */
+const seen = (snapshot: Snapshot, f: string): boolean => snapshot.config === true || !CONFIG_FILE.test(f);
+
+/** One pattern as a person or Kiro writes it, made comparable: forward slashes, no escapes. */
+function tidy(pattern: string): string {
+  return pattern.trim().replace(/\\([*_?[\]])/g, '$1').replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+}
+
+const cache = new Map<string, RegExp>();
+/**
+ * A path pattern as a test. `**` crosses folders, `*` and `?` stay within one; a pattern with no
+ * wildcard names a file, or a folder and everything under it (`src/orders` or `src/orders/`).
+ */
+export function patternTest(pattern: string): RegExp {
+  const p = tidy(pattern);
+  const hit = cache.get(p);
+  if (hit) return hit;
+  let re: string;
+  if (!/[*?]/.test(p)) {
+    const base = p.replace(/\/+$/, '').replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    re = `^${base}(/.*)?$`;
+  } else {
+    re = '^';
+    for (let i = 0; i < p.length; i++) {
+      const c = p[i]!;
+      if (c === '*' && p[i + 1] === '*') {
+        // `**/` matches no folder too: `src/**/x.py` covers `src/x.py`.
+        if (p[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
+      } else if (c === '*') re += '[^/]*';
+      else if (c === '?') re += '[^/]';
+      else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }
+    re += '$';
+  }
+  const out = new RegExp(re, 'i');
+  cache.set(p, out);
+  return out;
+}
+
+export const matches = (path: string, patterns: readonly string[]): boolean => {
+  const f = path.replace(/\\/g, '/');
+  return patterns.some((p) => patternTest(p).test(f));
+};
+
+/** The files of `files` a block's patterns name. */
+export const filesOf = (e: Pick<Element, 'code'>, files: readonly string[]): string[] =>
+  e.code?.length ? files.filter((f) => matches(f, e.code!)) : [];
+
+export interface Coverage {
+  /** Code files in the project. */
+  total: number;
+  /** Of those, the ones some block's patterns name. */
+  covered: number;
+  /** Folders holding code no block names, with how many such files each, most first. */
+  outside: Array<{ folder: string; files: number }>;
+  /** Blocks whose patterns name no file at all: gone, renamed, or never there. */
+  empty: string[];
+}
+
+/** How much of the code the blocks account for. Only meaningful once some block has a Code column. */
+export function coverageOf(blocks: readonly Pick<Element, 'id' | 'code'>[], files: readonly string[], allFiles: readonly string[] = files): Coverage {
+  const code = files.filter((f) => CODE_FILE.test(f));
+  const mapped = blocks.filter((b) => b.code?.length);
+  const all = mapped.flatMap((b) => b.code!);
+  const outsideFiles = code.filter((f) => !matches(f, all));
+  const byFolder = new Map<string, number>();
+  for (const f of outsideFiles) {
+    const folder = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '.';
+    byFolder.set(folder, (byFolder.get(folder) ?? 0) + 1);
+  }
+  return {
+    total: code.length,
+    covered: code.length - outsideFiles.length,
+    outside: [...byFolder].map(([folder, n]) => ({ folder, files: n })).sort((a, b) => b.files - a.files || a.folder.localeCompare(b.folder)),
+    // Against every file: a block mapped to a data file (`examples/frames.txt`) names a file too.
+    empty: mapped.filter((b) => !allFiles.some((f) => matches(f, b.code!))).map((b) => b.id),
+  };
+}
+
+/** A diagram's code as it was when it was approved: each file's content hash. */
+export interface Snapshot {
+  at: string;
+  files: Record<string, string>;
+  config?: boolean;
+  /** What each of its files referred to when approved (refsIn), to tell a new use from an old one. */
+  refs?: Record<string, string[]>;
+}
+
+export interface BlockChanges { changed: string[]; added: string[]; removed: string[] }
+
+/**
+ * What changed in each block's code since the snapshot: files whose content differs, files
+ * that are new under its patterns, files that are gone. Blocks with no change are left out.
+ */
+export function changesSince(blocks: readonly Pick<Element, 'id' | 'code'>[], snapshot: Snapshot, now: Readonly<Record<string, string>>): Map<string, BlockChanges> {
+  const out = new Map<string, BlockChanges>();
+  const was = Object.keys(snapshot.files);
+  const is = Object.keys(now).filter((f) => seen(snapshot, f));
+  for (const b of blocks) {
+    if (!b.code?.length) continue;
+    const before = was.filter((f) => matches(f, b.code!));
+    const after = is.filter((f) => matches(f, b.code!));
+    const changed = after.filter((f) => snapshot.files[f] !== undefined && snapshot.files[f] !== now[f]);
+    const added = after.filter((f) => snapshot.files[f] === undefined);
+    const removed = before.filter((f) => now[f] === undefined);
+    if (changed.length || added.length || removed.length) out.set(b.id, { changed, added, removed });
+  }
+  return out;
+}
+
+/** Code files added since the snapshot that no block of the diagram names: new code with no home. */
+export function newOutside(blocks: readonly Pick<Element, 'code'>[], snapshot: Snapshot & { project?: string[] }, now: Readonly<Record<string, string>>): string[] {
+  const known = new Set(snapshot.project ?? Object.keys(snapshot.files));
+  const all = blocks.flatMap((b) => b.code ?? []);
+  return Object.keys(now).filter((f) => CODE_FILE.test(f) && !known.has(f) && !matches(f, all));
+}
+
+// ---------------------------------------------------------------- what the code uses
+
+/**
+ * The project files one file refers to: what it imports or includes, resolved to files of the
+ * project, and files it names. The second is how hand-written wiring shows: a Python service
+ * handed `order_repo` in its constructor never imports order_repo.py, but says its name. A name
+ * counts only when it is distinctive (two words, eight letters or more), so `main` or `utils`
+ * in a file says nothing. Languages: Python, TypeScript and JavaScript, Java and Kotlin, C and C++.
+ */
+export function refsIn(path: string, text: string, files: readonly string[]): string[] {
+  const out = new Set<string>();
+  const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+  const has = new Set(files);
+  const norm = (p: string) => {
+    const parts: string[] = [];
+    for (const s of p.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
+    return parts.join('/');
+  };
+  const first = (...candidates: string[]) => candidates.map(norm).find((c) => has.has(c) && c !== path);
+  const add = (f: string | undefined) => { if (f) out.add(f); };
+  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+
+  if (ext === 'py' || ext === 'pyi') {
+    for (const m of text.matchAll(/^\s*from\s+(\.*)([\w.]*)\s+import\s+([^\n#]+)/gm)) {
+      const up = m[1]!.length, mod = m[2]!.replace(/\./g, '/');
+      const base = up ? [dir, ...Array<string>(up - 1).fill('..'), mod].filter(Boolean).join('/') : mod;
+      add(first(`${base}.py`, `${base}/__init__.py`));
+      for (const name of m[3]!.replace(/[()]/g, '').split(',').map((s) => s.trim().split(/\s+/)[0]!).filter(Boolean)) add(first(`${base}/${name}.py`));
+    }
+    for (const m of text.matchAll(/^\s*import\s+([\w.]+)/gm)) { const b = m[1]!.replace(/\./g, '/'); add(first(`${b}.py`, `${b}/__init__.py`)); }
+  } else if (/^(ts|tsx|js|jsx|mjs|cjs|vue|svelte)$/.test(ext)) {
+    for (const m of text.matchAll(/(?:from|import|require\(|import\()\s*['"](\.[^'"]+)['"]/g)) {
+      const b = [dir, m[1]!].filter(Boolean).join('/');
+      const stem = b.replace(/\.(m?js|cjs|jsx)$/, '');
+      add(first(b, `${stem}.ts`, `${stem}.tsx`, `${stem}.js`, `${stem}.mjs`, `${stem}.jsx`, `${b}/index.ts`, `${b}/index.js`));
+    }
+  } else if (ext === 'java' || ext === 'kt' || ext === 'kts') {
+    for (const m of text.matchAll(/^\s*import\s+(?:static\s+)?([\w.]+?)(?:\.\*)?;?\s*$/gm)) {
+      const tail = `/${m[1]!.replace(/\./g, '/')}`;
+      add(files.find((f) => f !== path && (f.endsWith(`${tail}.java`) || f.endsWith(`${tail}.kt`))));
+    }
+  } else if (/^(c|cc|cpp|cxx|h|hh|hpp|hxx|ipp)$/.test(ext)) {
+    for (const m of text.matchAll(/#\s*include\s*"([^"]+)"/g)) {
+      add(first([dir, m[1]!].filter(Boolean).join('/')) ?? files.find((f) => f !== path && (f === m[1] || f.endsWith(`/${m[1]}`))));
+    }
+  }
+
+  // Names: a distinctive file name said in this file, as written or in CamelCase.
+  const key = (s: string) => s.replace(/[_-]/g, '').toLowerCase();
+  const stems = new Map<string, string[]>();
+  for (const f of files) {
+    if (f === path || !CODE_FILE.test(f)) continue;
+    const name = f.slice(f.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+    const words = name.split(/[_-]|(?<=[a-z0-9])(?=[A-Z])/).filter(Boolean);
+    if (words.length < 2 || key(name).length < 8 || /test|spec/i.test(name)) continue;
+    stems.set(key(name), [...(stems.get(key(name)) ?? []), f]);
+  }
+  if (stems.size) {
+    for (const m of text.matchAll(/[A-Za-z][A-Za-z0-9_]{7,}/g)) {
+      const hit = stems.get(key(m[0]));
+      if (hit?.length === 1) out.add(hit[0]!);
+    }
+  }
+  out.delete(path);
+  return [...out].sort();
+}
+
+/** A new use of one block by another, since the snapshot, that no diagram draws. */
+export interface Dependency {
+  from: string;
+  to: string;
+  file: string;
+  uses: string;
+  /** A link is drawn, but only the other way: the use now also runs against it (a cycle, often). */
+  reverse?: boolean;
+}
+
+/**
+ * Uses between blocks that are new since the snapshot and drawn nowhere: a file of `own` (this
+ * diagram's blocks) now refers to a file of another block, where it did not when approved, and
+ * no link draws it that way in any diagram (one drawn only the other way is reported as such: a
+ * use against the drawn direction is how a cycle starts). Each file belongs to the block whose pattern names
+ * it most narrowly. A snapshot taken before uses were recorded says nothing here.
+ */
+export function newDependencies(own: readonly Pick<Element, 'id' | 'code'>[], all: readonly Pick<Element, 'id' | 'code'>[], snapshot: Snapshot,
+  refs: Readonly<Record<string, readonly string[]>>, drawn: (a: string, b: string) => boolean): Dependency[] {
+  if (!snapshot.refs) return [];
+  const owner = (f: string): string | undefined => {
+    let best: { id: string; len: number } | undefined;
+    for (const b of all) for (const p of b.code ?? []) if (patternTest(p).test(f) && (!best || p.length > best.len)) best = { id: b.id, len: p.length };
+    return best?.id;
+  };
+  const out = new Map<string, Dependency>();
+  for (const b of own) {
+    for (const f of Object.keys(refs).filter((x) => matches(x, b.code ?? []))) {
+      if (owner(f) !== b.id) continue;
+      const then = new Set(snapshot.refs[f] ?? []);
+      for (const r of refs[f]!) {
+        if (then.has(r)) continue;
+        const to = owner(r);
+        if (!to || to === b.id || drawn(b.id, to) || out.has(`${b.id}>${to}`)) continue;
+        out.set(`${b.id}>${to}`, { from: b.id, to, file: f, uses: r, ...(drawn(to, b.id) ? { reverse: true } : {}) });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** A file of a block that is gone from where it was and is now somewhere else. */
+export interface Move { block: string; from: string; to: string }
+
+/**
+ * Files that moved since the snapshot: gone from where a block names them, and now at a path the
+ * snapshot did not have, with the same content, or failing that the same file name, once. A rename
+ * of a folder otherwise reads as code gone and new code no block covers.
+ */
+export function movesSince(blocks: readonly Pick<Element, 'id' | 'code'>[], snapshot: Snapshot & { project?: string[] }, now: Readonly<Record<string, string>>): Move[] {
+  const known = new Set([...(snapshot.project ?? []), ...Object.keys(snapshot.files)]);
+  const fresh = Object.keys(now).filter((f) => !known.has(f));
+  const taken = new Set<string>();
+  const out: Move[] = [];
+  const nameOf = (f: string) => f.slice(f.lastIndexOf('/') + 1);
+  for (const b of blocks) {
+    for (const f of Object.keys(snapshot.files).filter((x) => matches(x, b.code ?? []) && now[x] === undefined)) {
+      const free = fresh.filter((x) => !taken.has(x));
+      const same = free.filter((x) => now[x] === snapshot.files[f]);
+      const named = free.filter((x) => nameOf(x) === nameOf(f));
+      const to = same.length === 1 ? same[0] : named.length === 1 ? named[0] : undefined;
+      if (!to) continue;
+      taken.add(to);
+      out.push({ block: b.id, from: f, to });
+    }
+  }
+  return out;
+}
+
+/** A block's Code patterns with moved files and folders written where they are now. */
+export function repath(code: readonly string[], moves: readonly Move[]): string[] {
+  const dirOf = (f: string) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '');
+  // A folder moves when every file the patterns named in it went to the same new folder.
+  const dirs = new Map<string, Set<string>>();
+  for (const m of moves) dirs.set(dirOf(m.from), (dirs.get(dirOf(m.from)) ?? new Set<string>()).add(dirOf(m.to)));
+  return code.map((p) => {
+    const t = tidy(p);
+    const file = moves.find((m) => m.from === t);
+    if (file) return file.to;
+    const bare = t.replace(/\/+$/, '').replace(/\/\*\*?$/, '');
+    for (const [from, to] of dirs) {
+      if (to.size !== 1 || !from) continue;
+      const into = [...to][0]!;
+      if (bare === from) return t.replace(from, into);
+      if (bare.startsWith(`${from}/`)) return t.replace(`${from}/`, `${into}/`);
+    }
+    return p;
+  });
+}

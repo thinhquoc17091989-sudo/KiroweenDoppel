@@ -152,7 +152,8 @@ export function codeElements(files: readonly { name: string; elements: readonly 
   const out = new Map<string, Element>();
   for (const f of ordered) {
     for (const e of f.elements) {
-      if (out.has(e.id) || e.kind === 'external' || subsystems.has(e.id)) continue;
+      // A mapped block with no code of its own (Code `-`): a data file, a person, a database.
+      if (out.has(e.id) || e.kind === 'external' || subsystems.has(e.id) || (e.code && !e.code.length)) continue;
       out.set(e.id, e);
     }
   }

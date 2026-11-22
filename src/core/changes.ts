@@ -1,0 +1,156 @@
+/**
+ * What one version of a diagram changed from the version before, said the way a reviewer asks
+ * it: what does it deliver, where did the blocks go, what is new, what changed, what is gone.
+ *
+ * Two pictures side by side do not answer that. When a flat design is split into subsystems,
+ * ten blocks vanish and five appear, and nothing on either picture says that Garage, Floor and
+ * Pricing policy now live inside Parking. That is worked out here, from what both versions
+ * already carry: the code each block maps to (a subsystem's through the diagram it opens into),
+ * a block named in another's responsibility, and the requirements each serves.
+ */
+import type { Element, Link, Model } from './model.ts';
+
+export interface BlockChange {
+  id: string;
+  /** Its responsibility's words that changed, when they did: "10 ms" → "50 ms". */
+  said?: Wording;
+  /** What about it changed, in words: "renamed from Console app", "responsibility", "+R10". */
+  what: string[];
+}
+
+export interface Fold {
+  /** The block in the newer version the removed ones went into. */
+  into: string;
+  /** Removed blocks (by name) whose job it took over. */
+  from: string[];
+  /** How that was told: by the code they map to, by name in its responsibility, by requirements. */
+  by: 'code' | 'name' | 'requirements';
+}
+
+export interface VersionChange {
+  /** Requirements this version serves that the one before did not, with the blocks serving them. */
+  delivers: Array<{ id: string; text: string; blocks: string[] }>;
+  /** Requirements no block serves any more. */
+  drops: Array<{ id: string; text: string }>;
+  /** Requirements kept by id whose statement changed: a period, a limit, a rule. */
+  reworded: Array<{ id: string } & Wording>;
+  folds: Fold[];
+  added: string[];
+  changed: BlockChange[];
+  /** Blocks that are gone, as they were: the ones folded into another are among them. */
+  removed: Element[];
+  linksAdded: Link[];
+  linksRemoved: Link[];
+}
+
+/** A code pattern as a path prefix: `src/a/**` and `src/a/` both cover `src/a/b.java`. */
+const prefix = (p: string) => p.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\*\*?(\/\*+)*$/, '').replace(/\/+$/, '');
+const covers = (outer: string, inner: string) => {
+  const o = prefix(outer), i = prefix(inner);
+  return !!o && !!i && (i === o || i.startsWith(`${o}/`) || o.startsWith(`${i}/`));
+};
+
+const reqsOf = (m: Model) => new Set([...m.requirements.map((r) => r.id), ...m.elements.flatMap((e) => e.req)]);
+const linkKey = (l: Link) => `${l.from}>${l.to}`;
+
+/**
+ * @param codeOf the code a block maps to; a subsystem block maps to none itself, so the caller
+ *   passes one that looks inside the diagram it opens into. Defaults to the block's own.
+ */
+export function describeChange(beforeAll: Model, afterAll: Model, codeOf: (e: Element) => string[] = (e) => e.code ?? []): VersionChange {
+  // A block a version takes out (Status removed) is gone from it, though still drawn faded.
+  const live = (m: Model): Model => {
+    const gone = new Set(m.elements.filter((e) => e.status === 'removed').map((e) => e.id));
+    return gone.size ? { ...m, elements: m.elements.filter((e) => !gone.has(e.id)), links: m.links.filter((l) => !gone.has(l.from) && !gone.has(l.to)) } : m;
+  };
+  const before = live(beforeAll), after = live(afterAll);
+  const was = new Map(before.elements.map((e) => [e.id, e] as const));
+  const now = new Map(after.elements.map((e) => [e.id, e] as const));
+  const added = after.elements.filter((e) => !was.has(e.id)).map((e) => e.id);
+  const removed = before.elements.filter((e) => !now.has(e.id));
+
+  const changed: BlockChange[] = [];
+  for (const e of after.elements) {
+    const b = was.get(e.id);
+    if (!b) continue;
+    const what: string[] = [];
+    if (b.name !== e.name) what.push(`renamed from ${b.name}`);
+    if (b.kind !== e.kind) what.push(`now a ${e.kind}`);
+    if (b.desc !== e.desc) what.push('responsibility');
+    const said = b.desc && e.desc && b.desc !== e.desc ? wording(b.desc, e.desc) : undefined;
+    const plus = e.req.filter((r) => !b.req.includes(r)), minus = b.req.filter((r) => !e.req.includes(r));
+    if (plus.length) what.push(`+${plus.join(' +')}`);
+    if (minus.length) what.push(`−${minus.join(' −')}`);
+    if ((b.detail ?? '') !== (e.detail ?? '')) what.push(e.detail ? 'opens into its own diagram' : 'no longer opens into a diagram');
+    if (JSON.stringify(b.code ?? []) !== JSON.stringify(e.code ?? [])) what.push('code');
+    if (what.length) changed.push({ id: e.id, what, ...(said ? { said } : {}) });
+  }
+
+  // Where each removed block went. Its code is the surest sign; failing that, a newer block that
+  // names it in its responsibility; failing that, the one block that serves every requirement it did.
+  const into = new Map<string, Fold>();
+  const fold = (to: Element, from: Element, by: Fold['by']) => {
+    const f = into.get(to.id) ?? { into: to.id, from: [], by };
+    f.from.push(from.name);
+    if (by === 'code' || (by === 'name' && f.by === 'requirements')) f.by = by;
+    into.set(to.id, f);
+  };
+  const candidates = after.elements;
+  for (const x of removed) {
+    const own = (codeOf(x) ?? []).filter((p) => p.trim() && p.trim() !== '-');
+    if (own.length) {
+      const score = (y: Element) => own.filter((p) => codeOf(y).some((q) => q.trim() !== '-' && covers(q, p))).length;
+      const best = Math.max(0, ...candidates.map(score));
+      if (best > 0) { for (const y of candidates) if (score(y) === best) fold(y, x, 'code'); continue; }
+    }
+    const named = candidates.filter((y) => y.desc.toLowerCase().includes(x.name.toLowerCase()));
+    if (named.length === 1) { fold(named[0]!, x, 'name'); continue; }
+    if (x.req.length) {
+      const serving = candidates.filter((y) => x.req.every((r) => y.req.includes(r)));
+      const fresh = serving.filter((y) => added.includes(y.id));
+      const pick = fresh.length === 1 ? fresh : serving.length === 1 ? serving : [];
+      if (pick.length) fold(pick[0]!, x, 'requirements');
+    }
+  }
+
+  const reqsBefore = reqsOf(before), reqsAfter = reqsOf(after);
+  const statement = (id: string) => after.requirements.find((r) => r.id === id)?.text ?? before.requirements.find((r) => r.id === id)?.text ?? '';
+  const byId = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+  const delivers = [...reqsAfter].filter((r) => !reqsBefore.has(r)).sort(byId)
+    .map((id) => ({ id, text: statement(id), blocks: after.elements.filter((e) => e.req.includes(id)).map((e) => e.id) }));
+  const drops = [...reqsBefore].filter((r) => !reqsAfter.has(r)).sort(byId).map((id) => ({ id, text: statement(id) }));
+  const reworded = after.requirements.flatMap((r) => {
+    const was = before.requirements.find((x) => x.id === r.id);
+    return was && was.text.trim() && r.text.trim() && was.text.trim() !== r.text.trim() ? [{ id: r.id, ...wording(was.text, r.text) }] : [];
+  }).sort((a, b) => byId(a.id, b.id));
+
+  const linksBefore = new Set(before.links.map(linkKey)), linksAfter = new Set(after.links.map(linkKey));
+  return {
+    delivers, drops, reworded, folds: [...into.values()], added, changed, removed,
+    linksAdded: after.links.filter((l) => !linksBefore.has(linkKey(l))),
+    linksRemoved: before.links.filter((l) => !linksAfter.has(linkKey(l))),
+  };
+}
+
+/** The part of a sentence that changed, with a few words either side to place it. */
+export interface Wording { was: string; now: string }
+
+/**
+ * Two wordings of one sentence reduced to what differs: the words they share at the start and the
+ * end are dropped, keeping two of each for context. "Runs control every 10 ms" and "Runs control
+ * every 50 ms" give "…control every 10 ms" and "…control every 50 ms".
+ */
+export function wording(was: string, now: string): Wording {
+  const a = was.trim().split(/\s+/), b = now.trim().split(/\s+/);
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const keep = 2;
+  const from = Math.max(0, head - keep);
+  const cut = (w: string[]) => {
+    const end = Math.min(w.length, w.length - tail + keep);
+    return `${from > 0 ? '…' : ''}${w.slice(from, end).join(' ')}${end < w.length ? '…' : ''}`;
+  };
+  return { was: cut(a), now: cut(b) };
+}
