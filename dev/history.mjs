@@ -109,6 +109,22 @@ export function setCurrent(root, title, at) {
   writeCurrent(root, current);
 }
 
+/**
+ * The baseline: the moment of the design every comparison starts from until another is chosen,
+ * typically the one released or signed off. One for the whole design, kept in the project so the
+ * team compares against the same one.
+ */
+const baselinePath = (root) => join(root, '.doppel', 'history-baseline.json');
+export function readBaselineMark(root) {
+  try { return JSON.parse(readFileSync(baselinePath(root), 'utf8')); } catch { return null; }
+}
+export function setBaselineMark(root, at, by = '') {
+  try {
+    mkdirSync(join(root, '.doppel'), { recursive: true });
+    writeFileSync(baselinePath(root), `${JSON.stringify({ at, setAt: new Date().toISOString(), ...(by ? { by } : {}) }, null, 1)}\n`);
+  } catch { /* history is a convenience */ }
+}
+
 /** Every diagram's versions, oldest first: `{ [title]: [{ at, text }] }`. */
 export function readHistory(root) {
   const out = {};

@@ -199,7 +199,15 @@ interface NodeParts {
   barLine?: SVGLineElement;
 }
 /** A link's path and label; a stub also has a wide invisible path, so it is easy to point at. */
-interface LinkParts { path: SVGPathElement; label?: SVGTextElement; hit?: SVGPathElement; tag?: SVGCircleElement }
+/** Shows, or hides again, the waiting labels of the lines at one end of which `id` sits. */
+function showWaiting(st: { gLinks: SVGGElement }, id: string | null, on: boolean): void {
+  if (!id) return;
+  for (const t of st.gLinks.querySelectorAll('.linklabel.waiting')) {
+    if ((t.getAttribute('data-ends') ?? '').split(' ').includes(id)) t.classList.toggle('hover', on);
+  }
+}
+
+interface LinkParts { path: SVGPathElement; label?: SVGTextElement; hit?: SVGPathElement; porthit?: SVGPathElement; tag?: SVGCircleElement }
 /** A subsystem's frame, its name, and the strip along its top that drags it. */
 interface FrameParts { rect: SVGRectElement; label: SVGTextElement; handle: SVGRectElement }
 interface BusParts { trunk: SVGPathElement; stem: SVGPathElement; stubs: SVGPathElement[]; joints: SVGCircleElement[] }
@@ -478,10 +486,14 @@ export function render(
   // moves its letters with it instead of bringing every long line back.
   // A dragged pill is pinned in the layout, not in any engine's drawing: it is seated last, on
   // whichever drawing is used, so moving it moves nothing else.
-  const g = seatPills(m, drawing && drawingFits(m, ports, layout, drawing)
+  const base = drawing && drawingFits(m, ports, layout, drawing)
     ? drawing
     : doppelThinned(m, layout, { ports, title: context?.title, style, merge: showBuses, selected },
-      drawing ? stubbedLinks(drawing) : undefined), ports, pinsOf(layout), style);
+      drawing ? stubbedLinks(drawing) : undefined);
+  // A drawing chosen with its context beside the frame is drawn that way: seating its pills on
+  // the edge again here is what put them on each other. Until a pill is dragged onto the edge.
+  const pins = pinsOf(layout);
+  const g = base.beside && !pins.size ? base : seatPills(m, base, ports, pins, style);
   const boxById = new Map<string, Rect>(g.boxes);
   for (const p of g.pills) boxById.set(p.key, p.box);
   /** What the extent has to include besides the drawing itself: notes. */
@@ -634,7 +646,20 @@ export function render(
 
     // A label on a line to a port says how the subsystem uses something reviewed one level
     // up. They crowd the frame's edge, so each waits until one of its ends is selected.
-    if (line.labelAt && labelShown(line, m, selected)) {
+    // A label on a line to a context pill waits for one of its ends to be selected, or for the
+    // pointer: over the line or over the pill, it shows. Drawn either way, so hovering needs no redraw.
+    const shownNow = labelShown(line, m, selected);
+    const waiting = !shownNow && line.port && !line.stub && line.labels.length > 0;
+    if (waiting && !parts.porthit) {
+      const hit = el('path', { class: 'porthit' });
+      hit.addEventListener('pointerenter', () => parts!.label?.classList.add('hover'));
+      hit.addEventListener('pointerleave', () => parts!.label?.classList.remove('hover'));
+      st.gLinks.append(hit);
+      parts.porthit = hit;
+    }
+    if (waiting) attr(parts.porthit!, 'd', line.d);
+    else if (parts.porthit) { parts.porthit.remove(); delete parts.porthit; }
+    if (line.labelAt && (shownNow || waiting)) {
       if (!parts.label) {
         const label = el('text', { class: 'linklabel' });
         // A stub's label is part of the stub: the same hover, the same click.
@@ -645,7 +670,8 @@ export function render(
         parts.label = label;
         st.gLinks.append(parts.label);
       }
-      attr(parts.label, 'class', line.stub ? 'linklabel stub' : 'linklabel');
+      attr(parts.label, 'class', `${line.stub ? 'linklabel stub' : 'linklabel'}${waiting ? ` waiting${/\bhover\b/.test(parts.label.getAttribute('class') ?? '') ? ' hover' : ''}` : ''}`);
+      attr(parts.label, 'data-ends', `${elementOfPill(line.from)} ${elementOfPill(line.to)}`);
       // A stub ends in a lettered circle: an off-page connector. Its partner elsewhere on the
       // diagram has the same letter. The circle is the stub's tooltip and click target too.
       if (line.stub && line.connector) {
@@ -678,7 +704,7 @@ export function render(
       if (parts.tag) { parts.tag.remove(); delete parts.tag; }
     }
   }
-  reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.hit, v.tag, v.label]);
+  reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.hit, v.porthit, v.tag, v.label]);
 
   // ---------------------------------------------------------------- notes
   const noteKeys: string[] = [];
@@ -747,6 +773,9 @@ export function render(
     let parts = st.nodes.get(key);
     if (!parts) {
       const g = el('g', { 'data-id': e.id });
+      // Over a block or a pill, the waiting labels of its lines show (see the link labels above).
+      g.addEventListener('pointerenter', () => showWaiting(st, g.getAttribute('data-id'), true));
+      g.addEventListener('pointerleave', () => showWaiting(st, g.getAttribute('data-id'), false));
       // A rect and a path, because only some kinds are rectangles. Whichever one this kind
       // does not use is hidden rather than removed, so a kind change costs no DOM churn.
       const rect = el('rect', { class: 'body', rx: 6 });

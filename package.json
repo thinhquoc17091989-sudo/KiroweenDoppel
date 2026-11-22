@@ -16,6 +16,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "sync-kiro": "node bin/sync-own-kiro.mjs",
+    "check-kiro": "node bin/sync-own-kiro.mjs --check",
     "prepare": "npm run build:node",
     "prepack": "npm run build:node"
   },

@@ -209,5 +209,5 @@ Add-Type -TypeDefinition @'
 ${CSHARP}
 '@
 [KiroBridge]::Show(${Number(pid)})`);
-  return r.status === 0 && /^ok/m.test(r.stdout ?? '');
+  return r.status === 0 && /^ok\b/m.test(r.stdout ?? '');
 }

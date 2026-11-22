@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
-import { noteRequest, readCurrent, readHistory, recordVersions, setCurrent } from './history.mjs';
+import { noteRequest, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
 import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
@@ -169,7 +169,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     // The project's own folder name. The page shows it to say WHOSE architecture this is,
     // which is the one thing a reviewer must never be wrong about.
     const project = basename(root);
-    return { project, draft: draftStatus(), history: readHistory(root), historyCurrent: readCurrent(root), architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
+    return { project, draft: draftStatus(), history: readHistory(root), historyCurrent: readCurrent(root), historyBaseline: readBaselineMark(root), architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
   }
 
   function codeFileContents(elements) {
@@ -539,6 +539,14 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           // to step forward to. A proposal still waiting for that diagram is set aside, the reviewer
           // having chosen. Code is not touched: blocks whose design changed show up in Generate, and
           // the code map compares with the code as it is now.
+          // The moment the team compares against (dev/history.mjs): set from the Compare view.
+          if (req.url === '/api/history/baseline' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const at = String(body.at ?? '');
+            if (!/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(at)) return sendJson(res, 400, { ok: false, error: 'not a moment of the history' });
+            setBaselineMark(root, at);
+            return sendJson(res, 200, { ok: true, at });
+          }
           if (req.url === '/api/history/restore' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             const title = String(body.title ?? '');

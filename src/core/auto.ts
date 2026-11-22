@@ -13,13 +13,15 @@
 import type { Model } from './model.ts';
 import { arrangeAll, topDown, type Layout } from './layout.ts';
 import { MAX_SCALE, MIN_VIEW, type Pane } from './fit.ts';
-import { doppelGeometry, extentOfGeometry, labelShown, labelSize, seatPills, type Geometry, type GeometryOptions } from './geometry.ts';
+import { doppelGeometry, extentOfGeometry, frameTitleBox, labelShown, labelSize, seatPills, type Geometry, type GeometryOptions } from './geometry.ts';
 import { labelBox, labelTrouble } from './labels.ts';
 import { pinsOf, withoutPorts } from './ports.ts';
 import { addStubs, chooseStubs, isDense, MAX_STUB_SHARE, withoutLinks } from './stubs.ts';
 import { flatten, type Point, type Rect } from './route.ts';
 
 export type EngineChoice = 'auto' | 'elk' | 'doppel';
+/** Which way a diagram reads: whichever draws it clearest, or always across (left to right) or down. */
+export type DirectionChoice = 'auto' | 'across' | 'down';
 
 export interface Metrics {
   crossings: number;
@@ -42,6 +44,9 @@ export interface Metrics {
   shared: number;
   /** Lines running in a lane beside the blocks, across the flow: a line that skips levels. */
   lanes: number;
+  /** Shapes on top of each other: blocks or context pills overlapping one another, or a frame's
+   *  title. A drawing with any is broken, however it scores otherwise. */
+  collide?: number;
 }
 
 export interface Candidate { geometry: Geometry; layout: Layout; metrics: Metrics; score: number }
@@ -108,11 +113,15 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
   // Labels against labels, blocks, and lines running through them.
   const polylines = g.lines.map((l) => flatten(l.points, l.curve));
   // A connector's letter sits inside its own circle; it is the circle, not a label in the way.
-  const labels = g.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labelAt && !l.connector && labelShown(l, m, null))
+  // Counted whether shown now or when one of its ends is selected (a line to a context pill):
+  // shown later, a label still needs the room, and on a runtime diagram selecting Tasks brought
+  // up labels with lines through them that the choice of drawing had never seen.
+  const seen = (l: Geometry['lines'][number]) => labelShown(l, m, null) || (l.port && l.labels.length > 0);
+  const labels = g.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labelAt && !l.connector && seen(l))
     .map(({ l, i }) => ({ box: labelBox(labelSize(l.labels).text, l.labelAt!, labelSize(l.labels).lines), line: i }));
   // A label with no place found is as bad as one in the way: a compact drawing must not win by
   // having left its labels out.
-  const unplaced = g.lines.filter((l) => !l.labelAt && l.labels.length && l.from !== l.to && labelShown(l, m, null)).length;
+  const unplaced = g.lines.filter((l) => !l.labelAt && l.labels.length && l.from !== l.to && seen(l)).length;
   // Connector circles are in the way of a label as much as a block is.
   const circles = g.lines.filter((l) => l.connector).map((l) => {
     const c = l.connector!;
@@ -138,7 +147,16 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
   const skew = lines.filter((l) => !l.curve && l.points.some((p, i) => i > 0
     && Math.abs(p.x - l.points[i - 1]!.x) > 0.5 && Math.abs(p.y - l.points[i - 1]!.y) > 0.5)).length;
   const stubs = g.lines.filter((l) => l.stub === 'out').length;
-  return { crossings, wraps, overlap: Math.round(overlap), corners, through, labelClash, scale, skew, stubs, shared: Math.round(shared), lanes };
+  // A pill seated on a frame's edge can land on a block near that edge or on the frame's title:
+  // Auto chose a runtime diagram with "Door control" over a block and the title hidden.
+  const titles = g.frames.filter((f) => f.title).map(frameTitleBox);
+  const hit = (a: Rect, b: Rect) => a.x < b.x + b.w - 2 && b.x < a.x + a.w - 2 && a.y < b.y + b.h - 2 && b.y < a.y + a.h - 2;
+  let collide = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    for (let j = i + 1; j < blocks.length; j++) if (hit(blocks[i]!.box, blocks[j]!.box)) collide++;
+    for (const t of titles) if (hit(blocks[i]!.box, t)) collide++;
+  }
+  return { crossings, wraps, overlap: Math.round(overlap), corners, through, labelClash, scale, skew, stubs, shared: Math.round(shared), lanes, collide };
 }
 
 /**
@@ -155,11 +173,20 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
  * over twice a connector: reviewers asked for letters rather than lines through each other. Lines from one block
  * on top of each other cost a fifth of unrelated ones: a short shared start is how a fork
  * looks, but on that overview they shared 1833 units, two whole columns.
+ *
+ * Size counts fully from READABLE up, not only at life size, and a label on another label or a
+ * block costs nearly a tenth: on a firmware overview, ELK drawn wide at 99% with four labels cut
+ * off by each other beat ELK top-down at 73% with none, because 26 points of size outweighed
+ * four clashes. A drawing at 80% reads fine; a label nobody can read does not.
  */
+const READABLE = 0.8;
 export function scoreOf(t: Metrics): number {
-  return Math.min(1, t.scale) - 0.05 * t.crossings - 0.1 * t.wraps - 0.05 * t.through - 0.03 * t.labelClash
+  // Past readable, a little for using more of the pane: on a wide screen, of two drawings equally
+  // clear, the one drawn across it and larger, not the tall one drawn small in its middle.
+  const room = 0.1 * Math.min(0.4, Math.max(0, Math.min(t.scale, MAX_SCALE) - READABLE));
+  return Math.min(1, t.scale / READABLE) + room - 0.05 * t.crossings - 0.1 * t.wraps - 0.05 * t.through - 0.08 * t.labelClash
     - 0.002 * t.corners - 0.002 * t.overlap - 0.1 * (t.skew ?? 0) - 0.02 * (t.stubs ?? 0) - 0.0004 * (t.shared ?? 0)
-    - 0.02 * (t.lanes ?? 0);
+    - 0.02 * (t.lanes ?? 0) - 0.2 * (t.collide ?? 0);
 }
 
 /** Doppel's own engine, both ways round. */
@@ -178,7 +205,9 @@ async function elkCandidates(m: Model, o: GeometryOptions): Promise<Raw[]> {
   // Loaded only when wanted: it is the largest thing Doppel ships after Mermaid.
   const { elkGeometry, ELK_SETTINGS } = await import('./elk.ts');
   const out: Raw[] = [];
-  for (const s of ELK_SETTINGS) {
+  // With context, each setting again with the pills as ports on the frame's edge (elk.ts `edge`).
+  const settings = o.ports.size ? [...ELK_SETTINGS, ...ELK_SETTINGS.filter((s) => s.cycles === 'GREEDY').map((s) => ({ ...s, edge: true }))] : ELK_SETTINGS;
+  for (const s of settings) {
     out.push({ ...(await elkGeometry(m, { ...o, selected: null }, s)), redo: (mm, oo) => elkGeometry(mm, { ...oo, selected: null }, s) });
   }
   return out;
@@ -226,7 +255,22 @@ async function thinned(m: Model, o: GeometryOptions, c: Raw): Promise<Array<{ ge
 }
 
 /** Every candidate for the engines asked for, measured and scored, best first. */
-export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, engine: EngineChoice = 'auto'): Promise<Candidate[]> {
+/** The context drawn beside the frame, off its edge (auto.ts candidates, `context beside`). */
+const offEdge = (g: Geometry) => !!g.beside && g.pills.length > 0 && /context beside/.test(g.setting);
+
+/** Something in the drawing cannot be read: a label in the way, or shapes on top of each other. */
+const unclear = (t: Metrics) => t.labelClash > 0 || (t.collide ?? 0) > 0;
+
+export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, engine: EngineChoice = 'auto', direction: DirectionChoice = 'auto'): Promise<Candidate[]> {
+  const all = await allCandidates(m, o, pane, engine);
+  if (direction === 'auto') return all;
+  // A direction asked for is kept whenever there is a drawing that way at all.
+  const flow = direction === 'across' ? 'LR' : 'TD';
+  const that = all.filter((c) => c.geometry.flow === flow);
+  return that.length ? that : all;
+}
+
+async function allCandidates(m: Model, o: GeometryOptions, pane: FitPane, engine: EngineChoice): Promise<Candidate[]> {
   const raw = [
     ...(engine !== 'elk' ? doppelCandidates(m, o) : []),
     ...(engine !== 'doppel' && m.elements.length ? await elkCandidates(m, o) : []),
@@ -242,14 +286,32 @@ export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, en
   });
   const drawn = [];
   for (const c of distinct) drawn.push(...(await thinned(m, o, c)));
-  // Measured as it will be drawn: with its pills on the frame's edge (seatPills).
-  return drawn.map((c) => {
-    const geometry = seatPills(m, c.geometry, o.ports, new Map(), o.style);
-    const metrics = measure(m, geometry, pane);
-    return { geometry, layout: c.layout, metrics, score: scoreOf(metrics) };
+  // Measured as it will be drawn: with its pills on the frame's edge (seatPills), and also with
+  // the context where the engine put it. ELK lays the context out beside the frame with room for
+  // every label; moving it onto the frame's edge afterwards, and routing its lines again, is what
+  // put pills on blocks and labels under them on diagram after diagram. Whichever reads better wins.
+  return drawn.flatMap((c) => {
+    // Already where it is to be drawn (pills placed on the edge by ELK): measured as it is.
+    if (c.geometry.beside) return [{ geometry: c.geometry, layout: c.layout, metrics: measure(m, c.geometry, pane), score: scoreOf(measure(m, c.geometry, pane)) }];
+    const seated = seatPills(m, c.geometry, o.ports, new Map(), o.style);
+    const asLaid = seated !== c.geometry && c.geometry.engine === 'elk'
+      ? [{ ...c.geometry, setting: `${c.geometry.setting}, context beside`, beside: true }] : [];
+    return [seated, ...asLaid].map((geometry) => {
+      const metrics = measure(m, geometry, pane);
+      return { geometry, layout: c.layout, metrics, score: scoreOf(metrics) };
+    });
   })
-    // A tie keeps the earlier candidate: Doppel's own, then ELK in a fixed order.
-    .map((c, i) => ({ c, i })).sort((a, b) => (b.c.score - a.c.score) || (a.i - b.i)).map(({ c }) => c);
+    // A label is part of the drawing like a block: one on another label or on a block cannot be
+    // read, so a drawing where every label is clear comes before any where one is not, whatever
+    // else it scores (a door-control diagram drew a label under a block for a smaller share of
+    // lines running together). Then the score; a tie keeps the earlier: Doppel's own, then ELK.
+    .map((c, i) => ({ c, i }))
+    // Among clear ones, context on the frame's edge before context hung beside it: a reviewer
+    // reads a pill on the edge as the subsystem's way in or out; one floating at the end of a long
+    // line, as just another block. Beside is the way out when no edge drawing reads clearly.
+    .sort((a, b) => (Number(unclear(a.c.metrics)) - Number(unclear(b.c.metrics))) || (Number(offEdge(a.c.geometry)) - Number(offEdge(b.c.geometry)))
+      || (b.c.score - a.c.score) || (a.i - b.i))
+    .map(({ c }) => c);
 }
 
 /**

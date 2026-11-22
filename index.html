@@ -43,6 +43,14 @@
             <button type="button" data-engine="doppel">Doppel</button>
           </span>
         </div>
+        <div class="menuRow" title="Which way the diagram reads. Auto keeps whichever way draws it clearest on this screen; Across reads left to right, Down top to bottom.">
+          <span class="menuLabel">Direction</span>
+          <span class="seg" id="dirMode">
+            <button type="button" class="on" data-dir="auto">Auto</button>
+            <button type="button" data-dir="across">Across</button>
+            <button type="button" data-dir="down">Down</button>
+          </span>
+        </div>
         <div class="menuRow" title="Right-angle (elbow) or curved lines. Both route around blocks.">
           <span class="menuLabel">Lines</span>
           <span class="seg" id="routeMode">
@@ -54,6 +62,10 @@
           <span class="menuLabel">Fewer lines</span>
           <button id="btnBus" type="button" class="switch on" role="switch" aria-checked="true"><span class="track"></span></button>
         </div>
+        <div class="menuRow" title="Show every link's label, also on the lines to context pills, which otherwise show when the pointer is over them or a block at either end is selected.">
+          <span class="menuLabel">All labels</span>
+          <button id="btnAllLabels" type="button" class="switch" role="switch" aria-checked="false"><span class="track"></span></button>
+        </div>
         <div class="menuRow">
           <span class="menuLabel">Lay out again</span>
           <button id="btnArrangeMenu" type="button" class="small" title="Lay this diagram out again as well as the engines can. Ctrl+Z undoes it.">Arrange</button>
@@ -61,7 +73,7 @@
       </div>
     </span>
     <button id="btnAppearance" class="ghost" title="How diagrams look: block style and colour per kind, background and grid. Yours, or shared with the project.">◐ Appearance</button>
-    <button id="btnCompare" class="ghost dopOnly" title="Show the last-approved architecture beside this proposal">⇆ Compare</button>
+    <button id="btnCompare" class="ghost dopOnly" title="Compare two versions of the design: what changed, the requirements word by word, and who serves them">⇆ Compare</button>
     <button id="btnPanels" type="button" class="switch on" role="switch" aria-checked="true" title="Show or hide the side panels. Hidden, the diagram gets the whole window, and selecting a block still opens the inspector over it."><span class="track"></span>Panels</button>
     <span class="divider"></span>
     <button id="btnReset" class="ghost icon" title="Reload from the project">⟳</button>
@@ -241,6 +253,30 @@
   <div id="workSheet" hidden></div>
   <!-- The decision for a box on the Platform tab. Built by drawPlatformPanel in main.ts. -->
   <div id="platformPanel" hidden></div>
+  <!-- Compare: two moments of the design, full screen (src/main.ts, core/compare.ts). The report
+       covers every diagram; side by side draws one diagram at both moments. -->
+  <div id="cmpView" hidden>
+    <div class="cmpHead">
+      <span class="cmpTitle">Compare</span>
+      <span class="cmpWhere" id="cmpWhere"></span>
+      <span class="cmpPicks">
+        <label class="cmpPick from" for="cmpFrom"><span>From</span><select id="cmpFrom"></select></label>
+        <button type="button" id="cmpSwap" class="small" aria-label="Swap the two versions" title="Swap the two versions">⇄</button>
+        <label class="cmpPick to" for="cmpTo"><span>To</span><select id="cmpTo"></select></label>
+      </span>
+      <span class="seg" id="cmpTabs" hidden>
+        <button type="button" data-tab="arch">Architecture</button>
+        <button type="button" data-tab="both" class="on">Both</button>
+        <button type="button" data-tab="req">Requirements</button>
+      </span>
+      <span class="cmpActs">
+        <button type="button" id="cmpMode" class="small">Side by side</button>
+        <button type="button" id="cmpCopy" class="small" title="Copy this report as Markdown, for a review record">Copy as Markdown</button>
+        <button type="button" id="cmpClose" class="small" title="Back to the review (Esc)">✕ Close</button>
+      </span>
+    </div>
+    <div class="cmpBody" id="cmpBody"></div>
+  </div>
   <div id="toast"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>

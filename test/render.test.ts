@@ -403,13 +403,15 @@ describe('a subsystem drawn with its context as ports', () => {
     expect(paths.filter((p) => p.getAttribute('class')!.includes('port'))).toHaveLength(2);
   });
 
-  it('keeps a port link quiet until one of its ends is selected', () => {
+  it('keeps a port link quiet until one of its ends is selected, or the pointer is over it', () => {
     const s = svg();
+    const labelOf = (text: string) => tags(s, 'text').find((t) => t.textContent === text);
     render(s, child, arrangeAll(inner), null, handlers, 'elbow', true, undefined, null, ctx);
-    expect(texts(s)).not.toContain('place order');
-    expect(texts(s)).toContain('save'); // an inner link's label is always shown
+    // Drawn but waiting (hidden until hover), so a hover needs no redraw.
+    expect(labelOf('place order')?.getAttribute('class')).toContain('waiting');
+    expect(labelOf('save')?.getAttribute('class')).not.toContain('waiting'); // an inner link's label is always shown
     render(s, child, arrangeAll(inner), 'api', handlers, 'elbow', true, undefined, null, ctx);
-    expect(texts(s)).toContain('place order');
+    expect(labelOf('place order')?.getAttribute('class')).not.toContain('waiting');
   });
 
   it('converges on a fresh render when ports come and go', () => {

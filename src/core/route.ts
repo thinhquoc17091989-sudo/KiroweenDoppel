@@ -298,7 +298,9 @@ export function freeRoute(from: Rect, to: Rect, obstacles: Rect[], flow: Across 
 
 /** An SVG path for a chain of points: straight segments, with corners slightly rounded so
  *  an elbow does not look like a staircase of hard pixels. */
-export function toPath(points: Point[], radius = 7): string {
+export function toPath(route: Point[], radius = 7): string {
+  // A route that doubles back would draw its rounded corners as a hook: straight runs are one.
+  const points = tidyRoute(route);
   if (points.length < 2) return '';
   if (points.length === 2) return `M${points[0]!.x},${points[0]!.y} L${points[1]!.x},${points[1]!.y}`;
 
@@ -374,5 +376,48 @@ export function keepStems(points: Point[], min = 16): Point[] {
   const n = p.length;
   fix(n - 1, n - 2, n - 3, n - 4);
   fix(0, 1, 2, 3);
+  return p;
+}
+
+/**
+ * A route without the kinks routing leaves near its ends: points repeated, points in the middle
+ * of a straight run (a route that doubled back drew a hook, its rounded corners curling back on
+ * themselves), and a small step right beside an end. A step like that is removed by sliding the
+ * end along the side of its block, as long as the end stays on that side; lines to a context
+ * pill seated on a frame's edge ended in such a step just before the arrowhead.
+ */
+export function tidyRoute(points: Point[], from?: Rect, to?: Rect, step = 40): Point[] {
+  const flatX = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.5;
+  const flatY = (a: Point, b: Point) => Math.abs(a.y - b.y) < 0.5;
+  let p = points.filter((q, i) => i === 0 || !(flatX(q, points[i - 1]!) && flatY(q, points[i - 1]!)));
+  const merge = () => {
+    for (let i = 1; i < p.length - 1;) {
+      const a = p[i - 1]!, b = p[i]!, c = p[i + 1]!;
+      if ((flatX(a, b) && flatX(b, c)) || (flatY(a, b) && flatY(b, c))) p.splice(i, 1);
+      else i++;
+    }
+  };
+  merge();
+  // Whether a point is on a side of the box, away from its corners.
+  const onSide = (q: Point, r: Rect | undefined, vertical: boolean) => !!r && (vertical
+    ? q.x >= r.x + 8 && q.x <= r.x + r.w - 8
+    : q.y >= r.y + 8 && q.y <= r.y + r.h - 8);
+  const parallel = (a: Point, b: Point, c: Point, d: Point) => (flatX(a, b) && flatX(c, d)) || (flatY(a, b) && flatY(c, d));
+  const short = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y) < step;
+  if (p.length >= 4) {
+    const n = p.length;
+    const [a, b, c, e] = [p[n - 4]!, p[n - 3]!, p[n - 2]!, p[n - 1]!];
+    if (parallel(a, b, c, e) && short(b, c)) {
+      const end = { x: e.x - (c.x - b.x), y: e.y - (c.y - b.y) };
+      if (onSide(end, to, flatX(c, e))) { p = [...p.slice(0, n - 3), end]; merge(); }
+    }
+  }
+  if (p.length >= 4) {
+    const [s, a, b, c] = [p[0]!, p[1]!, p[2]!, p[3]!];
+    if (parallel(s, a, b, c) && short(a, b)) {
+      const start = { x: s.x + (b.x - a.x), y: s.y + (b.y - a.y) };
+      if (onSide(start, from, flatX(s, a))) { p = [start, ...p.slice(3)]; merge(); }
+    }
+  }
   return p;
 }

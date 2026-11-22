@@ -52,4 +52,21 @@ describe('taking blocks out', () => {
     expect(movedOut(firmware, delta, () => undefined).size).toBe(0);
     expect(overlay(firmware, delta).elements.every((e) => e.status !== 'removed')).toBe(true);
   });
+
+  it('relabels a link the proposal words differently, instead of drawing a second one beside it', () => {
+    const lock = (label: string, extra = '') => parse(['# door', '', '```mermaid', 'flowchart TD', '  LockSm[Lock]', '  Diag[Diag]',
+      `  LockSm -->|${label}| Diag`, ...(extra ? [extra] : []), '```', '',
+      '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|',
+      '| LockSm | locks | R1 | approved |', '| Diag | diagnoses | R1 | approved |', ''].join('\n'));
+    const m = overlay(lock('over-current, timeout DTC'), lock('over-current, timeout DTC, stall DTC'));
+    expect(m.links.map((l) => l.label)).toEqual(['over-current, timeout DTC, stall DTC']);
+    expect(m.elements.find((e) => e.id === 'lock-sm')?.status).toBe('modified');
+    // Restating the approved link and adding another: two links is what it says.
+    const both = overlay(lock('over-current'), lock('over-current', '  LockSm -->|stall| Diag'));
+    expect(both.links.map((l) => l.label)).toEqual(['over-current', 'stall']);
+    // Something else between the same two blocks, not restating the first: a second link.
+    const other = overlay(lock('stock.reserved'), lock('stock.low'));
+    expect(other.links.map((l) => l.label)).toEqual(['stock.reserved', 'stock.low']);
+  });
 });
+

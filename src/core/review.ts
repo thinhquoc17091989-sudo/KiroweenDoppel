@@ -49,12 +49,32 @@ export function overlay(base: Model, proposal: Model, moved: ReadonlySet<string>
   const seen = new Set(links.map(key));
   const known = new Set(base.elements.map((e) => e.id));
   const there = new Set(elements.map((e) => e.id));
+  // A link the proposal draws between the same two blocks as an approved one, with a label that
+  // says more or less of the same ("…, stall DTC" after "over-current, timeout DTC"), is that link
+  // relabelled, not a second one: added beside it, Kiro's update of a firmware diagram left three
+  // pairs of parallel lines, old label and new, drawn over each other. A label about something
+  // else ("stock.low" beside "stock.reserved") is a second link, as is any link beside one the
+  // proposal restates unchanged.
+  const parts = (label: string) => label.toLowerCase().split(/\s*[,;]\s*|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+  const sameThing = (a: string, b: string) => {
+    const x = parts(a), y = parts(b);
+    return x.length > 0 && y.length > 0 && (x.every((p) => y.includes(p)) || y.every((p) => x.includes(p)));
+  };
+  const ends = (l: Link) => `${l.from}\u0000${l.to}`;
+  const restated = new Set(proposal.links.map((l) => key({ ...l, from: idOf(l.from), to: idOf(l.to) })));
+  const relabelled = new Set<number>();
   for (const l of proposal.links) {
     const next = { ...l, from: idOf(l.from), to: idOf(l.to) };
     if (!there.has(next.from) || !there.has(next.to)) continue; // to a block it takes out
     if (seen.has(key(next))) continue;
     seen.add(key(next));
-    links.push(next);
+    const old = links.findIndex((x, i) => i < base.links.length && !relabelled.has(i) && ends(x) === ends(next) && !restated.has(key(x)) && sameThing(x.label, next.label));
+    if (old >= 0) {
+      relabelled.add(old);
+      links[old] = { ...links[old]!, label: next.label };
+    } else {
+      links.push(next);
+    }
     // A new link between two approved elements changes what the first one does, so it is
     // marked for review. Otherwise the change would arrive drawn solid, looking settled.
     if (known.has(next.from) && known.has(next.to)) {

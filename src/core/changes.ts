@@ -154,3 +154,35 @@ export function wording(was: string, now: string): Wording {
   };
   return { was: cut(a), now: cut(b) };
 }
+
+/** A piece of a sentence in a word-by-word comparison: kept, taken out, or put in. */
+export interface WordPiece { text: string; kind: 'same' | 'del' | 'ins' }
+
+/**
+ * Two wordings compared word by word (longest common run of words), for showing a requirement
+ * as it was and as it is with exactly the changed words marked: "Control (10 ms, 3)" against
+ * "Control (50 ms, 2)" marks "10" and "3" out and "50" and "2" in, and keeps the rest.
+ */
+export function wordDiff(was: string, now: string): WordPiece[] {
+  const a = was.split(/(\s+)/).filter(Boolean), b = now.split(/(\s+)/).filter(Boolean);
+  const n = a.length, m = b.length;
+  const len: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+    len[i]![j] = a[i] === b[j] ? len[i + 1]![j + 1]! + 1 : Math.max(len[i + 1]![j]!, len[i]![j + 1]!);
+  }
+  const out: WordPiece[] = [];
+  const push = (text: string, kind: WordPiece['kind']) => {
+    const last = out[out.length - 1];
+    if (last && last.kind === kind) last.text += text;
+    else out.push({ text, kind });
+  };
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { push(a[i]!, 'same'); i++; j++; }
+    else if (len[i + 1]![j]! >= len[i]![j + 1]!) push(a[i++]!, 'del');
+    else push(b[j++]!, 'ins');
+  }
+  while (i < n) push(a[i++]!, 'del');
+  while (j < m) push(b[j++]!, 'ins');
+  return out;
+}

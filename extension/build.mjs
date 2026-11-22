@@ -145,4 +145,17 @@ try {
 }
 
 console.log(`Packed ${files} file(s) into extension/doppel/`);
+
+// This repository's own .kiro is not shipped, and nothing breaks when it falls behind: it is the
+// record of Doppel built with Kiro that a reader of the repository sees. Said here, on every
+// package, so it is brought up to date before the repository is submitted (docs/submitting.md).
+try {
+  const { behind } = await import(pathToFileURL(join(ROOT, 'bin', 'sync-own-kiro.mjs')).href);
+  const stale = await behind(ROOT);
+  if (stale.length) {
+    console.warn(`\n!! The repository's own .kiro is behind what Doppel sets up (${stale.length} file(s)).`);
+    console.warn('!! Not needed for the extension; run `npm run sync-kiro` before submitting the repository.\n');
+  }
+} catch { /* a reminder, never a reason to stop packaging */ }
+
 console.log('Next: npx @vscode/vsce package   (from the extension/ folder)');

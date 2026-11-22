@@ -123,3 +123,14 @@ flowchart TD
     expect(c.reworded).toEqual([{ id: 'R1', was: '…5 ms/3, control 10 ms/2, diag 100 ms/1).', now: '…5 ms/3, diag 100 ms/2, control 50 ms/1).' }]);
   });
 });
+
+describe('word by word', () => {
+  it('marks exactly the words that changed in a requirement', async () => {
+    const { wordDiff } = await import('../src/core/changes.ts');
+    const d = wordDiff('Control (10 ms, 3) and Diag (100 ms, 1)', 'Control (50 ms, 2) and Diag (100 ms, 3)');
+    expect(d.filter((p) => p.kind === 'del').map((p) => p.text.trim())).toEqual(['(10', '3)', '1)']);
+    expect(d.filter((p) => p.kind === 'ins').map((p) => p.text.trim())).toEqual(['(50', '2)', '3)']);
+    expect(d.filter((p) => p.kind !== 'ins').map((p) => p.text).join('')).toBe('Control (10 ms, 3) and Diag (100 ms, 1)');
+    expect(d.filter((p) => p.kind !== 'del').map((p) => p.text).join('')).toBe('Control (50 ms, 2) and Diag (100 ms, 3)');
+  });
+});

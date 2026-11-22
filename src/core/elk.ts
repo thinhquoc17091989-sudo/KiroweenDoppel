@@ -33,6 +33,13 @@ export interface ElkSetting {
    * it only when that reads better, labels included.
    */
   compact?: boolean;
+  /**
+   * The context as ports of the subsystem's frame: ELK puts each pill on the frame's edge, on the
+   * side its lines face, spaced so none overlaps another, and routes the lines to it. Seated on
+   * the edge afterwards instead, pills landed on each other and on blocks; left beside the frame,
+   * they hung far off its edge at the end of long lines.
+   */
+  edge?: boolean;
 }
 
 export const ELK_SETTINGS: ElkSetting[] = [
@@ -95,11 +102,11 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
   // Compact reserves no room for labels, so its gaps have to hold them: tighter than this, a
   // label sat on the block below it or was cut short by a line.
   const spacing = {
-    'elk.layered.spacing.nodeNodeBetweenLayers': s.compact ? '104' : '70',
+    'elk.layered.spacing.nodeNodeBetweenLayers': s.compact ? '104' : '44',
     'elk.spacing.nodeNode': s.compact ? '64' : '36',
     'elk.spacing.edgeEdge': s.compact ? '44' : '14',
     'elk.spacing.edgeNode': s.compact ? '34' : '20',
-    'elk.layered.spacing.edgeNodeBetweenLayers': '20',
+    'elk.layered.spacing.edgeNodeBetweenLayers': s.compact ? '20' : '12',
     'elk.spacing.edgeLabel': '4',
   };
   const innerNodes: ElkNode[] = [
@@ -109,9 +116,28 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     })),
     ...inner.elements.filter((e) => !grouped.has(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H)),
   ];
-  const children = ports.size
-    ? [{ id: '@context', layoutOptions: { ...spacing, 'elk.padding': `[top=${pad.top},left=${pad.left},bottom=${pad.bottom},right=${pad.right}]` }, children: innerNodes }, ...pillNodes]
-    : innerNodes;
+  // On the edge, half of each pill inside the frame: room for that half, past the title strip.
+  const sideOf = (sendsIn: boolean) => (across ? (sendsIn ? 'WEST' : 'EAST') : (sendsIn ? 'NORTH' : 'SOUTH'));
+  const edgePad = across
+    ? { top: 46, left: 26 + PORT_H, bottom: 26, right: 26 + PORT_H }
+    : { top: 46 + PORT_H / 2, left: 26, bottom: 26 + PORT_H / 2, right: 26 };
+  const framePad = s.edge ? edgePad : pad;
+  const contextNode: ElkNode = {
+    id: '@context',
+    layoutOptions: {
+      ...spacing, 'elk.padding': `[top=${framePad.top},left=${framePad.left},bottom=${framePad.bottom},right=${framePad.right}]`,
+      // Pinned to the side their lines face. Left free to choose, ELK chose the same sides.
+      ...(s.edge ? { 'elk.portConstraints': 'FIXED_SIDE', 'elk.spacing.portPort': '18', 'elk.portAlignment.default': 'DISTRIBUTED' } : {}),
+    },
+    children: innerNodes,
+    ...(s.edge ? {
+      ports: contextPills.map((p) => ({
+        id: p.node.id, width: p.node.width, height: p.node.height,
+        layoutOptions: { 'elk.port.side': sideOf(p.sendsIn), 'elk.port.borderOffset': String(-((across ? p.node.width! : p.node.height!) / 2)) },
+      })),
+    } : {}),
+  };
+  const children = ports.size ? [contextNode, ...(s.edge ? [] : pillNodes)] : innerNodes;
 
   const graph: ElkNode = {
     id: 'root',
@@ -154,6 +180,10 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
       if (n.children?.length) {
         const g = n.id.startsWith('group:') ? m.groups.find((x) => `group:${x.id}` === n.id) : undefined;
         frames.push({ key: g ? g.id : '@context', title: g ? g.name : (o.title ?? ''), box, context: !g });
+        // Pills ELK placed as ports of the frame: where they are drawn.
+        for (const p of n.ports ?? []) {
+          if (pillKeys.includes(p.id)) pills.push({ key: p.id, id: elementOfPill(p.id), box: { x: x + (p.x ?? 0), y: y + (p.y ?? 0), w: p.width ?? 0, h: p.height ?? 0 } });
+        }
       } else if (pillKeys.includes(n.id)) {
         pills.push({ key: n.id, id: elementOfPill(n.id), box });
       } else {
@@ -176,7 +206,22 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     const off = (container && abs.get(container)) || { x: 0, y: 0 };
     const sec = e.sections?.[0];
     const raw = sec ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((p) => ({ x: p.x + off.x, y: p.y + off.y })) : [];
-    const points = curved ? raw : keepStems(raw);
+    // A line to a pill ELK placed as a port of the frame ends at the port's anchor, inside the
+    // pill, where its arrowhead is drawn under it: it stops at the pill's border instead.
+    const atBorder = (pts: Point[], end: boolean, key: string) => {
+      const box = pills.find((p) => p.key === key)?.box;
+      if (!box || pts.length < 2) return pts;
+      const i = end ? pts.length - 1 : 0, a = pts[end ? i - 1 : 1]!, b = pts[i]!;
+      const inside = (q: Point) => q.x > box.x && q.x < box.x + box.w && q.y > box.y && q.y < box.y + box.h;
+      if (inside(a) || !inside(b) && !(b.x >= box.x && b.x <= box.x + box.w && b.y >= box.y && b.y <= box.y + box.h)) return pts;
+      const c = Math.abs(a.x - b.x) < 0.5 ? { x: b.x, y: a.y < b.y ? box.y : box.y + box.h }
+        : Math.abs(a.y - b.y) < 0.5 ? { x: a.x < b.x ? box.x : box.x + box.w, y: b.y } : b;
+      const out = [...pts];
+      out[i] = c;
+      return out;
+    };
+    const clipped = s.edge ? atBorder(atBorder(raw, true, r.to), false, r.from) : raw;
+    const points = curved ? clipped : keepStems(clipped);
     const lab = e.labels?.[0];
     return {
       key: r.key, links: r.links, from: r.from, to: r.to,
@@ -213,6 +258,6 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     }
   }
   const flow: Flow = s.dir === 'DOWN' ? 'TD' : 'LR';
-  const words = `ELK, ${flow === 'TD' ? 'top-down' : 'left to right'}${s.compact ? ', compact' : ''}`;
-  return { geometry: { engine: 'elk', setting: words, flow, boxes, pills, frames, lines, buses: [] }, layout };
+  const words = `ELK, ${flow === 'TD' ? 'top-down' : 'left to right'}${s.compact ? ', compact' : ''}${s.edge ? ', context on the edge' : ''}`;
+  return { geometry: { engine: 'elk', setting: words, flow, boxes, pills, frames, lines, buses: [], ...(s.edge ? { beside: true } : {}) }, layout };
 }

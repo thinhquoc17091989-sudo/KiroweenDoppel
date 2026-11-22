@@ -94,7 +94,17 @@ export function straighten(points: Point[]): Point[] {
 export function placeLabels(asks: LabelAsk[], blocks: Rect[], lines: Point[][]): Map<string, LabelSpot> {
   const taken: Rect[] = [];
   const out = new Map<string, LabelSpot>();
-  const segments = lines.flatMap((pts, n) => pts.slice(1).map((q, i) => ({ n, box: segBox(pts[i]!, q) })));
+  const segments = lines.flatMap((pts, n) => pts.slice(1).map((q, i) => ({ n, box: segBox(pts[i]!, q), a: pts[i]!, b: q })));
+  // Whether another line runs along this point, the same way: a trunk two lines share before
+  // they part. A label there belongs to neither; on a runtime diagram two labels sat beside the
+  // shared stretch of two lines to the frame's edge, and which was which could not be told.
+  const shared = (x: number, y: number, level: boolean, own: number) => segments.some((s) => {
+    if (s.n === own) return false;
+    const sLevel = Math.abs(s.a.y - s.b.y) < 0.5, sUpright = Math.abs(s.a.x - s.b.x) < 0.5;
+    if (level ? !sLevel || Math.abs(s.a.y - y) > 3 : !sUpright || Math.abs(s.a.x - x) > 3) return false;
+    const [lo, hi, v] = level ? [Math.min(s.a.x, s.b.x), Math.max(s.a.x, s.b.x), x] : [Math.min(s.a.y, s.b.y), Math.max(s.a.y, s.b.y), y];
+    return v > lo + 2 && v < hi - 2;
+  });
 
   asks.forEach((ask) => {
     const w = ask.text.length * CHAR_W;
@@ -130,6 +140,7 @@ export function placeLabels(asks: LabelAsk[], blocks: Rect[], lines: Point[][]):
           // belonging to whatever line it overhangs.
           if (level && len < w) cost += 30;
           if (!level && !upright) cost += 10; // a curve: fine, but a straight stretch is better
+          if ((level || upright) && shared(x, y, level, own)) cost += 200;
           // Nearer the middle of the route reads as the route's label; the very ends read as
           // a label for the block there.
           const at = (along + len * f) / total;

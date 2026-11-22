@@ -12,7 +12,7 @@ import { bundled, buses } from './bus.ts';
 import { flowOf, nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
 import { labelBox, placeLabels, type LabelAsk, type LabelSpot } from './labels.ts';
 import { elementOfPill, placePorts, pillOf, roleOf, withoutPorts, PORT_GAP } from './ports.ts';
-import { elbowRoute, freeRoute, keepStems, planChannels, toCurve, toPath, type Point, type Rect, type RouteStyle } from './route.ts';
+import { elbowRoute, freeRoute, keepStems, planChannels, tidyRoute, toCurve, toPath, type Point, type Rect, type RouteStyle } from './route.ts';
 
 export type Engine = 'doppel' | 'elk';
 
@@ -79,6 +79,9 @@ export interface Geometry {
   frames: FrameShape[];
   lines: LineShape[];
   buses: BusShape[];
+  /** The context drawn where the engine placed it (beside the frame, or on its edge as ports of
+   *  the frame), not seated on the edge again afterwards. */
+  beside?: boolean;
 }
 
 export interface GeometryOptions {
@@ -324,7 +327,9 @@ export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Ge
     return { ...base, d, points: fr.points, curve: false };
   });
 
-  const asks: LabelAsk[] = lines.flatMap((x, n) => (labelShown(x, m, o.selected)
+  // A label on a line to a context pill is placed too, though it shows only on selection or
+  // hover: its spot is then kept free of the others, and it has one when the pointer comes.
+  const asks: LabelAsk[] = lines.flatMap((x, n) => (labelShown(x, m, o.selected) || (x.port && !x.stub && x.labels.length > 0)
     ? [{ key: x.key, ...labelSize(x.labels), points: x.points, line: n }] : []));
   const spots = placeLabels(asks, [...boxes.values(), ...pills.map((p) => p.box), ...frames.filter((f) => f.title).map(frameTitleBox)], [...lines.map((x) => x.points), ...busLines]);
   for (const x of lines) {
@@ -429,7 +434,7 @@ export function seatPills(m: Model, g: Geometry, ports: ReadonlySet<string>, pin
       .concat(pills.filter((p) => p.key !== l.from && p.key !== l.to).map((p) => p.box));
     rerouted.push(n);
     if (style === 'elbow') {
-      const points = keepStems(elbowRoute(a, b, obstacles, flow));
+      const points = tidyRoute(keepStems(elbowRoute(a, b, obstacles, flow)), a, b);
       return { ...l, points, d: toPath(points), curve: false, labelAt: undefined };
     }
     const fr = freeRoute(a, b, obstacles, flow);

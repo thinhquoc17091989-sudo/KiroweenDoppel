@@ -8,10 +8,11 @@ import { arrangeAll, changedALot, mergeLayout, type Layout, type Pos } from './c
 import { splitStubs, stubEntries, stubsIn } from './core/stubs.ts';
 import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
-import { candidates, doppelThinned, matchSaved, measure, scoreOf, type EngineChoice, type Metrics } from './core/auto.ts';
+import { candidates, doppelThinned, matchSaved, measure, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, approvedOnly, movedOut, overlay, rename, setDescription } from './core/review.ts';
 import { describeChange, type VersionChange } from './core/changes.ts';
+import { compareDesign, designAt, moments, wordDiff, type Moment, type Recorded, type RequirementRow } from './core/compare.ts';
 import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
 import { render, setBlockStyle, type Context, type RenderHandlers } from './ui/render.ts';
@@ -125,12 +126,25 @@ interface State {
   panels: boolean;
   /** Which layout engines may be used: the best of all of them, or one in particular. */
   engine: EngineChoice;
+  /** Which way diagrams read: whichever is clearest, or always across or down. */
+  direction: DirectionChoice;
+  /** Every link's label shown, also on lines to context pills (otherwise on hover or selection). */
+  allLabels: boolean;
 }
 
 type StatusFilter = 'all' | 'proposed' | 'modified' | 'removed' | 'approved';
 
 const state: State = { files: [], openTabs: [], activeName: null, selected: null, compareOn: false, source: 'loading…', routeStyle: 'elbow', showBuses: true, view: 'doppel', zoom: 1, panX: 0, panY: 0, rightTab: 'inspector', openReq: null, filterText: '', filterStatus: 'all',
-  groupMode: 'feature', collapsed: new Set(), drift: {}, panels: readPanels(), engine: readEngine() };
+  groupMode: 'feature', collapsed: new Set(), drift: {}, panels: readPanels(), engine: readEngine(),
+  direction: readSetting('doppel.direction', ['across', 'down'], 'auto'), allLabels: readSetting('doppel.allLabels', ['on'], 'off') === 'on' };
+
+/** A remembered view setting: one of `allowed`, or `fallback` (also in a private window). */
+function readSetting<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  try {
+    const v = localStorage.getItem(key);
+    return allowed.includes(v as T) ? (v as T) : fallback;
+  } catch { return fallback; }
+}
 
 function readEngine(): EngineChoice {
   try {
@@ -456,13 +470,13 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       f.metrics = own;
       f.better = undefined;
       if (!hit) {
-        const [best] = await candidates(model, o, pane, state.engine);
+        const [best] = await candidates(model, o, pane, state.engine, state.direction);
         if (round !== layoutRound || f.model !== model) return;
         const gains = best && best.score > scoreOf(own) + 0.05 ? clearerBy(own, best.metrics) : [];
         if (gains.length) f.better = { gains, setting: best!.geometry.setting };
       }
     } else {
-      const [best] = await candidates(model, o, pane, state.engine);
+      const [best] = await candidates(model, o, pane, state.engine, state.direction);
       if (round !== layoutRound || f.model !== model || !best) return;
       f.layout = best.layout;
       // Kept whichever engine drew it: a drawing with stubs cannot be re-derived from the
@@ -481,11 +495,12 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
 }
 
 /** Every diagram, the open one first so the one being looked at is never last in line. */
-async function layOutAll(): Promise<void> {
+async function layOutAll(skip?: OpenFile): Promise<void> {
   const round = ++layoutRound;
   const order = [...state.files].sort((a, b) => Number(b.name === state.activeName) - Number(a.name === state.activeName));
   for (const f of order) {
     if (round !== layoutRound) return;
+    if (f === skip) continue;
     await layOut(f, round);
   }
 }
@@ -556,11 +571,13 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
         draft?: DraftStatus;
         history?: Record<string, Version[]>;
         historyCurrent?: Record<string, string>;
+        historyBaseline?: { at: string } | null;
       };
       if (data.ok) {
         showDraft(data.draft);
         projectHistory = data.history ?? {};
         historyCurrent = data.historyCurrent ?? {};
+        historyBaseline = data.historyBaseline ?? null;
         void refreshCodeMap();
         // Must land before toFile runs: that is where a file picks up its arrangement.
         projectLayouts = data.layouts ?? {};
@@ -2636,6 +2653,35 @@ $('#mapUp').addEventListener('click', () => {
   if (f?.parent) openFile(f.parent);
 });
 
+// Which way diagrams read. Like picking an engine, it redraws the open diagram that way, even
+// one arranged before; Ctrl+Z brings that arrangement back.
+for (const btn of document.querySelectorAll<HTMLButtonElement>('#dirMode button')) {
+  btn.classList.toggle('on', btn.dataset['dir'] === state.direction);
+  btn.addEventListener('click', () => {
+    const v = btn.dataset['dir'];
+    state.direction = v === 'across' || v === 'down' ? v : 'auto';
+    try { localStorage.setItem('doppel.direction', state.direction); } catch { /* private window: fine */ }
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#dirMode button')) b.classList.toggle('on', b === btn);
+    const f = active();
+    const redo = f && isDiagram(f) && f.layoutDirty ? f : undefined;
+    void layOutAll(redo);
+    if (redo) arrangeActive();
+  });
+}
+
+// Every link label on show: a view setting, nothing is laid out again (their room is kept anyway).
+const showAllLabels = () => {
+  document.body.classList.toggle('allLabels', state.allLabels);
+  $('#btnAllLabels').classList.toggle('on', state.allLabels);
+  $('#btnAllLabels').setAttribute('aria-checked', String(state.allLabels));
+};
+showAllLabels();
+$('#btnAllLabels').addEventListener('click', () => {
+  state.allLabels = !state.allLabels;
+  try { localStorage.setItem('doppel.allLabels', state.allLabels ? 'on' : 'off'); } catch { /* private window: fine */ }
+  showAllLabels();
+});
+
 $('#btnBus').addEventListener('click', () => {
   state.showBuses = !state.showBuses;
   void layOutAll();
@@ -2662,7 +2708,14 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('#engineMode butt
     state.engine = v === 'elk' || v === 'doppel' ? v : 'auto';
     try { localStorage.setItem('doppel.engine', state.engine); } catch { /* private window: fine */ }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#engineMode button')) b.classList.toggle('on', b === btn);
-    void layOutAll();
+    // Picking an engine with a diagram open is asking to see it drawn that way: an arrangement
+    // saved earlier (by Arrange, or by hand) would otherwise make every engine look the same.
+    // Kept like Arrange, and Ctrl+Z brings the earlier one back. The others are laid out first,
+    // in a new round, so that round does not cancel this one or redraw the arrangement over it.
+    const f = active();
+    const redo = f && isDiagram(f) && f.layoutDirty ? f : undefined;
+    void layOutAll(redo);
+    if (redo) arrangeActive();
   });
 }
 
@@ -2963,12 +3016,6 @@ $('#btnAppearance').addEventListener('click', () => {
   redrawCanvasOnly();
 });
 
-$('#btnCompare').addEventListener('click', async () => {
-  state.compareOn = !state.compareOn;
-  $('#btnCompare').classList.toggle('on', state.compareOn);
-  $('#paneApproved').hidden = !state.compareOn;
-  if (state.compareOn) await refreshCompare();
-});
 
 /** Asks the project server to write the file. False means there is no server (the page is
  *  statically hosted) or it refused, and the caller should fall back to the browser's own
@@ -3585,6 +3632,509 @@ $('#btnVerChanges').addEventListener('click', () => {
   if (!changesOpen && index === liveIndex(f)) { versionView = null; draw(); return; }
   showVersion(f, index);
 });
+
+// ---------------------------------------------------------------- compare
+
+/**
+ * Compare: two moments of the design, full screen. The report says what changed across every
+ * diagram: what was asked and Kiro's reason, the requirements word by word, who serves each before
+ * and after, what each diagram changed. Side by side draws one diagram at both moments with its
+ * requirements row by row. Both start from the baseline, the moment the team compares against
+ * (dev/history.mjs), kept in the project.
+ */
+let historyBaseline: { at: string } | null = null;
+type CmpDrawn = { model: Model; layout: Layout; geometry?: Geometry; ctx: Context | null; svg: SVGSVGElement; marks: () => void };
+const cmp = {
+  mode: 'report' as 'report' | 'side', from: '', to: '', diagram: '', tab: 'both' as 'arch' | 'both' | 'req',
+  onlyChanged: true, showSame: false, reqScope: 'diagram' as 'diagram' | 'all', lit: null as string | null, round: 0, drawn: [] as CmpDrawn[],
+};
+
+/** The recorded versions of the component diagrams (the platform has no requirements to compare). */
+const cmpHistory = (): Record<string, Recorded[]> =>
+  Object.fromEntries(Object.entries(projectHistory).filter(([t, vs]) => t !== 'platform' && vs.length > 0 && !isPlatformText(vs[0]!.text)));
+const cmpWhen = (at: string) => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const cmpModels = (at: string): Map<string, Model> => new Map([...designAt(cmpHistory(), at)].map(([t, v]) => [t, parse(v.text)] as const));
+const cmpLabel = (ms: Moment[], at: string) => `v${ms.findIndex((m) => m.at === at) + 1}`;
+
+function openCompare(): void {
+  const ms = moments(cmpHistory());
+  if (!ms.length) { toast('nothing to compare yet: versions are kept from the first proposal or approval'); return; }
+  cmp.to = ms[ms.length - 1]!.at;
+  const base = historyBaseline?.at ? ms.find((m) => m.at === historyBaseline!.at) : undefined;
+  cmp.from = base && base.at !== cmp.to ? base.at : (ms[ms.length - 2] ?? ms[0]!).at;
+  cmp.mode = 'report';
+  cmp.lit = null;
+  const f = active();
+  cmp.diagram = f && cmpHistory()[historyKey(f)] ? historyKey(f) : '';
+  $('#cmpView').hidden = false;
+  drawCompare();
+}
+
+function closeCompare(): void {
+  $('#cmpView').hidden = true;
+  cmp.round++;
+  cmp.drawn = [];
+}
+
+function drawCompare(): void {
+  const ms = moments(cmpHistory());
+  for (const [sel, at] of [['#cmpFrom', cmp.from], ['#cmpTo', cmp.to]] as const) {
+    const s = $(sel) as HTMLSelectElement;
+    s.replaceChildren(...ms.map((m, i) => {
+      const o = elt('option', '', `v${i + 1} · ${cmpWhen(m.at)}${m.at === historyBaseline?.at ? ' · baseline' : ''}${i === ms.length - 1 ? ' · latest' : ''}`);
+      o.value = m.at;
+      o.selected = m.at === at;
+      return o;
+    }));
+  }
+  $('#cmpWhere').textContent = `project ${state.source}${cmp.mode === 'side' && cmp.diagram ? ` / ${cmp.diagram}` : ' · whole design'}`;
+  $('#cmpTabs').hidden = cmp.mode !== 'side';
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#cmpTabs button')) b.classList.toggle('on', b.dataset['tab'] === cmp.tab);
+  $('#cmpMode').textContent = cmp.mode === 'side' ? '← Report' : 'Side by side';
+  $('#cmpCopy').hidden = cmp.mode !== 'report';
+  cmp.round++;
+  cmp.drawn = [];
+  if (cmp.mode === 'report') drawCompareReport(ms);
+  else drawCompareSide(ms);
+}
+
+/** A statement with the words that changed marked: struck out (`del`), put in (`ins`), or both. */
+function wording(was: string | undefined, now: string | undefined, show: 'del' | 'ins' | 'both'): HTMLElement {
+  const out = elt('span', 'cmpText');
+  if (was === undefined || now === undefined) { out.textContent = now ?? was ?? ''; return out; }
+  for (const p of wordDiff(was, now)) {
+    if (p.kind === 'same') out.append(p.text);
+    else if (p.kind === 'del' && show !== 'ins') out.append(elt('del', '', p.text));
+    else if (p.kind === 'ins' && show !== 'del') out.append(elt('ins', '', p.text));
+  }
+  return out;
+}
+
+const cmpReqChip = (id: string) => elt('span', 'cmpReq', id);
+const cmpKindTag: Record<RequirementRow['kind'], [string, string]> = { reworded: ['changed', 'Reworded'], new: ['new', 'New'], dropped: ['gone', 'Dropped'], same: ['same', 'Same'] };
+
+/** Why the design moved between the two moments: what was asked and Kiro's reasons, from the versions in between. */
+function cmpReasons(): Array<{ who: string; text: string }> {
+  const out: Array<{ who: string; text: string }> = [];
+  const seen = new Set<string>();
+  for (const vs of Object.values(cmpHistory())) for (const v of vs) {
+    if (v.at <= cmp.from || v.at > cmp.to) continue;
+    for (const [who, text] of [['Asked', v.request], ['Kiro', v.why]] as const) {
+      if (text && !seen.has(text)) { seen.add(text); out.push({ who, text }); }
+    }
+  }
+  return out.slice(0, 4);
+}
+
+function drawCompareReport(ms: Moment[]): void {
+  const body = $('#cmpBody');
+  body.replaceChildren();
+  const from = cmpModels(cmp.from), to = cmpModels(cmp.to);
+  const c = compareDesign(from, to, codeOfBlock);
+  const name = (id: string) => c.names.get(id) ?? id;
+
+  // The versions, oldest first: click one to compare to it, or, before the one compared, from it.
+  const rail = elt('div', 'cmpRail');
+  rail.append(elt('div', 'cmpLabel', 'Versions'));
+  const list = elt('div', 'cmpCard cmpVersions');
+  ms.forEach((m, i) => {
+    const b = elt('button', `cmpVersion${m.at === cmp.from ? ' from' : ''}${m.at === cmp.to ? ' to' : ''}`);
+    b.type = 'button';
+    const vs = cmpHistory();
+    // Its own reason: the version each of its diagrams got at that moment, not an older one.
+    const why = m.titles.map((t) => [...(vs[t] ?? [])].reverse().find((v) => v.at <= m.at)?.why).find(Boolean);
+    b.append(elt('b', '', `v${i + 1}${m.at === historyBaseline?.at ? ' · baseline' : ''}`), elt('span', 'cmpMuted', `${cmpWhen(m.at)} · ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'}`));
+    if (why) b.append(elt('span', 'cmpWhy', why.length > 90 ? `${why.slice(0, 88)}…` : why));
+    if (m.at === cmp.from) b.append(elt('span', 'cmpMark from', 'FROM'));
+    if (m.at === cmp.to) b.append(elt('span', 'cmpMark to', 'TO'));
+    b.title = 'Compare to this version, or from it when it is earlier than the one compared';
+    b.addEventListener('click', () => {
+      if (m.at > cmp.from) cmp.to = m.at; else cmp.from = m.at;
+      drawCompare();
+    });
+    list.append(b);
+  });
+  rail.append(list);
+  const baseCard = elt('div', 'cmpCard cmpBaseline');
+  baseCard.append(elt('b', '', 'Baseline'), elt('span', 'cmpMuted',
+    historyBaseline ? `${cmpLabel(ms, historyBaseline.at)}, ${cmpWhen(historyBaseline.at)}: every comparison starts from it.` : 'None yet. Mark the version you released or signed off: every comparison then starts from it.'));
+  const setBase = elt('button', 'small', `Set ${cmpLabel(ms, cmp.to)} as baseline`);
+  setBase.type = 'button';
+  setBase.disabled = historyBaseline?.at === cmp.to;
+  setBase.addEventListener('click', async () => {
+    try {
+      const r = await (await fetch('/api/history/baseline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at: cmp.to }) })).json() as { ok: boolean };
+      if (!r.ok) { toast('could not set the baseline'); return; }
+      historyBaseline = { at: cmp.to };
+      toast(`${cmpLabel(ms, cmp.to)} is the baseline`);
+      drawCompare();
+    } catch { toast('no project server: the baseline cannot be kept here'); }
+  });
+  baseCard.append(setBase);
+  rail.append(baseCard);
+
+  const main = elt('div', 'cmpMain');
+  // What changed, in one line each.
+  const head = elt('div', 'cmpCard cmpHeader');
+  head.append(elt('h2', '', `From ${cmpLabel(ms, cmp.from)} to ${cmpLabel(ms, cmp.to)}`), elt('span', 'cmpMuted', `${cmpWhen(cmp.from)} → ${cmpWhen(cmp.to)}`));
+  for (const r of cmpReasons()) {
+    const p = elt('div', `cmpReason ${r.who === 'Kiro' ? 'kiro' : 'asked'}`);
+    p.append(elt('span', 'cmpWho', r.who), r.text);
+    head.append(p);
+  }
+  const count = (k: RequirementRow['kind']) => c.requirements.filter((r) => r.kind === k).length;
+  const blocks = c.diagrams.reduce((s, d) => ({ changed: s.changed + (d.change?.changed.length ?? 0), added: s.added + (d.change?.added.length ?? 0),
+    removed: s.removed + (d.change?.removed.length ?? 0), links: s.links + (d.change?.linksAdded.length ?? 0) }), { changed: 0, added: 0, removed: 0, links: 0 });
+  const chips = elt('div', 'cmpChips');
+  const chip = (n: number, text: string, kind: string) => { if (n) chips.append(elt('span', `cmpChip ${kind}`, `${n} ${text}`)); };
+  chip(count('reworded'), `requirement${count('reworded') === 1 ? '' : 's'} reworded`, 'changed');
+  chip(count('new'), `requirement${count('new') === 1 ? '' : 's'} new`, 'new');
+  chip(count('dropped'), `requirement${count('dropped') === 1 ? '' : 's'} dropped`, 'gone');
+  chip(blocks.changed, `block${blocks.changed === 1 ? '' : 's'} changed`, 'changed');
+  chip(blocks.added, `block${blocks.added === 1 ? '' : 's'} new`, 'new');
+  chip(blocks.removed, `block${blocks.removed === 1 ? '' : 's'} gone`, 'gone');
+  chip(blocks.links, `link${blocks.links === 1 ? '' : 's'} new`, 'new');
+  chip(c.diagrams.filter((d) => d.kind === 'new').length, 'diagram(s) new', 'new');
+  if (!chips.childElementCount) chips.append(elt('span', 'cmpChip same', cmp.from === cmp.to ? 'the same version on both sides' : 'nothing changed between these two'));
+  head.append(chips);
+  main.append(head);
+
+  // The requirements: one text, the changes marked in it.
+  const changed = c.requirements.filter((r) => r.kind !== 'same');
+  const same = c.requirements.filter((r) => r.kind === 'same');
+  const reqs = elt('div', 'cmpCard cmpReqCard');
+  const rh = elt('div', 'cmpCardHead');
+  rh.append(elt('b', '', 'Requirements'), elt('span', 'cmpMuted', 'one text, the words that changed marked in it'));
+  reqs.append(rh);
+  for (const r of cmp.showSame ? c.requirements : changed) {
+    const row = elt('div', 'cmpReqRow');
+    const [cls, word] = cmpKindTag[r.kind];
+    row.append(cmpReqChip(r.id), wording(r.was, r.now, 'both'), elt('span', `cmpTag ${cls}`, word));
+    reqs.append(row);
+  }
+  if (same.length) {
+    const more = elt('button', 'cmpMore', cmp.showSame ? '▾ Hide the unchanged' : `▸ ${same.length} unchanged: ${same.map((r) => r.id).join(', ')}`);
+    more.type = 'button';
+    more.addEventListener('click', () => { cmp.showSame = !cmp.showSame; drawCompare(); });
+    reqs.append(more);
+  }
+  if (!c.requirements.length) reqs.append(elt('div', 'cmpRow cmpMuted', 'These diagrams state no requirements.'));
+  main.append(reqs);
+
+  // Who serves each changed requirement, before and after.
+  if (changed.length) {
+    const cols = [...new Set(changed.flatMap((r) => [...r.servedWas, ...r.servedNow]))];
+    const grid = elt('div', 'cmpCard');
+    const gh = elt('div', 'cmpCardHead');
+    gh.append(elt('b', '', 'Who serves what'), elt('span', 'cmpMuted', '● in both · + serves it now · − no longer · ~ the block changed'));
+    grid.append(gh);
+    if (cols.length) {
+      const wrap = elt('div', 'cmpScroll');
+      const table = elt('table', 'cmpMatrix');
+      const tr = elt('tr');
+      tr.append(elt('th', '', ''), ...cols.map((id) => elt('th', '', name(id))));
+      table.append(tr);
+      for (const r of changed) {
+        const row = elt('tr');
+        const idCell = elt('th');
+        idCell.append(cmpReqChip(r.id));
+        row.append(idCell);
+        for (const id of cols) {
+          const was = r.servedWas.includes(id), now = r.servedNow.includes(id);
+          const mark = was && now ? `●${c.changedBlocks.has(id) ? ' ~' : ''}` : now ? '+' : was ? '−' : '·';
+          row.append(elt('td', was && now ? (c.changedBlocks.has(id) ? 'changed' : 'both') : now ? 'new' : was ? 'gone' : 'none', mark));
+        }
+        table.append(row);
+      }
+      wrap.append(table);
+      grid.append(wrap);
+    } else {
+      grid.append(elt('div', 'cmpRow cmpMuted', 'No block serves these requirements in either version.'));
+    }
+    main.append(grid);
+  }
+
+  // What each diagram changed; each opens side by side.
+  const dia = elt('div', 'cmpCard');
+  const dh = elt('div', 'cmpCardHead');
+  dh.append(elt('b', '', 'Diagrams'), elt('span', 'cmpMuted', 'open one to see it at both versions, side by side'));
+  dia.append(dh);
+  for (const d of c.diagrams.filter((x) => x.kind !== 'same')) {
+    const row = elt('div', 'cmpDiaRow');
+    const left = elt('div', 'cmpDiaWhat');
+    left.append(elt('b', '', d.title), elt('span', `cmpTag ${d.kind === 'changed' ? 'changed' : d.kind === 'new' ? 'new' : 'gone'}`, d.kind === 'changed' ? 'Changed' : d.kind === 'new' ? 'New' : 'Removed'));
+    const ch = d.change;
+    if (ch) {
+      const lines: string[] = [
+        ...ch.changed.map((x) => `${name(x.id)}: ${x.what.join(', ')}`),
+        ...(ch.added.length ? [`new: ${ch.added.map(name).join(', ')}`] : []),
+        ...(ch.removed.length ? [`gone: ${ch.removed.map((e) => e.name).join(', ')}`] : []),
+        ...ch.linksAdded.map((l) => `new link: ${name(l.from)} → ${name(l.to)}${l.label ? ` (${l.label})` : ''}`),
+        ...(ch.linksRemoved.length ? [`${ch.linksRemoved.length} link(s) gone`] : []),
+      ];
+      const ul = elt('ul', 'cmpList');
+      for (const t of lines.slice(0, 8)) ul.append(elt('li', '', t));
+      if (lines.length > 8) ul.append(elt('li', 'cmpMuted', `and ${lines.length - 8} more`));
+      left.append(ul);
+    }
+    const open = elt('button', 'small', 'Side by side');
+    open.type = 'button';
+    open.disabled = d.kind !== 'changed';
+    open.addEventListener('click', () => { cmp.mode = 'side'; cmp.diagram = d.title; cmp.lit = null; drawCompare(); });
+    row.append(left, open);
+    dia.append(row);
+  }
+  if (!c.diagrams.some((x) => x.kind !== 'same')) dia.append(elt('div', 'cmpRow cmpMuted', 'No diagram changed.'));
+  main.append(dia);
+
+  body.append(rail, main);
+}
+
+function drawCompareSide(ms: Moment[]): void {
+  const body = $('#cmpBody');
+  body.replaceChildren();
+  const fromAll = cmpModels(cmp.from), toAll = cmpModels(cmp.to);
+  const titles = [...new Set([...fromAll.keys(), ...toAll.keys()])].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+  if (!titles.includes(cmp.diagram)) cmp.diagram = titles[0] ?? '';
+  // Each version as it reads, not as it was then being reviewed: a version recorded while proposed
+  // drew dashed and purple, which looked like a difference and was none.
+  const a = acceptAll(fromAll.get(cmp.diagram) ?? emptyModel()), b = acceptAll(toAll.get(cmp.diagram) ?? emptyModel());
+  const c = compareDesign(new Map([[cmp.diagram, a]]), new Map([[cmp.diagram, b]]), codeOfBlock);
+  const ch = c.diagrams[0]?.change ?? null;
+  const name = (id: string) => c.names.get(id) ?? id;
+
+  // The requirements this diagram serves (its blocks' ids, or its own table), worded as the design
+  // states them: a subsystem's diagram usually has no requirements table of its own. Or all of them.
+  const whole = compareDesign(fromAll, toAll, codeOfBlock);
+  const here = new Set([...a.elements, ...b.elements].map((e) => e.id));
+  const mine = new Set([...a.elements, ...b.elements].flatMap((e) => e.req).concat([...a.requirements, ...b.requirements].map((r) => r.id)));
+  const scoped = cmp.reqScope === 'all' ? whole.requirements
+    : whole.requirements.filter((r) => mine.has(r.id)).map((r) => ({ ...r, servedWas: r.servedWas.filter((id) => here.has(id)), servedNow: r.servedNow.filter((id) => here.has(id)) }));
+  const reqName = (id: string) => whole.names.get(id) ?? id;
+
+  // Which diagram, and what changed in it.
+  const strip = elt('div', 'cmpStrip');
+  const pick = elt('select', 'cmpDiagram') as HTMLSelectElement;
+  pick.id = 'cmpDiagram';
+  pick.setAttribute('aria-label', 'Diagram');
+  for (const t of titles) { const o = elt('option', '', t); o.value = t; o.selected = t === cmp.diagram; pick.append(o); }
+  pick.addEventListener('change', () => { cmp.diagram = pick.value; cmp.lit = null; drawCompare(); });
+  strip.append(pick);
+  const chip = (n: number, text: string, kind: string) => { if (n) strip.append(elt('span', `cmpChip ${kind}`, `${n} ${text}`)); };
+  const count = (k: RequirementRow['kind']) => scoped.filter((r) => r.kind === k).length;
+  chip(count('reworded'), 'requirement(s) reworded', 'changed');
+  chip(count('new'), 'requirement(s) new', 'new');
+  chip(count('dropped'), 'requirement(s) dropped', 'gone');
+  chip(ch?.changed.length ?? 0, 'block(s) changed', 'changed');
+  chip(ch?.added.length ?? 0, 'block(s) new', 'new');
+  chip(ch?.removed.length ?? 0, 'block(s) gone', 'gone');
+  chip(ch?.linksAdded.length ?? 0, 'link(s) new', 'new');
+  chip(ch?.linksRemoved.length ?? 0, 'link(s) gone', 'gone');
+  const why = cmpHistory()[cmp.diagram]?.filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop()?.why;
+  if (why) { const k = elt('span', 'cmpStripWhy'); k.append(elt('span', 'cmpWho', 'Kiro'), why); strip.append(k); }
+  body.append(strip);
+
+  // The diagram at both moments, the blocks where they are in the newer one on both sides.
+  const panes = elt('div', `cmpPanes${cmp.tab === 'req' ? ' hidden' : ''}${cmp.tab === 'arch' ? ' tall' : ''}`);
+  const pane = (label: string, cls: string, legend: string) => {
+    const p = elt('div', `cmpPane ${cls}`);
+    const h = elt('div', 'cmpPaneHead');
+    h.append(elt('b', '', label), elt('span', 'cmpMuted', legend));
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'cmpSvg');
+    p.append(h, svg);
+    panes.append(p);
+    return svg;
+  };
+  const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, 'from', 'faded: gone in the other');
+  const svgTo = pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', 'halo: amber changed · green new');
+  body.append(panes);
+  if (cmp.tab !== 'req') {
+    const gone = new Set(ch?.removed.map((e) => e.id) ?? []);
+    const added = new Set(ch?.added ?? []), changedIds = new Set(ch?.changed.map((x) => x.id) ?? []);
+    const newLinks = new Set(ch?.linksAdded.map((l) => `${l.from}>${l.to}`) ?? []);
+    void drawCmpPair(svgFrom, a, () => {
+      for (const g of svgFrom.querySelectorAll<SVGGElement>('.node[data-id]')) {
+        const id = g.getAttribute('data-id')!;
+        g.classList.toggle('isGone', gone.has(id));
+        g.classList.toggle('isChanged', changedIds.has(id));
+      }
+    }, svgTo, b, () => {
+      for (const g of svgTo.querySelectorAll<SVGGElement>('.node[data-id]')) {
+        const id = g.getAttribute('data-id')!;
+        g.classList.toggle('isNew', added.has(id));
+        g.classList.toggle('isChanged', changedIds.has(id));
+      }
+      for (const p of svgTo.querySelectorAll<SVGPathElement>('path.link[data-ends]')) {
+        p.classList.toggle('isNew', (p.getAttribute('data-ends') ?? '').split(' ').some((k) => newLinks.has(k)));
+      }
+    });
+
+    // What changed, in words: a responsibility rewritten does not show on a drawing that cuts it short.
+    const what = elt('div', 'cmpCard cmpWhat');
+    const wh = elt('div', 'cmpCardHead');
+    wh.append(elt('b', '', 'What changed'), elt('span', 'cmpMuted', 'click one to light the block on both sides'));
+    what.append(wh);
+    const row = (tag: [string, string], label: string, detail: HTMLElement | string | null, lightId?: string) => {
+      const r = elt('div', `cmpWhatRow${lightId && cmp.lit === `block:${lightId}` ? ' lit' : ''}`);
+      r.append(elt('span', `cmpTag ${tag[0]}`, tag[1]), elt('b', '', label));
+      if (detail) r.append(typeof detail === 'string' ? elt('span', 'cmpMuted', detail) : detail);
+      if (lightId) {
+        r.title = 'Light it on both sides';
+        r.addEventListener('click', () => {
+          cmp.lit = cmp.lit === `block:${lightId}` ? null : `block:${lightId}`;
+          relightCompare();
+          for (const x of what.querySelectorAll('.cmpWhatRow')) x.classList.remove('lit');
+          if (cmp.lit) r.classList.add('lit');
+        });
+      }
+      what.append(r);
+    };
+    for (const x of ch?.changed ?? []) {
+      const was = a.elements.find((e) => e.id === x.id), now = b.elements.find((e) => e.id === x.id);
+      const said = was && now && was.desc !== now.desc ? wording(was.desc, now.desc, 'both') : null;
+      const rest = x.what.filter((w) => w !== 'responsibility').join(', ');
+      const detail = elt('span', 'cmpWhatDetail');
+      if (said) detail.append(said);
+      if (rest) detail.append(elt('span', 'cmpMuted', `${said ? ' · ' : ''}${rest}`));
+      row(['changed', 'Changed'], name(x.id), detail, x.id);
+    }
+    for (const id of ch?.added ?? []) row(['new', 'New'], name(id), b.elements.find((e) => e.id === id)?.desc ?? null, id);
+    for (const e of ch?.removed ?? []) row(['gone', 'Gone'], e.name, e.desc || null, e.id);
+    for (const l of ch?.linksAdded ?? []) row(['new', 'New link'], `${name(l.from)} → ${name(l.to)}`, l.label || null);
+    for (const l of ch?.linksRemoved ?? []) row(['gone', 'Link gone'], `${name(l.from)} → ${name(l.to)}`, l.label || null);
+    if (!what.querySelector('.cmpWhatRow')) what.append(elt('div', 'cmpRow cmpMuted', 'Nothing changed in this diagram between these two versions.'));
+    body.append(what);
+  }
+
+  // The requirements, row by row: the same requirement on the same row.
+  const reqs = elt('div', `cmpCard cmpSideReqs${cmp.tab === 'arch' ? ' hidden' : ''}`);
+  const rh = elt('div', 'cmpCardHead');
+  const scope = elt('span', 'seg cmpScope');
+  for (const [key, text] of [['diagram', 'This diagram'], ['all', 'All']] as const) {
+    const s = elt('button', cmp.reqScope === key ? 'on' : '', text);
+    s.type = 'button';
+    s.title = key === 'diagram' ? 'The requirements this diagram\'s blocks serve' : 'Every requirement of the design';
+    s.addEventListener('click', () => { cmp.reqScope = key; drawCompare(); });
+    scope.append(s);
+  }
+  const only = elt('input') as HTMLInputElement;
+  only.type = 'checkbox';
+  only.id = 'cmpOnlyChanged';
+  only.checked = cmp.onlyChanged;
+  only.addEventListener('change', () => { cmp.onlyChanged = only.checked; drawCompare(); });
+  const lab = elt('label', 'cmpOnly');
+  lab.htmlFor = 'cmpOnlyChanged';
+  lab.append(only, ' Only what changed');
+  rh.append(elt('b', '', 'Requirements'), scope, elt('span', 'cmpMuted', 'click one to light the blocks that serve it'), lab);
+  reqs.append(rh);
+  const rows = scoped.filter((r) => !cmp.onlyChanged || r.kind !== 'same' || r.servedWas.join() !== r.servedNow.join());
+  const wrap = elt('div', 'cmpScroll');
+  const table = elt('table', 'cmpSideTable');
+  const th = elt('tr');
+  th.append(elt('th', '', 'ID'), elt('th', 'from', `${cmpLabel(ms, cmp.from)}`), elt('th', 'to', `${cmpLabel(ms, cmp.to)}`), elt('th', '', cmp.reqScope === 'all' ? 'Served by' : 'Served here by'));
+  table.append(th);
+  for (const r of rows) {
+    const tr = elt('tr', `${r.kind !== 'same' ? 'diff' : ''}${cmp.lit === r.id ? ' lit' : ''}`);
+    const idc = elt('td');
+    idc.append(cmpReqChip(r.id));
+    const was = elt('td'), now = elt('td', 'now');
+    was.append(r.was === undefined ? elt('span', 'cmpMuted', '—') : wording(r.was, r.now, 'del'));
+    now.append(r.now === undefined ? elt('span', 'cmpMuted', '—') : wording(r.was, r.now, 'ins'));
+    const by = elt('td', 'cmpBy');
+    const ids = [...new Set([...r.servedWas, ...r.servedNow])];
+    ids.forEach((id, i) => {
+      if (i) by.append(', ');
+      const inWas = r.servedWas.includes(id), inNow = r.servedNow.includes(id);
+      by.append(elt('span', inWas && inNow ? '' : inNow ? 'plus' : 'minus', `${inWas && inNow ? '' : inNow ? '+ ' : '− '}${reqName(id)}`));
+    });
+    tr.append(idc, was, now, by);
+    tr.title = 'Light the blocks that serve it in both diagrams';
+    tr.addEventListener('click', () => { cmp.lit = cmp.lit === r.id ? null : r.id; relightCompare(); for (const x of table.querySelectorAll('tr')) x.classList.remove('lit'); if (cmp.lit) tr.classList.add('lit'); });
+    table.append(tr);
+  }
+  wrap.append(table);
+  if (rows.length) reqs.append(wrap);
+  const hidden = scoped.length - rows.length;
+  if (hidden) reqs.append(elt('div', 'cmpRow cmpMuted', `${hidden} unchanged requirement${hidden === 1 ? '' : 's'} hidden (${scoped.filter((r) => !rows.includes(r)).map((r) => r.id).join(', ')}).`));
+  if (!scoped.length) reqs.append(elt('div', 'cmpRow cmpMuted', cmp.reqScope === 'all' ? 'The design states no requirements.' : 'No block of this diagram serves a requirement.'));
+  body.append(reqs);
+}
+
+/**
+ * The diagram at both moments, the blocks in the same places on both sides: laid out once, for
+ * the newer version, the older one placed on those positions (its blocks that are gone where its
+ * neighbours leave room). Two separate layouts put every block somewhere else, and nothing
+ * could be compared by eye.
+ */
+async function drawCmpPair(svgFrom: SVGSVGElement, from: Model, marksFrom: () => void, svgTo: SVGSVGElement, to: Model, marksTo: () => void): Promise<void> {
+  const round = cmp.round;
+  const f = state.files.find((x) => isDiagram(x) && historyKey(x) === cmp.diagram);
+  const ports = f?.ports ?? new Set<string>();
+  const ctx = f ? contextOf(f) : null;
+  const r = svgTo.getBoundingClientRect();
+  let layout = arrangeAll(to);
+  try {
+    const [best] = await candidates(to, { ports, title: ctx?.title, style: state.routeStyle, merge: state.showBuses },
+      { w: r.width > 200 ? r.width : 700, h: r.height > 200 ? r.height : 420 }, state.engine, state.direction);
+    if (best) layout = best.layout;
+  } catch { /* Doppel's own arrangement */ }
+  if (round !== cmp.round) return;
+  for (const d of [
+    { model: from, layout: mergeLayout(from, layout), ctx, svg: svgFrom, marks: marksFrom },
+    { model: to, layout, ctx, svg: svgTo, marks: marksTo },
+  ]) {
+    cmp.drawn.push(d);
+    paintCmp(d);
+  }
+}
+
+function paintCmp(d: CmpDrawn): void {
+  const block = cmp.lit?.startsWith('block:') ? cmp.lit.slice(6) : null;
+  const lit = block ? new Set([block]) : cmp.lit ? new Set(d.model.elements.filter((e) => e.req.includes(cmp.lit!)).map((e) => e.id)) : null;
+  render(d.svg, d.model, d.layout, null, inertHandlers, state.routeStyle, state.showBuses, undefined, lit, d.ctx, d.geometry);
+  d.marks();
+}
+const relightCompare = () => { for (const d of cmp.drawn) paintCmp(d); };
+
+/** The report as Markdown, for a review record or a pull request. */
+function compareMarkdown(): string {
+  const ms = moments(cmpHistory());
+  const c = compareDesign(cmpModels(cmp.from), cmpModels(cmp.to), codeOfBlock);
+  const name = (id: string) => c.names.get(id) ?? id;
+  const md = (was?: string, now?: string) => (was === undefined || now === undefined ? (now ?? was ?? '')
+    : wordDiff(was, now).map((p) => (p.kind === 'same' ? p.text : p.kind === 'del' ? `~~${p.text.trim()}~~ ` : `**${p.text.trim()}** `)).join(''));
+  const out = [`# ${state.source}: ${cmpLabel(ms, cmp.from)} → ${cmpLabel(ms, cmp.to)}`, '', `${cmpWhen(cmp.from)} → ${cmpWhen(cmp.to)}`, ''];
+  for (const r of cmpReasons()) out.push(`> **${r.who}:** ${r.text}`, '');
+  out.push('## Requirements', '');
+  const changed = c.requirements.filter((r) => r.kind !== 'same');
+  for (const r of changed) out.push(`- **${r.id}** (${cmpKindTag[r.kind][1].toLowerCase()}): ${md(r.was, r.now)}${r.servedNow.length ? ` *Served by ${r.servedNow.map(name).join(', ')}.*` : ''}`);
+  if (!changed.length) out.push('No requirement changed.');
+  out.push('', '## Diagrams', '');
+  for (const d of c.diagrams.filter((x) => x.kind !== 'same')) {
+    out.push(`- **${d.title}** (${d.kind})`);
+    for (const x of d.change?.changed ?? []) out.push(`  - ${name(x.id)}: ${x.what.join(', ')}`);
+    if (d.change?.added.length) out.push(`  - new: ${d.change.added.map(name).join(', ')}`);
+    if (d.change?.removed.length) out.push(`  - gone: ${d.change.removed.map((e) => e.name).join(', ')}`);
+    for (const l of d.change?.linksAdded ?? []) out.push(`  - new link: ${name(l.from)} → ${name(l.to)}${l.label ? ` (${l.label})` : ''}`);
+  }
+  return `${out.join('\n')}\n`;
+}
+
+$('#btnCompare').addEventListener('click', openCompare);
+$('#cmpClose').addEventListener('click', closeCompare);
+$('#cmpMode').addEventListener('click', () => { cmp.mode = cmp.mode === 'side' ? 'report' : 'side'; cmp.lit = null; drawCompare(); });
+$('#cmpSwap').addEventListener('click', () => { [cmp.from, cmp.to] = [cmp.to, cmp.from]; drawCompare(); });
+$('#cmpFrom').addEventListener('change', () => { cmp.from = ($('#cmpFrom') as HTMLSelectElement).value; drawCompare(); });
+$('#cmpTo').addEventListener('change', () => { cmp.to = ($('#cmpTo') as HTMLSelectElement).value; drawCompare(); });
+for (const b of document.querySelectorAll<HTMLButtonElement>('#cmpTabs button')) {
+  b.addEventListener('click', () => { cmp.tab = (b.dataset['tab'] as typeof cmp.tab) ?? 'both'; drawCompare(); });
+}
+$('#cmpCopy').addEventListener('click', async () => {
+  const text = compareMarkdown();
+  try { await navigator.clipboard.writeText(text); toast('copied as Markdown'); } catch { toast('the browser refused the clipboard'); }
+});
+window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('#cmpView').hidden) closeCompare(); });
 
 // ---------------------------------------------------------------- what is left to do
 
