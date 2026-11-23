@@ -17,7 +17,7 @@
  *                            content comparison replaced it).
  */
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
@@ -28,6 +28,7 @@ import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBase
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
 import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
+import { KINDS, PACKS, detectPack, isPackId } from '../dist-node/core/packs.js';
 import { archPath, defaultTarget, layoutPathFor, normaliseTarget } from '../dist-node/core/paths.js';
 import { parse as parseSequence } from '../dist-node/core/sequence.js';
 import { parse as parseState } from '../dist-node/core/state.js';
@@ -58,6 +59,13 @@ const PROPOSALS_CANDIDATES = [
   'samples/plant-watering/proposals.md',
 ];
 
+/**
+ * The review page's address. The extension's server listens on 127.0.0.1 and says so; `localhost`
+ * could resolve to another server on the same port's IPv6 address and show a different project.
+ * Vite (npm run dev, the CLI) listens on localhost itself, and keeps it.
+ */
+const reviewUrl = (server) => `http://${server.config.server.host === '127.0.0.1' ? '127.0.0.1' : 'localhost'}:${server.config.server.port ?? 5173}/`;
+
 /** Never counted as approved architecture, wherever someone puts it. */
 const PROPOSALS_BASENAME = 'proposals.md';
 
@@ -81,6 +89,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     if (Date.now() - clisSeen.at > 5000) clisSeen = { at: Date.now(), list: Promise.resolve(clis ? clis.find(root) : []) };
     return clisSeen.list;
   };
+  /** The command that starts a Kiro CLI for this project: with Doppel's agent when it is set up. */
+  const startCommand = () => `kiro-cli chat${existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : ''}`;
   /**
    * Hands a request to Kiro: through the IDE when there is one (it knows the terminals and the
    * chat), else straight into the Kiro CLI running in this project, in whatever window that is.
@@ -90,12 +100,42 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     // one to generate code (it names blocks) leads to none.
     if (!plan.ids?.length) noteRequest(root, plan.request);
     if (onGenerate) return { where: (await onGenerate({ ...plan, root })) ?? 'Kiro' };
-    const cli = toRunningCli ? toRunningCli(root, plan.request, plan.cliPid) : null;
+    // A quiet request (Ghost mode's) is typed in without bringing the CLI's window to the front.
+    const cli = toRunningCli ? toRunningCli(root, plan.request, plan.cliPid, !plan.quiet) : null;
     if (cli) return { where: cli.label ?? 'your Kiro CLI for this project', cli: cli.pid };
     return { hint: 'No Kiro CLI is running in this project. Start one here with kiro-cli chat --agent doppel, or copy the command and run it.' };
   }
 
   const archDir = join(root, 'architecture');
+  // Ghost mode's new diagrams, one Mermaid file each, saved as they are drawn (src/ui/ghost.ts).
+  // Outside architecture/, which means approved: Approve writes architecture/<name>.md from one.
+  const draftsDir = join(root, 'drafts');
+  // At the path the diagram has under architecture/, so a subsystem's draft is drafts/<feature>/<name>.md.
+  const DRAFT_FILE = /^drafts\/(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_-]*\.md$/;
+  // What the page itself last wrote to each draft, so its own saves do not come back as news.
+  const draftWrites = new Map();
+  function loadDrafts() {
+    const out = [];
+    const walk = (dir, rel) => {
+      let names = [];
+      try { names = readdirSync(dir).sort(); } catch { return; }
+      for (const name of names) {
+        const path = `${rel}/${name}`;
+        const abs = join(dir, name);
+        let st;
+        try { st = statSync(abs); } catch { continue; }
+        if (st.isDirectory()) walk(abs, path);
+        else if (DRAFT_FILE.test(path)) out.push({ name: path, text: readFileSync(abs, 'utf8'), mtime: Math.round(st.mtimeMs) });
+      }
+    };
+    walk(draftsDir, 'drafts');
+    return out;
+  }
+  function writeDraft(rel, text) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    draftWrites.set(rel, text);
+    writeFileSync(join(root, rel), text, 'utf8');
+  }
   const tracePath = join(root, 'trace.json');
   // Hand-placed positions live here, committed with the repo so the whole team opens a
   // diagram arranged the same way. Never under architecture/, which steering feeds to Kiro.
@@ -169,7 +209,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     // The project's own folder name. The page shows it to say WHOSE architecture this is,
     // which is the one thing a reviewer must never be wrong about.
     const project = basename(root);
-    return { project, draft: draftStatus(), history: readHistory(root), historyCurrent: readCurrent(root), historyBaseline: readBaselineMark(root), architectureFiles: files, proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
+    return { project, draft: draftStatus(), history: readHistory(root), historyCurrent: readCurrent(root), historyBaseline: readBaselineMark(root), architectureFiles: files, drafts: loadDrafts(), proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
   }
 
   function codeFileContents(elements) {
@@ -368,7 +408,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           console.log(`  Doppel: Kiro proposed a change in ${current.name} (no page open; not opening one)`);
         } else if (clients.size === 0) {
           // Nobody is watching: open the review page so the proposal is seen at all.
-          const url = `http://localhost:${server.config.server.port ?? 5173}/`;
+          const url = reviewUrl(server);
           if (onNeedsPage) {
             try { onNeedsPage(url, current.name); } catch { /* a host that cannot open one is not our failure */ }
             return;
@@ -379,7 +419,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           console.log(`\n  Doppel: Kiro proposed a change in ${current.name} — opening ${url}\n`);
         } else {
           console.log(`  Doppel: Kiro proposed a change in ${current.name} — pushed to ${clients.size} open page(s)`);
-          const url = `http://localhost:${server.config.server.port ?? 5173}/`;
+          const url = reviewUrl(server);
           if (onProposal) {
             try { onProposal(url, current.name, clients.size); } catch { /* the page still has its banner */ }
           }
@@ -443,12 +483,40 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         draftWatcher.on('error', () => { try { draftWatcher.close(); } catch { /* gone */ } draftWatcher = null; });
       } catch { /* no live drafting note; publishing still shows the proposal */ }
 
+      // Ghost mode's drafts: the page saves one as it is drawn, and Kiro edits it when asked. Only a
+      // change the page did not make itself is news, and that is Kiro's answer: the page reloads it.
+      let draftsWatcher = null;
+      let draftsSettle = null;
+      const watchDrafts = () => {
+        if (draftsWatcher || !existsSync(draftsDir)) return;
+        try {
+          draftsWatcher = watch(draftsDir, { recursive: true }, (_event, filename) => {
+            if (!filename || !String(filename).endsWith('.md')) return;
+            clearTimeout(draftsSettle);
+            draftsSettle = setTimeout(() => {
+              const rel = `drafts/${String(filename).replace(/\\/g, '/')}`;
+              let text = null;
+              try { text = readFileSync(join(root, rel), 'utf8'); } catch { return; }
+              if (draftWrites.get(rel) === text) return;
+              draftWrites.set(rel, text);
+              const payload = `data: ${JSON.stringify({ type: 'proposals-changed', file: rel })}\n\n`;
+              for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+            }, 300);
+          });
+          draftsWatcher.unref?.();
+          draftsWatcher.on('error', () => { try { draftsWatcher.close(); } catch { /* gone */ } draftsWatcher = null; });
+        } catch { /* without it, Kiro's answer shows on the next reload */ }
+      };
+      watchDrafts();
+
       // Release the watcher, the debounce timer and any held-open SSE responses when the
       // server stops. Without this the handles keep the process alive -- which showed up as
       // vitest reporting "something prevents 2 Vite servers from exiting".
       const cleanup = () => {
         clearTimeout(settle);
         clearTimeout(draftSettle);
+        clearTimeout(draftsSettle);
+        try { draftsWatcher?.close(); } catch { /* already closed */ }
         try { watcher?.close(); } catch { /* already closed */ }
         try { draftWatcher?.close(); } catch { /* already closed */ }
         for (const res of clients) { try { res.end(); } catch { /* already gone */ } }
@@ -625,9 +693,127 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
             }
           }
+          // A Ghost mode draft, saved as it is drawn.
+          if (req.url === '/api/draft/save' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const path = String(body.path ?? '');
+            const text = String(body.text ?? '');
+            if (!DRAFT_FILE.test(path)) return sendJson(res, 400, { ok: false, error: 'a draft is drafts/<name>.md' });
+            if (!/```mermaid/.test(text)) return sendJson(res, 400, { ok: false, error: 'nothing to save' });
+            writeDraft(path, text);
+            watchDrafts();
+            return sendJson(res, 200, { ok: true, path });
+          }
+          // Renaming a draft renames its file. Refused when the name is taken, by another draft or by
+          // an approved diagram, since approving would then overwrite that one.
+          if (req.url === '/api/draft/rename' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const from = String(body.from ?? ''), to = String(body.to ?? ''), text = String(body.text ?? '');
+            if (!DRAFT_FILE.test(from) || !DRAFT_FILE.test(to)) return sendJson(res, 400, { ok: false, error: 'a draft is drafts/<name>.md' });
+            if (!/```mermaid/.test(text)) return sendJson(res, 400, { ok: false, error: 'nothing to save' });
+            if (from !== to && existsSync(join(root, to))) return sendJson(res, 200, { ok: false, error: `${to} already exists` });
+            const target = to.replace(/^drafts\//, '');
+            if (existsSync(join(archDir, target))) return sendJson(res, 200, { ok: false, error: `architecture/${target} already exists` });
+            writeDraft(to, text);
+            if (from !== to) { try { unlinkSync(join(root, from)); } catch { /* already gone */ } draftWrites.delete(from); }
+            watchDrafts();
+            return sendJson(res, 200, { ok: true, path: to });
+          }
+          // Approved: the diagram now lives in architecture/, and the draft would only be a stale copy.
+          if (req.url === '/api/draft/delete' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const path = String(body.path ?? '');
+            if (!DRAFT_FILE.test(path)) return sendJson(res, 400, { ok: false, error: 'a draft is drafts/<name>.md' });
+            try { unlinkSync(join(root, path)); } catch { /* already gone */ }
+            draftWrites.delete(path);
+            return sendJson(res, 200, { ok: true });
+          }
+          // The project's pack (core/packs.ts): what the palette and the hints call each kind. Saved
+          // once chosen; until then, guessed from the files in the repository.
+          if (req.url === '/api/pack' && req.method === 'GET') {
+            try {
+              const saved = JSON.parse(readFileSync(join(root, '.doppel', 'pack.json'), 'utf8'));
+              if (isPackId(saved?.pack)) return sendJson(res, 200, { ok: true, pack: saved.pack, saved: true });
+            } catch { /* nothing chosen yet */ }
+            const guess = detectPack(listFiles(root).map((f) => f.path));
+            return sendJson(res, 200, { ok: true, ...guess, saved: false });
+          }
+          if (req.url === '/api/pack' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            if (!isPackId(body.pack)) return sendJson(res, 400, { ok: false, error: 'not a pack' });
+            mkdirSync(join(root, '.doppel'), { recursive: true });
+            writeFileSync(join(root, '.doppel', 'pack.json'), `${JSON.stringify({ pack: body.pack }, null, 2)}\n`, 'utf8');
+            return sendJson(res, 200, { ok: true, path: '.doppel/pack.json' });
+          }
+          // Ghost mode asks Kiro (src/ui/ghost.ts) about a new diagram being drawn. The draft on screen
+          // is saved first and Kiro edits that file itself, so it starts from what is on screen and its
+          // answer comes back through the drafts watcher. The request names only what the ask is about
+          // and caps what Kiro may add: a small answer is a cheap one.
+          if (req.url === '/api/ghost-ask' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const clean = (s, n = 80) => String(s ?? '').replace(/["`$\r\n]+/g, ' ').trim().slice(0, n);
+            const path = String(body.path ?? '');
+            if (!DRAFT_FILE.test(path)) return sendJson(res, 400, { ok: false, hint: 'Ghost mode asks Kiro about a draft in drafts/.' });
+            const draft = String(body.draft ?? '');
+            if (!/```mermaid/.test(draft)) return sendJson(res, 400, { ok: false, hint: 'There is no diagram to send.' });
+            const ask = body.ask ?? {};
+            const block = clean(ask.block);
+            const changed = (Array.isArray(ask.changed) ? ask.changed : []).slice(-12).map((x) => clean(x, 60)).filter(Boolean);
+            const parent = clean(ask.parent, 160);
+            const asks = {
+              sketch: ['They wrote what the diagram is for in its "%% brief:" lines: sketch its top level from that brief, the main blocks and how they connect, each new link with a short label.', 6, 'the brief'],
+              inner: [`This file is the inner diagram of ${block}, a block of ${parent}. The blocks in it so far are ${block}'s neighbours there, as context: keep them exactly as they are. Read ${parent} (its "%% brief:" lines say what the system is for), then add the blocks inside ${block}, linked to one another and to those context blocks, each new link with a short label.`, 6, `inside ${block}`],
+              next: [`They asked what comes next from ${block}: propose the blocks it needs, each linked to ${block} or to another new block, with a short label on each new link.`, 3, `${block} and its neighbours`],
+              check: [`They just changed ${changed.join(', ')}. Look at only those and what they touch, and fix what is wrong or missing; if nothing is, leave the file as it is.`, 2, `only the ${changed.length} changed blocks`],
+              review: ['They asked for a review of the whole diagram: fix real problems only.', 4, 'the whole diagram'],
+            };
+            const chosen = asks[String(ask.kind)];
+            if (!chosen || ((ask.kind === 'next' || ask.kind === 'inner') && !block) || (ask.kind === 'inner' && !parent) || (ask.kind === 'check' && !changed.length)) {
+              return sendJson(res, 400, { ok: false, hint: 'Nothing to ask Kiro.' });
+            }
+            const [what, most, scope] = chosen;
+            const pack = PACKS[isPackId(body.pack) ? body.pack : 'generic'];
+            const types = pack.id === 'generic' ? ''
+              : ` and a "%% type:" line in ${pack.label} terms (${KINDS.flatMap((k) => pack.subtypes[k] ?? []).join(', ')})`;
+
+            writeDraft(path, draft);
+            watchDrafts();
+            const request = `Doppel Ghost mode: the reviewer is drawing a new diagram in ${path}. ${what} `
+              + 'Edit that file directly, in the format .kiro/steering/architecture.md describes: keep every block and link already in it, and its "%% brief:" lines, '
+              + `add or change at most ${most} blocks, each with Status proposed and a one-line responsibility${types}. Save the file; do not publish a proposal.`;
+            const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
+            // Quiet: Kiro's answer comes back as ghosts on the canvas, so its window stays where it is.
+            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined, quiet: true };
+            try {
+              const r = await deliver(plan);
+              return sendJson(res, 200, { ok: !!r.where, saved: true, scope, ...plan, ...r });
+            } catch (err) {
+              return sendJson(res, 200, { ok: false, saved: true, scope, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+            }
+          }
           if (req.url === '/api/kiro-clis' && req.method === 'GET') {
             const found = await projectClis();
-            return sendJson(res, 200, { ok: true, bridge: !!clis, clis: found.map((c) => ({ pid: c.pid, label: c.label, startedBy: c.startedBy })) });
+            return sendJson(res, 200, { ok: true, bridge: !!clis, canStart: !!clis, startCommand: startCommand(),
+              clis: found.map((c) => ({ pid: c.pid, label: c.label, startedBy: c.startedBy })) });
+          }
+          // Starts a Kiro CLI for this project, in a window of its own the person can see and type in:
+          // the same CLI they would start by hand, in the project folder so the bridge finds it. Only
+          // ever this one command, never one from the page. Windows only, like the bridge itself.
+          if (req.url === '/api/kiro-clis/start' && req.method === 'POST') {
+            if (!clis) return sendJson(res, 200, { ok: false, hint: `Start it in a terminal in the project folder: ${startCommand()}` });
+            const status = await kiroStatus();
+            if (!status.installed) return sendJson(res, 200, { ok: false, hint: `The Kiro CLI is not installed (${status.reason}).` });
+            if (!status.loggedIn) return sendJson(res, 200, { ok: false, hint: 'The Kiro CLI is not signed in: run kiro-cli login in a terminal first.' });
+            const args = ['chat', ...(existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ['--agent', 'doppel'] : [])];
+            try {
+              // `start` opens a new console window; its first quoted argument is the window title.
+              spawn('cmd.exe', ['/c', 'start', `Kiro CLI - ${basename(root)}`, '/D', root, KIRO_EXE, ...args],
+                { cwd: root, detached: true, stdio: 'ignore', windowsHide: false }).unref();
+            } catch (err) {
+              return sendJson(res, 200, { ok: false, hint: `Could not start the Kiro CLI: ${String(err?.message ?? err)}` });
+            }
+            clisSeen = { at: 0, list: Promise.resolve([]) }; // look afresh next time: the new one should be there
+            return sendJson(res, 200, { ok: true, command: startCommand() });
           }
           // "Which window is that?": brings that CLI's window to the front, typing nothing.
           if (req.url === '/api/kiro-clis/show' && req.method === 'POST') {

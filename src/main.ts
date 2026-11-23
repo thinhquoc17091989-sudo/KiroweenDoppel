@@ -10,12 +10,15 @@ import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
-import { acceptAll, addElement, approvedOnly, movedOut, overlay, rename, setDescription } from './core/review.ts';
+import { acceptAll, addElement, addLink, approvedOnly, movedOut, overlay, rename, setDescription, setDetail } from './core/review.ts';
+import { innerSkeleton, innerTarget } from './core/inner.ts';
 import { describeChange, type VersionChange } from './core/changes.ts';
 import { compareDesign, designAt, moments, wordDiff, type Moment, type Recorded, type RequirementRow } from './core/compare.ts';
 import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
-import { render, setBlockStyle, type Context, type RenderHandlers } from './ui/render.ts';
+import { drawnOn, render, setBlockStyle, setKindWords, type Context, type RenderHandlers } from './ui/render.ts';
+import { createGhostMode } from './ui/ghost.ts';
+import { endEntry, endKey } from './core/connect-points.ts';
 import { DEFAULT_APPEARANCE, KINDS, KIND_NAMES, KIND_SHAPES, SWATCHES, appearanceVars, mix, normaliseAppearance, type Appearance } from './core/appearance.ts';
 import { renderDynamic } from './ui/render-dynamic.ts';
 import { approvePlatform, changeBox, isPlatformText, parsePlatform, pendingBoxes, placeOf, platformModel, printPlatform, suggestionsFor, type Platform, type PlatformBox } from './core/platform.ts';
@@ -24,6 +27,11 @@ import type { RouteStyle } from './core/route.ts';
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const svg = $('#canvas') as unknown as SVGSVGElement;
 const svgApproved = $('#canvasApproved') as unknown as SVGSVGElement;
+/** Ghost mode: the block's inner diagram shown beside the open one (paintInner), and its canvas. */
+let innerView: string | null = null;
+/** Inner diagrams as they start (core/inner.ts), shown until Kiro's draft of each is there. */
+const innerStarts = new Map<string, Model>();
+const svgInner = $('#canvasInner') as unknown as SVGSVGElement;
 /** For the compare pane only: it is a reference picture of the previous approved
  *  architecture, so nothing in it responds — selecting there would point the inspector at
  *  an element from a file the reviewer is not working on. */
@@ -55,6 +63,13 @@ interface OpenFile {
   /** Nothing on disk yet: a proposal for a diagram that does not exist, shown where
    *  Approve will write it. */
   isNew?: boolean;
+  /**
+   * A new diagram drawn in Ghost mode: its Mermaid file in drafts/, saved as it is drawn. Shown
+   * where Approve will write it (`name`), and deleted once it is approved.
+   */
+  draft?: string;
+  /** When the draft file was last written, by the page or by Kiro. */
+  draftAt?: number;
   /** Folder under architecture/; empty for a file sitting directly in it. */
   feature: string;
   /** static, or the dynamic view this file holds, read off the filename suffix. */
@@ -137,6 +152,307 @@ type StatusFilter = 'all' | 'proposed' | 'modified' | 'removed' | 'approved';
 const state: State = { files: [], openTabs: [], activeName: null, selected: null, compareOn: false, source: 'loading…', routeStyle: 'elbow', showBuses: true, view: 'doppel', zoom: 1, panX: 0, panY: 0, rightTab: 'inspector', openReq: null, filterText: '', filterStatus: 'all',
   groupMode: 'feature', collapsed: new Set(), drift: {}, panels: readPanels(), engine: readEngine(),
   direction: readSetting('doppel.direction', ['across', 'down'], 'auto'), allLabels: readSetting('doppel.allLabels', ['on'], 'off') === 'on' };
+
+/**
+ * Ghost mode (src/ui/ghost.ts): drawing by hand on a component diagram, with free hints and Kiro's
+ * answers drawn as ghosts to keep or drop. It owns none of the page's state; this is all it is given.
+ */
+const ghost = createGhostMode({
+  file: () => ghostFile(),
+  setModel: (m, select) => { if (select) state.selected = select; setModel(m); },
+  redraw: () => draw(),
+  toast: (msg) => toast(msg),
+  select: (id) => selectElement(id),
+  selected: () => state.selected,
+  pin(id, clientX, clientY) {
+    const f = ghostFile();
+    if (!f) return;
+    const p = clientToSvg(clientX, clientY);
+    // Placed where it was dropped, which is an arrangement by hand like dragging a block there.
+    f.layout[id] = { x: step(p.x - 80), y: step(p.y - 28) };
+    f.layoutDirty = true;
+  },
+  carry(ghostId, id) {
+    const f = ghostFile();
+    const at = ghostPlaces[ghostId];
+    if (f && at) { f.layout[id] = { ...at }; f.layoutDirty = true; }
+  },
+  positionOf: (id) => { const at = ghostFile()?.layout[id]; return at ? { ...at } : undefined; },
+  relink(index, end, to, dot) {
+    const f = ghostFile();
+    const l = f?.model.links[index];
+    if (!f || !l) return;
+    const from2 = end === 'from' ? to : l.from, to2 = end === 'to' ? to : l.to;
+    if (from2 === to2) return;
+    // The other end keeps the point it had; this end takes the one it was dropped on.
+    const other = end === 'from' ? 'to' : 'from';
+    const kept = f.layout[endKey(l.from, l.to, other)];
+    delete f.layout[endKey(l.from, l.to, 'from')];
+    delete f.layout[endKey(l.from, l.to, 'to')];
+    if (kept) f.layout[endKey(from2, to2, other)] = kept;
+    if (dot) f.layout[endKey(from2, to2, end)] = endEntry(dot);
+    f.layoutDirty = true;
+    // As a change to review: drawn like any new link (addLink), the old one gone.
+    setModel(addLink({ ...f.model, links: f.model.links.filter((_, i) => i !== index) }, from2, to2, l.label));
+  },
+  pinEnds(from, to, ends) {
+    const f = ghostFile();
+    if (!f) return;
+    if (ends.from) f.layout[endKey(from, to, 'from')] = endEntry(ends.from);
+    if (ends.to) f.layout[endKey(from, to, 'to')] = endEntry(ends.to);
+    f.layoutDirty = true;
+    persistLayout(f);
+  },
+  place(id, at) {
+    const f = ghostFile();
+    if (!f) return;
+    f.layout[id] = { x: step(at.x), y: step(at.y) };
+    f.layoutDirty = true;
+    persistLayout(f);
+  },
+  clientToSvg: (x, y) => clientToSvg(x, y),
+  pane: $('#paneProposal'),
+  svg,
+  tabs: $('#leftTabs'),
+  left: $('#ghostLeft'),
+  hud: $('#ghostHud'),
+  head: $('#ghostHead'),
+  showFiles(on) {
+    $('#tree').classList.toggle('showTools', ghostOn && !on);
+    $('#ghostLeft').hidden = !ghostOn || on;
+  },
+  draft() {
+    const f = ghostFile();
+    return f ? { path: draftPathOf(f), text: print(f.model) } : undefined;
+  },
+  saved() {
+    const f = ghostFile();
+    if (!f) return undefined;
+    const s = draftSaves.get(f.name);
+    return { path: draftPathOf(f), at: s?.at ?? null, ...(s?.error ? { error: s.error } : {}), started: !!f.draft, renamable: isNewDraft(f) };
+  },
+  draftSaved() {
+    const f = ghostFile();
+    if (!f) return;
+    f.draft = draftPathOf(f);
+    f.edited = false;
+    draftSaves.set(f.name, { at: Date.now() });
+  },
+  renameInTab,
+  discard: () => { const f = ghostFile(); return f ? discardDraft(f) : Promise.resolve(); },
+  cli: () => chosenCli,
+  cliRow: () => destinationRow({ compact: true }),
+  busyElsewhere: () => !!sheetKind || !$('#cmpView').hidden || !$('#doppelMenu').hidden || !$('#appearancePanel').hidden,
+  setKindWords(words) { setKindWords(words); },
+  makeInner(diagram, id) {
+    const f = state.files.find((x) => x.name === diagram);
+    if (!f || f.dialect !== 'static' || !f.editable) return 'That diagram can no longer be drawn on.';
+    const e = f.model.elements.find((x) => x.id === id);
+    const skeleton = e ? innerSkeleton(f.model, id) : null;
+    if (!e || !skeleton) return 'That block is no longer on the diagram.';
+    const target = innerTarget(archPath(f.name).rel, id);
+    const name = `architecture/${target}.md`;
+    if (e.detail || state.files.some((x) => x.name === name)) return `${e.name} already has an inner diagram: right-click it to open it.`;
+    // The block opens into its inner diagram from now on: a change to this diagram like any other.
+    const m = setDetail(f.model, id, target);
+    if (f === active()) setModel(m);
+    else { f.model = m; f.draft ??= draftPathOf(f); f.edited = true; saveDraftSoon(f); }
+    // Shown beside this diagram while Kiro draws it: as it starts, until its draft is there.
+    innerStarts.set(name, skeleton);
+    innerView = name;
+    // The inspector's drawer would sit over the pane: the block is let go, which closes it.
+    state.selected = null;
+    drawPanels();
+    draw();
+    return { file: name, path: `drafts/${target}.md`, text: print(skeleton), before: skeleton, block: e.name, parent: draftPathOf(f) };
+  },
+  openInner(path) { innerView = null; openDetail('', path); },
+});
+
+/** The diagram Ghost mode works on: the open one, when it is a component diagram on screen as it is now. */
+function ghostFile(): OpenFile | undefined {
+  const f = active();
+  if (!ghostOn || !f || !f.editable || f.platform || f.dialect !== 'static' || versionView || state.view !== 'doppel') return undefined;
+  return f;
+}
+
+/**
+ * Where a diagram drawn in Ghost mode is saved as it changes: drafts/ beside architecture/, at the
+ * same path. A new diagram has its draft from the start; an approved one gets a working copy there
+ * with its first change, and architecture/ is only written by Approve.
+ */
+const draftPathOf = (f: OpenFile): string => f.draft ?? `drafts/${archPath(f.name).rel}`;
+/** A diagram that exists only as a draft: the one kind that can be renamed (its file with it). */
+const isNewDraft = (f: OpenFile): boolean => !!f.draft && !!f.isNew;
+
+/**
+ * Ghost mode is a mode of its own: off until the Ghost switch is turned on. It works on the diagram
+ * that is open; with none open (or one that cannot be drawn on), it starts a new one. The page keeps
+ * its layout: the left panel gains Draw and Kiro beside Files, the inspector stays on the right.
+ */
+let ghostOn = false;
+/** Where the last drawing put each ghost, so keeping one leaves it exactly there. */
+let ghostPlaces: Layout = {};
+async function toggleGhost(): Promise<void> {
+  if (ghostOn) { ghostOn = false; applyGhost(); draw(); return; }
+  if (state.view !== 'doppel') { state.view = 'doppel'; applyView(); }
+  const f = active();
+  if (!f || !f.editable || f.platform || f.dialect !== 'static') { await newDraft(); return; }
+  ghostOn = true;
+  ghost.opened();
+  applyGhost();
+  draw();
+}
+function applyGhost(): void {
+  document.body.classList.toggle('ghostOn', ghostOn);
+  const btn = $('#btnGhost');
+  btn.classList.toggle('on', ghostOn);
+  btn.setAttribute('aria-checked', String(ghostOn));
+  $('#leftTabs').hidden = !ghostOn;
+  $('#ghostHud').hidden = !ghostOn;
+  $('#ghostHead').hidden = !ghostOn;
+  // The left panel stays docked in Ghost mode (style.css), so its drawer and button are not needed.
+  document.body.classList.remove('treeOpen');
+  if (!ghostOn) { $('#tree').classList.remove('showTools'); $('#ghostLeft').hidden = true; }
+  // Ghost mode draws at full size, one unit to a pixel, on a sheet that does not move by itself.
+  requestAnimationFrame(() => { resetView(); if (ghostOn) { state.zoom = 1; showZoom(); } redrawCanvasOnly(); });
+}
+$('#btnGhost').addEventListener('click', () => void toggleGhost());
+$('#btnNewDiagram').addEventListener('click', () => void newDraft());
+
+/** When each draft was last saved, or why it was not. */
+const draftSaves = new Map<string, { at: number; error?: string }>();
+const draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** A draft is saved half a second after the last change, so a burst of edits is one write. */
+function saveDraftSoon(f: OpenFile): void {
+  clearTimeout(draftTimers.get(f.name));
+  draftTimers.set(f.name, setTimeout(() => void saveDraft(f), 500));
+}
+async function saveDraft(f: OpenFile): Promise<boolean> {
+  clearTimeout(draftTimers.get(f.name));
+  draftTimers.delete(f.name);
+  if (!f.draft) return false;
+  let error: string | undefined;
+  try {
+    const res = await fetch('/api/draft/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: f.draft, text: print(f.model) }) });
+    const r = await res.json() as { ok?: boolean; error?: string };
+    if (!r.ok) error = r.error ?? 'the server refused it';
+  } catch {
+    error = 'no project server';
+  }
+  if (!error) { f.edited = false; f.draftAt = Date.now(); } // on disk: a reload loses nothing
+  draftSaves.set(f.name, { at: Date.now(), ...(error ? { error } : {}) });
+  if (f === ghostFile()) { ghost.draw(true); drawTabs(); }
+  return !error;
+}
+async function deleteDraft(path: string): Promise<void> {
+  try { await fetch('/api/draft/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) }); } catch { /* no server: nothing to delete */ }
+}
+
+/**
+ * Starts a new diagram: an empty draft, named untitled until the reviewer names it, opened in Ghost
+ * mode with its name ready to type. The ＋ New diagram button, and the Ghost switch with nothing open.
+ */
+async function newDraft(): Promise<void> {
+  const taken = new Set(state.files.map((f) => f.name));
+  let name = 'untitled-diagram';
+  for (let n = 2; taken.has(`architecture/${name}.md`); n++) name = `untitled-diagram-${n}`;
+  const path = `drafts/${name}.md`;
+  try {
+    const res = await fetch('/api/draft/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, text: print({ ...emptyModel(), title: name }) }) });
+    const r = await res.json() as { ok?: boolean; error?: string };
+    if (!r.ok) { toast(`could not start a new diagram: ${r.error ?? 'refused'}`); return; }
+  } catch {
+    toast('a new diagram needs the project server (npm run dev, or doppel in the project)');
+    return;
+  }
+  await reloadProject(false);
+  if (state.view !== 'doppel') { state.view = 'doppel'; applyView(); }
+  openFile(`architecture/${name}.md`);
+  draftSaves.set(`architecture/${name}.md`, { at: Date.now() });
+  ghostOn = true;
+  ghost.opened();
+  applyGhost();
+  draw();
+  ghost.nameNew();
+}
+
+/**
+ * Deletes a draft. A new diagram is gone with it, and Ghost mode stops, since nothing it drew is
+ * left; a working copy takes only the changes away, and the approved diagram shows as it was.
+ */
+async function discardDraft(f: OpenFile): Promise<void> {
+  if (!f.draft) return;
+  clearTimeout(draftTimers.get(f.name));
+  draftTimers.delete(f.name);
+  const path = f.draft;
+  const wasNew = !!f.isNew;
+  try {
+    const r = await (await fetch('/api/draft/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })).json() as { ok?: boolean; error?: string };
+    if (!r.ok) { toast(`could not delete ${path}: ${r.error ?? 'refused'}`); return; }
+  } catch { toast('no project server: the draft could not be deleted'); return; }
+  draftSaves.delete(f.name);
+  f.edited = false;
+  ghost.renamed(f.name, `${f.name}#deleted`); // its ghosts and decisions go with it
+  if (wasNew) {
+    state.openTabs = state.openTabs.filter((n) => n !== f.name);
+    if (state.activeName === f.name) state.activeName = null;
+    ghostOn = false;
+    applyGhost();
+  }
+  await reloadProject(false);
+  toast(wasNew ? `deleted ${path}` : `discarded ${path}: showing the approved diagram`);
+}
+
+/**
+ * Renames a new diagram's draft, and with it the file: drafts/<name>.md, and architecture/<name>.md
+ * once it is approved. An approved diagram keeps its name here. Resolves to what went wrong, or null.
+ */
+async function renameDraft(f: OpenFile, title: string): Promise<string | null> {
+  if (!isNewDraft(f)) return 'only a new diagram can be renamed here';
+  const name = slug(title);
+  const to = `drafts/${name}.md`;
+  const next = `architecture/${name}.md`;
+  if (to === f.draft) return null;
+  if (state.files.some((x) => x.name === next && x !== f)) return `${next} already exists`;
+  const res = await fetch('/api/draft/rename', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: f.draft, to, text: print({ ...f.model, title: name }) }) }).catch(() => null);
+  const r = res ? await res.json() as { ok?: boolean; error?: string } : { ok: false, error: 'no project server' };
+  if (!r.ok) return r.error ?? 'could not rename it';
+  // Its arrangement and its ghosts go with it.
+  if (f.layoutDirty) await flushLayout(next, f.layout);
+  ghost.renamed(f.name, next);
+  draftSaves.set(next, { at: Date.now() });
+  await reloadProject(false);
+  openFile(next);
+  toast(`renamed to ${to}`);
+  return null;
+}
+
+/** A press on a block: a ghost is kept by it (src/ui/ghost.ts); anything else drags or selects. */
+function pressBlock(id: string, ev: PointerEvent): void {
+  if (ghost.isGhost(id)) { ghost.press(id, ev); return; }
+  onDragStart(id, ev);
+}
+
+/** A double-click on a block: edited in place (name, kind, subtype), or renamed where Ghost mode is off. */
+function editBlock(id: string): void {
+  if (ghostFile() && ghost.edit(id)) return;
+  doRename(id);
+}
+
+// Ghost mode's keys (Tab keeps, Esc drops, 1–6 pick a kind, K and R ask Kiro) come first, and a
+// key it uses goes no further; anything it does not use reaches the page as before.
+window.addEventListener('keydown', (e) => { if (ghostFile() && ghost.key(e)) e.stopImmediatePropagation(); }, true);
+// With a kind picked (1–6, or a click in Draw), pressing on empty canvas puts that block there at
+// once: on the press, not the release, and before the press can start moving the view.
+svg.addEventListener('pointerdown', (e) => {
+  if (!ghostFile()) return;
+  ghost.pressed();
+  if (e.button !== 0 || (e.target as Element).closest('.node, .note, .framehandle')) return;
+  if (ghost.canvasClick(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 
 /** A remembered view setting: one of `allowed`, or `fallback` (also in a private window). */
 function readSetting<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -565,6 +881,7 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
         project?: string;
         proposalsFile?: { name: string; text: string } | null;
         architectureFiles?: { name: string; text: string }[];
+        drafts?: { name: string; text: string; mtime?: number }[];
         entries?: { id: string; state: 'in-sync' | 'stale' | 'no-code' }[];
         layouts?: Record<string, Layout>;
         appearance?: unknown;
@@ -588,6 +905,27 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
           // platform.md is not a component diagram, but it is shown: as the Platform tab.
           if (!isApprovedArchitectureFile(a.name) && archPath(a.name).dialect !== 'platform') continue;
           files.push(toFile(`architecture/${a.name}`, a.text));
+        }
+        // Ghost mode's drafts, each shown where Approve will write it: a new diagram, or the working
+        // copy of one that is approved, which is then what the canvas shows for it.
+        for (const d of data.drafts ?? []) {
+          const name = `architecture/${d.name.replace(/^drafts\//, '')}`;
+          const there = files.find((f) => f.name === name);
+          if (there) {
+            there.base = there.model;
+            there.model = parse(d.text);
+            there.draft = d.name;
+            if (d.mtime) there.draftAt = d.mtime;
+            there.layoutDirty = true;
+            continue;
+          }
+          const f = toFile(name, d.text);
+          f.isNew = true;
+          f.draft = d.name;
+          if (d.mtime) f.draftAt = d.mtime;
+          // Drawn by hand, its blocks stay where they were put (toFile reads the saved arrangement). One
+          // nobody has arranged yet, Kiro's sketch or an inner diagram, is laid out like any diagram.
+          files.push(f);
         }
         // What this names is the PROJECT, not the open file. Naming the proposals file here
         // read as though the canvas were showing it, which contradicted the tab and the
@@ -620,9 +958,16 @@ function toast(msg: string) {
 function setModel(m: Model) {
   const f = active();
   if (!f || f.platform) return; // the platform's blocks come from platform.md, changed in its panel
+  const before = f.model;
   f.model = m;
+  if (f === ghostFile()) ghost.edited(before, m);
+  if (f === ghostFile() && !f.draft) f.draft = draftPathOf(f);
+  if (f.draft) { f.layoutDirty = true; saveDraftSoon(f); }
   f.edited = true;
-  f.layout = mergeLayout(innerOf(f, m), f.layout);
+  // Pinned pills (`@pin:`) and chosen link ends (`@end:`) live in the layout too, and outlast an edit.
+  // Only those: an old position for a block that became a pill is meant to go (see toFile).
+  const kept = Object.fromEntries(Object.entries(f.layout).filter(([k]) => k.startsWith('@')));
+  f.layout = { ...mergeLayout(innerOf(f, m), f.layout), ...kept };
   persistLayout(f);
   draw();
   // A diagram nobody arranged by hand is re-laid out once the edit is in; one they did keeps
@@ -633,9 +978,14 @@ function setModel(m: Model) {
 // ---------------------------------------------------------------- tree and tabs
 
 function openFile(name: string) {
-  if (!state.files.some((f) => f.name === name)) return;
+  const f = state.files.find((x) => x.name === name);
+  if (!f) return;
   if (!state.openTabs.includes(name)) state.openTabs.push(name);
+  // A draft is being drawn by hand: going to one goes into Ghost mode, which draws it. Switched off
+  // while a draft is open, it stays off until another draft is opened.
+  const moving = state.activeName !== name;
   state.activeName = name;
+  if (moving) ghostFollows(f);
   state.selected = null;
   // A filter carried over from another file would open this one looking half-empty.
   state.filterText = '';
@@ -659,8 +1009,29 @@ function openDetail(_id: string, path: string) {
 
 function closeTab(name: string) {
   state.openTabs = state.openTabs.filter((n) => n !== name);
-  if (state.activeName === name) state.activeName = state.openTabs[state.openTabs.length - 1] ?? null;
+  if (state.activeName === name) {
+    state.activeName = state.openTabs[state.openTabs.length - 1] ?? null;
+    const next = active();
+    if (next) ghostFollows(next);
+  }
   draw();
+}
+
+/**
+ * Ghost mode follows the diagram that is open: a draft opens in it, since it is being drawn; any
+ * other diagram opens without it, and the Ghost switch turns it on there when it is wanted.
+ */
+function ghostFollows(f: OpenFile): void {
+  const drawing = !!f.draft && f.dialect === 'static';
+  if (drawing && !ghostOn) {
+    if (state.view !== 'doppel') { state.view = 'doppel'; applyView(); }
+    ghostOn = true;
+    ghost.opened();
+    applyGhost();
+  } else if (!drawing && ghostOn) {
+    ghostOn = false;
+    applyGhost();
+  }
 }
 
 /** A file is stale when code was generated for one of its elements and has since drifted
@@ -696,7 +1067,10 @@ function treeRow(f: OpenFile): HTMLButtonElement {
   const pending = pendingCount(f.model);
   if (pending) {
     tag.className = 'tag pending';
-    tag.textContent = f.isNew ? `new · ${pending}` : `${pending} pending`;
+    tag.textContent = f.draft ? `draft · ${pending}` : f.isNew ? `new · ${pending}` : `${pending} pending`;
+  } else if (f.draft) {
+    tag.className = 'tag pending';
+    tag.textContent = 'draft';
   } else {
     tag.className = 'kindTag';
     tag.textContent = f.dialect;
@@ -714,7 +1088,7 @@ function treeRow(f: OpenFile): HTMLButtonElement {
  */
 function treeSignature(): string {
   const files = state.files.map((f) => {
-    return `${f.name}|${f.isNew ? 1 : 0}|${f.label}|${f.feature}|${f.dialect}|${pendingCount(f.model)}|${isStale(f) ? 1 : 0}`;
+    return `${f.name}|${f.isNew ? 1 : 0}|${f.draft ? 1 : 0}|${f.label}|${f.feature}|${f.dialect}|${pendingCount(f.model)}|${isStale(f) ? 1 : 0}`;
   });
   return [state.activeName, state.groupMode, [...state.collapsed].sort().join(','), ...files].join('\n');
 }
@@ -855,7 +1229,9 @@ let lastDetailSig: string | null = null;
 let lastTabsSig: string | null = null;
 
 function drawTabs() {
-  const sig = [state.activeName, ...state.openTabs.map((n) => {
+  if (renamingTab) return; // typing the new name in it
+  const g = ghostFile();
+  const sig = [state.activeName, g ? `${g.name}|${draftBadge(g).text}|${isNewDraft(g)}` : '', ...state.openTabs.map((n) => {
     const f = state.files.find((x) => x.name === n);
     return `${n}|${f && pendingCount(f.model) ? 1 : 0}|${f?.label ?? ''}`;
   })].join('\n');
@@ -871,6 +1247,21 @@ function drawTabs() {
     tab.className = `tab${name === state.activeName ? ' on' : ''}`;
     tab.innerHTML = `<i class="ic ${pendingCount(f.model) ? 'editing' : 'approved'}"></i><span></span><span class="x">×</span>`;
     (tab.querySelector('span') as HTMLElement).textContent = f.label;
+    // Ghost mode: the open draft's tab is where its name is changed and where it says it is saved.
+    if (f === g) {
+      const b = draftBadge(f);
+      const x = tab.querySelector('.x')!;
+      if (isNewDraft(f)) {
+        const pen = elt('span', 'tabPen', '✎');
+        pen.title = 'Rename this diagram: its file is renamed with it';
+        pen.addEventListener('click', (ev) => { ev.stopPropagation(); renameInTab(); });
+        tab.insertBefore(pen, x);
+        tab.addEventListener('dblclick', () => renameInTab());
+      }
+      const saved = elt('span', `tabSaved ${b.cls}`, b.text);
+      tab.insertBefore(saved, x);
+      tab.title = b.tip;
+    }
     tab.addEventListener('click', () => openFile(name));
     (tab.querySelector('.x') as HTMLElement).addEventListener('click', (ev) => { ev.stopPropagation(); closeTab(name); });
     // Middle-click closes, the way it does in every editor and browser tab strip. It has to
@@ -884,6 +1275,55 @@ function drawTabs() {
     tab.addEventListener('pointerdown', (ev) => { if ((ev as PointerEvent).button === 1) ev.preventDefault(); });
     bar.append(tab);
   }
+}
+
+/** Whether the open draft is saved, for its tab: a word on the tab, the path and time on hover. */
+function draftBadge(f: OpenFile): { text: string; cls: string; tip: string } {
+  const path = draftPathOf(f);
+  const s = draftSaves.get(f.name);
+  if (!f.draft) return { text: 'approved', cls: 'copy', tip: `Approved. Your first change starts a working copy in ${path}` };
+  if (s?.error) return { text: 'not saved', cls: 'err', tip: `${path} · not saved: ${s.error}` };
+  return s ? { text: '✓ saved', cls: '', tip: `${path} · saved ${new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` }
+    : { text: 'saving…', cls: '', tip: `${path} · saving` };
+}
+
+/** The open draft's name, typed in its tab. Enter renames the diagram and its file; Esc keeps it. */
+let renamingTab = false;
+function renameInTab(): void {
+  const f = ghostFile();
+  const tab = $('#tabbar').querySelector<HTMLElement>('.tab.on');
+  if (!f || !isNewDraft(f) || !tab || renamingTab) return;
+  renamingTab = true;
+  const box = elt('span', 'tab on renaming');
+  const input = elt('input', 'gNameIn');
+  input.type = 'text';
+  input.value = f.label;
+  input.spellcheck = false;
+  input.title = 'Enter renames the file · Esc keeps the name';
+  input.setAttribute('aria-label', 'Diagram name');
+  box.append(input);
+  tab.replaceWith(box);
+  let done = false;
+  const finish = async (save: boolean) => {
+    if (done) return;
+    done = true;
+    const want = input.value.trim();
+    if (save && want && want !== f.label) {
+      const err = await renameDraft(f, want);
+      if (err) toast(err);
+    }
+    renamingTab = false;
+    lastTabsSig = '';
+    drawTabs();
+  };
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); void finish(true); }
+    if (ev.key === 'Escape') { ev.preventDefault(); void finish(false); }
+    ev.stopPropagation();
+  });
+  input.addEventListener('blur', () => void finish(true));
+  input.focus();
+  input.select();
 }
 
 // ---------------------------------------------------------------- element list
@@ -1537,7 +1977,7 @@ function handlersFor(f: OpenFile): RenderHandlers {
   if (f === versionView?.file) return { onSelect, onRename() {}, onDragStart, onFrameDragStart, ...go };
   if (f.platform) return { onSelect, onRename() {}, onDragStart, onFrameDragStart, ...go };
   return f.editable
-    ? { onSelect, onRename: doRename, onDragStart, onNoteDragStart, onFrameDragStart, ...go }
+    ? { onSelect, onRename: editBlock, onDragStart: pressBlock, onNoteDragStart, onFrameDragStart, ...(f === ghostFile() ? { onLinkStart: (id: string, ev: PointerEvent) => ghost.linkStart(id, ev), onEndDrag: (line, ev) => ghost.endDrag(line, ev), inside: (id: string) => ghost.inside(f.name, id) } : {}), ...go }
     : { onSelect, onRename() {}, onDragStart: selectOnRelease, ...go };
 }
 
@@ -1580,10 +2020,82 @@ function stubClick(otherId: string): void {
 /** Draws the open component diagram. The one call every redraw goes through, so the canvas
  *  can never be painted with a different set of options by one path than by another. */
 function paint(f: OpenFile): void {
-  fitted = render(svg, f.model, f.layout, f.platform ? platformBox : state.selected, handlersFor(f),
-    state.routeStyle, state.showBuses, viewOf(), litByRequirement(f.model), contextOf(f), f.geometry);
+  // The inner diagram's pane first: it takes half the width, which the diagram is then fitted to.
+  const inner = innerShown();
+  // Ghost mode draws its suggestions with the diagram: placed beside what they hang off, never saved.
+  const ghosting = f === ghostFile();
+  const m = ghosting ? ghost.decorate(f.name, f.model) : f.model;
+  const layout = m === f.model ? f.layout : mergeLayout(innerOf(f, m), f.layout);
+  if (m !== f.model) ghostPlaces = layout;
+  // Drawing by hand, every link is a line of its own, never part of a bus or cut to a stub: those
+  // have no ends to hold on to, so a link drawn dot to dot on a busy block (a SOME/IP event with
+  // three subscribers) lost its dots. Each frame starts from the one before while the links are
+  // the same, so moving a block re-routes only its own lines.
+  const links = ghosting ? JSON.stringify(m.links.map((l) => [l.from, l.to, l.label ?? ''])) : '';
+  const drawing = ghosting ? (ghostDrawn?.file === f && ghostDrawn.links === links ? ghostDrawn.g : null)
+    : m === f.model ? f.geometry : null;
+  fitted = render(svg, m, layout, f.platform ? platformBox : state.selected, handlersFor(f),
+    state.routeStyle, ghosting ? false : state.showBuses, viewOf(), litByRequirement(f.model), contextOf(f), drawing);
+  const g = ghosting ? drawnOn(svg) : undefined;
+  ghostDrawn = g ? { file: f, links, g } : null;
   markChanges(f);
+  if (inner) paintInner(inner);
 }
+
+/**
+ * A block's inner diagram, beside the diagram it is in (Ghost mode): shown from Generate inner
+ * diagram on, filling in as Kiro draws it, until it is opened or closed. Its ghosts are kept or
+ * dropped once it is opened.
+ */
+function innerShown(): string | null {
+  // Beside the diagram the block is in, only: elsewhere it waits, and shows again on going back there.
+  const parent = innerView ? `architecture/${innerView.replace(/^architecture\//, '').replace(/\/[^/]+$/, '')}.md` : null;
+  const show = innerView && ghostFile()?.name === parent ? innerView : null;
+  const pane = $('#paneInner');
+  if (pane.hidden !== !show) {
+    pane.hidden = !show;
+    document.body.classList.toggle('innerOn', !!show);
+  }
+  return show;
+}
+function paintInner(name: string): void {
+  const child = state.files.find((x) => x.name === name);
+  const start = innerStarts.get(name);
+  const busy = ghost.drawingInside();
+  const drawing = busy?.file === name;
+  const title = child?.model.title || start?.title || name;
+  const target = name.replace(/^architecture\//, '').replace(/\.md$/, '');
+  const up = state.files.find((x) => x.name === `architecture/${target.slice(0, target.lastIndexOf('/'))}.md`);
+
+  const head = $('#innerHead');
+  head.replaceChildren();
+  const crumb = elt('div', 'innerCrumb');
+  crumb.append(elt('span', 'innerUp', `${up?.label ?? 'diagram'} ›`), elt('b', '', title), elt('span', 'innerPath', `drafts/${target}.md`));
+  const bar = elt('div', `innerBar${drawing ? ' busy' : ''}`);
+  const btn = (text: string, cls: string, run: () => void, tip?: string) => {
+    const b = elt('button', cls, text) as HTMLButtonElement;
+    b.type = 'button';
+    if (tip) b.title = tip;
+    b.addEventListener('click', run);
+    return b;
+  };
+  const own = child ? child.model.elements.filter((e) => !child.ports.has(e.id)).length : 0;
+  bar.append(elt('span', 'innerSay', drawing ? `✦ Kiro is drawing inside ${title}. Keep drawing on the left.`
+    : child ? `${own} block${own === 1 ? '' : 's'} inside ${title}. Open it to keep or drop Kiro's blocks.`
+      : `Nothing inside ${title} yet.`));
+  if (drawing) bar.append(btn('Stop', 'innerBtn', () => ghost.stop(), 'Stop waiting for Kiro: nothing is undone'));
+  if (child) bar.append(btn('Open ▸', 'innerBtn go', () => { innerView = null; openFile(name); }, `Open ${title}'s inner diagram`));
+  bar.append(btn('✕', 'innerBtn', () => { innerView = null; draw(); }, 'Close this pane: the inner diagram stays in its draft'));
+  head.append(crumb, bar);
+
+  const m = child ? ghost.decorate(child.name, child.model) : start;
+  if (!m) { svgInner.replaceChildren(); return; }
+  const layout = child ? mergeLayout(innerOf(child, m), child.layout) : arrangeFor(m, paneSize()).layout;
+  const inert = { onSelect() {}, onRename() {}, onDragStart() {}, onOpenDetail: openDetail };
+  render(svgInner, m, layout, null, inert, state.routeStyle, false, undefined, null, child ? contextOf(child) : null, null);
+}
+/** What Ghost mode last drew, and for which links: the next frame keeps it (paint). */
+let ghostDrawn: { file: OpenFile; links: string; g: Geometry } | null = null;
 
 function draw() {
   drawTree();
@@ -1736,6 +2248,7 @@ function draw() {
   $('#reviewChip').hidden = !waiting;
   $('#reviewChip').textContent = `${waiting} to review`;
   drawPlatformPanel();
+  ghost.draw(ghostOn);
   if (state.view === 'mermaid') void drawMermaid();
 }
 
@@ -1990,7 +2503,7 @@ function undoArrangement(): boolean {
 window.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
   if (e.target instanceof Element && e.target.closest('textarea, input')) return;
-  if (undoArrangement()) e.preventDefault();
+  if (ghost.undo() || undoArrangement()) e.preventDefault();
 });
 
 /** A press on a block that cannot move: it selects the block if it ends where it began. */
@@ -2214,12 +2727,12 @@ const viewOf = () => {
   // so the diagram is fitted beside it.
   const panel = document.querySelector<HTMLElement>('#appearancePanel');
   const insetRight = panel && !panel.hidden ? panel.offsetWidth + 28 : 0;
-  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, insetRight, hold: holdView };
+  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, insetRight, hold: holdView, paper: !!ghostFile() };
 };
 
 /** Keeps the visible window inside the fitted box, so panning cannot lose the diagram. */
 function clampPan(): void {
-  if (!fitted) return;
+  if (!fitted || ghostFile()) return; // on Ghost mode's sheet the view goes wherever the blocks are
   // The view can always be moved a good way, even fitted: the reviewer decides what to look
   // at, and the window is kept from losing the diagram altogether.
   const slackX = Math.max((fitted.w * (1 - 1 / state.zoom)) / 2, fitted.w * 0.35);
@@ -2407,6 +2920,7 @@ async function reloadProject(announce = true, showChanged = false) {
     Object.assign(f, { layout: old.layout, geometry: old.geometry, laidOutBy: old.laidOutBy, metrics: old.metrics, layoutDirty: old.layoutDirty, pending: false });
   }
   state.files = files;
+  ghost.reloaded(files);
   // Doppel's engine has drawn everything already; the best drawing replaces it as it lands.
   queueMicrotask(() => void layOutAll());
   state.source = source;
@@ -3078,6 +3592,7 @@ async function approveFile(f: OpenFile): Promise<boolean> {
   if (f.layoutDirty || f.isNew) await flushLayout(f.name, { ...f.layout, ...stubEntries(f.model, f.geometry) });
   if (!(await writeViaServer(target, text))) return false;
   if (f.proposedBy) await clearProposals(f.proposedBy, f.proposedTitle);
+  if (f.draft) await deleteDraft(f.draft);
   // A mapped diagram, approved: its code as it is now is what later visits compare with; a block
   // the approval changed keeps its old definition until its code is updated.
   await snapshotDiagram(f, true);
@@ -4551,49 +5066,86 @@ let chosenCli: number | null = null;
  * The CLIs of this project, looked up once for a while: the platform panel is rebuilt on every
  * redraw, and asking the server each time had it running PowerShell over and over.
  */
-let clisSeen: { at: number; answer: Promise<{ list: KiroCli[]; bridge: boolean }> } | null = null;
-function projectClis(): Promise<{ list: KiroCli[]; bridge: boolean }> {
+let clisSeen: { at: number; answer: Promise<{ list: KiroCli[]; bridge: boolean; canStart?: boolean; startCommand?: string }> } | null = null;
+function projectClis(): Promise<{ list: KiroCli[]; bridge: boolean; canStart?: boolean; startCommand?: string }> {
   if (clisSeen && Date.now() - clisSeen.at < 15_000) return clisSeen.answer;
   const answer = fetch('/api/kiro-clis')
-    .then((res) => res.json() as Promise<{ bridge: boolean; clis: KiroCli[] }>)
-    .then((r) => ({ list: r.clis ?? [], bridge: !!r.bridge }))
+    .then((res) => res.json() as Promise<{ bridge: boolean; clis: KiroCli[]; canStart?: boolean; startCommand?: string }>)
+    .then((r) => ({ list: r.clis ?? [], bridge: !!r.bridge, canStart: !!r.canStart, startCommand: r.startCommand }))
     .catch(() => ({ list: [] as KiroCli[], bridge: false }));
   clisSeen = { at: Date.now(), answer };
   return answer;
 }
 
-function destinationRow(): HTMLElement {
-  const row = elt('div', 'wsDest');
-  const label = elt('span', 'wsDestLbl', 'Goes to');
-  const where = elt('span', 'wsDestWhere', 'looking for your Kiro CLI…');
-  row.append(label, where);
-  void (async () => {
-    const { list, bridge } = await projectClis();
+function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
+  const row = elt('div', opts.compact ? 'wsDest compact' : 'wsDest');
+  /** In a narrow panel the CLI is named in a few words; the full name is on hover. */
+  const short = (label: string) => (opts.compact ? label.replace(/^Kiro CLI in an? /i, '').replace(/\s*\(process (\d+)\)/i, ' · pid $1').replace(/^./, (c) => c.toUpperCase()) : label);
+  // Filled again by Look again: a Kiro CLI started after the page looked is found without a reload.
+  const fill = async (): Promise<void> => {
+    const label = elt('span', 'wsDestLbl', 'Goes to');
+    const where = elt('span', 'wsDestWhere', opts.compact ? 'looking for Kiro CLI…' : 'looking for your Kiro CLI…');
+    const dot = elt('i', 'wsDestDot');
+    row.replaceChildren(...(opts.compact ? [dot, where] : [label, where]));
+    const { list, bridge, canStart, startCommand } = await projectClis();
     if (!list.length) {
       chosenCli = null;
-      where.textContent = bridge
-        ? 'no Kiro CLI is running in this project, so Kiro chat (or a new Kiro CLI)'
-        : 'Kiro in the IDE: a Kiro CLI in its terminals, else its chat';
+      if (!bridge) { where.textContent = 'Kiro in the IDE: a Kiro CLI in its terminals, else its chat'; return; }
+      // Nothing found to send to: start one from here, or by hand with the command shown, and look
+      // again. There is always a button, so it is never a guess which CLI gets the request.
+      where.textContent = opts.compact ? 'No Kiro CLI running' : 'no Kiro CLI is running in this project yet.';
+      where.title = 'Requests from Doppel are typed into a Kiro CLI running in this project folder.';
+      const cmd = elt('code', 'wsDestCmd', startCommand ?? 'kiro-cli chat');
+      cmd.title = 'The command, to start it yourself in a terminal in the project folder';
+      const again = elt('button', 'ghost wsDestShow', 'Look again');
+      again.title = 'Look again for a Kiro CLI running in this project';
+      again.addEventListener('click', () => { clisSeen = null; void fill(); });
+      if (canStart) {
+        const start = elt('button', 'wsDestShow wsDestStart', opts.compact ? 'Start' : 'Start Kiro CLI');
+        start.title = 'Open a Kiro CLI for this project in a new window. Requests then go there.';
+        start.addEventListener('click', async () => {
+          start.setAttribute('disabled', '');
+          start.textContent = 'Starting…';
+          try {
+            const r = await (await fetch('/api/kiro-clis/start', { method: 'POST' })).json() as { ok: boolean; hint?: string };
+            if (!r.ok) { toast(r.hint ?? 'the Kiro CLI could not be started'); void fill(); return; }
+          } catch { toast('no project server'); void fill(); return; }
+          toast('a Kiro CLI is starting in a new window');
+          // It takes a few seconds to come up: look for it until it is there, then show where requests go.
+          const look = async (tries: number): Promise<void> => {
+            clisSeen = null;
+            const { list: now } = await projectClis();
+            if (now.length || tries <= 0) { void fill(); return; }
+            setTimeout(() => void look(tries - 1), 2500);
+          };
+          setTimeout(() => void look(8), 2500);
+        });
+        if (opts.compact) { start.title += ` (${cmd.textContent})`; again.textContent = '↻'; row.append(start, again); }
+        else row.append(start, again, cmd);
+      } else if (opts.compact) { again.textContent = '↻'; again.title += `: start one with ${cmd.textContent}`; row.append(again); }
+      else row.append(cmd, again);
       return;
     }
     if (!list.some((c) => c.pid === chosenCli)) chosenCli = list[0]!.pid;
-    if (list.length === 1) where.textContent = list[0]!.label;
+    row.classList.add('found');
+    if (list.length === 1) { where.textContent = short(list[0]!.label); where.title = list[0]!.label; }
     else {
       const pick = document.createElement('select');
       pick.className = 'wsDestPick';
-      for (const c of list) { const o = document.createElement('option'); o.value = String(c.pid); o.textContent = c.label; pick.append(o); }
+      for (const c of list) { const o = document.createElement('option'); o.value = String(c.pid); o.textContent = short(c.label); o.title = c.label; pick.append(o); }
       pick.value = String(chosenCli);
       pick.addEventListener('change', () => { chosenCli = Number(pick.value); });
       where.replaceChildren(pick);
     }
-    const show = elt('button', 'ghost wsDestShow', 'Show it');
+    const show = elt('button', 'ghost wsDestShow', opts.compact ? 'Show' : 'Show it');
     show.title = 'Bring that window to the front, typing nothing';
     show.addEventListener('click', async () => {
       const r = await (await fetch('/api/kiro-clis/show', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: chosenCli }) })).json() as { ok: boolean };
       if (!r.ok) toast('that Kiro CLI could not be found any more');
     });
     row.append(show);
-  })();
+  };
+  void fill();
   return row;
 }
 
@@ -4699,6 +5251,7 @@ async function init() {
   chooseAppearance(); // this browser's own look, until the project's arrives with its state
   draw(); // paint the shell immediately so the page is never blank while the fetch resolves
   await reloadProject(false);
+  void ghost.load(); // the project's pack: what the palette and the hints call each kind
   void refreshKiroStatus(); // free, and decides what the Generate button is allowed to claim
   listenForProposals();
 }

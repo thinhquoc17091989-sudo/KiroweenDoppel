@@ -75,7 +75,9 @@ public static class KiroBridge {
     if (!AttachConsole(pid)) return "attach failed " + Marshal.GetLastWin32Error();
     try { Raise(GetConsoleWindow()); return "ok"; } finally { FreeConsole(); }
   }
-  public static string Type(int pid, string text) {
+  // raise: whether the console then comes to the front. Generate wants the person to watch Kiro
+  // work; a request from Ghost mode is answered on the canvas, and must not take the screen.
+  public static string Type(int pid, string text, bool raise) {
     FreeConsole();
     if (!AttachConsole(pid)) return "attach failed " + Marshal.GetLastWin32Error();
     try {
@@ -90,7 +92,7 @@ public static class KiroBridge {
       int written;
       bool ok = WriteConsoleInput(h, recs.ToArray(), recs.Count, out written);
       CloseHandle(h);
-      if (ok) Raise(GetConsoleWindow());
+      if (ok && raise) Raise(GetConsoleWindow());
       return ok ? "ok " + written : "write failed " + Marshal.GetLastWin32Error();
     } finally { FreeConsole(); }
   }
@@ -177,8 +179,9 @@ function clisIn(stdout, root) {
     .sort((a, b) => Number(a.startedBy === 'doppel') - Number(b.startedBy === 'doppel') || b.started.localeCompare(a.started));
 }
 
-/** Types `text` and Enter into the console of process `pid`. True when the console took it. */
-export function typeInto(pid, text) {
+/** Types `text` and Enter into the console of process `pid`, and brings it to the front unless
+ *  `raise` is false. True when the console took it. */
+export function typeInto(pid, text, raise = true) {
   if (process.platform !== 'win32') return false;
   const b64 = Buffer.from(String(text).replace(/[\r\n]+/g, ' '), 'utf8').toString('base64');
   const r = powershell(`
@@ -186,7 +189,7 @@ Add-Type -TypeDefinition @'
 ${CSHARP}
 '@
 $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))
-[KiroBridge]::Type(${Number(pid)}, $text)`);
+[KiroBridge]::Type(${Number(pid)}, $text, $${raise ? 'true' : 'false'})`);
   return r.status === 0 && /^ok\b/m.test(r.stdout ?? '');
 }
 
@@ -194,10 +197,10 @@ $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b6
  * The request typed into the Kiro CLI running in this project: the one the person picked
  * (`pid`), else their own first. Returns the CLI that took it, or null when none would.
  */
-export function sendToRunningCli(root, text, pid) {
+export function sendToRunningCli(root, text, pid, raise = true) {
   const clis = findClis(root);
   const picked = clis.filter((c) => c.pid === Number(pid));
-  for (const cli of picked.length ? picked : clis) if (typeInto(cli.pid, text)) return cli;
+  for (const cli of picked.length ? picked : clis) if (typeInto(cli.pid, text, raise)) return cli;
   return null;
 }
 

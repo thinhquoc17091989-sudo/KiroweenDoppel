@@ -43,7 +43,9 @@ const TYPES = {
 function middlewareShim(httpServer, port) {
   const stack = [];
   const shim = {
-    config: { server: { port } },
+    // The address it listens on, said in full: `localhost` can reach a different server on the same
+    // port's IPv6 address (any Vite app, another Doppel), and the review then shows another project.
+    config: { server: { port, host: '127.0.0.1' } },
     httpServer,
     middlewares: {
       use(pathOrHandler, maybeHandler) {
@@ -113,9 +115,10 @@ export async function startDoppel({ root, packageDir, port = 5173, autoOpen = tr
     });
     if (ok) {
       return {
-        url: `http://localhost:${tryPort}/`,
+        url: `http://127.0.0.1:${tryPort}/`,
         port: tryPort,
-        close: () => new Promise((d) => httpServer.close(() => d())),
+        // An open review holds an event stream for as long as it is open; stopping must not wait for it.
+        close: () => new Promise((d) => { httpServer.close(() => d()); httpServer.closeAllConnections?.(); }),
       };
     }
     httpServer.close();

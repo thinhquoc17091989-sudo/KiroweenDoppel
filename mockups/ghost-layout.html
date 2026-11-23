@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Doppel Ghost Layout</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: scenario bar | the Doppel window (files left, canvas, tools right) | notes for the chosen scenario.
+   Single light look on purpose: it mirrors the Doppel app, which is light only. */
+:root {
+  --bg: #f6f6f3; --panel: #ffffff; --line: #e6e4dd; --line-2: #f0eee8; --text: #1b1c20; --muted: #6c6f78; --faint: #a0a2a8; --hover: #f4f3ef;
+  --accent: #f26a1b; --accent-soft: #fff1e8; --accent-ink: #ffffff;
+  --paper: #fbfaf6; --grid: #dcd8cc;
+  --proposed: #7a4bd6; --proposed-soft: #f3efff; --approved: #1f6f4a; --modified: #b7791f;
+  --k-ui: #b8741a; --kt-ui: #fdf6ea; --k-int: #25917f; --kt-int: #e9f6f2; --k-store: #3567bd; --kt-store: #ecf1fb;
+  --note: #2b2340;
+  --sans: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #e9e7e0; color: var(--text); font: 13px/1.45 var(--sans); padding-inline: 16px; padding-block: 16px 28px; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* scenario bar */
+.scen { max-width: 1440px; margin: 0 auto 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.scen h1 { margin: 0 12px 0 0; font-size: 15px; letter-spacing: -.01em; }
+.scen button { border: 1px solid #cfccc2; background: var(--panel); border-radius: 999px; padding: 6px 14px; cursor: pointer; font-weight: 500; }
+.scen button[aria-pressed="true"] { background: var(--note); border-color: var(--note); color: #fff; }
+.scen button b { font-variant-numeric: tabular-nums; margin-right: 6px; opacity: .7; }
+.scen label { margin-left: auto; display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
+
+/* the window */
+.frameWrap { max-width: 1440px; margin: 0 auto; overflow-x: auto; border-radius: 12px; box-shadow: 0 20px 50px -24px #00000059; }
+.app { min-width: 1180px; height: 720px; background: var(--bg); display: flex; flex-direction: column; position: relative; overflow: hidden; }
+header { height: 56px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.logo { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #ff8a3d, #f25c12); color: #fff; display: grid; place-items: center; font-weight: 700; }
+.brand { font-weight: 700; font-size: 15px; }
+.crumb { display: flex; align-items: center; gap: 7px; color: var(--muted); white-space: nowrap; min-width: 0; flex: 1 1 auto; position: relative; }
+.crumb .file { color: var(--text); font-weight: 600; }
+.nameEdit { display: inline-flex; align-items: center; gap: 6px; border: 1px dashed transparent; border-radius: 7px; padding: 2px 6px; cursor: text; }
+.ghostOn .nameEdit { border-color: #d9cdf6; background: var(--proposed-soft); }
+.nameEdit .pen { color: var(--proposed); font-size: 12px; }
+.nameEdit input { border: 1px solid var(--proposed); border-radius: 6px; padding: 2px 6px; font-weight: 600; width: 190px; outline: none; }
+.saveState { font: 11.5px var(--mono); color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.saveState.copy { color: var(--modified); font-family: var(--sans); font-size: 12px; }
+.chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; background: var(--proposed-soft); color: var(--proposed); }
+.hgroup { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+.brand, .logo { flex: none; }
+.pillBtn { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 6px 12px; font-weight: 600; white-space: nowrap; cursor: default; }
+.pillBtn.muted { color: var(--muted); font-weight: 500; }
+.switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; cursor: pointer; padding: 4px; color: var(--muted); font-weight: 500; position: relative; }
+.switch .track { width: 32px; height: 18px; border-radius: 9px; background: #dcdad3; position: relative; transition: background .15s; }
+.switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch[aria-checked="true"] { color: var(--text); }
+.switch[aria-checked="true"] .track { background: var(--accent); }
+.switch.ghost[aria-checked="true"] .track { background: var(--proposed); }
+.switch[aria-checked="true"] .track::after { transform: translateX(14px); }
+.approve { white-space: nowrap; border: 0; border-radius: 9px; padding: 7px 12px; background: var(--proposed); color: #fff; font-weight: 600; display: flex; gap: 8px; align-items: center; cursor: default; }
+.approve span { background: #ffffff33; border-radius: 10px; padding: 0 7px; font-size: 11.5px; }
+
+.tabRow { height: 44px; flex: none; display: flex; align-items: flex-end; gap: 4px; padding: 0 12px; background: #f1efe9; border-bottom: 1px solid var(--line); }
+.filesBtn, .toolsBtn { align-self: center; border: 1px solid #f5c3a2; background: var(--accent-soft); color: var(--accent); border-radius: 8px; padding: 4px 10px; font-weight: 600; cursor: pointer; position: relative; }
+.tab { white-space: nowrap; display: flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: var(--muted); cursor: pointer; background: none; }
+.tab.on { background: var(--panel); border-color: var(--line); color: var(--text); font-weight: 600; }
+.tab i { width: 7px; height: 7px; border-radius: 50%; background: var(--proposed); display: inline-block; }
+.tab i.ok { background: var(--approved); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr) 320px; position: relative; }
+.app.panelsOff .body { grid-template-columns: minmax(0, 1fr); }
+
+/* left: files, the same in both modes */
+.tree { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; position: relative; }
+.app.panelsOff .tree { display: none; }
+.app.panelsOff.leftOpen .tree { display: flex; position: absolute; z-index: 20; left: 12px; top: 10px; bottom: 10px; width: 290px; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px -14px #00000040; }
+.treeHead { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+.treeHead .t { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.seg { display: inline-flex; margin-left: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px; background: var(--bg); }
+.seg span { padding: 1px 8px; border-radius: 6px; font-size: 11px; color: var(--muted); }
+.seg span.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px #0000001a; }
+.newBtn { margin: 0 12px 8px; border: 1px dashed var(--proposed); background: var(--proposed-soft); color: var(--proposed); border-radius: 8px; padding: 7px 10px; font-weight: 600; cursor: pointer; text-align: left; position: relative; }
+.newBtn:hover { background: #ebe4ff; }
+.approveTo { margin: 0 12px 10px; padding: 8px 12px; border: 1px dashed #f5c3a2; background: var(--accent-soft); border-radius: 8px; }
+.approveTo .l { font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.approveTo .p { font: 11.5px var(--mono); }
+.group { padding: 4px 8px; flex: 1; overflow: auto; }
+.groupHead { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 6px 8px; display: flex; justify-content: space-between; }
+.item { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; }
+.item:hover { background: var(--hover); }
+.item.on { background: var(--proposed-soft); color: var(--proposed); font-weight: 600; }
+.item i { width: 7px; height: 7px; border-radius: 2px; background: var(--proposed); flex: none; }
+.item i.ok { background: var(--approved); }
+.item .nm { flex: 1; }
+.tag { font-size: 10.5px; font-weight: 600; padding: 0 7px; border-radius: 10px; background: var(--proposed); color: #fff; }
+.tag.plain { background: none; color: var(--faint); font-family: var(--mono); font-weight: 400; }
+.treeLegend { border-top: 1px solid var(--line); padding: 10px 14px; font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.treeLegend i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 5px; }
+
+/* the left panel's tabs: Files alone in normal mode; Files, Draw and Kiro in Ghost mode */
+.ltabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 10px 10px 2px; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; position: relative; }
+.ltab { display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 7px; background: none; padding: 6px 4px; color: var(--muted); cursor: pointer; font-weight: 500; }
+.ltab:hover { color: var(--text); }
+.ltab.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px #0000001f; }
+.ltab.g.on { color: var(--proposed); }
+.ltab .n { min-width: 17px; height: 17px; border-radius: 9px; background: var(--proposed); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
+.lpane { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+
+/* centre: the canvas */
+.centre { position: relative; min-width: 0; display: flex; flex-direction: column; }
+.canvas { flex: 1; position: relative; background-color: var(--paper); background-image: radial-gradient(var(--grid) 1px, transparent 1.3px); background-size: 22px 22px; overflow: hidden; }
+.canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hintBar { position: absolute; left: 14px; bottom: 14px; right: 260px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; box-shadow: 0 4px 16px -8px #0000002e; }
+.hintBar.plain { right: auto; }
+.hintBar b { color: var(--text); font-weight: 600; }
+.gPill { border-radius: 999px; padding: 0 9px; font-weight: 600; font-size: 11.5px; white-space: nowrap; background: var(--proposed-soft); color: var(--proposed); border: 1px dashed var(--proposed); }
+.gPill.kiro { background: var(--proposed); color: #fff; border-style: solid; }
+kbd { font: 11px var(--mono); color: var(--text); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); }
+.keys { width: 100%; display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 11.5px; }
+.zoomBar { position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; font-weight: 600; box-shadow: 0 4px 16px -8px #0000002e; }
+.zoomBar span { padding: 2px 6px; } .zoomBar .pct { font: 11.5px var(--mono); color: var(--muted); font-weight: 400; }
+.sheetNote { position: absolute; right: 14px; top: 12px; font-size: 11.5px; color: var(--proposed); background: var(--panel); border: 1px solid #d9cdf6; border-radius: 999px; padding: 3px 10px; }
+.status { height: 30px; flex: none; display: flex; gap: 10px; align-items: center; padding: 0 14px; border-top: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 12px; }
+.status code { font: 11.5px var(--mono); }
+
+/* svg blocks */
+.blk rect.b { fill: #fff; stroke: var(--k, #8a8f98); stroke-width: 2; }
+.blk.proposed rect.b { stroke: var(--proposed); stroke-dasharray: 7 5; fill: #faf7ff; }
+.blk.approved rect.b { stroke: var(--approved); }
+.blk.modified rect.b { stroke: var(--modified); fill: #fff8e8; }
+.blk text.k { font: 11px var(--mono); fill: var(--muted); }
+.blk text.n { font: 600 14px var(--sans); fill: var(--text); text-anchor: middle; }
+.blk rect.ring { fill: none; stroke: none; }
+.blk.sel rect.ring { fill: none; stroke: var(--accent); stroke-width: 2; }
+.blk.ghost { opacity: .55; }
+.blk.ghost rect.b { stroke: var(--proposed); stroke-dasharray: 4 4; fill: var(--proposed-soft); }
+.blk.ghost text.n { fill: var(--proposed); }
+.blk.ghost.focus { opacity: 1; }
+.blk.ghost.focus rect.b { stroke-width: 2.6; }
+.blk .dot { fill: #fff; stroke: var(--accent); stroke-width: 2; }
+.lnk { stroke: #8a8f98; stroke-width: 1.6; fill: none; }
+.lnk.p { stroke: var(--proposed); stroke-dasharray: 6 5; }
+.ah { fill: #8a8f98; } .ahp { fill: var(--proposed); }
+.gtag rect { fill: var(--panel); stroke: var(--proposed); stroke-dasharray: 3 2; } .gtag text { font: 600 10px var(--sans); fill: var(--proposed); text-anchor: middle; }
+.gtag.kiro rect { fill: var(--proposed); stroke-dasharray: none; } .gtag.kiro text { fill: #fff; }
+.frame rect { fill: #7a4bd60d; stroke: var(--proposed); stroke-dasharray: 2 5; }
+.frame text { font: 600 11px var(--sans); fill: var(--proposed); }
+
+/* right: the panel whose tabs change with the mode */
+.side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; position: relative; }
+.app.panelsOff .side { display: none; }
+.app.panelsOff.rightOpen .side { display: flex; position: absolute; z-index: 20; right: 12px; top: 10px; bottom: 10px; width: 330px; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px -14px #00000040; }
+.ptabs { display: flex; gap: 2px; padding: 10px 12px 0; border-bottom: 1px solid var(--line); }
+.ptab { border: 0; background: none; padding: 8px 10px; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; font-weight: 500; display: flex; gap: 6px; align-items: center; position: relative; }
+.ptab.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.ptab.g { color: var(--proposed); }
+.ptab.g.on { border-bottom-color: var(--proposed); }
+.ptab .n { min-width: 17px; height: 17px; border-radius: 9px; background: var(--proposed); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
+.pbody { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.sTitle { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+.sTitle span { letter-spacing: 0; text-transform: none; font-weight: 400; }
+.select { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 8px; font-weight: 600; }
+.why { font-size: 11.5px; color: var(--proposed); margin-top: -4px; }
+.kinds { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.kind { display: flex; align-items: center; gap: 11px; padding: 8px 12px; border-top: 1px solid var(--line-2); cursor: grab; }
+.kind:first-child { border-top: 0; }
+.kind:hover { background: var(--hover); }
+.kind .sw { width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--k); background: var(--kt); flex: none; }
+.kind .lbl { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+.kind .lbl small { font-size: 10.5px; color: var(--muted); }
+.kind .key { font: 11px var(--mono); color: var(--faint); }
+.kind .cnt { min-width: 21px; height: 21px; border-radius: 11px; background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
+.kind .cnt.z { background: var(--line-2); color: var(--muted); }
+.kind .more { color: var(--muted); }
+.segm { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.segm span { text-align: center; padding: 5px 0; border-left: 1px solid var(--line); color: var(--muted); }
+.segm span:first-child { border-left: 0; }
+.segm span.on { background: var(--proposed); color: #fff; font-weight: 600; }
+.budget { background: var(--bg); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.budget .r { display: flex; justify-content: space-between; } .budget b { color: var(--text); }
+.bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; width: 10%; background: var(--proposed); }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 10px; display: flex; justify-content: space-between; align-items: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+.hist { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.hist .t { display: flex; gap: 8px; align-items: baseline; } .hist .t b { flex: 1; }
+.hist .kept { color: var(--approved); } .hist .drop { text-decoration: line-through; color: var(--muted); }
+.filter { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: var(--faint); }
+.pills { display: flex; gap: 5px; flex-wrap: wrap; }
+.pills span { border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-size: 11.5px; color: var(--muted); }
+.pills span.on { border-color: var(--text); color: var(--text); font-weight: 600; }
+.erow { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 7px; }
+.erow:hover { background: var(--hover); }
+.erow i { width: 8px; height: 8px; border-radius: 50%; background: var(--proposed); flex: none; }
+.erow i.ok { background: var(--approved); }
+.erow .k { margin-left: auto; font: 11px var(--mono); color: var(--faint); }
+.detail { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.detail .h { display: flex; justify-content: space-between; align-items: baseline; } .detail .h b { font-size: 15px; }
+.badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--proposed-soft); color: var(--proposed); }
+.detail .d { border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--muted); min-height: 48px; }
+
+/* callouts */
+.mk { position: absolute; z-index: 30; width: 22px; height: 22px; border-radius: 50%; background: var(--note); color: #fff; font: 700 11.5px var(--sans); display: grid; place-items: center; box-shadow: 0 0 0 3px #ffffffcc; pointer-events: none; }
+.noCallouts .mk { display: none; }
+
+/* notes under the window */
+.notes { max-width: 1440px; margin: 14px auto 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; }
+.card { background: var(--panel); border-radius: 12px; padding: 14px 18px; border: 1px solid #dcd9cf; }
+.card h2 { margin: 0 0 8px; font-size: 14px; }
+.card ol { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.card li { display: flex; gap: 10px; align-items: flex-start; max-width: 72ch; }
+.card li .num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--note); color: #fff; font: 700 11.5px var(--sans); display: grid; place-items: center; }
+.card table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.card th, .card td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+.card th { color: var(--muted); font-weight: 600; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
+.card td.g { color: var(--proposed); font-weight: 600; }
+@media (max-width: 900px) { .notes { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .switch .track, .switch .track::after { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="scen" role="group" aria-label="Scenario">
+  <h1>Ghost mode: one layout for both modes</h1>
+  <button type="button" data-s="1"><b>1</b>Normal mode</button>
+  <button type="button" data-s="2"><b>2</b>Create a new file</button>
+  <button type="button" data-s="3"><b>3</b>Modify an existing file</button>
+  <button type="button" data-s="4"><b>4</b>Panels off</button>
+  <label><input type="checkbox" id="callouts" checked> Show callouts</label>
+</div>
+
+<div class="frameWrap">
+  <div class="app" id="app">
+    <header>
+      <span class="logo">D</span><span class="brand">Doppel</span>
+      <span class="crumb" id="crumb"></span>
+      <div class="hgroup">
+        <span class="pillBtn">✣ Doppel layout <span style="color:var(--faint);font-weight:400">· Auto ▾</span></span>
+        <span class="pillBtn muted">◐ Appearance</span>
+        <span class="pillBtn muted">⇆ Compare</span>
+        <button type="button" class="switch ghost" id="ghostSw" role="switch"><span class="track"></span>Ghost</button>
+        <button type="button" class="switch" id="panelsSw" role="switch"><span class="track"></span>Panels</button>
+        <span class="approve" id="approveBtn">Approve <span id="approveN"></span></span>
+      </div>
+    </header>
+    <div class="tabRow" id="tabRow"></div>
+    <div class="body">
+      <nav class="tree" id="tree"></nav>
+      <section class="centre">
+        <div class="canvas" id="canvas"></div>
+        <div class="status" id="status"></div>
+      </section>
+      <aside class="side" id="side"></aside>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="card"><h2 id="noteTitle"></h2><ol id="noteList"></ol></div>
+  <div class="card">
+    <h2>What stays, what changes</h2>
+    <table>
+      <thead><tr><th>Place</th><th>Normal mode</th><th>Ghost mode</th></tr></thead>
+      <tbody>
+        <tr><td>Left panel</td><td>Files (the tree, ＋ New diagram)</td><td class="g">Files · Draw · Kiro tabs; Files is the same tree</td></tr>
+        <tr><td>Header: file name</td><td>Where you are</td><td class="g">Click to rename · save status</td></tr>
+        <tr><td>Right panel</td><td>Inspector · Source · Requirements</td><td>Same, unchanged</td></tr>
+        <tr><td>Canvas</td><td>Fits the diagram</td><td class="g">Fixed sheet, ghosts, link dots</td></tr>
+        <tr><td>Bottom-left</td><td>Hint</td><td class="g">What the ghost is, why, Tab / Esc</td></tr>
+        <tr><td>Panels off</td><td>☰ Files drawer on the left</td><td>The same drawer, with its Files · Draw · Kiro tabs</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const KIND = {
+  ui: { word: 'HMI screen', k: '--k-ui', kt: '--kt-ui' },
+  component: { word: 'SW-C', k: '--k-ui', kt: '--kt-ui' },
+  interface: { word: 'Service port', k: '--k-int', kt: '--kt-int' },
+  store: { word: 'NVM block', k: '--k-store', kt: '--kt-store' },
+  queue: { word: 'SOME/IP event', k: '--k-int', kt: '--kt-int' },
+  external: { word: 'Other ECU', k: '--k-int', kt: '--kt-int' },
+};
+/* Example project: a VCCU over-the-air update, drawn in drafts, plus one approved and one Kiro proposal. */
+const FILES = {
+  'vccu-ota-update': { state: 'draft', blocks: [
+    { id: 'a', n: 'Update Screen', k: 'ui', x: 70, y: 70 },
+    { id: 'b', n: 'UpdateControl', k: 'interface', x: 330, y: 70 },
+    { id: 'c', n: 'Update Manager', k: 'component', x: 330, y: 230 },
+    { id: 'd', n: 'Update State', k: 'store', x: 70, y: 230 }],
+    links: [['a', 'b'], ['b', 'c'], ['c', 'd']],
+    ghosts: [{ id: 'g1', n: 'UpdateStatus', k: 'queue', x: 590, y: 230, from: 'c', src: 'hint', why: "Other ECUs need Update Manager's progress without polling it." }] },
+  'untitled-diagram': { state: 'draft', blocks: [
+    { id: 'a', n: 'Diag Gateway', k: 'component', x: 120, y: 110 },
+    { id: 'b', n: 'DTC Memory', k: 'store', x: 400, y: 110 }], links: [['a', 'b']], ghosts: [] },
+  'plant-watering': { state: 'new', blocks: [
+    { id: 'a', n: 'Soil Sensor', k: 'external', x: 80, y: 90 },
+    { id: 'b', n: 'Watering Planner', k: 'component', x: 340, y: 90 },
+    { id: 'c', n: 'Valve Driver', k: 'component', x: 340, y: 240 }], links: [['a', 'b'], ['b', 'c']], ghosts: [] },
+  'fleet-portal': { state: 'approved', blocks: [
+    { id: 'a', n: 'Fleet Portal', k: 'ui', x: 70, y: 80 },
+    { id: 'b', n: 'Fleet API', k: 'interface', x: 330, y: 80 },
+    { id: 'c', n: 'Campaign Manager', k: 'component', x: 330, y: 240 },
+    { id: 'd', n: 'Campaign DB', k: 'store', x: 70, y: 240 }], links: [['a', 'b'], ['b', 'c'], ['c', 'd']],
+    ghosts: [{ id: 'g1', n: 'Vehicle Gateway', k: 'external', x: 600, y: 240, from: 'c', src: 'kiro', why: 'Campaign Manager has to hand each rollout to the vehicles somewhere.' }] },
+};
+const S = { scenario: 1, file: 'vccu-ota-update', ghost: false, panels: true, leftTab: 'files', rightTab: 'inspector', leftOpen: false, editName: false, sel: 'c', newCount: 1, copyMade: false };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mk = (n, style) => `<span class="mk" style="${style}">${n}</span>`;
+const pending = (f) => (FILES[f].state === 'approved' ? 0 : FILES[f].blocks.length);
+const isDraft = (f) => FILES[f].state === 'draft';
+
+const NOTES = {
+  1: ['Normal mode: nothing new to learn', [
+    'The left panel is <b>Files</b>, exactly as today. The tree tags drafts as <b>draft</b>, so they are easy to find.',
+    '<b>＋ New diagram</b> sits at the top of the tree, in the same place in both modes.',
+    'The <b>Ghost</b> switch is off. Flip it on any diagram to draw on it.',
+    'The right panel is the Inspector, in both modes.']],
+  2: ['Create a new file: Ghost mode switches itself on', [
+    'Press <b>＋ New diagram</b> in Files. Doppel creates <code>drafts/untitled-diagram-N.md</code> and opens it.',
+    'The left panel gains <b>Draw</b> and <b>Kiro</b> tabs beside Files, and opens on <b>Draw</b>: the toolbox, ready to drag from.',
+    'The name in the header is ready to type: name it and press Enter. Renaming renames the file. The save status sits beside it.',
+    'Every change is saved to the draft as Mermaid within half a second. The info bar under the canvas says what to do next.']],
+  3: ['Modify an existing file: open it, flip the switch', [
+    'Open the file from <b>Files</b>, as always. Here: <b>fleet-portal</b>, an approved diagram.',
+    'Flip <b>Ghost</b>. The left panel gains <b>Draw</b> and <b>Kiro</b>; <b>Files</b> is still one click away in the same panel.',
+    'The header says where your changes go: an approved diagram gets a working copy in <code>drafts/fleet-portal.md</code> on your first change. architecture/ is not touched until Approve.',
+    'Kiro\'s suggestion waits as a ghost; the <b>Kiro</b> tab counts it, and the info bar says what it is and why.']],
+  4: ['Panels off: one drawer on the left', [
+    '<b>☰ Files</b> opens the left panel as a drawer: in Ghost mode it has the same <b>Files · Draw · Kiro</b> tabs.',
+    'So the toolbox and Kiro are always on the left, beside the files, whether the panels are shown or not.',
+    'The Inspector stays on the right, and opens as a drawer there when a block is selected.']],
+};
+
+function treeHTML() {
+  const tag = (k) => FILES[k].state === 'approved' ? '<span class="tag plain">static</span>' : `<span class="tag">${FILES[k].state === 'draft' ? 'draft' : 'new'} · ${pending(k)}</span>`;
+  return `
+    <div class="treeHead"><span class="t">Architecture</span><span class="seg"><span class="on">Feature</span><span>Folder</span></span></div>
+    <button type="button" class="newBtn" id="newBtn">＋ New diagram <span style="font-weight:400;color:var(--muted)">· opens in Ghost mode</span>${S.scenario === 1 ? mk(2, 'right:8px;top:-10px') : ''}</button>
+    <div class="approveTo"><div class="l">Approve writes to</div><div class="p">architecture › ${esc(S.file)}.md</div></div>
+    <div class="group"><div class="groupHead"><span>▾ System</span><span>${Object.keys(FILES).length}</span></div>
+      ${Object.keys(FILES).map((k) => `<button type="button" class="item${k === S.file ? ' on' : ''}" data-open="${esc(k)}"><i class="${FILES[k].state === 'approved' ? 'ok' : ''}"></i><span class="nm">${esc(k)}</span>${tag(k)}</button>`).join('')}
+    </div>
+    <div class="treeLegend"><span><i style="background:var(--approved)"></i>approved</span><span><i style="background:#2a6fb8"></i>generated</span><span><i style="background:var(--modified)"></i>stale</span><span><i style="background:var(--proposed)"></i>under review</span></div>`;
+}
+
+function drawHTML(f) {
+  const counts = { ui: 0, component: 0, interface: 0, store: 0, queue: 0, external: 0 };
+  for (const b of f.blocks) counts[b.k]++;
+  const words = { ui: ['HMI', 'UI'], component: ['SW-C', 'Component'], interface: ['Port', 'Interface'], store: ['NVM', 'Store'], queue: ['Signal', 'Queue'], external: ['ECU / HW', 'External'] };
+  return `<div class="sTitle">Elements <span>drag or click</span></div><span class="select">Automotive / embedded ▾</span><div class="why">✦ Picked for this repo: 14 .arxml files</div>
+    <div class="kinds">${Object.keys(KIND).map((k, i) => `<div class="kind" style="--k:var(${KIND[k].k});--kt:var(${KIND[k].kt})"><span class="sw"></span><span class="lbl">${words[k][0]}<small>${words[k][1]}</small></span><span class="key">${i + 1}</span><span class="cnt${counts[k] ? '' : ' z'}">${counts[k]}</span><span class="more">›</span></div>`).join('')}</div>
+    <div class="sTitle">Shortcuts</div><div style="font-size:12px;color:var(--muted)">Ctrl+C / Ctrl+V copies a block, Ctrl+D duplicates it. Double-click edits name, kind and subtype. Drag from a block's dot to link it.</div>`;
+}
+
+function kiroHTML() {
+  return `<div class="sTitle">Suggestions</div><div class="segm"><span>Off</span><span>Hints</span><span class="on">Smart</span></div>
+    <div style="font-size:12px;color:var(--muted)">Free local hints, plus one Kiro check after 3 changes once you pause. Kiro gets only what changed.</div>
+    <div class="budget"><div class="r"><span>Kiro calls this session</span><b>2 / 20</b></div><div class="bar"><i></i></div><div class="r"><span>Free local hints</span><b>5</b></div><div class="r"><span>1 of 3 changes before Kiro checks.</span></div></div>
+    <div class="btn"><span>Ask Kiro about selection</span><kbd>K</kbd></div><div class="btn"><span>Ask Kiro for a review</span><kbd>R</kbd></div>
+    <div class="chips"><span>Run in background</span><span>Secure the update</span><span>Add diagnostics</span></div>
+    <div class="sTitle">History <span>kept and dropped</span></div>
+    <div class="hist"><div class="t"><span class="gPill kiro">✦ Kiro · K1</span><b>Survive power loss</b><span>kept 1 of 2</span></div><span class="kept">✓ Update State</span><span class="drop">Update Log</span></div>
+    <div class="hist"><div class="t"><span class="gPill">Hint</span><b>UpdateControl</b><span>kept</span></div><span class="kept">✓ UpdateControl</span></div>`;
+}
+
+function render() {
+  const app = $('#app');
+  const f = FILES[S.file];
+  if (!S.ghost) S.leftTab = 'files';
+  app.classList.toggle('ghostOn', S.ghost);
+  app.classList.toggle('panelsOff', !S.panels);
+  app.classList.toggle('leftOpen', S.leftOpen);
+  document.body.classList.toggle('noCallouts', !$('#callouts').checked);
+  for (const b of document.querySelectorAll('.scen [data-s]')) b.setAttribute('aria-pressed', String(Number(b.dataset.s) === S.scenario));
+  $('#ghostSw').setAttribute('aria-checked', String(S.ghost));
+  $('#panelsSw').setAttribute('aria-checked', String(S.panels));
+  const all = Object.keys(FILES).reduce((n, k) => n + pending(k), 0);
+  $('#approveN').textContent = pending(S.file) ? `${pending(S.file)} here · ${all} in all` : `${all} in all`;
+
+  // header: where you are; in Ghost mode, the name to rename and where it is saved
+  let crumb = `project <span style="font-family:var(--mono)">KIRO</span> / `;
+  if (S.ghost) {
+    crumb += S.editName
+      ? `<span class="nameEdit"><input id="nameIn" value="${esc(S.file)}" aria-label="Diagram name"></span>`
+      : `<span class="nameEdit" id="nameBtn" title="Click to rename: the file is renamed with it"><span class="file">${esc(S.file)}</span><span class="pen">✎</span></span>`;
+    crumb += isDraft(S.file)
+      ? `<span class="saveState">drafts/${esc(S.file)}.md · saved 14:02:11</span>`
+      : `<span class="saveState copy">${S.copyMade ? `working copy: drafts/${esc(S.file)}.md · saved 14:05:40` : `approved · your first change starts drafts/${esc(S.file)}.md`}</span>`;
+  } else crumb += `<span class="file">${esc(S.file)}</span>`;
+  if (pending(S.file)) crumb += ` <span class="chip">${pending(S.file)} to review</span>`;
+  $('#crumb').innerHTML = crumb + (S.ghost ? mk(S.scenario === 2 ? 3 : 3, 'right:-12px;top:-10px') : '');
+  const ni = $('#nameIn');
+  if (ni) {
+    ni.focus(); ni.select();
+    const done = () => { const v = ni.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); if (v && v !== S.file && !FILES[v]) { FILES[v] = FILES[S.file]; delete FILES[S.file]; S.file = v; } S.editName = false; render(); };
+    ni.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') { S.editName = false; render(); } });
+    ni.addEventListener('blur', done);
+  }
+  const nb = $('#nameBtn');
+  if (nb) nb.addEventListener('click', () => { S.editName = true; render(); });
+
+  // tab row: ☰ Files opens the left panel as a drawer when the panels are off
+  const open = Object.keys(FILES).slice(0, 4);
+  $('#tabRow').innerHTML = (!S.panels ? `<button type="button" class="filesBtn" id="filesBtn">☰ Files${S.ghost ? ' · Draw · Kiro' : ''}${mk(1, 'right:-12px;top:-12px')}</button>` : '')
+    + open.map((k) => `<button type="button" class="tab${k === S.file ? ' on' : ''}" data-open="${esc(k)}"><i class="${FILES[k].state === 'approved' ? 'ok' : ''}"></i>${esc(k)}</button>`).join('');
+
+  // left: Files, and in Ghost mode the toolbox and Kiro beside it
+  const ghosts = S.ghost ? f.ghosts.length : 0;
+  const tabs = S.ghost ? `<div class="ltabs" role="tablist">${[['files', 'Files'], ['draw', 'Draw'], ['kiro', 'Kiro']].map(([id, text]) =>
+    `<button type="button" role="tab" class="ltab${id !== 'files' ? ' g' : ''}${S.leftTab === id ? ' on' : ''}" data-ltab="${id}">${text}${id === 'kiro' && ghosts ? `<span class="n">${ghosts}</span>` : ''}</button>`).join('')}
+    ${S.scenario !== 4 ? mk(S.scenario === 1 ? 1 : 2, 'right:-10px;top:-12px') : ''}</div>` : '';
+  const pane = !S.ghost || S.leftTab === 'files' ? treeHTML() : `<div class="lpane">${S.leftTab === 'draw' ? drawHTML(f) : kiroHTML()}</div>`;
+  $('#tree').innerHTML = tabs + pane + (!S.ghost && S.scenario === 1 ? mk(1, 'left:120px;top:11px') : '');
+
+  drawCanvas(f);
+  drawSide(f);
+  $('#status').innerHTML = `<span>${f.blocks.length} element(s), ${f.links.length} link(s)</span><span>·</span><span>${pending(S.file)} awaiting a decision</span><span>·</span><code>${isDraft(S.file) ? `drafts/${esc(S.file)}.md → architecture/${esc(S.file)}.md` : `architecture/${esc(S.file)}.md`}</code>`;
+
+  const [title, items] = NOTES[S.scenario];
+  $('#noteTitle').textContent = title;
+  $('#noteList').innerHTML = items.map((t, i) => `<li><span class="num">${i + 1}</span><span>${t}</span></li>`).join('');
+  wire();
+}
+
+function drawCanvas(f) {
+  const W = 190, H = 68;
+  const blocks = f.blocks.map((b) => ({ ...b, st: f.state === 'approved' ? (S.copyMade && b.id === 'c' ? 'modified' : 'approved') : 'proposed' }));
+  const ghosts = S.ghost ? f.ghosts : [];
+  const all = [...blocks, ...ghosts.map((g) => ({ ...g, st: 'ghost' }))];
+  const at = (id) => all.find((b) => b.id === id);
+  const edge = (a, b, cls) => {
+    const ax = a.x + W / 2, ay = a.y + H / 2, bx = b.x + W / 2, by = b.y + H / 2, dx = bx - ax, dy = by - ay;
+    const t1 = Math.min(Math.abs((W / 2) / (dx || 1e-9)), Math.abs((H / 2) / (dy || 1e-9)));
+    const t2 = Math.min(Math.abs((W / 2 + 5) / (dx || 1e-9)), Math.abs((H / 2 + 5) / (dy || 1e-9)));
+    return `<line class="lnk${cls}" x1="${ax + dx * t1}" y1="${ay + dy * t1}" x2="${bx - dx * t2}" y2="${by - dy * t2}" marker-end="url(#${cls ? 'mp' : 'm'})"/>`;
+  };
+  let s = `<svg viewBox="0 0 860 420" preserveAspectRatio="xMinYMin meet" aria-label="Canvas"><defs>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="mp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ahp" d="M0,0 L10,5 L0,10 z"/></marker></defs>`;
+  for (const [a, b] of f.links) s += edge(at(a), at(b), f.state === 'approved' ? '' : ' p');
+  for (const g of ghosts) s += edge(at(g.from), at(g.id), ' p');
+  for (const b of all) {
+    const kd = KIND[b.k];
+    const cls = ['blk', b.st, S.sel === b.id && b.st !== 'ghost' ? 'sel' : '', b.st === 'ghost' ? 'focus' : ''].join(' ');
+    s += `<g class="${cls}" transform="translate(${b.x},${b.y})" style="--k:var(${kd.k})"><rect class="ring" x="-5" y="-5" width="${W + 10}" height="${H + 10}" rx="10"/>
+      <rect class="b" width="${W}" height="${H}" rx="8"/><text class="k" x="12" y="19">«${kd.word}»</text><text class="n" x="${W / 2}" y="46">${esc(b.n)}</text>`;
+    if (b.st === 'ghost') s += `<g class="gtag${b.src === 'kiro' ? ' kiro' : ''}"><rect x="0" y="-22" width="${b.src === 'kiro' ? 60 : 46}" height="17" rx="8.5"/><text x="${b.src === 'kiro' ? 30 : 23}" y="-10">${b.src === 'kiro' ? '✦ Kiro' : 'Hint'}</text></g>`;
+    else if (S.ghost && S.sel === b.id) s += `<circle class="dot" cx="${W}" cy="${H / 2}" r="6"/>`;
+    s += `</g>`;
+  }
+  s += `</svg>`;
+  const g = ghosts[0];
+  const bar = S.ghost && g
+    ? `<div class="hintBar"><span class="gPill${g.src === 'kiro' ? ' kiro' : ''}">${g.src === 'kiro' ? '✦ Kiro · K2' : 'Hint · free'}</span><b>${esc(KIND[g.k].word)} · ${esc(g.n)}</b><span>${esc(g.why)}</span>
+        <span class="keys"><span><kbd>Tab</kbd> or tap to keep</span><span>double-click to edit first</span><span><kbd>Shift+Tab</kbd> next (1 of 1)</span><span><kbd>Esc</kbd> drop</span></span>${S.scenario === 3 ? mk(4, 'left:-10px;top:-12px') : ''}</div>`
+    : S.ghost
+      ? `<div class="hintBar"><span>Drag an element from <b>Draw</b> onto the canvas, or press 1–6 and click it. Drag from a block's dot to link it.</span>${S.scenario === 2 ? mk(4, 'left:-10px;top:-12px') : ''}</div>`
+      : `<div class="hintBar plain">drag to place · double-click to rename</div>`;
+  $('#canvas').innerHTML = s + bar + `<div class="zoomBar"><span>＋ Add</span><span class="pct">${S.ghost ? '100%' : '86%'}</span><span>Fit</span><span>Arrange</span></div>`
+    + (S.ghost ? `<span class="sheetNote">fixed sheet · blocks stay where you put them</span>` : '');
+}
+
+/* right: the Inspector, the same in both modes */
+function drawSide(f) {
+  const tabs = [['inspector', 'Inspector'], ['source', 'Source'], ['requirements', 'Requirements']];
+  let h = `<div class="ptabs">${tabs.map(([id, text]) => `<button type="button" class="ptab${S.rightTab === id ? ' on' : ''}" data-tab="${id}">${text}</button>`).join('')}</div><div class="pbody">`;
+  if (S.rightTab === 'inspector') {
+    const sel = f.blocks.find((b) => b.id === S.sel) ?? f.blocks[0];
+    h += `<div class="filter">⚲ Filter elements…</div><div class="pills"><span class="on">All</span><span>Proposed</span><span>Modified</span><span>Approved</span></div>
+      ${f.blocks.map((b) => `<div class="erow"><i class="${f.state === 'approved' ? 'ok' : ''}"></i><span>${esc(b.n)}</span><span class="k">${esc(KIND[b.k].word)}</span></div>`).join('')}
+      ${sel ? `<div class="detail"><div class="h"><b>${esc(sel.n)}</b><span class="badge">${f.state === 'approved' ? 'approved' : 'proposed'}</span></div><span style="font:11.5px var(--mono);color:var(--muted)">id: ${esc(sel.n.toLowerCase().replace(/\s+/g, '-'))}</span><div class="d">Responsibility…</div></div>` : '<div style="color:var(--muted)">No blocks yet.</div>'}`;
+  } else {
+    h += `<div style="color:var(--muted)">${S.rightTab === 'source' ? 'The Mermaid source of this diagram.' : 'Which requirement each element serves.'}</div>`;
+  }
+  h += `</div>`;
+  if (S.scenario === 1) h += mk(4, 'left:10px;top:6px');
+  $('#side').innerHTML = h;
+}
+
+function wire() {
+  for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => { S.file = b.dataset.open; S.editName = false; S.copyMade = false; if (!S.panels) S.leftOpen = false; render(); });
+  for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => { S.rightTab = b.dataset.tab; render(); });
+  for (const b of document.querySelectorAll('[data-ltab]')) b.addEventListener('click', () => { S.leftTab = b.dataset.ltab; render(); });
+  const nb = $('#newBtn'); if (nb) nb.addEventListener('click', newDiagram);
+  const fb = $('#filesBtn'); if (fb) fb.addEventListener('click', () => { S.leftOpen = !S.leftOpen; render(); });
+}
+
+function newDiagram() {
+  S.newCount++;
+  const name = `untitled-diagram-${S.newCount}`;
+  FILES[name] = { state: 'draft', blocks: [], links: [], ghosts: [] };
+  S.file = name; S.ghost = true; S.editName = true; S.leftTab = 'draw'; S.leftOpen = false; S.sel = null;
+  render();
+}
+
+function scenario(n) {
+  S.scenario = n; S.editName = false; S.leftOpen = false; S.copyMade = false; S.rightTab = 'inspector';
+  if (n === 1) Object.assign(S, { file: 'vccu-ota-update', ghost: false, panels: true, sel: 'c' });
+  if (n === 2) { S.panels = true; newDiagram(); return; }
+  if (n === 3) Object.assign(S, { file: 'fleet-portal', ghost: true, panels: true, leftTab: 'draw', sel: 'c' });
+  if (n === 4) Object.assign(S, { file: 'vccu-ota-update', ghost: true, panels: false, leftTab: 'draw', sel: 'c', leftOpen: true });
+  render();
+}
+
+$('#ghostSw').addEventListener('click', () => {
+  S.ghost = !S.ghost;
+  S.leftTab = S.ghost ? 'draw' : 'files';
+  if (S.ghost && FILES[S.file].state === 'approved') setTimeout(() => { S.copyMade = true; render(); }, 1600);
+  if (!S.ghost) S.copyMade = false;
+  render();
+});
+$('#panelsSw').addEventListener('click', () => { S.panels = !S.panels; S.leftOpen = false; render(); });
+for (const b of document.querySelectorAll('.scen [data-s]')) b.addEventListener('click', () => scenario(Number(b.dataset.s)));
+$('#callouts').addEventListener('change', render);
+render();
+</script>
+</body>
+</html>

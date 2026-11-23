@@ -42,7 +42,9 @@ const OPENERS: Array<[string, string, ElementKind]> = [
 ];
 
 const RE_FENCE = /```mermaid\s*([\s\S]*?)```/;
-const RE_META = /^%%\s*(id|status|desc|req|detail)\s*:\s*(.*?)\s*$/;
+const RE_META = /^%%\s*(id|status|desc|req|detail|type)\s*:\s*(.*?)\s*$/;
+/** One line of the diagram's brief (Model.brief): anywhere in the chart, in order. */
+const RE_BRIEF = /^%%\s*brief\s*:\s?(.*)$/;
 const RE_NOTE = /^%%\s*note\s+(right|left|top|bottom)\s+of\s+([A-Za-z0-9_]+)\s*:\s*(.*?)\s*$/;
 /**
  * A key mermaid will actually accept. Anything else cannot be written back out as a node,
@@ -188,6 +190,8 @@ export function parse(markdown: string): Model {
   const byKey = new Map<string, Element>();
   let pendingId: string | null = null;
   let pendingDetail: string | null = null;
+  let pendingType: string | null = null;
+  const brief: string[] = [];
 
   const ensure = (key: string, label?: string, kind?: ElementKind): Element => {
     const found = byKey.get(key);
@@ -206,10 +210,12 @@ export function parse(markdown: string): Model {
       desc: row?.desc ?? '',
       status: row?.status ?? 'proposed',
       ...(pendingDetail ? { detail: pendingDetail } : {}),
+      ...(pendingType ? { subtype: pendingType } : {}),
       ...(row?.code ? { code: row.code } : {}),
     };
     pendingId = null;
     pendingDetail = null;
+    pendingType = null;
     openGroups[openGroups.length - 1]?.members.push(e.id);
     byKey.set(key, e);
     elements.push(e);
@@ -220,6 +226,8 @@ export function parse(markdown: string): Model {
     const line = raw.trim();
     if (!line) continue;
 
+    const said = RE_BRIEF.exec(line);
+    if (said) { brief.push(said[1]!.trimEnd()); continue; }
     const note = RE_NOTE.exec(line);
     if (note) {
       notes.push({ target: idFromKey(note[2]!), side: note[1] as NoteSide, lines: [clean(note[3] ?? '')] });
@@ -230,6 +238,7 @@ export function parse(markdown: string): Model {
       // Only `id` has to survive to the next line; the rest live in the table.
       if (meta[1] === 'id') pendingId = clean(meta[2] ?? '') || null;
       if (meta[1] === 'detail') pendingDetail = clean(meta[2] ?? '').replace(/\.md$/i, '') || null;
+      if (meta[1] === 'type') pendingType = clean(meta[2] ?? '') || null;
       continue;
     }
     const sub = RE_SUBGRAPH.exec(line);
@@ -313,6 +322,7 @@ export function parse(markdown: string): Model {
     elements, links, notes,
     groups: groups.filter((g) => g.members.length),
     requirements: parseRequirementStatements(markdown),
+    ...(brief.some(Boolean) ? { brief: brief.join('\n').trim() } : {}),
   };
 }
 
@@ -323,6 +333,8 @@ const keyOfGroup = (g: Group) => g.id.replace(/-/g, '_') || 'group';
 
 export function print(m: Model): string {
   const out: string[] = [`# ${m.title}`, '', '```mermaid', 'flowchart TD'];
+  // The brief first: what the diagram is for, before what is in it.
+  if (m.brief?.trim()) for (const line of m.brief.trim().split('\n')) out.push(`  %% brief: ${line.trimEnd()}`);
 
   const groupOf = new Map<string, Group>();
   for (const g of m.groups) for (const id of g.members) groupOf.set(id, g);
@@ -332,6 +344,7 @@ export function print(m: Model): string {
     // common case free of noise and still lets an id outlive a rename.
     if (e.id !== idFromKey(e.alias)) out.push(`${indent}%% id: ${e.id}`);
     if (e.detail) out.push(`${indent}%% detail: ${e.detail}`);
+    if (e.subtype) out.push(`${indent}%% type: ${e.subtype}`);
     const [open, close] = SHAPE[e.kind];
     out.push(`${indent}${e.alias}${open}${e.name}${close}`);
   };

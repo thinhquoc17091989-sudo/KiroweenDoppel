@@ -17,6 +17,7 @@
     <div class="crumbs">
       <span class="srcTag" title="Which project this page is reading. A bundled sample is never silently passed off as your project.">project <b id="source">…</b></span>
       <i>/</i><b id="crumbFile">—</b>
+      <!-- Ghost mode: the diagram's name (a new one can be renamed here) and where it is saved. -->
       <span id="reviewChip" class="chip" hidden></span>
       <span id="versionNav" hidden title="Every version of this proposal Kiro published">
         <button id="btnVerPrev" type="button" title="Earlier version">◀</button><span id="verLabel"></span><button id="btnVerNext" type="button" title="Later version">▶</button>
@@ -74,6 +75,7 @@
     </span>
     <button id="btnAppearance" class="ghost" title="How diagrams look: block style and colour per kind, background and grid. Yours, or shared with the project.">◐ Appearance</button>
     <button id="btnCompare" class="ghost dopOnly" title="Compare two versions of the design: what changed, the requirements word by word, and who serves them">⇆ Compare</button>
+    <button id="btnGhost" type="button" class="switch" role="switch" aria-checked="false" title="Ghost mode: draw a new diagram by hand. Free hints and Kiro suggest blocks as ghosts you keep with Tab or drop with Esc; the diagram is saved as Mermaid in drafts/ as you draw."><span class="track"></span>Ghost</button>
     <button id="btnPanels" type="button" class="switch on" role="switch" aria-checked="true" title="Show or hide the side panels. Hidden, the diagram gets the whole window, and selecting a block still opens the inspector over it."><span class="track"></span>Panels</button>
     <span class="divider"></span>
     <button id="btnReset" class="ghost icon" title="Reload from the project">⟳</button>
@@ -107,6 +109,9 @@
   <main>
     <!-- left: every architecture file in the project, grouped by whether it is approved -->
     <nav id="tree">
+      <!-- Ghost mode (src/ui/ghost.ts): Files · Draw · Kiro. Files is this tree; Draw and Kiro take its place. -->
+      <div id="leftTabs" role="tablist" hidden></div>
+      <div id="ghostLeft" hidden></div>
       <div class="treeHead">
         <span class="t">Architecture</span>
         <span class="seg" id="groupMode">
@@ -114,6 +119,8 @@
           <button type="button" data-mode="folder">Folder</button>
         </span>
       </div>
+
+      <button type="button" id="btnNewDiagram" title="Start a new diagram, drawn by hand in Ghost mode and saved as Mermaid in drafts/ as you draw">＋ New diagram <span>· opens in Ghost mode</span></button>
 
       <!-- Approving is never a guess: this is the exact path it will write, and clicking
            it changes that path. -->
@@ -140,6 +147,8 @@
       <div class="tabRow">
         <button type="button" id="btnFiles" class="filesBtn" title="Every architecture file in the project">☰ Files</button>
         <div id="tabbar"></div>
+        <!-- Ghost mode: the open draft's brief, what Kiro is doing, and ⋯ (src/ui/ghost.ts). -->
+        <span id="ghostHead" hidden></span>
       </div>
       <div id="canvasWrap">
         <div class="diagramPane" id="paneProposal">
@@ -166,6 +175,8 @@
             <span><i class="sw iface"></i>interface</span>
             <span class="hint" id="canvasHint"></span>
           </div>
+          <!-- Ghost mode's info bar: what the focused ghost is and why, and the keys. -->
+          <div id="ghostHud" hidden></div>
           <div id="zoomBar" class="zoomBar">
             <button id="btnAdd" type="button" title="Add an element to this diagram. It is proposed until you Approve, which saves it to the file.">＋ Add</button>
             <span class="div"></span>
@@ -192,6 +203,11 @@
             <span class="div"></span>
             <button id="mmFit" type="button" title="Fit the whole diagram in the pane (or double-click it)">Fit</button>
           </div>
+        </div>
+        <!-- Ghost mode: a block's inner diagram beside the diagram it is in, while Kiro draws it. -->
+        <div class="diagramPane" id="paneInner" hidden>
+          <div id="innerHead"></div>
+          <svg id="canvasInner" xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
         <div class="diagramPane" id="paneApproved" hidden>
           <div class="paneLabel">Approved architecture (previous)</div>

@@ -75,7 +75,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 14;
+export const STEERING_VERSION = 16;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
 const STEERING = `---
@@ -95,6 +95,12 @@ write or change any code.
   id is not simply its mermaid key, lower-cased and hyphenated.
   Refer to an element by its id in code, tests, comments and trace.json — never by its
   display name or alias, because a reviewer may rename those and the id will not change.
+- A block may carry a \`%% type: <subtype>\` line above it, saying which sort of its kind it is
+  in the project's own words: \`SOME/IP event\` for a queue, \`RTOS task\` for a component
+  (\`.doppel/pack.json\` names the field). Keep that line when you change the block, and give
+  each new block one whenever the other blocks in the diagram have one.
+- A diagram may open with \`%% brief: <text>\` lines: what it is for, in the designer's words.
+  Read them before you change the diagram, and keep them as they are.
 - Build each element with the technology of the platform box that holds it (\`architecture/platform.md\`;
   a block not named there follows the box of its subsystem), in that language's usual folders,
   file names and test framework: a Python service gets \`app/...\` and \`tests/test_....py\` with

@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>[hidden]{display:none!important}</style>
+<title>Doppel Ghost Canvas</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: palette rail (pack + element kinds + Kiro requests) | canvas where Kiro's suggestions appear as ghosts. Kiro's chat stays in the user's own terminal. */
+:root{
+  --bg:#f6f6f3; --panel:#ffffff; --line:#e6e4dd; --line-2:#f0eee8; --text:#1b1c20; --muted:#6c6f78; --hover:#f4f3ef;
+  --accent:#f26a1b; --accent-soft:#fff1e8; --accent-ink:#ffffff;
+  --paper:#fbfaf7; --grid:#dcd9cf; --edge:#8a8d96; --ok:#1f7a50; --warn:#b7791f; --warn-soft:#fff5df;
+  --kiro:#7a4bd6; --kiro-soft:#f3efff; --kiro-ink:#ffffff; --kiro-text:#5a33b0;
+  --k-ui:#b8741a; --kt-ui:#fbf1e3; --k-int:#25917f; --kt-int:#e4f3ef; --k-store:#3567bd; --kt-store:#e8eefa; --kt-ext:#eef4f3;
+  --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#141518; --panel:#1c1e23; --line:#2d3038; --line-2:#24262d; --text:#ececef; --muted:#9a9da6; --hover:#24262d;
+  --accent:#ff8a45; --accent-soft:#3a2416; --accent-ink:#1a0d05;
+  --paper:#18191d; --grid:#2c2f37; --edge:#7b7f8a; --ok:#5cc597; --warn:#f2c46b; --warn-soft:#3a2f17;
+  --kiro:#a98bf0; --kiro-soft:#29223d; --kiro-ink:#16101f; --kiro-text:#d4c3ff;
+  --k-ui:#e0a04c; --kt-ui:#33291b; --k-int:#4cc0aa; --kt-int:#15302b; --k-store:#7fa6ee; --kt-store:#1b2540; --kt-ext:#1b2726;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#141518; --panel:#1c1e23; --line:#2d3038; --line-2:#24262d; --text:#ececef; --muted:#9a9da6; --hover:#24262d;
+  --accent:#ff8a45; --accent-soft:#3a2416; --accent-ink:#1a0d05;
+  --paper:#18191d; --grid:#2c2f37; --edge:#7b7f8a; --ok:#5cc597; --warn:#f2c46b; --warn-soft:#3a2f17;
+  --kiro:#a98bf0; --kiro-soft:#29223d; --kiro-ink:#16101f; --kiro-text:#d4c3ff;
+  --k-ui:#e0a04c; --kt-ui:#33291b; --k-int:#4cc0aa; --kt-int:#15302b; --k-store:#7fa6ee; --kt-store:#1b2540; --kt-ext:#1b2726;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);padding-inline:16px;padding-block:14px 24px}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{max-width:1380px;margin:0 auto;display:grid;gap:14px;grid-template-columns:240px minmax(0,1fr);grid-template-areas:"top top" "rail stage"}
+
+/* header */
+.top{grid-area:top;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.brand i{width:22px;height:22px;border-radius:6px;background:var(--accent);display:inline-block;position:relative}
+.brand i::after{content:"";position:absolute;inset:5px 5px 5px 9px;border-radius:3px;background:var(--accent-ink);opacity:.9}
+.mock{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--kiro-text);background:var(--kiro-soft);padding:3px 8px;border-radius:999px}
+.file{font:12px var(--mono);color:var(--muted);background:var(--panel);border:1px solid var(--line);padding:3px 8px;border-radius:6px}
+.stats{display:flex;gap:6px;flex-wrap:wrap}
+.stat{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.stat b{color:var(--text);font-variant-numeric:tabular-nums}
+.stat .d{width:8px;height:8px;border-radius:50%}
+.stat .d.you{background:var(--accent)} .stat .d.kept{background:var(--kiro)} .stat .d.wait{border:1.5px dashed var(--kiro)}
+.kchip{margin-left:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px 4px 10px;cursor:pointer;font-size:12.5px}
+.kchip:hover{border-color:var(--kiro)}
+.kchip .kd{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.kchip.busy .kd{background:var(--kiro);animation:pulse 1s ease-in-out infinite}
+.kchip b{font-weight:600}
+.kchip .ks{color:var(--kiro-text);font-weight:600}
+.kchip .kw{font:11.5px var(--mono);color:var(--muted)}
+
+/* rail */
+.rail{grid-area:rail;display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.ptitle{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:12px 14px 6px;display:flex;justify-content:space-between;gap:8px}
+.ptitle span{letter-spacing:0;text-transform:none;font-weight:400}
+.pack{padding:2px 14px 10px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--line-2)}
+.pack select{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px;font-weight:600;font-size:13px}
+.pack p{margin:0;font-size:11.5px;color:var(--kiro-text)}
+.pal{display:flex;flex-direction:column}
+.pal-row{display:flex;align-items:stretch;border-top:1px solid var(--line-2)}
+.pal-row:first-child{border-top:0}
+.pal-item{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:10px 6px 10px 14px;border:0;background:none;cursor:grab;touch-action:pan-x;text-align:left;position:relative;user-select:none}
+.pal-item:hover,.more:hover{background:var(--hover)}
+.pal-item.armed{background:var(--accent-soft)}
+.pal-item .sw{width:20px;height:20px;border-radius:5px;border:2px solid var(--k);background:var(--kt);flex:none}
+.pal-item .lbl{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.pal-item .lbl small{font-size:10.5px;color:var(--muted)}
+.pal-item .key{font:11px var(--mono);color:var(--muted)}
+.pal-item .cnt{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.pal-item .cnt.zero{background:var(--line-2);color:var(--muted)}
+.pal-item .kh{position:absolute;left:28px;top:5px;font-size:10px;color:var(--kiro)}
+.more{border:0;background:none;width:30px;cursor:pointer;color:var(--muted);font-size:15px;flex:none}
+.more[aria-expanded=true]{color:var(--text)}
+.more[aria-expanded=true] span{display:inline-block;transform:rotate(90deg)}
+.subs{display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line-2)}
+.pal-item.sub{padding:7px 14px 7px 26px;font-size:12.5px;gap:10px;flex:none;width:100%}
+.pal-item.sub .sw{width:12px;height:12px;border-radius:3px}
+.kiro-box{padding:4px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.switch{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px}
+.switch input{appearance:none;width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;cursor:pointer;flex:none;margin:0;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--panel);transition:transform .15s}
+.switch input:checked{background:var(--kiro)}
+.switch input:checked::after{transform:translateX(14px)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:13px;text-align:left;display:flex;justify-content:space-between;gap:8px}
+.btn:hover{background:var(--hover)}
+kbd{font:11px var(--mono);color:var(--muted);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--bg);white-space:nowrap}
+.note{margin:0;font-size:12px;color:var(--muted)}
+.reqs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.reqs li{display:flex;flex-direction:column;gap:1px;font-size:12px;border-left:2px solid var(--kiro);padding-left:8px}
+.reqs li span{overflow-wrap:anywhere}
+.reqs li em{font-style:normal;font-size:11px;color:var(--kiro-text)}
+.reqs li.sent em{color:var(--muted)}
+.keys{padding:4px 14px 14px;display:grid;grid-template-columns:auto 1fr;gap:7px 10px;font-size:12.5px;color:var(--muted);align-items:center}
+.keys kbd{justify-self:start}
+
+/* stage */
+.stage{grid-area:stage;display:flex;flex-direction:column;gap:12px;min-width:0}
+.canvas-wrap{position:relative;background-color:var(--paper);background-image:radial-gradient(var(--grid) 1px,transparent 1.3px);background-size:22px 22px;border:1px solid var(--line);border-radius:10px}
+.scroller{overflow-x:auto;border-radius:10px}
+#cv{display:block;width:100%;min-width:640px;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.canvas-wrap.armed #cv{cursor:crosshair}
+.armed-tip{position:absolute;right:12px;top:12px;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
+.hud{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;font-size:13px;min-height:62px;justify-content:center}
+.hud .why{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.hud .pill{background:var(--kiro);color:var(--kiro-ink);border-radius:999px;padding:1px 9px;font-weight:600;font-size:12px;white-space:nowrap}
+.hud .pill.warn{background:var(--warn);color:var(--panel)}
+.hud .why b{font-weight:600}
+.hud .why span{color:var(--muted);flex:1;min-width:200px}
+.hud .keys2{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.hud ul{margin:0;padding-left:18px;color:var(--muted)}
+
+/* svg */
+.edge{stroke:var(--edge);stroke-width:1.6;fill:none}
+.edge.ghost{stroke:var(--kiro);stroke-dasharray:5 4}
+.edge.sel{stroke:var(--accent);stroke-width:2.4}
+.edge.temp{stroke:var(--accent);stroke-dasharray:4 4}
+.edge-hit{stroke:transparent;stroke-width:12;fill:none;cursor:pointer}
+.ah{fill:var(--edge)} .ahg{fill:var(--kiro)} .ahs{fill:var(--accent)}
+.node{cursor:grab}
+.node .body{fill:var(--kt);stroke:var(--k);stroke-width:1.8}
+.node .body.ext{stroke-dasharray:5 4}
+.node .deco{stroke:var(--k);stroke-width:1.4;fill:none}
+.node .dot{fill:var(--k)}
+.node text{pointer-events:none}
+.node text.kind{font:600 9px var(--sans);letter-spacing:.08em;fill:var(--k);text-anchor:middle}
+.node text.name{font:600 13px var(--sans);fill:var(--text);text-anchor:middle}
+.node text.prov{font:600 11px var(--sans);fill:var(--kiro);text-anchor:end}
+.node .ring{fill:none;stroke:none}
+.node.sel .ring{stroke:var(--accent);stroke-width:2}
+.node .port{fill:var(--panel);stroke:var(--k);stroke-width:2;opacity:0;cursor:crosshair}
+.node:hover .port,.node.sel .port{opacity:1}
+.node .hit{fill:transparent}
+.node.ghost{animation:breathe 2.6s ease-in-out infinite}
+.node.ghost .body{fill:var(--kiro-soft);stroke:var(--kiro);stroke-dasharray:6 4}
+.node.ghost .deco{stroke:var(--kiro);opacity:.55}
+.node.ghost .dot{fill:var(--kiro);opacity:.55}
+.node.ghost text.name{fill:var(--kiro-text)}
+.node.ghost.focus{animation:none}
+.node.ghost.focus .ring{stroke:var(--kiro);stroke-width:2}
+.tag rect{fill:var(--kiro)} .tag text{font:600 10px var(--sans);fill:var(--kiro-ink);text-anchor:middle}
+.acts{visibility:hidden}
+.node:hover .acts,.node.focus .acts{visibility:visible}
+.act{cursor:pointer}
+.act rect{fill:var(--panel);stroke:var(--line)}
+.act text{font:600 11px var(--sans);fill:var(--text);text-anchor:middle}
+.act.keep rect{fill:var(--kiro);stroke:var(--kiro)} .act.keep text{fill:var(--kiro-ink)}
+.act:hover rect{stroke:var(--kiro)}
+.flag circle{fill:var(--warn)} .flag text{font:700 11px var(--sans);fill:var(--panel);text-anchor:middle}
+.think circle{fill:var(--kiro);animation:pulse 1s ease-in-out infinite}
+.node.just .body{animation:pop .5s ease-out}
+@keyframes breathe{0%,100%{opacity:.62}50%{opacity:1}}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes pop{0%{stroke-width:6}100%{stroke-width:1.8}}
+
+/* editor */
+.editor{position:absolute;z-index:20;width:290px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(20,20,30,.16);padding:12px;display:flex;flex-direction:column;gap:10px}
+.ed-head{font-size:12px;font-weight:600;color:var(--muted)}
+.ed-head.kiro{color:var(--kiro-text)}
+.editor input[type=text]{width:100%;font:600 14px var(--sans);color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.editor input[type=text]:focus{outline:2px solid var(--kiro);outline-offset:-1px}
+.kpick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.kpick button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:5px 6px;font-size:12px;cursor:pointer;min-width:0}
+.kpick button span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpick .sw{width:12px;height:12px;border-radius:3px;border:2px solid var(--k);background:var(--kt);flex:none}
+.kpick button[aria-pressed=true]{border-color:var(--text);background:var(--hover);font-weight:600}
+.spick{display:flex;flex-wrap:wrap;gap:5px}
+.spick button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer}
+.spick button[aria-pressed=true]{border-color:var(--text);background:var(--panel);font-weight:600}
+.ed-why{margin:0;font-size:12px;color:var(--muted);border-left:2px solid var(--kiro);padding-left:8px}
+.ed-sug{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.ed-sug button{border:1px dashed var(--kiro);background:var(--kiro-soft);color:var(--kiro-text);border-radius:999px;padding:3px 10px;cursor:pointer;font-weight:600;font-size:12px}
+.ed-btns{display:flex;gap:8px;justify-content:flex-end}
+.ed-btns button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
+.ed-btns .primary{background:var(--kiro);border-color:var(--kiro);color:var(--kiro-ink);font-weight:600}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);border-radius:999px;padding:8px 16px;display:flex;gap:12px;align-items:center;font-size:13px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.2);max-width:calc(100% - 32px)}
+.toast button{background:var(--bg);color:var(--text);border:0;border-radius:999px;padding:4px 12px;cursor:pointer;font-weight:600;margin-right:-8px}
+.float{position:fixed;z-index:60;pointer-events:none;width:120px;height:46px;border-radius:7px;border:2px solid var(--k);background:var(--kt);display:grid;place-items:center;font-size:12px;font-weight:600;opacity:.9;transform:translate(-50%,-50%)}
+
+@media (max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "rail" "stage"}
+  .rail .panel:not(.palette){display:none}
+  .pal{flex-direction:row;overflow-x:auto}
+  .pal-row{flex:none;border-top:0;border-left:1px solid var(--line-2)}
+  .pal-row:first-child{border-left:0}
+  .pal-item .key,.more,.subs{display:none}
+  .kchip{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){ .node.ghost,.think circle,.node.just .body,.kchip.busy .kd{animation:none} }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><i aria-hidden="true"></i>Doppel</div>
+    <span class="mock">Ghost mode · Mock A: inline</span>
+    <span class="file">vccu-ota-update.arch</span>
+    <div class="stats" id="stats"></div>
+    <button type="button" class="kchip" id="kchip" title="Bring your Kiro CLI window to the front"><i class="kd"></i><b>Kiro CLI</b><span class="ks" id="kstate">connected</span><span class="kw">your terminal · vccu-ota</span></button>
+  </header>
+
+  <aside class="rail">
+    <div class="panel palette">
+      <div class="ptitle">Elements <span>drag or click</span></div>
+      <div class="pack">
+        <select id="pack" aria-label="Element pack"></select>
+        <p id="packHint"></p>
+      </div>
+      <div class="pal" id="pal"></div>
+    </div>
+    <div class="panel">
+      <div class="ptitle">Kiro</div>
+      <div class="kiro-box">
+        <label class="switch"><input type="checkbox" id="auto" checked> Suggest while I draw</label>
+        <button class="btn" type="button" id="ask">Ask about the selected block <kbd>K</kbd></button>
+        <button class="btn" type="button" id="review">Ask for a review <kbd>R</kbd></button>
+        <p class="note">Keep talking to Kiro in your own terminal. Whatever it suggests shows up here as ghosts.</p>
+        <ul class="reqs" id="reqs" aria-label="Sent to Kiro"></ul>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ptitle">Ghost controls</div>
+      <div class="keys">
+        <kbd>Tap / Tab</kbd><span>Keep the suggestion</span>
+        <kbd>Shift+Tab</kbd><span>Next suggestion</span>
+        <kbd>Dbl-click</kbd><span>Edit, then keep</span>
+        <kbd>Esc / Del</kbd><span>Drop it</span>
+        <kbd>1–6</kbd><span>Pick an element</span>
+        <kbd>Ctrl+Z</kbd><span>Undo</span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <div class="canvas-wrap" id="wrap">
+      <div class="scroller">
+        <svg id="cv" viewBox="0 0 1000 580" aria-label="Architecture canvas">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahg" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahs" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+          <g id="layer"></g>
+        </svg>
+      </div>
+      <div class="armed-tip" id="armedTip" hidden></div>
+      <div class="editor" id="editor" hidden>
+        <div class="ed-head" id="edHead"></div>
+        <input type="text" id="edName" aria-label="Element name" autocomplete="off">
+        <div class="ed-sug" id="edSug" hidden>Kiro suggests <button type="button" id="edSugBtn"></button></div>
+        <div class="kpick" id="edKinds"></div>
+        <div class="spick" id="edSubs"></div>
+        <p class="ed-why" id="edWhy" hidden></p>
+        <div class="ed-btns"><button type="button" id="edCancel">Cancel</button><button type="button" class="primary" id="edSave">Save</button></div>
+      </div>
+    </div>
+    <div class="hud" id="hud" aria-live="polite"></div>
+  </main>
+</div>
+<div class="toast" id="toast" hidden><span id="toastMsg"></span><button type="button" id="toastUndo">Undo</button></div>
+
+<script>
+/* ---------- core kinds (fixed) and packs (vocabulary on top) ---------- */
+const CORE=[
+  {id:'ui',label:'UI',k:'--k-ui',kt:'--kt-ui'},
+  {id:'component',label:'Component',k:'--k-ui',kt:'--kt-ui'},
+  {id:'interface',label:'Interface',k:'--k-int',kt:'--kt-int'},
+  {id:'store',label:'Store',k:'--k-store',kt:'--kt-store'},
+  {id:'queue',label:'Queue',k:'--k-int',kt:'--kt-int'},
+  {id:'external',label:'External',k:'--k-int',kt:'--kt-ext'}];
+const KD=Object.fromEntries(CORE.map(k=>[k.id,k]));
+const kvars=k=>`--k:var(${KD[k].k});--kt:var(${KD[k].kt})`;
+const PACKS={
+  automotive:{label:'Automotive / embedded',
+    names:{ui:'HMI',component:'SW-C',interface:'Port',store:'NVM',queue:'Signal',external:'ECU / HW'},
+    subs:{ui:['HMI screen','Cluster view'],component:['SW-C','RTOS task','Diag service','Crypto service'],interface:['Service port','S/R port'],store:['NVM block','Calibration'],queue:['SOME/IP event','CAN signal'],external:['Other ECU','Sensor','Actuator','HSM']}},
+  web:{label:'Web / cloud',
+    names:{ui:'Web app',component:'Service',interface:'API',store:'Database',queue:'Topic',external:'SaaS'},
+    subs:{ui:['Web app','Admin console'],component:['Service','Function','Worker'],interface:['REST API','gRPC API','Gateway'],store:['Database','Cache','Object store'],queue:['Topic','Job queue'],external:['SaaS','Partner API','IdP']}},
+  data:{label:'Data / ML',
+    names:{ui:'Dashboard',component:'Pipeline',interface:'Feature API',store:'Dataset',queue:'Stream',external:'Source'},
+    subs:{ui:['Dashboard','Notebook'],component:['Pipeline step','Model','Scheduler'],interface:['Feature API','Model endpoint'],store:['Dataset','Feature store','Model registry'],queue:['Stream','Batch drop'],external:['Data source','Labeling vendor']}},
+  mobile:{label:'Mobile',
+    names:{ui:'Screen',component:'ViewModel',interface:'SDK API',store:'Local DB',queue:'Push channel',external:'OS service'},
+    subs:{ui:['Screen','Widget'],component:['ViewModel','Repository','Background job'],interface:['SDK API','Backend API'],store:['Local DB','Key store'],queue:['Push channel','Event bus'],external:['OS service','App store']}},
+  generic:{label:'Generic',names:{ui:'UI',component:'Component',interface:'Interface',store:'Store',queue:'Queue',external:'External'},subs:{}}
+};
+const W=150,H=64,VB={w:1000,h:580};
+const $=s=>document.querySelector(s);
+const svg=$('#cv'),layer=$('#layer'),wrap=$('#wrap');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fit=(s,n=18)=>s.length>n?s.slice(0,n-1)+'…':s;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let seq=20;
+
+const S={
+  pack:'automotive',
+  nodes:[
+    {id:'n1',kind:'ui',sub:'HMI screen',name:'Update Screen',x:30,y:110,by:'you'},
+    {id:'n2',kind:'interface',sub:'Service port',name:'UpdateControl',x:255,y:110,by:'kiro'},
+    {id:'n3',kind:'component',sub:'SW-C',name:'Update Manager',x:480,y:110,by:'kiro'},
+    {id:'g1',kind:'queue',sub:'SOME/IP event',name:'UpdateStatus',x:705,y:110,ghost:true,src:'n3',why:"Other ECUs need Update Manager's progress without polling it."},
+    {id:'g2',kind:'store',sub:'NVM block',name:'Update State',x:480,y:265,ghost:true,src:'n3',why:'Update Manager must resume after a power loss in the middle of an update.'}],
+  edges:[{id:'e1',from:'n1',to:'n2'},{id:'e2',from:'n2',to:'n3'},{id:'e3',from:'n3',to:'g1'},{id:'e4',from:'n3',to:'g2'}],
+  sel:null,selEdge:null,focus:'g1',armed:null,openSub:null,auto:true,thinking:null,busy:0,just:null,
+  dismissed:new Set(['update diagnostics']),findings:{},
+  reqs:[{text:'What does Update Manager need next?',status:'2 suggestions'}]
+};
+const PK=()=>PACKS[S.pack];
+const klabel=n=>n.sub||PK().names[n.kind];
+const byId=id=>S.nodes.find(n=>n.id===id);
+const ghosts=()=>S.nodes.filter(n=>n.ghost);
+const exists=name=>S.nodes.some(n=>n.name.toLowerCase()===name.toLowerCase());
+const isGhostEdge=e=>byId(e.from)?.ghost||byId(e.to)?.ghost;
+
+/* ---------- undo ---------- */
+const undoStack=[];
+function snap(){undoStack.push(JSON.stringify({nodes:S.nodes,edges:S.edges}));if(undoStack.length>40)undoStack.shift()}
+function undo(){const s=undoStack.pop();if(!s)return;const o=JSON.parse(s);S.nodes=o.nodes;S.edges=o.edges;S.sel=null;S.selEdge=null;hideToast();render()}
+
+/* ---------- Kiro's rules (simulated). Names follow the active pack. ---------- */
+const word=s=>{const w=s.replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s\-_/]+/).find(Boolean)||'New';return w.charAt(0).toUpperCase()+w.slice(1)};
+function autoIdeas(n){
+  const w=word(n.name);
+  switch(n.kind){
+    case 'ui':return[{kind:'interface',sub:'Service port',name:`${w}Control`,dir:'out',why:`${n.name} should reach the software through a defined port, not call a SW-C directly.`}];
+    case 'interface':return[
+      {kind:'component',sub:'SW-C',name:`${w} Manager`,dir:'out',why:`A SW-C has to own the behaviour behind ${n.name}.`},
+      {kind:'component',sub:'Diag service',name:`${w} Diagnostics`,dir:'out',why:'Workshop testers need UDS routines for the same function.'}];
+    case 'component':
+      if(/task|flash/i.test(n.name))return[{kind:'external',sub:'Other ECU',name:'Target ECU',dir:'out',why:`${n.name} writes the image to the target ECU over the bus.`}];
+      if(/monitor/i.test(n.name))return[{kind:'external',sub:'Other ECU',name:'Telematics ECU',dir:'out',why:'Progress has to leave the vehicle through the telematics unit.'}];
+      if(/diag/i.test(n.name))return[{kind:'store',sub:'NVM block',name:'DTC Memory',dir:'out',why:'Faults found during an update must survive ignition off for the workshop.'}];
+      if(/crypto|signature/i.test(n.name))return[{kind:'external',sub:'HSM',name:'HSM',dir:'out',why:'Keys never leave the hardware security module.'}];
+      return[
+        {kind:'queue',sub:'SOME/IP event',name:`${w}Status`,dir:'out',why:`Other ECUs need ${n.name}'s progress without polling it.`},
+        {kind:'store',sub:'NVM block',name:`${w} State`,dir:'out',why:`${n.name} must resume after a power loss in the middle of an update.`}];
+    case 'queue':return[{kind:'component',sub:'RTOS task',name:`${w} Monitor`,dir:'out',why:`A signal nobody reads is dead load on the bus. ${w} Monitor consumes ${n.name}.`}];
+    case 'store':return[{kind:'component',sub:'Diag service',name:`${w} Diagnostics`,dir:'in',why:`Workshop testers read ${n.name} over UDS.`}];
+    case 'external':return[{kind:'interface',sub:'S/R port',name:`${w}Port`,dir:'in',why:`Put ${n.name} behind a port so a hardware change stays in one place.`}];
+  }
+  return[];
+}
+function webIdeas(n){
+  const w=word(n.name),lw=w.toLowerCase();
+  switch(n.kind){
+    case 'ui':return[{kind:'interface',sub:'REST API',name:`${w} API`,dir:'out',why:`${n.name} should call one stable contract instead of reaching into services.`}];
+    case 'interface':return[{kind:'component',sub:'Service',name:`${w} Service`,dir:'out',why:`Something has to own the logic behind ${n.name}.`},{kind:'component',sub:'Service',name:'Auth Service',dir:'out',why:`Calls to ${n.name} need authentication before they reach any logic.`}];
+    case 'component':
+      if(/worker/i.test(n.name))return[{kind:'external',sub:'Partner API',name:'Vehicle Backend',dir:'out',why:`${n.name} hands its results to the vehicle backend.`}];
+      return[{kind:'queue',sub:'Topic',name:`${lw}-events`,dir:'out',why:`Work after ${n.name} can run later. A topic keeps it responsive under load.`},{kind:'store',sub:'Database',name:`${w} DB`,dir:'out',why:`${n.name} holds state that must survive restarts.`}];
+    case 'queue':return[{kind:'component',sub:'Worker',name:`${w} Worker`,dir:'out',why:`A queue with no consumer only fills up. The worker drains ${n.name}.`}];
+    case 'store':return[{kind:'component',sub:'Function',name:'Audit Exporter',dir:'in',why:`Audits need a read-only export of ${n.name}.`}];
+    case 'external':return[{kind:'interface',sub:'Gateway',name:`${w} Adapter`,dir:'in',why:`Wrap ${n.name} behind an adapter so its changes stay in one place.`}];
+  }
+  return[];
+}
+function genericIdeas(n){
+  const w=word(n.name),P=PK(),N=P.names,s=k=>(P.subs[k]||[])[0];
+  switch(n.kind){
+    case 'ui':return[{kind:'interface',sub:s('interface'),name:`${w} ${N.interface}`,dir:'out',why:`${n.name} should go through one ${N.interface} instead of calling internals.`}];
+    case 'interface':return[{kind:'component',sub:s('component'),name:`${w} ${N.component}`,dir:'out',why:`Something has to own the logic behind ${n.name}.`}];
+    case 'component':return[{kind:'queue',sub:s('queue'),name:`${w} ${N.queue}`,dir:'out',why:`Work after ${n.name} can happen later. A ${N.queue} decouples it.`},{kind:'store',sub:s('store'),name:`${w} ${N.store}`,dir:'out',why:`${n.name} has state that must outlive a restart.`}];
+    case 'queue':return[{kind:'component',sub:s('component'),name:`${w} Consumer`,dir:'out',why:`Nothing reads ${n.name} yet.`}];
+    case 'external':return[{kind:'interface',sub:s('interface'),name:`${w} Adapter`,dir:'in',why:`Wrap ${n.name} so its changes stay in one place.`}];
+  }
+  return[];
+}
+const ideas=n=>(S.pack==='automotive'?autoIdeas:S.pack==='web'?webIdeas:genericIdeas)(n);
+const fresh=list=>list.filter(i=>!exists(i.name)&&!S.dismissed.has(i.name.toLowerCase()));
+
+function findSpot(src,dir){
+  const offs=dir==='in'?[[-225,0],[0,155],[-225,155],[0,-155],[225,155],[225,0]]:[[225,0],[0,155],[225,155],[225,-155],[0,-155],[-225,155]];
+  const free=(x,y)=>x>=10&&y>=30&&x<=VB.w-W-10&&y<=VB.h-H-36&&!S.nodes.some(m=>Math.abs(m.x-x)<W+40&&Math.abs(m.y-y)<H+50);
+  for(const[dx,dy]of offs){const x=src.x+dx,y=src.y+dy;if(free(x,y))return{x,y}}
+  for(let y=30;y<=VB.h-H-36;y+=60)for(let x=20;x<=VB.w-W-10;x+=40)if(free(x,y))return{x,y};
+  return{x:clamp(src.x+30,10,VB.w-W-10),y:clamp(src.y+90,30,VB.h-H-36)};
+}
+
+/* ---------- talking to the Kiro CLI the user already has open (simulated) ---------- */
+function send(text){
+  const r={text,status:'sent'};S.reqs.unshift(r);if(S.reqs.length>4)S.reqs.length=4;
+  toast(`Sent to your Kiro CLI: “${text}”`,false);renderChrome();return r;
+}
+function propose(n,{force=false,max=2,req=null}={}){
+  if(!n||n.ghost)return;
+  if(!S.auto&&!force)return;
+  const done=s=>{if(req){req.status=s;renderChrome()}};
+  const room=Math.max(0,4-ghosts().length);
+  if(!room){done('waiting: keep or drop the open suggestions first');return}
+  const list=fresh(ideas(n)).slice(0,Math.min(max,room));
+  if(!list.length){done('nothing to add');return}
+  S.thinking=n.id;S.busy++;render();
+  setTimeout(()=>{
+    S.thinking=null;S.busy--;
+    const src=byId(n.id);
+    if(!src||src.ghost){render();return}
+    const f=fresh(list);f.forEach(i=>addGhost(src,i));
+    done(f.length?`${f.length} suggestion${f.length>1?'s':''} on the canvas`:'nothing to add');render();
+  },800+Math.random()*400);
+}
+function addGhost(src,i){
+  const p=findSpot(src,i.dir),id='g'+(++seq);
+  S.nodes.push({id,kind:i.kind,sub:i.sub,name:i.name,x:p.x,y:p.y,ghost:true,src:src.id,why:i.why});
+  S.edges.push(i.dir==='in'?{id:'e'+(++seq),from:id,to:src.id}:{id:'e'+(++seq),from:src.id,to:id});
+  if(!byId(S.focus)?.ghost)S.focus=id;
+}
+
+/* ---------- actions ---------- */
+function keep(id){
+  const n=byId(id);if(!n||!n.ghost)return;
+  snap();n.ghost=false;n.by='kiro';S.just=id;S.sel=null;
+  S.focus=ghosts()[0]?.id||null;render();
+  setTimeout(()=>{if(S.just===id){S.just=null;render()}},600);
+  propose(n);
+}
+function drop(id){
+  const n=byId(id);if(!n)return;snap();
+  S.nodes=S.nodes.filter(m=>m.id!==id);S.edges=S.edges.filter(e=>e.from!==id&&e.to!==id);delete S.findings[id];
+  if(n.ghost){S.dismissed.add(n.name.toLowerCase());toast(`Dropped ${n.name}. Kiro won't suggest it again.`)}
+  else toast(`Deleted ${n.name}`);
+  if(S.sel===id)S.sel=null;
+  S.focus=ghosts()[0]?.id||null;render();
+}
+function nextGhost(){const g=ghosts();if(!g.length)return;const i=g.findIndex(n=>n.id===S.focus);S.focus=g[(i+1)%g.length].id;render()}
+function place(a,x,y){
+  snap();const id='n'+(++seq),label=a.sub||PK().names[a.kind];
+  const n={id,kind:a.kind,sub:a.sub||undefined,name:'New '+label,x:clamp(x,10,VB.w-W-10),y:clamp(y,30,VB.h-H-36),by:'you'};
+  S.nodes.push(n);S.sel=id;S.armed=null;render();
+  openEditor(n,true);
+}
+function link(a,b){if(a===b||S.edges.some(e=>e.from===a&&e.to===b))return;snap();S.edges.push({id:'e'+(++seq),from:a,to:b})}
+
+/* ---------- review: findings come back as flags on the canvas ---------- */
+function review(){
+  const req=send('Review the diagram');
+  const real=S.nodes.filter(n=>!n.ghost),E=S.edges.filter(e=>!isGhostEdge(e)),N=PK().names;
+  const out=id=>E.filter(e=>e.from===id).map(e=>byId(e.to)),inn=id=>E.filter(e=>e.to===id).map(e=>byId(e.from));
+  const F={},add=(id,m)=>(F[id]=F[id]||[]).push(m);
+  real.forEach(n=>{
+    if(!out(n.id).length&&!inn(n.id).length)add(n.id,`${n.name} is not connected to anything.`);
+    if(n.kind==='queue'&&!out(n.id).some(m=>m.kind==='component'))add(n.id,`Nothing consumes ${n.name}.`);
+    if(n.kind==='ui')out(n.id).filter(m=>m.kind!=='interface').forEach(m=>add(n.id,`${n.name} calls ${m.name} directly. Go through a ${N.interface}.`));
+    if(n.kind==='component')out(n.id).filter(m=>m.kind==='external').forEach(m=>add(n.id,`${n.name} talks to ${m.name} without a ${N.interface} in between.`));
+    if(n.kind==='store'){const w=inn(n.id).filter(m=>m.kind==='component');if(w.length>1)add(n.id,`${n.name} has ${w.length} writers. Give it one owner.`)}
+  });
+  S.busy++;render();
+  setTimeout(()=>{S.busy--;S.findings=F;const c=Object.values(F).flat().length;
+    req.status=c?`${c} issue${c>1?'s':''} flagged on the canvas`:'no issues';
+    const first=Object.keys(F)[0];if(first){S.sel=first}
+    render();
+  },900);
+}
+
+/* ---------- render ---------- */
+function clip(a,b,pad){
+  const cx=a.x+W/2,cy=a.y+H/2,dx=b.x+W/2-cx,dy=b.y+H/2-cy;
+  if(!dx&&!dy)return{x:cx,y:cy};
+  const t=Math.min(dx?(W/2+pad)/Math.abs(dx):Infinity,dy?(H/2+pad)/Math.abs(dy):Infinity);
+  return{x:cx+dx*t,y:cy+dy*t};
+}
+function shape(k){
+  switch(k){
+    case 'ui':return`<rect class="body" width="${W}" height="${H}" rx="6"/><line class="deco" x1="0" y1="13" x2="${W}" y2="13"/><circle class="dot" cx="9" cy="6.5" r="2"/><circle class="dot" cx="16" cy="6.5" r="2"/>`;
+    case 'component':return`<rect class="body" width="${W}" height="${H}" rx="4"/><rect class="body" x="-7" y="15" width="14" height="9" rx="2"/><rect class="body" x="-7" y="36" width="14" height="9" rx="2"/>`;
+    case 'interface':return`<rect class="body" width="${W}" height="${H}" rx="${H/2}"/>`;
+    case 'store':{const r=8;return`<path class="body" d="M0 ${r} A${W/2} ${r} 0 0 1 ${W} ${r} V${H-r} A${W/2} ${r} 0 0 1 0 ${H-r} Z"/><path class="deco" d="M0 ${r} A${W/2} ${r} 0 0 0 ${W} ${r}"/>`}
+    case 'queue':return`<rect class="body" width="${W}" height="${H}" rx="6"/><line class="deco" x1="11" y1="9" x2="11" y2="${H-9}"/><line class="deco" x1="${W-11}" y1="9" x2="${W-11}" y2="${H-9}"/>`;
+    case 'external':return`<rect class="body ext" width="${W}" height="${H}" rx="6"/>`;
+  }
+}
+function nodeSVG(n){
+  const cls=['node',n.ghost?'ghost':'',S.sel===n.id?'sel':'',S.focus===n.id&&n.ghost?'focus':'',S.just===n.id?'just':''].join(' ');
+  const ky=n.kind==='ui'||n.kind==='store'?30:26,ny=ky+18;
+  let s=`<g class="${cls}" data-id="${n.id}" transform="translate(${n.x},${n.y})" style="${kvars(n.kind)}">`;
+  if(n.ghost)s+=`<rect class="hit" x="-8" y="-26" width="${W+16}" height="${H+62}"/>`;
+  s+=`<rect class="ring" x="-6" y="-6" width="${W+12}" height="${H+12}" rx="10"/>`+shape(n.kind);
+  s+=`<text class="kind" x="${W/2}" y="${ky}">${esc(fit(klabel(n).toUpperCase(),22))}</text><text class="name" x="${W/2}" y="${ny}">${esc(fit(n.name))}</text>`;
+  if(n.ghost){
+    const f=S.focus===n.id;
+    s+=`<g class="tag"><rect x="0" y="-22" width="58" height="17" rx="8.5"/><text x="29" y="-10">✦ Kiro</text></g>`;
+    s+=`<g class="acts" transform="translate(${W/2-64},${H+8})">
+      <g class="act keep" data-act="keep" data-id="${n.id}"><rect width="64" height="22" rx="11"/><text x="32" y="15">${f?'Keep ⇥':'✓ Keep'}</text></g>
+      <g class="act" data-act="edit" data-id="${n.id}"><rect x="70" width="26" height="22" rx="11"/><text x="83" y="15">✎</text></g>
+      <g class="act" data-act="drop" data-id="${n.id}"><rect x="102" width="26" height="22" rx="11"/><text x="115" y="15">✕</text></g></g>`;
+  }else{
+    if(n.by==='kiro')s+=`<text class="prov" x="${W-8}" y="${n.kind==='ui'?27:15}">✦</text>`;
+    s+=`<circle class="port" data-port="${n.id}" cx="${W}" cy="${H/2}" r="6"/>`;
+    if(S.findings[n.id])s+=`<g class="flag"><circle cx="2" cy="2" r="9"/><text x="2" y="6">!</text></g>`;
+  }
+  if(S.thinking===n.id)s+=`<g class="think" transform="translate(${W+2},-4)"><circle r="5"/></g>`;
+  return s+'</g>';
+}
+function render(){
+  if(!byId(S.focus)?.ghost)S.focus=ghosts()[0]?.id||null;
+  let s='';
+  S.edges.forEach(e=>{
+    const a=byId(e.from),b=byId(e.to);if(!a||!b)return;
+    const p=clip(a,b,2),q=clip(b,a,5),g=isGhostEdge(e),sel=S.selEdge===e.id;
+    s+=`<line class="edge${g?' ghost':''}${sel?' sel':''}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" marker-end="url(#${sel?'ahs':g?'ahg':'ah'})"/>`;
+    if(!g)s+=`<line class="edge-hit" data-edge="${e.id}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`;
+  });
+  if(linkDrag)s+=`<line class="edge temp" x1="${linkDrag.a.x+W}" y1="${linkDrag.a.y+H/2}" x2="${linkDrag.x}" y2="${linkDrag.y}" marker-end="url(#ahs)"/>`;
+  S.nodes.filter(n=>!n.ghost).forEach(n=>s+=nodeSVG(n));
+  ghosts().forEach(n=>{if(n.id!==S.focus)s+=nodeSVG(n)});
+  if(S.focus)s+=nodeSVG(byId(S.focus));
+  layer.innerHTML=s;
+  renderChrome();
+}
+function renderPal(){
+  const P=PK(),gk=new Set(ghosts().map(n=>n.kind)),A=S.armed;
+  $('#pal').innerHTML=CORE.map((k,i)=>{
+    const c=S.nodes.filter(n=>!n.ghost&&n.kind===k.id).length,subs=P.subs[k.id]||[],open=S.openSub===k.id;
+    return`<div class="pal-row"><button type="button" class="pal-item${A&&A.kind===k.id&&!A.sub?' armed':''}" data-kind="${k.id}" data-sub="" style="${kvars(k.id)}" title="${gk.has(k.id)?'Kiro has a '+esc(P.names[k.id])+' waiting on the canvas':'Drag onto the canvas, or click then click the canvas'}">
+        <span class="sw"></span>${gk.has(k.id)?'<span class="kh">✦</span>':''}<span class="lbl">${esc(P.names[k.id])}${S.pack!=='generic'?`<small>${k.label}</small>`:''}</span><span class="key">${i+1}</span><span class="cnt${c?'':' zero'}">${c}</span></button>
+      ${subs.length?`<button type="button" class="more" data-more="${k.id}" aria-expanded="${open}" aria-label="${esc(P.names[k.id])} types"><span>›</span></button>`:''}</div>
+      ${open?`<div class="subs">${subs.map(s=>`<button type="button" class="pal-item sub${A&&A.kind===k.id&&A.sub===s?' armed':''}" data-kind="${k.id}" data-sub="${esc(s)}" style="${kvars(k.id)}"><span class="sw"></span>${esc(s)}</button>`).join('')}</div>`:''}`}).join('');
+}
+function renderChrome(){
+  const you=S.nodes.filter(n=>!n.ghost&&n.by==='you').length,kept=S.nodes.filter(n=>!n.ghost&&n.by==='kiro').length,g=ghosts().length;
+  $('#stats').innerHTML=`<span class="stat"><i class="d you"></i><b>${you}</b> drawn by you</span><span class="stat"><i class="d kept"></i><b>${kept}</b> kept from Kiro</span><span class="stat"><i class="d wait"></i><b>${g}</b> waiting</span>`;
+  $('#kchip').classList.toggle('busy',S.busy>0);
+  $('#kstate').textContent=S.busy>0?'thinking…':g?`${g} suggestion${g>1?'s':''} waiting`:'connected';
+  $('#reqs').innerHTML=S.reqs.map(r=>`<li class="${r.status==='sent'?'sent':''}"><span>${esc(r.text)}</span><em>${r.status==='sent'?'sent · Kiro is working':esc(r.status)}</em></li>`).join('');
+  renderPal();
+  const f=byId(S.focus),sel=byId(S.sel),nf=Object.values(S.findings).flat().length;let h;
+  if(sel&&S.findings[sel.id])h=`<div class="why"><span class="pill warn">⚠ Kiro review</span><b>${esc(sel.name)}</b></div><ul>${S.findings[sel.id].map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`;
+  else if(f){const i=ghosts().indexOf(f)+1;h=`<div class="why"><span class="pill">✦ Kiro suggests</span><b>${esc(klabel(f))} · ${esc(f.name)}</b><span>${esc(f.why||'')}</span></div>
+    <div class="keys2"><span><kbd>Tab</kbd> or tap to keep</span><span><kbd>Shift+Tab</kbd> next (${i} of ${g})</span><span><kbd>Esc</kbd> drop</span><span>double-click to edit first</span></div>`}
+  else if(nf)h=`<div class="why"><span class="pill warn">⚠ ${nf} issue${nf>1?'s':''}</span><span>Kiro flagged blocks on the canvas. Select a flagged block to read why.</span></div>`;
+  else h=`<div class="why"><span>${S.auto?'Kiro is watching the canvas. Draw something and it will suggest what comes next.':'Kiro waits until you ask. Select a block and press <kbd>K</kbd>.'}</span></div>`;
+  $('#hud').innerHTML=h;
+  wrap.classList.toggle('armed',!!S.armed);
+  const at=$('#armedTip');at.hidden=!S.armed;if(S.armed)at.textContent=`Click the canvas to place a ${S.armed.sub||PK().names[S.armed.kind]} · Esc to cancel`;
+}
+
+/* ---------- pointer: canvas ---------- */
+function toSvg(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
+function hitNode(p){return[...S.nodes].reverse().find(n=>p.x>=n.x-6&&p.x<=n.x+W+6&&p.y>=n.y-6&&p.y<=n.y+H+6)}
+let drag=null,linkDrag=null,lastTap={},tapTimer=null;
+svg.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  if(!$('#editor').hidden){closeEditor(false);return}
+  const p=toSvg(e);
+  const act=e.target.closest('[data-act]');
+  if(act){const id=act.dataset.id,a=act.dataset.act;clearTimeout(tapTimer);
+    if(a==='keep')keep(id);else if(a==='drop')drop(id);else openEditor(byId(id));return}
+  const port=e.target.closest('[data-port]');
+  if(port){linkDrag={a:byId(port.dataset.port),x:p.x,y:p.y};svg.setPointerCapture(e.pointerId);render();return}
+  const ed=e.target.closest('[data-edge]');
+  if(ed){S.selEdge=ed.dataset.edge;S.sel=null;render();return}
+  const g=e.target.closest('.node');
+  if(g){const n=byId(g.dataset.id);drag={n,dx:p.x-n.x,dy:p.y-n.y,sx:p.x,sy:p.y,moved:false,snapped:false};svg.setPointerCapture(e.pointerId);return}
+  if(S.armed){place(S.armed,p.x-W/2,p.y-H/2);return}
+  S.sel=null;S.selEdge=null;render();
+});
+svg.addEventListener('pointermove',e=>{
+  if(!drag&&!linkDrag)return;const p=toSvg(e);
+  if(linkDrag){linkDrag.x=p.x;linkDrag.y=p.y;render();return}
+  if(!drag.moved&&Math.hypot(p.x-drag.sx,p.y-drag.sy)<5)return;
+  if(!drag.snapped){snap();drag.snapped=true}
+  drag.moved=true;drag.n.x=clamp(p.x-drag.dx,10,VB.w-W-10);drag.n.y=clamp(p.y-drag.dy,30,VB.h-H-36);render();
+});
+svg.addEventListener('pointerup',e=>{
+  if(linkDrag){const t=hitNode(toSvg(e));const a=linkDrag.a;linkDrag=null;
+    if(t&&t.id!==a.id){if(t.ghost)keep(t.id);link(a.id,t.id)}render();return}
+  if(!drag)return;const{n,moved}=drag;drag=null;
+  if(!moved)tap(n);
+});
+svg.addEventListener('pointercancel',()=>{drag=null;linkDrag=null;render()});
+function tap(n){
+  const now=performance.now();
+  if(lastTap.id===n.id&&now-lastTap.t<330){clearTimeout(tapTimer);lastTap={};openEditor(n);return}
+  lastTap={id:n.id,t:now};
+  if(n.ghost){S.focus=n.id;render();tapTimer=setTimeout(()=>keep(n.id),280)}
+  else{S.sel=n.id;S.selEdge=null;render()}
+}
+
+/* ---------- pointer: palette ---------- */
+let palDrag=null;
+const armOf=b=>({kind:b.dataset.kind,sub:b.dataset.sub||''});
+const sameArm=(a,b)=>a&&b&&a.kind===b.kind&&a.sub===b.sub;
+$('#pal').addEventListener('pointerdown',e=>{
+  const b=e.target.closest('.pal-item');if(!b)return;
+  palDrag={arm:armOf(b),sx:e.clientX,sy:e.clientY,moved:false,el:null};
+});
+$('#pal').addEventListener('click',e=>{
+  const m=e.target.closest('[data-more]');
+  if(m){S.openSub=S.openSub===m.dataset.more?null:m.dataset.more;renderPal();return}
+  const b=e.target.closest('.pal-item');if(!b||e.detail!==0)return;
+  const a=armOf(b);S.armed=sameArm(S.armed,a)?null:a;render();
+});
+window.addEventListener('pointermove',e=>{
+  if(!palDrag)return;
+  if(!palDrag.moved&&Math.hypot(e.clientX-palDrag.sx,e.clientY-palDrag.sy)<8)return;
+  if(!palDrag.moved){palDrag.moved=true;const f=document.createElement('div');f.className='float';f.style.cssText=kvars(palDrag.arm.kind);f.textContent=palDrag.arm.sub||PK().names[palDrag.arm.kind];document.body.appendChild(f);palDrag.el=f}
+  palDrag.el.style.left=e.clientX+'px';palDrag.el.style.top=e.clientY+'px';
+});
+window.addEventListener('pointerup',e=>{
+  if(!palDrag)return;const d=palDrag;palDrag=null;
+  if(d.el){d.el.remove();const r=svg.getBoundingClientRect();
+    if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){const p=toSvg(e);place(d.arm,p.x-W/2,p.y-H/2)}
+    return}
+  S.armed=sameArm(S.armed,d.arm)?null:d.arm;render();
+});
+window.addEventListener('pointercancel',()=>{if(palDrag?.el)palDrag.el.remove();palDrag=null});
+
+/* ---------- editor ---------- */
+const ed={id:null,fresh:false,kind:null,sub:'',sug:null};
+function suggestFor(n,kind){
+  const others=S.nodes.filter(m=>!m.ghost&&m.id!==n.id);if(!others.length)return null;
+  const near=others.sort((a,b)=>Math.hypot(a.x-n.x,a.y-n.y)-Math.hypot(b.x-n.x,b.y-n.y))[0];
+  const i=fresh(ideas(near)).find(i=>i.kind===kind);return i?{...i,near:near.id}:null;
+}
+function renderEd(){
+  const P=PK(),subs=P.subs[ed.kind]||[];
+  $('#edKinds').innerHTML=CORE.map(k=>`<button type="button" data-k="${k.id}" aria-pressed="${ed.kind===k.id}" style="${kvars(k.id)}" title="${k.label}"><span class="sw"></span><span>${esc(P.names[k.id])}</span></button>`).join('');
+  $('#edSubs').innerHTML=subs.map(s=>`<button type="button" data-s="${esc(s)}" aria-pressed="${ed.sub===s}">${esc(s)}</button>`).join('');
+  ed.sug=ed.fresh?suggestFor(byId(ed.id),ed.kind):null;
+  $('#edSug').hidden=!ed.sug;if(ed.sug)$('#edSugBtn').textContent='✦ '+ed.sug.name;
+}
+function openEditor(n,isFresh=false){
+  if(!n)return;ed.id=n.id;ed.fresh=isFresh;ed.kind=n.kind;ed.sub=n.sub||'';
+  const h=$('#edHead');h.className='ed-head'+(n.ghost?' kiro':'');
+  h.textContent=n.ghost?'✦ Kiro suggestion · edit before keeping':isFresh?'Name the new block':'Edit block';
+  $('#edName').value=n.name;
+  $('#edWhy').hidden=!n.ghost;$('#edWhy').textContent=n.why||'';
+  $('#edSave').textContent=n.ghost?'Keep with edits':isFresh?'Place':'Save';
+  renderEd();
+  const el=$('#editor');el.hidden=false;
+  const ctm=svg.getScreenCTM(),wr=wrap.getBoundingClientRect(),pt=svg.createSVGPoint();
+  pt.x=n.x;pt.y=n.y+H+(n.ghost?36:12);const p=pt.matrixTransform(ctm);
+  let left=clamp(p.x-wr.left,8,Math.max(8,wr.width-el.offsetWidth-8)),top=p.y-wr.top;
+  if(top+el.offsetHeight>wr.height-8){pt.y=n.y-30;const q=pt.matrixTransform(ctm);const above=q.y-wr.top-el.offsetHeight;if(above>=8)top=above}
+  el.style.left=left+'px';el.style.top=top+'px';
+  $('#edName').focus();$('#edName').select();
+}
+function closeEditor(save){
+  const el=$('#editor');if(el.hidden)return;el.hidden=true;
+  const n=byId(ed.id);if(!n)return;
+  if(!save){if(ed.fresh)propose(n);render();return}
+  const name=$('#edName').value.trim()||n.name;
+  if(!ed.fresh&&!n.ghost)snap();
+  n.name=name;n.kind=ed.kind;n.sub=ed.sub||undefined;
+  if(n.ghost){keep(n.id);return}
+  if(ed.fresh&&ed.sug&&ed.sug.name.toLowerCase()===name.toLowerCase()){
+    const near=byId(ed.sug.near);
+    if(near)S.edges.push(ed.sug.dir==='in'?{id:'e'+(++seq),from:n.id,to:near.id}:{id:'e'+(++seq),from:near.id,to:n.id});
+  }
+  render();if(ed.fresh)propose(n);
+}
+$('#edKinds').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;
+  const was=ed.sub||PK().names[ed.kind];ed.kind=b.dataset.k;ed.sub=(PK().subs[ed.kind]||[])[0]||'';
+  if($('#edName').value==='New '+was)$('#edName').value='New '+(ed.sub||PK().names[ed.kind]);renderEd()});
+$('#edSubs').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;
+  const was=ed.sub||PK().names[ed.kind];ed.sub=ed.sub===b.dataset.s?'':b.dataset.s;
+  if($('#edName').value==='New '+was)$('#edName').value='New '+(ed.sub||PK().names[ed.kind]);renderEd()});
+$('#edSugBtn').addEventListener('click',()=>{if(ed.sug){$('#edName').value=ed.sug.name;ed.sub=ed.sug.sub||'';closeEditor(true)}});
+$('#edSave').addEventListener('click',()=>closeEditor(true));
+$('#edCancel').addEventListener('click',()=>closeEditor(false));
+$('#edName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();closeEditor(true)}else if(e.key==='Escape'){e.preventDefault();closeEditor(false)}e.stopPropagation()});
+
+/* ---------- keyboard ---------- */
+function askSelected(){const n=byId(S.sel);if(!n||n.ghost){toast('Select a block first, then ask Kiro.',false);return}
+  propose(n,{force:true,req:send(`What does ${n.name} need next?`)})}
+document.addEventListener('keydown',e=>{
+  if(!$('#editor').hidden){if(e.key==='Escape')closeEditor(false);return}
+  if(e.target.closest('input,textarea,select'))return;
+  const k=e.key;
+  if(k==='Tab'&&ghosts().length){e.preventDefault();e.shiftKey?nextGhost():keep(S.focus);return}
+  if(k==='Escape'){if(S.armed){S.armed=null;render()}else if(S.focus)drop(S.focus);return}
+  if(k==='Delete'||k==='Backspace'){e.preventDefault();
+    if(S.selEdge){snap();S.edges=S.edges.filter(x=>x.id!==S.selEdge);S.selEdge=null;render()}
+    else if(S.sel)drop(S.sel);else if(S.focus)drop(S.focus);return}
+  if(k==='Enter'||k==='F2'){const n=byId(S.sel)||byId(S.focus);if(n){e.preventDefault();openEditor(n)}return}
+  if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='z'){e.preventDefault();undo();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(k>='1'&&k<='6'){const a={kind:CORE[+k-1].id,sub:''};S.armed=sameArm(S.armed,a)?null:a;render();return}
+  if(k.toLowerCase()==='k'){askSelected();return}
+  if(k.toLowerCase()==='r')review();
+});
+
+/* ---------- misc ---------- */
+let toastT;
+function toast(msg,canUndo=true){$('#toastMsg').textContent=msg;$('#toastUndo').hidden=!canUndo;$('#toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(hideToast,3800)}
+function hideToast(){$('#toast').hidden=true}
+$('#toastUndo').addEventListener('click',undo);
+$('#kchip').addEventListener('click',()=>toast('Brought your Kiro CLI window to the front.',false));
+$('#auto').addEventListener('change',e=>{S.auto=e.target.checked;render()});
+$('#ask').addEventListener('click',askSelected);
+$('#review').addEventListener('click',review);
+$('#pack').innerHTML=Object.entries(PACKS).map(([id,p])=>`<option value="${id}">${esc(p.label)}</option>`).join('');
+$('#pack').value=S.pack;
+function packHint(){$('#packHint').textContent=S.pack==='automotive'?'✦ Kiro picked this: the repo has 14 .arxml files':'✦ Kiro suggests Automotive for this repo'}
+$('#pack').addEventListener('change',e=>{S.pack=e.target.value;S.armed=null;S.openSub=null;packHint();render();toast(`Kiro will name new blocks with ${PK().label} terms.`,false)});
+packHint();
+render();
+</script>
+
+</body>
+</html>

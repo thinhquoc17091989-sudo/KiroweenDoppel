@@ -246,7 +246,8 @@ async function sendToKiro(plan, root) {
   if (prefer !== 'chat' && packageDir) {
     try {
       const { sendToRunningCli } = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
-      const took = sendToRunningCli(root, String(plan.request), plan.cliPid);
+      // A quiet request (Ghost mode's) leaves the CLI's window where it is; Generate brings it forward.
+      const took = sendToRunningCli(root, String(plan.request), plan.cliPid, !plan.quiet);
       if (took) {
         say(`send: typed the request into ${took.label} (${what})`);
         return took.label;
@@ -259,16 +260,16 @@ async function sendToKiro(plan, root) {
   const chatAvailable = (await vscode.commands.getCommands(true)).includes('kiroAgent.focusChatInput');
   const target = chooseTarget({ prefer, runningCli: !!cli, chatAvailable });
   if (target === 'cli') {
-    cli.show(false);
+    if (!plan.quiet) cli.show(false);
     cli.sendText(String(plan.request).replace(/["`$\r\n]/g, ' '), true);
-    raiseIde();
+    if (!plan.quiet) raiseIde();
     say(`send: typed the request into the running Kiro CLI in "${cli.name}" (${what})`);
     return `the Kiro CLI already running in the "${cli.name}" terminal`;
   }
   if (target === 'chat') {
     try {
       await vscode.commands.executeCommand('kiroAgent.focusChatInput', { prompt: String(plan.request), submit: true, ensureSession: true });
-      raiseIde();
+      if (!plan.quiet) raiseIde();
       say(`send: sent the request to Kiro's chat (${what})`);
       return "Kiro's chat";
     } catch (err) {
@@ -283,10 +284,10 @@ function startKiroCli(plan, root, what) {
   const alive = cliTerminal && vscode.window.terminals.includes(cliTerminal);
   if (!alive) cliTerminal = vscode.window.createTerminal({ name: CLI_TERMINAL, cwd: root });
   const command = String(plan.command).replace(/^kiro-cli\b/, kiroCliCommand());
-  cliTerminal.show(false);
+  cliTerminal.show(!!plan.quiet); // quiet: shown without taking the focus
   cliTerminal.sendText(command, true);
   cliRunning = true;
-  raiseIde();
+  if (!plan.quiet) raiseIde();
   say(`send: started a Kiro CLI with the request (${what})`);
   return `a new Kiro CLI in the "${CLI_TERMINAL}" terminal in Kiro`;
 }

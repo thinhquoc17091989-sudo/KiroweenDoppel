@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>[hidden]{display:none!important}</style>
+<title>Doppel Proposal Tray</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: canvas with a docked palette (pack + kinds) | Proposals tray where Kiro's grouped changes wait for keep/drop. Kiro's chat stays in the user's own terminal. */
+:root{
+  --bg:#f6f6f3; --panel:#ffffff; --line:#e6e4dd; --line-2:#f0eee8; --text:#1b1c20; --muted:#6c6f78; --hover:#f4f3ef;
+  --accent:#f26a1b; --accent-soft:#fff1e8; --accent-ink:#ffffff;
+  --paper:#fbfaf7; --grid:#dcd9cf; --edge:#8a8d96; --rm:#c8452c; --ok:#1f7a50; --warn:#b7791f;
+  --kiro:#7a4bd6; --kiro-soft:#f3efff; --kiro-ink:#ffffff; --kiro-text:#5a33b0; --kiro-frame:rgba(122,75,214,.06);
+  --k-ui:#b8741a; --kt-ui:#fbf1e3; --k-int:#25917f; --kt-int:#e4f3ef; --k-store:#3567bd; --kt-store:#e8eefa; --kt-ext:#eef4f3;
+  --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#141518; --panel:#1c1e23; --line:#2d3038; --line-2:#24262d; --text:#ececef; --muted:#9a9da6; --hover:#24262d;
+  --accent:#ff8a45; --accent-soft:#3a2416; --accent-ink:#1a0d05;
+  --paper:#18191d; --grid:#2c2f37; --edge:#7b7f8a; --rm:#ff7a62; --ok:#5cc597; --warn:#f2c46b;
+  --kiro:#a98bf0; --kiro-soft:#29223d; --kiro-ink:#16101f; --kiro-text:#d4c3ff; --kiro-frame:rgba(169,139,240,.07);
+  --k-ui:#e0a04c; --kt-ui:#33291b; --k-int:#4cc0aa; --kt-int:#15302b; --k-store:#7fa6ee; --kt-store:#1b2540; --kt-ext:#1b2726;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#141518; --panel:#1c1e23; --line:#2d3038; --line-2:#24262d; --text:#ececef; --muted:#9a9da6; --hover:#24262d;
+  --accent:#ff8a45; --accent-soft:#3a2416; --accent-ink:#1a0d05;
+  --paper:#18191d; --grid:#2c2f37; --edge:#7b7f8a; --rm:#ff7a62; --ok:#5cc597; --warn:#f2c46b;
+  --kiro:#a98bf0; --kiro-soft:#29223d; --kiro-ink:#16101f; --kiro-text:#d4c3ff; --kiro-frame:rgba(169,139,240,.07);
+  --k-ui:#e0a04c; --kt-ui:#33291b; --k-int:#4cc0aa; --kt-int:#15302b; --k-store:#7fa6ee; --kt-store:#1b2540; --kt-ext:#1b2726;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);padding-inline:16px;padding-block:14px 24px}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{max-width:1440px;margin:0 auto;display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 370px;grid-template-areas:"top top" "canvas tray"}
+
+.top{grid-area:top;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.brand i{width:22px;height:22px;border-radius:6px;background:var(--accent);display:inline-block;position:relative}
+.brand i::after{content:"";position:absolute;inset:5px 5px 5px 9px;border-radius:3px;background:var(--accent-ink);opacity:.9}
+.mock{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--kiro-text);background:var(--kiro-soft);padding:3px 8px;border-radius:999px}
+.file{font:12px var(--mono);color:var(--muted);background:var(--panel);border:1px solid var(--line);padding:3px 8px;border-radius:6px}
+.tip{font-size:12.5px;color:var(--muted)}
+.tip b{color:var(--text);font-weight:600}
+.kchip{margin-left:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px 4px 10px;cursor:pointer;font-size:12.5px}
+.kchip:hover{border-color:var(--kiro)}
+.kchip .kd{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.kchip.busy .kd{background:var(--kiro);animation:pulse 1s ease-in-out infinite}
+.kchip b{font-weight:600}
+.kchip .ks{color:var(--kiro-text);font-weight:600}
+.kchip .kw{font:11.5px var(--mono);color:var(--muted)}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
+
+/* canvas + dock */
+.canvas-wrap{grid-area:canvas;position:relative;min-width:0;background-color:var(--paper);background-image:radial-gradient(var(--grid) 1px,transparent 1.3px);background-size:22px 22px;border:1px solid var(--line);border-radius:10px;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
+.dock{margin:12px 0 12px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgba(20,20,30,.06);display:flex;flex-direction:column;width:170px;position:relative;z-index:2}
+.dock select{margin:10px 10px 6px;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:5px 6px;font-weight:600;font-size:12px}
+.dock .ph{margin:0 12px 6px;font-size:10.5px;color:var(--kiro-text);line-height:1.3}
+.pal-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;border:0;border-top:1px solid var(--line-2);background:none;cursor:grab;touch-action:pan-x;text-align:left;user-select:none;position:relative}
+.pal-item:hover{background:var(--hover)}
+.pal-item.armed{background:var(--accent-soft)}
+.pal-item .sw{width:18px;height:18px;border-radius:5px;border:2px solid var(--k);background:var(--kt);flex:none}
+.pal-item .lbl{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2;font-size:13px}
+.pal-item .lbl small{font-size:10px;color:var(--muted)}
+.pal-item .cnt{min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-size:10.5px;font-weight:700;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.pal-item .cnt.zero{background:var(--line-2);color:var(--muted)}
+.pal-item .kh{position:absolute;left:24px;top:3px;font-size:10px;color:var(--kiro)}
+.dock-foot{border-top:1px solid var(--line);padding:9px 12px;font-size:11.5px;color:var(--muted);line-height:1.4}
+.scroller{overflow-x:auto;min-width:0;border-radius:0 10px 10px 0}
+#cv{display:block;width:100%;min-width:620px;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.canvas-wrap.armed #cv{cursor:crosshair}
+.armed-tip{position:absolute;right:12px;top:12px;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600;z-index:3}
+
+/* svg */
+.edge{stroke:var(--edge);stroke-width:1.6;fill:none}
+.edge.ghost{stroke:var(--kiro);stroke-dasharray:5 4}
+.edge.rm{stroke:var(--rm);stroke-dasharray:3 4;stroke-width:1.8}
+.edge.sel{stroke:var(--accent);stroke-width:2.4}
+.edge.temp{stroke:var(--accent);stroke-dasharray:4 4}
+.edge-hit{stroke:transparent;stroke-width:12;fill:none;cursor:pointer}
+.ah{fill:var(--edge)} .ahg{fill:var(--kiro)} .ahs{fill:var(--accent)} .ahr{fill:var(--rm)}
+.rmx{cursor:pointer} .rmx circle{fill:var(--panel);stroke:var(--rm);stroke-width:1.6} .rmx text{font:700 11px var(--sans);fill:var(--rm);text-anchor:middle}
+.frame rect.f{fill:var(--kiro-frame);stroke:var(--kiro);stroke-width:1.2;stroke-dasharray:2 5;pointer-events:none}
+.frame.hl rect.f{stroke-dasharray:none;stroke-width:1.6}
+.frame text.ft{font:600 11px var(--sans);fill:var(--kiro-text)}
+.fb{cursor:pointer} .fb rect{fill:var(--panel);stroke:var(--kiro)} .fb text{font:600 10.5px var(--sans);fill:var(--kiro-text);text-anchor:middle}
+.fb.primary rect{fill:var(--kiro)} .fb.primary text{fill:var(--kiro-ink)}
+.node{cursor:grab}
+.node .body{fill:var(--kt);stroke:var(--k);stroke-width:1.8}
+.node .body.ext{stroke-dasharray:5 4}
+.node .deco{stroke:var(--k);stroke-width:1.4;fill:none}
+.node .dot{fill:var(--k)}
+.node text{pointer-events:none}
+.node text.kind{font:600 9px var(--sans);letter-spacing:.08em;fill:var(--k);text-anchor:middle}
+.node text.name{font:600 13px var(--sans);fill:var(--text);text-anchor:middle}
+.node text.prov{font:600 11px var(--sans);fill:var(--kiro);text-anchor:end}
+.node .ring{fill:none;stroke:none}
+.node.sel .ring{stroke:var(--accent);stroke-width:2}
+.node .port{fill:var(--panel);stroke:var(--k);stroke-width:2;opacity:0;cursor:crosshair}
+.node:hover .port,.node.sel .port{opacity:1}
+.node.ghost{opacity:.8}
+.node.ghost .body{fill:var(--kiro-soft);stroke:var(--kiro);stroke-dasharray:6 4}
+.node.ghost .deco{stroke:var(--kiro);opacity:.55}
+.node.ghost .dot{fill:var(--kiro);opacity:.55}
+.node.ghost text.name{fill:var(--kiro-text)}
+.node.ghost.hl{opacity:1}
+.node.ghost.hl .ring{stroke:var(--kiro);stroke-width:2}
+.gx{cursor:pointer;visibility:hidden} .node:hover .gx,.node.hl .gx{visibility:visible}
+.gx circle{fill:var(--panel);stroke:var(--kiro)} .gx text{font:700 10px var(--sans);fill:var(--kiro-text);text-anchor:middle}
+.ptag rect{fill:var(--kiro)} .ptag text{font:600 9.5px var(--mono);fill:var(--kiro-ink);text-anchor:middle}
+.flag circle{fill:var(--warn)} .flag text{font:700 11px var(--sans);fill:var(--panel);text-anchor:middle}
+.node.just .body{animation:pop .5s ease-out}
+@keyframes pop{0%{stroke-width:6}100%{stroke-width:1.8}}
+
+/* radial picker */
+.radial{position:absolute;z-index:25;width:0;height:0}
+.radial .hole{position:absolute;transform:translate(-50%,-50%);width:124px;padding:8px 6px;border-radius:12px;background:var(--panel);border:1px dashed var(--kiro);text-align:center;font-size:11px;color:var(--muted);line-height:1.35;box-shadow:0 10px 30px rgba(20,20,30,.16)}
+.radial .hole b{display:block;color:var(--kiro-text);font-size:12px;overflow-wrap:anywhere}
+.radial .rb{position:absolute;left:0;top:0;transform:translate(-50%,-50%) translate(var(--dx),var(--dy));display:flex;align-items:center;gap:6px;padding:6px 11px 6px 8px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;box-shadow:0 4px 14px rgba(20,20,30,.12);animation:pop-in .16s ease-out backwards}
+.radial .rb .sw{width:12px;height:12px;border-radius:3px;border:2px solid var(--k);background:var(--kt)}
+.radial .rb.pick{border:1.5px solid var(--kiro);background:var(--kiro-soft);color:var(--kiro-text)}
+.radial .rb:hover{border-color:var(--text)}
+@keyframes pop-in{from{opacity:0;transform:translate(-50%,-50%) scale(.6)}}
+
+/* editor */
+.editor{position:absolute;z-index:30;width:290px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(20,20,30,.16);padding:12px;display:flex;flex-direction:column;gap:10px}
+.ed-head{font-size:12px;font-weight:600;color:var(--muted)}
+.ed-head.kiro{color:var(--kiro-text)}
+.editor input[type=text]{width:100%;font:600 14px var(--sans);color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.editor input[type=text]:focus{outline:2px solid var(--kiro);outline-offset:-1px}
+.kpick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.kpick button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:5px 6px;font-size:12px;cursor:pointer;min-width:0}
+.kpick button span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpick .sw{width:12px;height:12px;border-radius:3px;border:2px solid var(--k);background:var(--kt);flex:none}
+.kpick button[aria-pressed=true]{border-color:var(--text);background:var(--hover);font-weight:600}
+.spick{display:flex;flex-wrap:wrap;gap:5px}
+.spick button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer}
+.spick button[aria-pressed=true]{border-color:var(--text);background:var(--panel);font-weight:600}
+.ed-why{margin:0;font-size:12px;color:var(--muted);border-left:2px solid var(--kiro);padding-left:8px}
+.ed-btns{display:flex;gap:8px;justify-content:flex-end}
+.ed-btns button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
+.ed-btns .primary{background:var(--kiro);border-color:var(--kiro);color:var(--kiro-ink);font-weight:600}
+
+/* proposals tray */
+.tray{grid-area:tray;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;min-width:0;height:660px;overflow:hidden}
+.t-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.t-head h2{margin:0;font-size:14px;font-weight:600}
+.t-head .n{font-size:12px;color:var(--muted)}
+.switch{margin-left:auto;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;color:var(--muted)}
+.switch input{appearance:none;width:30px;height:17px;border-radius:9px;background:var(--line);position:relative;cursor:pointer;margin:0}
+.switch input::after{content:"";position:absolute;top:2.5px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--panel);transition:transform .15s}
+.switch input:checked{background:var(--kiro)}
+.switch input:checked::after{transform:translateX(12px)}
+.cards{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.sec{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--panel)}
+.card.open{border-color:var(--kiro);box-shadow:0 0 0 3px var(--kiro-soft)}
+.card.done{background:var(--bg);padding:8px 12px}
+.card.req{border-style:dashed;color:var(--muted);font-size:12.5px;flex-direction:row;align-items:center;gap:8px}
+.card.req .kd{width:8px;height:8px;border-radius:50%;background:var(--kiro);animation:pulse 1s ease-in-out infinite;flex:none}
+.card.req.note .kd{animation:none;background:var(--muted)}
+.card.req span{flex:1;min-width:0}
+.card.req button{border:0;background:none;cursor:pointer;color:var(--muted);padding:0 2px}
+.c-top{display:flex;align-items:baseline;gap:8px}
+.c-top .pid{font:600 11.5px var(--mono);color:var(--kiro-text)}
+.c-top b{font-size:13.5px;font-weight:600;flex:1;min-width:0}
+.c-top .cs{color:var(--muted);font-size:11.5px;white-space:nowrap}
+.c-why{margin:0;color:var(--muted);font-size:12.5px}
+.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.row{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;min-width:0;font-size:13px}
+.row.hl{background:var(--kiro-soft)}
+.row .sw{width:12px;height:12px;border-radius:3px;border:2px solid var(--k);background:var(--kt);flex:none}
+.row .op{width:12px;text-align:center;color:var(--ok);font-weight:700;flex:none}
+.row.unlink .op{color:var(--rm)}
+.row .rn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .rk{color:var(--muted);font-size:11px;white-space:nowrap}
+.row .st{font-size:11px;color:var(--muted)}
+.row.kept .st{color:var(--ok)}
+.row.dropped .rn{text-decoration:line-through;color:var(--muted)}
+.row .ra{display:flex;gap:3px}
+.row .ra button{width:24px;height:22px;border-radius:6px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:12px;padding:0}
+.row .ra button:hover{border-color:var(--kiro);color:var(--kiro-text)}
+.row .ra button.k{background:var(--kiro);border-color:var(--kiro);color:var(--kiro-ink)}
+.c-foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.c-foot button{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:4px 10px;cursor:pointer;font-weight:600;font-size:12px}
+.c-foot button.primary{background:var(--kiro);border-color:var(--kiro);color:var(--kiro-ink)}
+.c-foot span{color:var(--muted);font-size:11px;margin-left:auto}
+.ask{border-top:1px solid var(--line);padding:10px 14px 12px;display:flex;flex-direction:column;gap:8px}
+.ask .sec{margin:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 11px;cursor:pointer;font-size:12.5px}
+.chips button:hover{border-color:var(--kiro);color:var(--kiro-text)}
+.chips button.sel{border-style:dashed;border-color:var(--kiro);color:var(--kiro-text)}
+.ask p{margin:0;font-size:11.5px;color:var(--muted)}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);border-radius:999px;padding:8px 16px;display:flex;gap:12px;align-items:center;font-size:13px;z-index:50;max-width:calc(100% - 32px)}
+.toast button{background:var(--bg);color:var(--text);border:0;border-radius:999px;padding:4px 12px;cursor:pointer;font-weight:600;margin-right:-8px}
+.float{position:fixed;z-index:60;pointer-events:none;width:120px;height:46px;border-radius:7px;border:2px solid var(--k);background:var(--kt);display:grid;place-items:center;font-size:12px;font-weight:600;opacity:.9;transform:translate(-50%,-50%)}
+
+@media (max-width:1000px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "canvas" "tray"}
+  .tray{height:auto;max-height:640px}
+  .kchip{margin-left:0}
+}
+@media (max-width:640px){
+  .canvas-wrap{grid-template-columns:minmax(0,1fr)}
+  .dock{width:auto;margin:10px 10px 0;flex-direction:row;overflow-x:auto;align-items:center}
+  .dock .ph,.dock-foot{display:none}
+  .dock select{margin:6px;flex:none}
+  #pal{display:flex}
+  .pal-item{flex:none;width:auto;border-top:0;border-left:1px solid var(--line-2)}
+  .scroller{border-radius:0 0 10px 10px}
+}
+@media (prefers-reduced-motion:reduce){.node.just .body,.radial .rb,.kchip.busy .kd,.card.req .kd{animation:none}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><i aria-hidden="true"></i>Doppel</div>
+    <span class="mock">Ghost mode · Mock B: proposal tray</span>
+    <span class="file">vccu-ota-update.arch</span>
+    <span class="tip">Drag from a block's <b>edge dot</b> into empty space: Kiro offers the next block.</span>
+    <button type="button" class="kchip" id="kchip" title="Bring your Kiro CLI window to the front"><i class="kd"></i><b>Kiro CLI</b><span class="ks" id="kstate">connected</span><span class="kw">your terminal · vccu-ota</span></button>
+  </header>
+
+  <div class="canvas-wrap" id="wrap">
+    <div class="dock" id="dock">
+      <select id="pack" aria-label="Element pack"></select>
+      <p class="ph" id="packHint"></p>
+      <div id="pal"></div>
+      <div class="dock-foot">Tap a ghost to keep it. Double-click to edit.</div>
+    </div>
+    <div class="scroller">
+      <svg id="cv" viewBox="0 0 1000 560" aria-label="Architecture canvas">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahg" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahs" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahr" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <g id="layer"></g>
+      </svg>
+    </div>
+    <div class="armed-tip" id="armedTip" hidden></div>
+    <div class="radial" id="radial" hidden></div>
+    <div class="editor" id="editor" hidden>
+      <div class="ed-head" id="edHead"></div>
+      <input type="text" id="edName" aria-label="Element name" autocomplete="off">
+      <div class="kpick" id="edKinds"></div>
+      <div class="spick" id="edSubs"></div>
+      <p class="ed-why" id="edWhy" hidden></p>
+      <div class="ed-btns"><button type="button" id="edCancel">Cancel</button><button type="button" class="primary" id="edSave">Save</button></div>
+    </div>
+  </div>
+
+  <aside class="tray" aria-label="Kiro proposals">
+    <div class="t-head"><h2>Proposals</h2><span class="n" id="openCount"></span>
+      <label class="switch"><input type="checkbox" id="auto" checked> propose as I draw</label></div>
+    <div class="cards" id="cards" aria-live="polite"></div>
+    <div class="ask">
+      <div class="sec">Ask Kiro</div>
+      <div class="chips" id="chips"></div>
+      <p>Requests go to the Kiro CLI you already have open. Talk to it there for anything else. Its proposals land here.</p>
+    </div>
+  </aside>
+</div>
+<div class="toast" id="toast" hidden><span id="toastMsg"></span><button type="button" id="toastUndo">Undo</button></div>
+
+<script>
+/* ---------- core kinds (fixed) and packs (vocabulary on top) ---------- */
+const CORE=[
+  {id:'ui',label:'UI',k:'--k-ui',kt:'--kt-ui'},
+  {id:'component',label:'Component',k:'--k-ui',kt:'--kt-ui'},
+  {id:'interface',label:'Interface',k:'--k-int',kt:'--kt-int'},
+  {id:'store',label:'Store',k:'--k-store',kt:'--kt-store'},
+  {id:'queue',label:'Queue',k:'--k-int',kt:'--kt-int'},
+  {id:'external',label:'External',k:'--k-int',kt:'--kt-ext'}];
+const KD=Object.fromEntries(CORE.map(k=>[k.id,k]));
+const kvars=k=>`--k:var(${KD[k].k});--kt:var(${KD[k].kt})`;
+const PACKS={
+  automotive:{label:'Automotive / embedded',
+    names:{ui:'HMI',component:'SW-C',interface:'Port',store:'NVM',queue:'Signal',external:'ECU / HW'},
+    subs:{ui:['HMI screen','Cluster view'],component:['SW-C','RTOS task','Diag service','Crypto service'],interface:['Service port','S/R port'],store:['NVM block','Calibration'],queue:['SOME/IP event','CAN signal'],external:['Other ECU','Sensor','Actuator','HSM']},
+    chips:{async:'Run in background',secure:'Secure the update',audit:'Add diagnostics'}},
+  web:{label:'Web / cloud',
+    names:{ui:'Web app',component:'Service',interface:'API',store:'Database',queue:'Topic',external:'SaaS'},
+    subs:{ui:['Web app','Admin console'],component:['Service','Function','Worker'],interface:['REST API','gRPC API','Gateway'],store:['Database','Cache','Object store'],queue:['Topic','Job queue'],external:['SaaS','Partner API','IdP']},
+    chips:{async:'Make it async',secure:'Add auth',audit:'Audit trail'}},
+  data:{label:'Data / ML',
+    names:{ui:'Dashboard',component:'Pipeline',interface:'Feature API',store:'Dataset',queue:'Stream',external:'Source'},
+    subs:{ui:['Dashboard','Notebook'],component:['Pipeline step','Model','Scheduler'],interface:['Feature API','Model endpoint'],store:['Dataset','Feature store','Model registry'],queue:['Stream','Batch drop'],external:['Data source','Labeling vendor']},
+    chips:{async:'Decouple steps',secure:'Add access control',audit:'Lineage log'}},
+  mobile:{label:'Mobile',
+    names:{ui:'Screen',component:'ViewModel',interface:'SDK API',store:'Local DB',queue:'Push channel',external:'OS service'},
+    subs:{ui:['Screen','Widget'],component:['ViewModel','Repository','Background job'],interface:['SDK API','Backend API'],store:['Local DB','Key store'],queue:['Push channel','Event bus'],external:['OS service','App store']},
+    chips:{async:'Move to background',secure:'Add sign-in',audit:'Event log'}},
+  generic:{label:'Generic',names:{ui:'UI',component:'Component',interface:'Interface',store:'Store',queue:'Queue',external:'External'},subs:{},
+    chips:{async:'Make it async',secure:'Add security',audit:'Audit trail'}}
+};
+const W=150,H=64,VB={w:1000,h:560};
+const $=s=>document.querySelector(s);
+const svg=$('#cv'),layer=$('#layer'),wrap=$('#wrap');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fit=(s,n=18)=>s.length>n?s.slice(0,n-1)+'…':s;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let seq=30,pseq=2,rseq=0;
+
+const S={
+  pack:'automotive',
+  nodes:[
+    {id:'n1',kind:'ui',sub:'HMI screen',name:'Update Screen',x:30,y:90,by:'you'},
+    {id:'n2',kind:'interface',sub:'Service port',name:'UpdateControl',x:230,y:90,by:'kiro'},
+    {id:'n3',kind:'component',sub:'SW-C',name:'Update Manager',x:430,y:90,by:'kiro'},
+    {id:'n4',kind:'store',sub:'NVM block',name:'Update State',x:430,y:270,by:'kiro'},
+    {id:'n5',kind:'external',sub:'Other ECU',name:'Target ECU',x:830,y:290,by:'you'},
+    {id:'g1',kind:'queue',sub:'SOME/IP event',name:'FlashRequest',x:630,y:90,ghost:true,prop:'P2',why:'Update Manager posts one request per target ECU and returns to the HMI at once.'},
+    {id:'g2',kind:'component',sub:'RTOS task',name:'Flash Task',x:830,y:90,ghost:true,prop:'P2',why:'Flashes one ECU at a time and retries after a bus error instead of aborting the whole update.'}],
+  edges:[{id:'e1',from:'n1',to:'n2'},{id:'e2',from:'n2',to:'n3'},{id:'e3',from:'n3',to:'n4'},{id:'e4',from:'n3',to:'n5',rm:'P2'},
+    {id:'e5',from:'n3',to:'g1'},{id:'e6',from:'g1',to:'g2'},{id:'e7',from:'g2',to:'n5'}],
+  props:[
+    {id:'P1',title:'Survive power loss',why:'An update interrupted by ignition off must resume, not restart.',
+      items:[{nid:'n4',kind:'store',sub:'NVM block',name:'Update State',state:'kept'},{kind:'store',sub:'NVM block',name:'Update Log',state:'dropped'}]},
+    {id:'P2',title:'Flash target ECUs in the background',why:'Update Manager flashes each target ECU inline. A large image blocks the HMI for minutes, and one bus error aborts the whole update.',
+      items:[{nid:'g1',kind:'queue',sub:'SOME/IP event',name:'FlashRequest',state:'pending'},{nid:'g2',kind:'component',sub:'RTOS task',name:'Flash Task',state:'pending'},{eid:'e4',name:'Update Manager → Target ECU',state:'pending'}]}],
+  reqs:[],
+  sel:null,selEdge:null,hl:null,armed:null,auto:true,just:null,pend:null,busy:0,findings:{},dismissed:new Set(['update log'])
+};
+const PK=()=>PACKS[S.pack];
+const klabel=n=>n.sub||PK().names[n.kind];
+const byId=id=>S.nodes.find(n=>n.id===id);
+const ghosts=()=>S.nodes.filter(n=>n.ghost);
+const byName=name=>S.nodes.find(n=>n.name.toLowerCase()===name.toLowerCase());
+const isGhostEdge=e=>byId(e.from)?.ghost||byId(e.to)?.ghost;
+const propOf=id=>S.props.find(p=>p.id===id);
+const pending=p=>p.items.filter(i=>i.state==='pending');
+
+/* ---------- undo (canvas edits) ---------- */
+const undoStack=[];
+function snap(){undoStack.push(JSON.stringify({nodes:S.nodes,edges:S.edges}));if(undoStack.length>40)undoStack.shift()}
+function undo(){const s=undoStack.pop();if(!s)return;const o=JSON.parse(s);S.nodes=o.nodes;S.edges=o.edges;S.sel=null;S.selEdge=null;$('#toast').hidden=true;render()}
+
+/* ---------- Kiro's rules (simulated). Names follow the active pack. ---------- */
+const word=s=>{const w=s.replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s\-_/]+/).find(Boolean)||'New';return w.charAt(0).toUpperCase()+w.slice(1)};
+const sub1=k=>(PK().subs[k]||[])[0];
+function ideas(n){
+  const w=word(n.name),lw=w.toLowerCase(),N=PK().names,p=S.pack;
+  if(p==='automotive')switch(n.kind){
+    case 'ui':return[{kind:'interface',sub:'Service port',name:`${w}Control`,dir:'out',why:`${n.name} should reach the software through a defined port.`}];
+    case 'interface':return[{kind:'component',sub:'SW-C',name:`${w} Manager`,dir:'out',why:`A SW-C has to own the behaviour behind ${n.name}.`}];
+    case 'component':
+      if(/task|flash/i.test(n.name))return[{kind:'external',sub:'Other ECU',name:'Target ECU',dir:'out',why:`${n.name} writes the image to the target ECU over the bus.`}];
+      if(/diag|dtc/i.test(n.name))return[{kind:'store',sub:'NVM block',name:'DTC Memory',dir:'out',why:'Fault codes must survive ignition off for the workshop.'}];
+      if(/crypto|signature/i.test(n.name))return[{kind:'external',sub:'HSM',name:'HSM',dir:'out',why:'Keys never leave the hardware security module.'}];
+      return[{kind:'queue',sub:'SOME/IP event',name:`${w}Status`,dir:'out',why:`Other ECUs need ${n.name}'s progress without polling it.`},{kind:'store',sub:'NVM block',name:`${w} State`,dir:'out',why:`${n.name} must resume after a power loss.`}];
+    case 'queue':return[{kind:'component',sub:'RTOS task',name:`${w} Task`,dir:'out',why:`A signal nobody reads is dead load on the bus. A task consumes ${n.name}.`}];
+    case 'store':return[{kind:'component',sub:'Diag service',name:`${w} Diagnostics`,dir:'in',why:`Workshop testers read ${n.name} over UDS.`}];
+    case 'external':return[{kind:'interface',sub:'S/R port',name:`${w}Port`,dir:'in',why:`Put ${n.name} behind a port so a hardware change stays in one place.`}];
+  }
+  switch(n.kind){
+    case 'ui':return[{kind:'interface',sub:sub1('interface'),name:`${w} ${N.interface}`,dir:'out',why:`${n.name} should go through one ${N.interface} instead of calling internals.`}];
+    case 'interface':return[{kind:'component',sub:sub1('component'),name:`${w} ${N.component}`,dir:'out',why:`Something has to own the logic behind ${n.name}.`}];
+    case 'component':return[{kind:'queue',sub:sub1('queue'),name:p==='web'?`${lw}-events`:`${w} ${N.queue}`,dir:'out',why:`Work after ${n.name} can happen later. A ${N.queue} decouples it.`},{kind:'store',sub:sub1('store'),name:`${w} ${N.store}`,dir:'out',why:`${n.name} has state that must outlive a restart.`}];
+    case 'queue':return[{kind:'component',sub:sub1('component'),name:`${w} Consumer`,dir:'out',why:`Nothing reads ${n.name} yet.`}];
+    case 'store':return[];
+    case 'external':return[{kind:'interface',sub:sub1('interface'),name:`${w} Adapter`,dir:'in',why:`Wrap ${n.name} so its changes stay in one place.`}];
+  }
+  return[];
+}
+const fresh=list=>list.filter(i=>!byName(i.name)&&!S.dismissed.has(i.name.toLowerCase()));
+function findSpot(src,dir){
+  const offs=dir==='in'?[[-200,0],[0,175],[-200,175],[0,-175],[200,175],[200,0]]:[[200,0],[0,175],[200,175],[200,-175],[0,-175],[-200,175]];
+  const free=(x,y)=>x>=10&&y>=50&&x<=VB.w-W-10&&y<=VB.h-H-20&&!S.nodes.some(m=>Math.abs(m.x-x)<W+30&&Math.abs(m.y-y)<H+60);
+  for(const[dx,dy]of offs){const x=src.x+dx,y=src.y+dy;if(free(x,y))return{x,y}}
+  for(let y=50;y<=VB.h-H-20;y+=60)for(let x=20;x<=VB.w-W-10;x+=40)if(free(x,y))return{x,y};
+  return{x:clamp(src.x+30,10,VB.w-W-10),y:clamp(src.y+100,50,VB.h-H-20)};
+}
+
+/* ---------- requests to the user's own Kiro CLI (simulated) ---------- */
+function send(text){
+  const r={id:'r'+(++rseq),text,state:'working'};S.reqs.unshift(r);S.busy++;
+  toast(`Sent to your Kiro CLI: “${text}”`,false);renderCards();renderChip();return r;
+}
+function finish(r,note){
+  if(!r)return;S.busy=Math.max(0,S.busy-1);
+  if(note&&S.reqs.includes(r)){r.state='note';r.text=note}else S.reqs=S.reqs.filter(x=>x!==r);
+  renderCards();renderChip();
+}
+
+/* ---------- proposals ----------
+   spec: {title, why, nodes:[{key,kind,sub,name,near,dir,why}], links:[[a,b]], unlinks:[edgeId]}
+   near / link ends are existing node ids or keys of new nodes in the same spec */
+function propose(spec,req,delay=900){
+  setTimeout(()=>{
+    const id='P'+(++pseq),ids={},items=[];
+    spec.nodes.forEach(s=>{
+      const ex=byName(s.name);if(ex){ids[s.key]=ex.id;return}
+      if(S.dismissed.has(s.name.toLowerCase()))return;
+      const near=byId(ids[s.near]||s.near)||S.nodes[0];
+      const p=findSpot(near,s.dir||'out'),nid='g'+(++seq);
+      S.nodes.push({id:nid,kind:s.kind,sub:s.sub,name:s.name,x:p.x,y:p.y,ghost:true,prop:id,why:s.why||''});
+      ids[s.key]=nid;items.push({nid,kind:s.kind,sub:s.sub,name:s.name,state:'pending'});
+    });
+    (spec.links||[]).forEach(([a,b])=>{const A=ids[a]||a,B=ids[b]||b;
+      if(byId(A)&&byId(B)&&(byId(A).ghost||byId(B).ghost)&&!S.edges.some(e=>e.from===A&&e.to===B))S.edges.push({id:'e'+(++seq),from:A,to:B})});
+    (spec.unlinks||[]).forEach(eid=>{const e=S.edges.find(x=>x.id===eid);if(e&&!e.rm){e.rm=id;items.push({eid,name:`${byId(e.from).name} → ${byId(e.to).name}`,state:'pending'})}});
+    if(!items.length){finish(req,'Kiro: that is already on the canvas.');render();return}
+    S.props.push({id,title:spec.title,why:spec.why,items});
+    finish(req);render();
+  },delay);
+}
+function resolveItem(it,keepIt,edited){
+  if(it.state!=='pending')return;
+  if(it.eid){const e=S.edges.find(x=>x.id===it.eid);
+    if(keepIt)S.edges=S.edges.filter(x=>x.id!==it.eid);else if(e)delete e.rm;
+    it.state=keepIt?'kept':'dropped';return}
+  const n=byId(it.nid);if(!n){it.state='dropped';return}
+  if(keepIt){n.ghost=false;n.by='kiro';delete n.prop;it.name=n.name;it.kind=n.kind;it.sub=n.sub;it.state='kept';it.edited=edited;S.just=n.id;
+    setTimeout(()=>{if(S.just===n.id){S.just=null;drawCanvas()}},600)}
+  else{S.nodes=S.nodes.filter(m=>m.id!==n.id);S.edges=S.edges.filter(e=>e.from!==n.id&&e.to!==n.id);S.dismissed.add(n.name.toLowerCase());it.state='dropped'}
+}
+function itemFor(nid){for(const p of S.props){const it=p.items.find(i=>i.nid===nid);if(it)return[p,it]}return[]}
+function act(pid,idx,what){
+  const p=propOf(pid);if(!p)return;snap();
+  if(what==='keepall'||what==='dropall')pending(p).forEach(it=>resolveItem(it,what==='keepall'));
+  else resolveItem(p.items[idx],what==='keep');
+  if(S.hl&&!byId(S.hl)?.ghost)S.hl=null;
+  render();
+}
+
+/* ---------- Kiro recipes behind the Ask chips ---------- */
+const realOf=k=>S.nodes.filter(n=>!n.ghost&&n.kind===k);
+const outs=id=>S.edges.filter(e=>e.from===id&&!isGhostEdge(e)).map(e=>byId(e.to));
+function ask(kind){
+  const P=PK(),N=P.names,auto=S.pack==='automotive',web=S.pack==='web',sel=byId(S.sel);
+  if(kind==='review'){review();return}
+  if(kind==='next'){
+    if(!sel||sel.ghost){toast('Select a block first.',false);return}
+    followUp(sel,send(`What does ${sel.name} need next?`),true);return}
+  const r=send(P.chips[kind]);
+  if(kind==='async'){
+    const open=S.props.find(p=>/background|async/i.test(p.title)&&pending(p).length);
+    if(open){finish(r,`Kiro: ${open.id} already does that. Keep or drop it first.`);return}
+    const cs=realOf('component').filter(n=>!/task|worker|consumer/i.test(n.name));
+    const c=sel&&sel.kind==='component'?sel:cs.find(n=>outs(n.id).some(m=>m.kind==='external'))||cs[0];
+    if(!c){finish(r,`Kiro: add a ${N.component} first.`);return}
+    const w=word(c.name),ext=outs(c.id).find(m=>m.kind==='external'),dl=ext&&S.edges.find(e=>e.from===c.id&&e.to===ext.id);
+    const qn=auto?`${w}Request`:web?`${w.toLowerCase()}-jobs`:`${w} ${N.queue}`,tn=auto?`${w} Task`:web?`${w} Worker`:`${w} Consumer`;
+    propose({title:auto?`Run ${c.name} work in the background`:`Make ${c.name} async`,why:`${c.name} does slow work inline. Hand it off so ${c.name} can answer right away.`,
+      nodes:[{key:'q',kind:'queue',sub:sub1('queue'),name:qn,near:c.id,why:'Holds the work until it can be done.'},{key:'t',kind:'component',sub:auto?'RTOS task':web?'Worker':sub1('component'),name:tn,near:'q',why:'Takes work off the queue and retries failures.'}],
+      links:[[c.id,'q'],['q','t']].concat(ext?[['t',ext.id]]:[]),unlinks:dl?[dl.id]:[]},r);return}
+  if(kind==='secure'){
+    const api=realOf('interface')[0];if(!api){finish(r,`Kiro: add a ${N.interface} first.`);return}
+    if(auto)propose({title:'Verify images before flashing',why:'An update image must be checked before it is flashed. The keys stay in the HSM.',
+      nodes:[{key:'a',kind:'component',sub:'Crypto service',name:'Signature Check',near:api.id,why:'Verifies the image signature and the version counter.'},{key:'h',kind:'external',sub:'HSM',name:'HSM',near:'a',why:'Holds the OEM keys.'}],
+      links:[[api.id,'a'],['a','h']]},r);
+    else propose({title:'Authenticate callers',why:`Check who is calling ${api.name} before anything else runs.`,
+      nodes:[{key:'a',kind:'component',sub:sub1('component'),name:'Auth Service',near:api.id,why:'Validates tokens on every call.'},{key:'i',kind:'external',sub:web?'IdP':sub1('external'),name:'Identity Provider',near:'a',why:'Owns accounts and roles.'}],
+      links:[[api.id,'a'],['a','i']]},r);
+    return}
+  if(kind==='audit'){
+    const c=sel&&sel.kind==='component'?sel:realOf('component')[0];if(!c){finish(r,`Kiro: add a ${N.component} first.`);return}
+    if(auto)propose({title:'Keep fault codes from failed updates',why:'Workshops need to see why an update failed, after any number of ignition cycles.',
+      nodes:[{key:'d',kind:'component',sub:'Diag service',name:'DTC Handler',near:c.id,why:'Turns update failures into DTCs.'},{key:'m',kind:'store',sub:'NVM block',name:'DTC Memory',near:'d',why:'Keeps DTCs across ignition cycles.'}],
+      links:[[c.id,'d'],['d','m']]},r);
+    else propose({title:'Audit trail',why:'Keep a record of who changed what, in order.',
+      nodes:[{key:'q',kind:'queue',sub:sub1('queue'),name:`Audit ${N.queue}`,near:c.id,why:'Every state change becomes an event.'},{key:'w',kind:'component',sub:sub1('component'),name:'Audit Writer',near:'q',why:'Appends events in order.'},{key:'s',kind:'store',sub:sub1('store'),name:'Audit Log',near:'w',why:'Append-only.'}],
+      links:[[c.id,'q'],['q','w'],['w','s']]},r);
+  }
+}
+function followUp(n,req,force){
+  if(!force&&!S.auto)return;
+  const list=fresh(ideas(n)).slice(0,2);
+  if(!list.length){if(req)finish(req,`Kiro: nothing to add next to ${n.name}.`);return}
+  if(!req){req={auto:true};S.busy++;renderChip()}
+  propose({title:`Next to ${n.name}`,why:list.map(i=>i.why).join(' '),
+    nodes:list.map((i,k)=>({key:'k'+k,kind:i.kind,sub:i.sub,name:i.name,near:n.id,dir:i.dir,why:i.why})),
+    links:list.map((i,k)=>i.dir==='in'?['k'+k,n.id]:[n.id,'k'+k])},req,900);
+}
+function review(){
+  const r=send('Review the diagram'),N=PK().names,auto=S.pack==='automotive';
+  const real=S.nodes.filter(n=>!n.ghost),E=S.edges.filter(e=>!isGhostEdge(e));
+  const out=id=>E.filter(e=>e.from===id).map(e=>byId(e.to));
+  const F={},add=(id,m)=>(F[id]=F[id]||[]).push(m);
+  const spec={title:'Fix review findings',why:'One change per finding. Keep the ones you agree with.',nodes:[],links:[],unlinks:[]};
+  real.forEach(n=>{
+    const w=word(n.name);
+    if(!E.some(e=>e.from===n.id||e.to===n.id))add(n.id,`${n.name} is not connected.`);
+    if(n.kind==='queue'&&!out(n.id).some(m=>m.kind==='component')){add(n.id,`Nothing consumes ${n.name}.`);
+      spec.nodes.push({key:n.id+'c',kind:'component',sub:auto?'RTOS task':sub1('component'),name:`${w} ${auto?'Task':'Consumer'}`,near:n.id,why:`Consumes ${n.name}.`});spec.links.push([n.id,n.id+'c'])}
+    if(n.kind==='ui')out(n.id).filter(m=>m.kind!=='interface').forEach(m=>add(n.id,`${n.name} calls ${m.name} directly.`));
+    if(n.kind==='component')out(n.id).filter(m=>m.kind==='external').forEach(m=>{
+      const e=E.find(x=>x.from===n.id&&x.to===m.id);if(e.rm)return;
+      add(n.id,`${n.name} talks to ${m.name} without a ${N.interface} in between.`);
+      const k=m.id+'a';spec.nodes.push({key:k,kind:'interface',sub:auto?'S/R port':sub1('interface'),name:auto?`${word(m.name)}Port`:`${word(m.name)} Adapter`,near:m.id,dir:'in',why:`Keeps ${m.name}'s protocol out of ${n.name}.`});
+      spec.links.push([n.id,k],[k,m.id]);spec.unlinks.push(e.id)});
+  });
+  setTimeout(()=>{
+    S.findings=F;const c=Object.values(F).flat().length;
+    if(!spec.nodes.length){finish(r,c?`Kiro: ${c} issue${c>1?'s':''} flagged on the canvas.`:'Kiro: no issues found.');render();return}
+    propose(spec,r,200);
+  },700);
+}
+
+/* ---------- tray ---------- */
+function renderChip(){
+  const g=ghosts().length;$('#kchip').classList.toggle('busy',S.busy>0);
+  $('#kstate').textContent=S.busy>0?'thinking…':g?`${g} ghost${g>1?'s':''} waiting`:'connected';
+}
+function cardHTML(p){
+  const open=pending(p).length>0,kept=p.items.filter(i=>i.state==='kept').length;
+  if(!open)return`<div class="card done"><div class="c-top"><span class="pid">${p.id}</span><b>${esc(p.title)}</b><span class="cs">kept ${kept} of ${p.items.length}</span></div></div>`;
+  const rows=p.items.map((it,i)=>{
+    const cls=['row',it.eid?'unlink':'',it.state,S.hl&&it.nid===S.hl?'hl':''].join(' ');
+    const sw=it.eid?'':`<span class="sw" style="${kvars(it.kind)}"></span>`;
+    const name=it.eid?`remove link ${esc(it.name)}`:esc(it.name)+(it.edited?' ✎':'');
+    const right=it.state==='pending'
+      ?`<span class="ra"><button type="button" class="k" data-p="${p.id}" data-i="${i}" data-do="keep" aria-label="Keep">✓</button>${it.eid?'':`<button type="button" data-p="${p.id}" data-i="${i}" data-do="edit" aria-label="Edit">✎</button>`}<button type="button" data-p="${p.id}" data-i="${i}" data-do="drop" aria-label="Drop">✕</button></span>`
+      :`<span class="st">${it.state}</span>`;
+    return`<li class="${cls}" ${it.nid?`data-nid="${it.nid}"`:''}><span class="op">${it.eid?'−':'+'}</span>${sw}<span class="rn">${name}</span>${it.eid?'':`<span class="rk">${esc(it.sub||PK().names[it.kind])}</span>`}${right}</li>`}).join('');
+  return`<div class="card open"><div class="c-top"><span class="pid">${p.id}</span><b>${esc(p.title)}</b><span class="cs">${p.items.length} change${p.items.length>1?'s':''}</span></div>
+    <p class="c-why">${esc(p.why)}</p><ul class="rows">${rows}</ul>
+    <div class="c-foot"><button type="button" class="primary" data-p="${p.id}" data-do="keepall">Keep all</button><button type="button" data-p="${p.id}" data-do="dropall">Drop all</button><span>or tap ghosts on the canvas</span></div></div>`;
+}
+function renderCards(){
+  const open=S.props.filter(p=>pending(p).length).reverse(),done=S.props.filter(p=>!pending(p).length).reverse();
+  $('#openCount').textContent=open.length?`${open.length} open`:'';
+  let h=S.reqs.map(r=>r.state==='working'
+    ?`<div class="card req"><i class="kd"></i><span>Sent “${esc(r.text)}” to your Kiro CLI. Waiting for its proposal…</span></div>`
+    :`<div class="card req note"><i class="kd"></i><span>${esc(r.text)}</span><button type="button" data-dismiss="${r.id}" aria-label="Dismiss">✕</button></div>`).join('');
+  h+=open.map(cardHTML).join('');
+  if(!open.length&&!S.reqs.length)h+=`<p class="c-why">No open proposals. Draw on the canvas or ask Kiro below.</p>`;
+  if(done.length)h+=`<div class="sec">Closed</div>`+done.map(cardHTML).join('');
+  $('#cards').innerHTML=h;
+}
+function renderChips(){
+  const c=PK().chips,sel=byId(S.sel);
+  $('#chips').innerHTML=`<button type="button" class="sel" data-ask="next">${sel&&!sel.ghost?'Next for '+esc(fit(sel.name,16)):'Next for selection'}</button><button type="button" data-ask="async">${esc(c.async)}</button><button type="button" data-ask="secure">${esc(c.secure)}</button><button type="button" data-ask="audit">${esc(c.audit)}</button><button type="button" data-ask="review">Review</button>`;
+}
+$('#cards').addEventListener('click',e=>{
+  const d=e.target.closest('[data-dismiss]');if(d){S.reqs=S.reqs.filter(r=>r.id!==d.dataset.dismiss);renderCards();return}
+  const b=e.target.closest('[data-do]');if(!b)return;
+  const p=propOf(b.dataset.p),i=+b.dataset.i,w=b.dataset.do;
+  if(w==='edit'){openEditor(byId(p.items[i].nid));return}
+  act(p.id,i,w);
+});
+$('#cards').addEventListener('mouseover',e=>{const r=e.target.closest('[data-nid]');const id=r&&byId(r.dataset.nid)?.ghost?r.dataset.nid:null;if(id!==S.hl){S.hl=id;drawCanvas();syncRows()}});
+$('#cards').addEventListener('mouseleave',()=>{if(S.hl){S.hl=null;drawCanvas();syncRows()}});
+function syncRows(){$('#cards').querySelectorAll('.row[data-nid]').forEach(r=>r.classList.toggle('hl',r.dataset.nid===S.hl))}
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(b)ask(b.dataset.ask)});
+
+/* ---------- canvas render ---------- */
+function clip(a,b,pad){
+  const cx=a.x+W/2,cy=a.y+H/2,dx=b.x+W/2-cx,dy=b.y+H/2-cy;
+  if(!dx&&!dy)return{x:cx,y:cy};
+  const t=Math.min(dx?(W/2+pad)/Math.abs(dx):Infinity,dy?(H/2+pad)/Math.abs(dy):Infinity);
+  return{x:cx+dx*t,y:cy+dy*t};
+}
+function shape(k){
+  switch(k){
+    case 'ui':return`<rect class="body" width="${W}" height="${H}" rx="6"/><line class="deco" x1="0" y1="13" x2="${W}" y2="13"/><circle class="dot" cx="9" cy="6.5" r="2"/><circle class="dot" cx="16" cy="6.5" r="2"/>`;
+    case 'component':return`<rect class="body" width="${W}" height="${H}" rx="4"/><rect class="body" x="-7" y="15" width="14" height="9" rx="2"/><rect class="body" x="-7" y="36" width="14" height="9" rx="2"/>`;
+    case 'interface':return`<rect class="body" width="${W}" height="${H}" rx="${H/2}"/>`;
+    case 'store':{const r=8;return`<path class="body" d="M0 ${r} A${W/2} ${r} 0 0 1 ${W} ${r} V${H-r} A${W/2} ${r} 0 0 1 0 ${H-r} Z"/><path class="deco" d="M0 ${r} A${W/2} ${r} 0 0 0 ${W} ${r}"/>`}
+    case 'queue':return`<rect class="body" width="${W}" height="${H}" rx="6"/><line class="deco" x1="11" y1="9" x2="11" y2="${H-9}"/><line class="deco" x1="${W-11}" y1="9" x2="${W-11}" y2="${H-9}"/>`;
+    case 'external':return`<rect class="body ext" width="${W}" height="${H}" rx="6"/>`;
+  }
+}
+function nodeSVG(n){
+  const cls=['node',n.ghost?'ghost':'',S.sel===n.id?'sel':'',S.hl===n.id?'hl':'',S.just===n.id?'just':''].join(' ');
+  const ky=n.kind==='ui'||n.kind==='store'?30:26,ny=ky+18;
+  let s=`<g class="${cls}" data-id="${n.id}" transform="translate(${n.x},${n.y})" style="${kvars(n.kind)}"><rect class="ring" x="-6" y="-6" width="${W+12}" height="${H+12}" rx="10"/>`+shape(n.kind);
+  s+=`<text class="kind" x="${W/2}" y="${ky}">${esc(fit(klabel(n).toUpperCase(),22))}</text><text class="name" x="${W/2}" y="${ny}">${esc(fit(n.name))}</text>`;
+  if(n.ghost)s+=`<g class="ptag"><rect x="${W-30}" y="-9" width="26" height="15" rx="7.5"/><text x="${W-17}" y="2">${n.prop}</text></g><g class="gx" data-gx="${n.id}"><circle cx="${W+2}" cy="-2" r="9"/><text x="${W+2}" y="1.5">✕</text></g>`;
+  else{
+    if(n.by==='kiro')s+=`<text class="prov" x="${W-8}" y="${n.kind==='ui'?27:15}">✦</text>`;
+    s+=`<circle class="port" data-port="${n.id}" cx="${W}" cy="${H/2}" r="6"/>`;
+    if(S.findings[n.id])s+=`<g class="flag"><title>${esc(S.findings[n.id].join(' '))}</title><circle cx="2" cy="2" r="9"/><text x="2" y="6">!</text></g>`;
+  }
+  return s+'</g>';
+}
+function drawCanvas(){
+  let s='';
+  S.props.forEach(p=>{
+    const gs=pending(p).map(i=>byId(i.nid)).filter(Boolean);if(!gs.length)return;
+    const x0=Math.min(...gs.map(n=>n.x))-16,y0=Math.min(...gs.map(n=>n.y))-46,x1=Math.max(...gs.map(n=>n.x))+W+20,y1=Math.max(...gs.map(n=>n.y))+H+16;
+    const hl=gs.some(n=>n.id===S.hl),mc=Math.floor((x1-x0-150)/6.3)-5;
+    const label=mc<4?p.id:`${p.id} · ${p.title.length>mc?p.title.slice(0,mc-1)+'…':p.title}`;
+    s+=`<g class="frame${hl?' hl':''}"><rect class="f" x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" rx="14"/><text class="ft" x="${x0+12}" y="${y0+19}">✦ ${esc(label)}</text>
+      <g class="fb primary" data-fp="${p.id}" data-fdo="keepall"><rect x="${x1-122}" y="${y0+6}" width="62" height="20" rx="10"/><text x="${x1-91}" y="${y0+20}">Keep all</text></g>
+      <g class="fb" data-fp="${p.id}" data-fdo="dropall"><rect x="${x1-54}" y="${y0+6}" width="44" height="20" rx="10"/><text x="${x1-32}" y="${y0+20}">Drop</text></g></g>`;
+  });
+  S.edges.forEach(e=>{
+    const a=byId(e.from),b=byId(e.to);if(!a||!b)return;
+    const p=clip(a,b,2),q=clip(b,a,5),g=isGhostEdge(e),sel=S.selEdge===e.id;
+    const c=e.rm?'rm':g?'ghost':'',m=sel?'ahs':e.rm?'ahr':g?'ahg':'ah';
+    s+=`<line class="edge ${c}${sel?' sel':''}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" marker-end="url(#${m})"/>`;
+    if(!g)s+=`<line class="edge-hit" data-edge="${e.id}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`;
+    if(e.rm){const mx=(p.x+q.x)/2,my=(p.y+q.y)/2;s+=`<g class="rmx" data-rm="${e.id}"><title>Kiro suggests removing this link (${e.rm}). Tap to remove it.</title><circle cx="${mx}" cy="${my}" r="10"/><text x="${mx}" y="${my+4}">✕</text></g>`}
+  });
+  const tl=linkDrag||S.pend;
+  if(tl)s+=`<line class="edge temp" x1="${tl.a.x+W}" y1="${tl.a.y+H/2}" x2="${tl.x}" y2="${tl.y}" marker-end="url(#ahs)"/>`;
+  S.nodes.filter(n=>!n.ghost).forEach(n=>s+=nodeSVG(n));
+  ghosts().forEach(n=>s+=nodeSVG(n));
+  layer.innerHTML=s;
+}
+function renderDock(){
+  const P=PK(),gk=new Set(ghosts().map(n=>n.kind)),A=S.armed;
+  $('#pal').innerHTML=CORE.map(k=>{const c=S.nodes.filter(n=>!n.ghost&&n.kind===k.id).length;
+    return`<button type="button" class="pal-item${A===k.id?' armed':''}" data-kind="${k.id}" style="${kvars(k.id)}" title="${gk.has(k.id)?'Kiro has a '+esc(P.names[k.id])+' in a proposal':'Drag onto the canvas, or click then click the canvas'}"><span class="sw"></span>${gk.has(k.id)?'<span class="kh">✦</span>':''}<span class="lbl">${esc(P.names[k.id])}${S.pack!=='generic'?`<small>${k.label}</small>`:''}</span><span class="cnt${c?'':' zero'}">${c}</span></button>`}).join('');
+  wrap.classList.toggle('armed',!!S.armed);
+  const at=$('#armedTip');at.hidden=!S.armed;if(S.armed)at.textContent=`Click the canvas to place a ${P.names[S.armed]} · Esc to cancel`;
+}
+function render(){drawCanvas();renderDock();renderCards();renderChips();renderChip()}
+
+/* ---------- canvas pointer ---------- */
+function toSvg(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
+function hitNode(p){return[...S.nodes].reverse().find(n=>p.x>=n.x-6&&p.x<=n.x+W+6&&p.y>=n.y-6&&p.y<=n.y+H+6)}
+let drag=null,linkDrag=null,lastTap={},tapTimer=null;
+svg.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  if(!$('#editor').hidden){closeEditor(false);return}
+  if(!$('#radial').hidden){closeRadial();return}
+  const p=toSvg(e);
+  const fb=e.target.closest('[data-fdo]');if(fb){act(fb.dataset.fp,0,fb.dataset.fdo);return}
+  const gx=e.target.closest('[data-gx]');if(gx){const[pp,it]=itemFor(gx.dataset.gx);if(pp)act(pp.id,pp.items.indexOf(it),'drop');return}
+  const rm=e.target.closest('[data-rm]');if(rm){const e2=S.edges.find(x=>x.id===rm.dataset.rm),pp=propOf(e2.rm);act(pp.id,pp.items.findIndex(i=>i.eid===e2.id),'keep');return}
+  const port=e.target.closest('[data-port]');
+  if(port){linkDrag={a:byId(port.dataset.port),x:p.x,y:p.y};svg.setPointerCapture(e.pointerId);drawCanvas();return}
+  const ed=e.target.closest('[data-edge]');if(ed){S.selEdge=ed.dataset.edge;S.sel=null;render();return}
+  const g=e.target.closest('.node');
+  if(g){const n=byId(g.dataset.id);drag={n,dx:p.x-n.x,dy:p.y-n.y,sx:p.x,sy:p.y,moved:false,snapped:false};svg.setPointerCapture(e.pointerId);return}
+  if(S.armed){place(S.armed,p.x-W/2,p.y-H/2);return}
+  S.sel=null;S.selEdge=null;render();
+});
+svg.addEventListener('pointermove',e=>{
+  const p=toSvg(e);
+  if(linkDrag){linkDrag.x=p.x;linkDrag.y=p.y;drawCanvas();return}
+  if(!drag){const h=hitNode(p),id=h&&h.ghost?h.id:null;if(id!==S.hl){S.hl=id;drawCanvas();syncRows()}return}
+  if(!drag.moved&&Math.hypot(p.x-drag.sx,p.y-drag.sy)<5)return;
+  if(!drag.snapped){snap();drag.snapped=true}
+  drag.moved=true;drag.n.x=clamp(p.x-drag.dx,10,VB.w-W-10);drag.n.y=clamp(p.y-drag.dy,50,VB.h-H-20);drawCanvas();
+});
+svg.addEventListener('pointerleave',()=>{if(S.hl&&!drag){S.hl=null;drawCanvas();syncRows()}});
+svg.addEventListener('pointerup',e=>{
+  if(linkDrag){const p=toSvg(e),t=hitNode(p),a=linkDrag.a;linkDrag=null;
+    if(t&&t.id!==a.id){if(t.ghost){const[pp,it]=itemFor(t.id);if(pp)act(pp.id,pp.items.indexOf(it),'keep')}link(a.id,t.id);render()}
+    else if(!t&&Math.hypot(p.x-a.x-W,p.y-a.y-H/2)>40)openRadial(a,p,e);
+    else drawCanvas();return}
+  if(!drag)return;const{n,moved}=drag;drag=null;if(!moved)tap(n);
+});
+svg.addEventListener('pointercancel',()=>{drag=null;linkDrag=null;drawCanvas()});
+function tap(n){
+  const now=performance.now();
+  if(lastTap.id===n.id&&now-lastTap.t<330){clearTimeout(tapTimer);lastTap={};openEditor(n);return}
+  lastTap={id:n.id,t:now};
+  if(n.ghost){tapTimer=setTimeout(()=>{const[pp,it]=itemFor(n.id);if(pp)act(pp.id,pp.items.indexOf(it),'keep')},280)}
+  else{S.sel=n.id;S.selEdge=null;render()}
+}
+function link(a,b){if(a===b||S.edges.some(e=>e.from===a&&e.to===b))return;snap();S.edges.push({id:'e'+(++seq),from:a,to:b})}
+function place(kind,x,y,opts={}){
+  snap();const id='n'+(++seq);
+  const n={id,kind,sub:opts.sub||undefined,name:opts.name||'New '+(opts.sub||PK().names[kind]),x:clamp(x,10,VB.w-W-10),y:clamp(y,50,VB.h-H-20),by:opts.by||'you'};
+  S.nodes.push(n);S.sel=id;S.armed=null;
+  if(opts.from)S.edges.push(opts.dir==='in'?{id:'e'+(++seq),from:id,to:opts.from}:{id:'e'+(++seq),from:opts.from,to:id});
+  render();
+  if(opts.name)followUp(n);else openEditor(n,true);
+}
+
+/* ---------- radial picker ---------- */
+function openRadial(a,p,e){
+  S.pend={a,x:p.x,y:p.y};drawCanvas();
+  const P=PK(),pick=fresh(ideas(a))[0]||null,r=$('#radial'),wr=wrap.getBoundingClientRect();
+  const rx=Math.max(70,Math.min(118,wr.width/2-78)),cx=clamp(e.clientX-wr.left,rx+62,wr.width-rx-62),cy=clamp(e.clientY-wr.top,100,Math.max(100,wr.height-100));
+  r.style.left=cx+'px';r.style.top=cy+'px';
+  const ang=[-90,-30,30,90,150,210];
+  r.innerHTML=`<div class="hole">${pick?`✦ Kiro picks<b>${esc(pick.name)}</b>${esc(pick.sub||P.names[pick.kind])}`:`From <b>${esc(a.name)}</b>pick a block`}</div>`+CORE.map((k,i)=>{
+    const rad=ang[i]*Math.PI/180,dx=Math.round(Math.cos(rad)*rx),dy=Math.round(Math.sin(rad)*76),isPick=pick&&pick.kind===k.id;
+    return`<button type="button" class="rb${isPick?' pick':''}" data-rk="${k.id}" style="--dx:${dx}px;--dy:${dy}px;${kvars(k.id)};animation-delay:${i*18}ms"><span class="sw"></span>${isPick?'✦ ':''}${esc(P.names[k.id])}</button>`}).join('');
+  r.hidden=false;r._pick=pick;r._a=a;
+  (r.querySelector('.pick')||r.querySelector('.rb')).focus();
+}
+function closeRadial(){$('#radial').hidden=true;S.pend=null;drawCanvas()}
+$('#radial').addEventListener('click',e=>{
+  const b=e.target.closest('[data-rk]');if(!b)return;const r=$('#radial'),k=b.dataset.rk,pick=r._pick,a=r._a,pt=S.pend;
+  r.hidden=true;S.pend=null;
+  const usePick=pick&&pick.kind===k;
+  place(k,pt.x,pt.y-H/2,usePick?{from:a.id,dir:pick.dir,name:pick.name,sub:pick.sub,by:'kiro'}:{from:a.id,dir:'out'});
+});
+
+/* ---------- dock ---------- */
+let palDrag=null;
+$('#pal').addEventListener('pointerdown',e=>{const b=e.target.closest('.pal-item');if(!b)return;palDrag={kind:b.dataset.kind,sx:e.clientX,sy:e.clientY,moved:false,el:null}});
+window.addEventListener('pointermove',e=>{
+  if(!palDrag)return;
+  if(!palDrag.moved&&Math.hypot(e.clientX-palDrag.sx,e.clientY-palDrag.sy)<8)return;
+  if(!palDrag.moved){palDrag.moved=true;const f=document.createElement('div');f.className='float';f.style.cssText=kvars(palDrag.kind);f.textContent=PK().names[palDrag.kind];document.body.appendChild(f);palDrag.el=f}
+  palDrag.el.style.left=e.clientX+'px';palDrag.el.style.top=e.clientY+'px';
+});
+window.addEventListener('pointerup',e=>{
+  if(!palDrag)return;const d=palDrag;palDrag=null;
+  if(d.el){d.el.remove();const r=svg.getBoundingClientRect();
+    if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){const p=toSvg(e);place(d.kind,p.x-W/2,p.y-H/2)}return}
+  S.armed=S.armed===d.kind?null:d.kind;renderDock();
+});
+window.addEventListener('pointercancel',()=>{if(palDrag?.el)palDrag.el.remove();palDrag=null});
+$('#pal').addEventListener('click',e=>{const b=e.target.closest('.pal-item');if(!b||e.detail!==0)return;S.armed=S.armed===b.dataset.kind?null:b.dataset.kind;renderDock();$(`.pal-item[data-kind="${b.dataset.kind}"]`).focus()});
+
+/* ---------- editor ---------- */
+const ed={id:null,fresh:false,kind:null,sub:''};
+function renderEd(){
+  const P=PK();
+  $('#edKinds').innerHTML=CORE.map(k=>`<button type="button" data-k="${k.id}" aria-pressed="${ed.kind===k.id}" style="${kvars(k.id)}" title="${k.label}"><span class="sw"></span><span>${esc(P.names[k.id])}</span></button>`).join('');
+  $('#edSubs').innerHTML=(P.subs[ed.kind]||[]).map(s=>`<button type="button" data-s="${esc(s)}" aria-pressed="${ed.sub===s}">${esc(s)}</button>`).join('');
+}
+function openEditor(n,isFresh=false){
+  if(!n)return;$('#radial').hidden=true;ed.id=n.id;ed.fresh=isFresh;ed.kind=n.kind;ed.sub=n.sub||'';
+  const h=$('#edHead');h.className='ed-head'+(n.ghost?' kiro':'');
+  h.textContent=n.ghost?`✦ ${n.prop} · edit before keeping`:isFresh?'Name the new block':'Edit block';
+  $('#edName').value=n.name;$('#edWhy').hidden=!n.ghost;$('#edWhy').textContent=n.why||'';
+  $('#edSave').textContent=n.ghost?'Keep with edits':isFresh?'Place':'Save';
+  renderEd();
+  const el=$('#editor');el.hidden=false;
+  const ctm=svg.getScreenCTM(),wr=wrap.getBoundingClientRect(),pt=svg.createSVGPoint();
+  pt.x=n.x;pt.y=n.y+H+12;const p=pt.matrixTransform(ctm);
+  let left=clamp(p.x-wr.left,8,Math.max(8,wr.width-el.offsetWidth-8)),top=p.y-wr.top;
+  if(top+el.offsetHeight>wr.height-8){pt.y=n.y-12;const q=pt.matrixTransform(ctm);const above=q.y-wr.top-el.offsetHeight;if(above>=8)top=above}
+  el.style.left=left+'px';el.style.top=top+'px';
+  $('#edName').focus();$('#edName').select();
+}
+function closeEditor(save){
+  const el=$('#editor');if(el.hidden)return;el.hidden=true;
+  const n=byId(ed.id);if(!n)return;
+  if(!save){if(ed.fresh)followUp(n);render();return}
+  const name=$('#edName').value.trim()||n.name,changed=name!==n.name||ed.kind!==n.kind||(ed.sub||undefined)!==n.sub;
+  if(n.ghost){const[,it]=itemFor(n.id);snap();n.name=name;n.kind=ed.kind;n.sub=ed.sub||undefined;if(it)resolveItem(it,true,changed);render();return}
+  if(!ed.fresh)snap();n.name=name;n.kind=ed.kind;n.sub=ed.sub||undefined;
+  render();if(ed.fresh)followUp(n);
+}
+$('#edKinds').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;
+  const was=ed.sub||PK().names[ed.kind];ed.kind=b.dataset.k;ed.sub=sub1(ed.kind)||'';
+  if($('#edName').value==='New '+was)$('#edName').value='New '+(ed.sub||PK().names[ed.kind]);renderEd()});
+$('#edSubs').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;
+  const was=ed.sub||PK().names[ed.kind];ed.sub=ed.sub===b.dataset.s?'':b.dataset.s;
+  if($('#edName').value==='New '+was)$('#edName').value='New '+(ed.sub||PK().names[ed.kind]);renderEd()});
+$('#edSave').addEventListener('click',()=>closeEditor(true));
+$('#edCancel').addEventListener('click',()=>closeEditor(false));
+$('#edName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();closeEditor(true)}else if(e.key==='Escape'){e.preventDefault();closeEditor(false)}e.stopPropagation()});
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown',e=>{
+  if(!$('#editor').hidden){if(e.key==='Escape')closeEditor(false);return}
+  if(!$('#radial').hidden){if(e.key==='Escape')closeRadial();return}
+  if(e.target.closest('input,textarea,select'))return;
+  const k=e.key;
+  if(k==='Escape'){if(S.armed){S.armed=null;renderDock()}return}
+  if(k==='Delete'||k==='Backspace'){e.preventDefault();
+    if(S.selEdge){snap();S.edges=S.edges.filter(x=>x.id!==S.selEdge);S.selEdge=null;render();return}
+    const n=byId(S.sel);if(n){snap();S.nodes=S.nodes.filter(m=>m.id!==n.id);S.edges=S.edges.filter(x=>x.from!==n.id&&x.to!==n.id);delete S.findings[n.id];S.sel=null;toast(`Deleted ${n.name}`);render()}
+    else if(S.hl){const[pp,it]=itemFor(S.hl);if(pp)act(pp.id,pp.items.indexOf(it),'drop')}
+    return}
+  if(k==='Enter'||k==='F2'){const n=byId(S.sel)||byId(S.hl);if(n){e.preventDefault();openEditor(n)}return}
+  if((e.ctrlKey||e.metaKey)&&k.toLowerCase()==='z'){e.preventDefault();undo();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(k>='1'&&k<='6'){const id=CORE[+k-1].id;S.armed=S.armed===id?null:id;renderDock();return}
+  if(k.toLowerCase()==='k')ask('next');
+});
+
+/* ---------- misc ---------- */
+let toastT;
+function toast(m,canUndo=true){$('#toastMsg').textContent=m;$('#toastUndo').hidden=!canUndo;$('#toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').hidden=true,3800)}
+$('#toastUndo').addEventListener('click',undo);
+$('#kchip').addEventListener('click',()=>toast('Brought your Kiro CLI window to the front.',false));
+$('#auto').addEventListener('change',e=>{S.auto=e.target.checked});
+$('#pack').innerHTML=Object.entries(PACKS).map(([id,p])=>`<option value="${id}">${esc(p.label)}</option>`).join('');
+$('#pack').value=S.pack;
+function packHint(){$('#packHint').textContent=S.pack==='automotive'?'✦ Kiro picked this: 14 .arxml files in the repo':'✦ Kiro suggests Automotive here'}
+$('#pack').addEventListener('change',e=>{S.pack=e.target.value;S.armed=null;packHint();render();toast(`Kiro will name new blocks with ${PK().label} terms.`,false)});
+packHint();
+render();
+</script>
+
+</body>
+</html>

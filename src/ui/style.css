@@ -117,6 +117,16 @@ body.mermaidView .dopOnly { opacity: .4; pointer-events: none; }
 .wsDestWhere { font-weight: 600; }
 .wsDestPick { font: inherit; max-width: 100%; }
 .wsDestShow { padding: 2px 9px; font-size: 11.5px; }
+/* The same row in Ghost mode's narrow panel: one line, a dot for whether a CLI is there. */
+.wsDest.compact { flex-wrap: nowrap; margin: 0; gap: 6px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px 5px 9px; }
+.wsDest.compact .wsDestWhere { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wsDest.compact .wsDestPick { flex: 1; min-width: 0; font-size: 12px; }
+.wsDestDot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+.wsDest.found .wsDestDot { background: var(--approved); }
+.wsDest.compact .wsDestShow { flex: none; }
+.wsDestStart { background: var(--proposed); border: 1px solid var(--proposed); color: #fff; font-weight: 600; border-radius: 7px; cursor: pointer; }
+.wsDestStart[disabled] { opacity: .6; cursor: default; }
+.wsDestCmd { font: 11.5px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; user-select: all; }
 /* One small pill: ◀ 2/3 ▶, the time only for an earlier version, and Restore beside it. */
 #versionNav { display: inline-flex; align-items: center; gap: 0; margin-left: 6px; height: 22px; font-size: 11.5px;
   color: var(--muted); border: 1px solid var(--line); border-radius: 999px; background: var(--panel); white-space: nowrap; }
@@ -1036,3 +1046,228 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 .cmpWhatDetail { flex: 1 1 420px; min-width: 0; line-height: 1.5; }
 .cmpScope button { height: 26px; padding: 0 10px; font-size: 12px; }
 .cmpSvg .node.isChanged.isGone > .body { filter: none; }
+
+/* ---------------------------------------------------------------- Ghost mode (src/ui/ghost.ts)
+   Suggestions are drawn as ghosts: faint and dashed in the proposal purple, the one Tab would
+   keep at full strength. A hint (free, made here) is dashed finer than Kiro's answer. */
+#canvas .node.ghosted { opacity: .5; cursor: pointer; animation: ghostBreathe 2.6s ease-in-out infinite; }
+#canvas .node.ghosted .body { stroke: var(--proposed) !important; stroke-dasharray: 6 4; fill: var(--proposed-soft) !important; }
+#canvas .node.ghost-hint .body { stroke-dasharray: 3 4; }
+#canvas .node.ghosted text.label { fill: var(--proposed); }
+#canvas .node.ghosted.ghostfocus { opacity: 1; animation: none; }
+#canvas .node.ghosted.ghostfocus .body { stroke-width: 2.6; }
+@keyframes ghostBreathe { 0%, 100% { opacity: .42; } 50% { opacity: .72; } }
+@media (prefers-reduced-motion: reduce) { #canvas .node.ghosted { animation: none; } }
+/* The dot a link is drawn from: on the right edge, shown while the block is pointed at or selected. */
+#canvas .node .linkdot { fill: var(--panel); stroke: var(--accent); stroke-width: 2; opacity: 0; cursor: crosshair; transition: opacity .12s; }
+#canvas .node:hover .linkdot, #canvas .node.hl .linkdot { opacity: 1; }
+#canvas .ghostLinkLine { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; pointer-events: none; }
+#paneProposal.ghostArmed #canvas { cursor: crosshair; }
+
+.gSw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; flex: none; border: 2px solid var(--k, #8a8f98); background: var(--kt, #fff); }
+.k-ui { --k: var(--k-ui); --kt: var(--kt-ui); }
+.k-component { --k: var(--k-component); --kt: var(--kt-component); }
+.k-interface { --k: var(--k-interface); --kt: var(--kt-interface); }
+.k-store { --k: var(--k-store); --kt: var(--kt-store); }
+.k-queue { --k: var(--k-queue); --kt: var(--kt-queue); }
+.k-external { --k: var(--k-external); --kt: var(--kt-external); }
+
+/* Ghost mode lives in the left panel, beside the files: Files · Draw · Kiro. Files is the tree as it
+   always is; Draw and Kiro take its place. The inspector stays on the right. */
+#btnNewDiagram { margin: 0 12px 8px; border: 1px dashed var(--proposed); background: var(--proposed-soft); color: var(--proposed); border-radius: 8px; padding: 6px 10px; font: 600 12.5px var(--sans); cursor: pointer; text-align: left; flex: 0 0 auto; }
+#btnNewDiagram span { font-weight: 400; color: var(--muted); }
+#btnNewDiagram:hover { background: #ebe4ff; }
+#leftTabs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; margin: 10px 10px 4px; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.lTab { display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 7px; background: none; padding: 6px 4px; font: 500 12.5px var(--sans); color: var(--muted); cursor: pointer; }
+.lTab:hover { color: var(--text); }
+.lTab.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px #0000001f; }
+.lTab.g.on { color: var(--proposed); }
+.lTabN { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--proposed); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
+nav#tree.showTools > :not(#leftTabs):not(#ghostLeft) { display: none !important; }
+#ghostLeft { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.gPane { padding: 6px 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+/* Kiro, under the elements in the same tab. */
+.gPane.gKiro { border-top: 1px solid var(--line); padding-top: 10px; }
+.gEmpty { font-size: 12.5px; color: var(--muted); padding: 6px 2px; }
+.gTitle { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.gTitleNote { letter-spacing: 0; text-transform: none; font-weight: 400; }
+.gNote { font-size: 12px; color: var(--muted); }
+.gPack { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 8px; font: 600 13px var(--sans); color: var(--text); }
+.gPackWhy { margin-top: -4px; font-size: 11.5px; color: var(--proposed); line-height: 1.35; }
+.gList { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.gRow { display: flex; align-items: stretch; border-top: 1px solid var(--line-2); }
+.gRow:first-child { border-top: 0; }
+.gItem { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; padding: 8px 4px 8px 12px; border: 0; background: none; cursor: grab; text-align: left; position: relative; font: inherit; color: var(--text); user-select: none; touch-action: none; }
+.gItem:hover, .gMore:hover { background: var(--hover); }
+.gItem.armed { background: var(--accent-soft); }
+.gItem .gSw { width: 18px; height: 18px; border-radius: 5px; }
+.gLbl { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; font-size: 13px; }
+.gCore { font-size: 10.5px; color: var(--muted); }
+.gKey { font: 11px var(--mono); color: var(--faint); }
+.gCnt { min-width: 21px; height: 21px; padding: 0 6px; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font-size: 10.5px; font-weight: 700; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+.gCnt.zero { background: var(--line-2); color: var(--muted); }
+.gWait { position: absolute; left: 26px; top: 3px; font-size: 10px; color: var(--proposed); }
+.gMore { border: 0; background: none; width: 26px; cursor: pointer; color: var(--muted); font-size: 15px; }
+.gMore[aria-expanded="true"] { color: var(--text); transform: rotate(90deg); }
+.gSubs { background: var(--bg); border-top: 1px solid var(--line-2); display: flex; flex-direction: column; }
+.gItem.sub { padding: 6px 12px 6px 24px; font-size: 12.5px; gap: 10px; flex: none; width: 100%; }
+.gItem.sub .gSw { width: 12px; height: 12px; border-radius: 3px; }
+.gSeg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.gSeg button { border: 0; border-left: 1px solid var(--line); background: var(--panel); padding: 6px 4px; font: inherit; color: var(--text); cursor: pointer; }
+.gSeg button:first-child { border-left: 0; }
+.gSeg button[aria-checked="true"] { background: var(--proposed); color: #fff; font-weight: 600; }
+.gBudget { display: flex; flex-direction: column; gap: 5px; font-size: 12px; background: var(--bg); border-radius: 8px; padding: 6px 9px; }
+.gBl { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.gBl .gBlNext { margin-left: auto; color: var(--proposed); }
+.gBl span:not(.gBlNext) + span:not(.gBlNext) { margin-left: 4px; }
+/* The two asks side by side. */
+.gAsks2 { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.gAsks2 .gBtn { padding: 6px 9px; font-size: 12.5px; white-space: nowrap; }
+.gBl b { color: var(--text); font-variant-numeric: tabular-nums; }
+.gBar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.gBar i { display: block; height: 100%; background: var(--proposed); transition: width .3s; }
+.gBtn { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 10px; font: inherit; color: var(--text); cursor: pointer; text-align: left; }
+.gBtn:hover { background: var(--hover); }
+kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg); white-space: nowrap; }
+.gKnote { font-size: 12px; color: var(--proposed); border-left: 2px solid var(--proposed); padding-left: 8px; }
+.gHistCard { border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; display: flex; flex-direction: column; gap: 3px; }
+.gHistTop { display: flex; gap: 8px; align-items: baseline; }
+.gHistTop b { flex: 1; min-width: 0; font-size: 12.5px; }
+.gHistItem { display: flex; gap: 7px; align-items: center; font-size: 12px; }
+.gHistItem span:nth-child(2) { flex: 1; }
+.gHistItem .gSw { width: 10px; height: 10px; border-radius: 3px; }
+.gHistItem.dropped span:nth-child(2) { text-decoration: line-through; color: var(--muted); }
+.gHistItem.kept .gWhy { color: var(--approved); }
+
+/* The header: the diagram's name (a new one renames on click) and where it is saved. */
+#ghostHead { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.tabRow #ghostHead { flex: 0 1 auto; max-width: 55%; align-self: center; padding: 0 10px 0 6px; position: relative; }
+.tabRow #ghostHead > * { flex-shrink: 1; min-width: 0; }
+.tabRow #ghostHead .gWorking { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gMore { flex: none !important; border: 1px solid var(--line); background: var(--panel); border-radius: 7px; width: 30px; height: 26px; font: 600 14px var(--sans); color: var(--muted); cursor: pointer; }
+.gMore:hover, .gMore[aria-expanded="true"] { color: var(--text); border-color: var(--text); }
+.gMoreMenu { position: absolute; right: 10px; top: calc(100% + 6px); z-index: 40; min-width: 190px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px -12px #00000040; padding: 5px; }
+.gMoreMenu .gMenuItem.danger { color: #b3261e; }
+/* The open draft's tab: its name, ✎ to rename it, and whether it is saved. */
+.tabRow .tab.on:has(.tabSaved) { max-width: 340px; }
+.tab .tabPen { flex: none; color: var(--proposed); font-size: 12px; padding: 0 3px; border-radius: 4px; }
+.tab .tabPen:hover { background: var(--proposed-soft); }
+.tab .tabSaved { flex: none; font-size: 11px; font-weight: 500; color: var(--approved); }
+.tab .tabSaved.err { color: #b3261e; }
+.tab .tabSaved.copy { color: var(--muted); }
+.tab.renaming { padding: 0 6px; max-width: none !important; }
+.tab.renaming .gNameIn { width: 200px; }
+#ghostHead[hidden] { display: none; }
+.gNameIn { font: 600 13px var(--sans); color: var(--text); border: 1px solid var(--proposed); border-radius: 6px; padding: 2px 8px; width: 220px; outline: none; }
+
+/* The info bar: on the canvas, bottom left, where the hint is otherwise. */
+body.ghostOn #legend { display: none; }
+#ghostHud { position: absolute; left: 16px; bottom: 16px; right: 300px; z-index: 3; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px -8px #0000002e; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+#ghostHud[hidden] { display: none; }
+.gWhyLine { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.gWhyLine b { font-weight: 600; }
+.gWhyLine .gWhy { flex: 1; min-width: 200px; }
+.gPill { border-radius: 999px; padding: 0 9px; font-weight: 600; font-size: 11.5px; white-space: nowrap; background: var(--proposed); color: #fff; border: 1px solid var(--proposed); }
+.gPill.hint { background: var(--proposed-soft); color: var(--proposed); border-style: dashed; }
+.gWhy { color: var(--muted); }
+.gItems { display: flex; gap: 2px 12px; flex-wrap: wrap; font-size: 12px; color: var(--approved); }
+.gKeys { display: flex; gap: 3px 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.gKeys kbd { color: var(--text); }
+
+/* Editing a block or a ghost in place. */
+.ghostEditor { position: absolute; z-index: 6; width: 290px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px -8px #00000040; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+.gEdHead { font-size: 12px; font-weight: 600; color: var(--muted); }
+.gEdHead.kiro { color: var(--proposed); }
+.ghostEditor input { width: 100%; font: 600 14px var(--sans); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+.ghostEditor input:focus { outline: 2px solid var(--proposed); outline-offset: -1px; }
+.gEdKinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.gEdKinds button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 7px; padding: 4px 6px; font: inherit; font-size: 12px; color: var(--text); cursor: pointer; min-width: 0; }
+.gEdKinds button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gEdKinds .gSw { width: 11px; height: 11px; border-radius: 3px; }
+.gEdKinds button[aria-pressed="true"], .gEdSubs button[aria-pressed="true"] { border-color: var(--text); background: var(--hover); font-weight: 600; }
+.gEdSubs { display: flex; flex-wrap: wrap; gap: 4px; }
+.gEdSubs button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 1px 9px; font: inherit; font-size: 11.5px; color: var(--text); cursor: pointer; }
+.gEdWhy { font-size: 12px; color: var(--muted); border-left: 2px solid var(--proposed); padding-left: 8px; }
+.gEdBtns { display: flex; justify-content: flex-end; gap: 6px; }
+.gEdBtns button { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 5px 12px; font: inherit; color: var(--text); cursor: pointer; }
+.gEdBtns .primary { background: var(--proposed); border-color: var(--proposed); color: #fff; font-weight: 600; }
+
+/* The ring of kinds, where a link was dragged into empty space. */
+.ghostRing { position: absolute; z-index: 6; width: 0; height: 0; }
+.gHole { position: absolute; transform: translate(-50%, -50%); width: 124px; padding: 7px 6px; border-radius: 12px; background: var(--panel); border: 1px dashed var(--proposed); text-align: center; font-size: 11px; color: var(--muted); line-height: 1.35; box-shadow: 0 10px 30px -10px #00000040; display: flex; flex-direction: column; }
+.gHole b { color: var(--proposed); font-size: 12px; overflow-wrap: anywhere; }
+.gRb { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%) translate(var(--dx), var(--dy)); display: flex; align-items: center; gap: 6px; padding: 5px 11px 5px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font: 600 12px var(--sans); color: var(--text); cursor: pointer; white-space: nowrap; box-shadow: 0 4px 14px -6px #00000040; }
+.gRb .gSw { width: 11px; height: 11px; border-radius: 3px; }
+.gRb.pick { border: 1.5px solid var(--proposed); background: var(--proposed-soft); color: var(--proposed); }
+.gRb:hover { border-color: var(--text); }
+
+.ghostFloat { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -50%); padding: 10px 14px; border-radius: 8px; border: 2px solid var(--k, var(--proposed)); background: var(--kt, var(--proposed-soft)); font: 600 12px var(--sans); color: var(--text); opacity: .9; }
+
+/* In Ghost mode the left panel is where Draw and Kiro are, so it stays docked: with the side panels
+   hidden too, instead of being a drawer that closes on the next click. The inspector is unchanged. */
+body.ghostOn.panelsHidden main { grid-template-columns: 264px 1fr; }
+body.ghostOn.panelsHidden nav#tree { display: flex !important; position: static !important; width: auto !important;
+  border: 0 !important; border-right: 1px solid var(--line) !important; border-radius: 0 !important; box-shadow: none !important; z-index: auto !important; }
+body.ghostOn .filesBtn { display: none !important; }
+
+/* Deleting the draft, from the header: asked in place, then done. */
+.gDel, .gDelNo { flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: 7px; padding: 2px 9px; font: 500 12px var(--sans); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.gDel:hover { border-color: #b3261e; color: #b3261e; }
+.gDel.sure { background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 600; }
+.gDelNo:hover { border-color: var(--text); color: var(--text); }
+
+/* Waiting for Kiro, with a way to stop waiting. */
+.gWorking { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--proposed); font-weight: 600; white-space: nowrap; }
+.gStop { border: 1px solid var(--line); background: var(--panel); border-radius: 50%; width: 18px; height: 18px; padding: 0; font-size: 10px; line-height: 1; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.gStop:hover { border-color: var(--proposed); color: var(--proposed); }
+
+/* The right-click menu on the canvas in Ghost mode. */
+.ghostMenu { position: absolute; z-index: 8; min-width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px -8px #00000040; padding: 4px; display: flex; flex-direction: column; }
+.gMenuItem { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 0; background: none; border-radius: 6px; padding: 6px 10px; font: 13px var(--sans); color: var(--text); cursor: pointer; text-align: left; }
+.gMenuItem:hover, .gMenuItem:focus-visible { background: var(--proposed-soft); color: var(--proposed); outline: none; }
+.gMenuKey { font: 11px var(--mono); color: var(--faint); }
+.gMenuSep { height: 1px; background: var(--line-2); margin: 3px 6px; }
+.gSeg:has(button:nth-child(2):last-child) { grid-template-columns: repeat(2, 1fr); }
+
+/* The handle at each end of a line in Ghost mode: drag it to another connection point. */
+#canvas .endgrip { fill: var(--panel); stroke: var(--accent); stroke-width: 1.6; opacity: .45; cursor: move; transition: opacity .12s; }
+#canvas .endgrip:hover { opacity: 1; r: 6px; }
+
+/* A block's inner diagram, beside the diagram it is in (Ghost mode). */
+body.innerOn #canvasWrap { flex-direction: row; }
+#paneInner { display: flex; flex-direction: column; border-left: 2px solid var(--proposed); overflow: hidden; }
+#paneInner[hidden] { display: none; }
+#canvasInner { flex: 1; width: 100%; min-height: 0; display: block; user-select: none; -webkit-user-select: none; }
+#canvasInner .node { cursor: default; }
+#innerHead { flex: none; background: var(--panel); border-bottom: 1px solid var(--line); }
+.innerCrumb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 7px 12px; font-size: 12.5px; }
+.innerCrumb .innerUp { color: var(--muted); }
+.innerCrumb .innerPath { margin-left: auto; color: var(--muted); font: 11px var(--mono); }
+.innerBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+.innerBar.busy { background: var(--proposed-soft); color: var(--proposed); font-weight: 600; }
+.innerBar .innerSay { flex: 1 1 200px; }
+.innerBtn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 10px; font: inherit; font-weight: 500; color: var(--text); cursor: pointer; }
+.innerBtn.go { background: var(--proposed); border-color: var(--proposed); color: #fff; }
+
+/* The pill on a block while Kiro draws its inside, where "open" goes. */
+.openDetail.busy rect { fill: var(--proposed); }
+.openDetail.busy text { fill: #fff; }
+.openDetail.busy.queued rect { fill: #fff; stroke-dasharray: 3 3; }
+.openDetail.busy.queued text { fill: var(--proposed); }
+
+/* The brief in the header, and the start screen of a new diagram. */
+.gBrief { flex: 0 1 auto; min-width: 120px; display: inline-flex; align-items: center; gap: 6px; max-width: 220px; border: 1px solid #ecdca0; background: #fffbe8; border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; color: var(--text); cursor: pointer; }
+.gBrief .gBriefText { color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gStart { position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 48px 16px; background: color-mix(in srgb, var(--paper) 70%, transparent); }
+.gStart[hidden] { display: none; }
+.gStartCard { width: min(680px, 100%); display: flex; flex-direction: column; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; box-shadow: 0 18px 40px -24px #00000059; }
+.gStartTitle { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.gStartSub { color: var(--muted); font-size: 13px; }
+.gStartText { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font: 14px/1.6 var(--sans); color: var(--text); background: #fff; resize: vertical; }
+.gStartText:focus { outline: 2px solid var(--proposed); outline-offset: 1px; }
+.gStartChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gStartChip { border: 1px dashed #c9c5b8; background: var(--panel); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.gStartChip:hover { border-color: var(--proposed); color: var(--proposed); }
+.gStartRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gStartGo { border: 1px solid var(--proposed); background: var(--proposed); color: #fff; border-radius: 9px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+.gStartAlt { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 9px; padding: 9px 14px; font: inherit; cursor: pointer; }

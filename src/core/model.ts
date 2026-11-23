@@ -49,6 +49,17 @@ export interface Element {
    */
   tag?: string;
   /**
+   * What sort of its kind the block is, in its field's words: a `SOME/IP event` is a queue, an
+   * `RTOS task` a component (core/packs.ts). Written as a `%% type:` line above the node, which
+   * Mermaid ignores, so the file still renders anywhere. Absent for a block that is just its kind.
+   */
+  subtype?: string;
+  /**
+   * A suggestion drawn on the canvas but not part of the diagram (src/ui/ghost.ts): a free hint,
+   * or a block Kiro just proposed that the reviewer has not looked at yet. Never written to a file.
+   */
+  ghost?: { src: 'hint' | 'kiro'; focus: boolean };
+  /**
    * Where the block lives in the code, as path patterns (`src/orders/**`, `app/billing.py`):
    * the map of a project that existed before its architecture was drawn. Its files are traced
    * by these, without a marker in any of them; code Doppel generates is traced by its markers.
@@ -112,6 +123,11 @@ export interface Model {
   groups: Group[];
   /** Empty when nobody wrote the requirements down, which is common and is not an error. */
   requirements: Requirement[];
+  /**
+   * What the diagram is for, in the designer's words, written before drawing (Ghost mode's start
+   * screen). Kept in the file as `%% brief:` lines, which Mermaid ignores and Kiro reads.
+   */
+  brief?: string;
 }
 
 export const emptyModel = (): Model => ({ title: '', elements: [], links: [], notes: [], groups: [], requirements: [] });

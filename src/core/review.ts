@@ -37,8 +37,10 @@ export function overlay(base: Model, proposal: Model, moved: ReadonlySet<string>
       // Splitting a block that was already approved is a proposal like any other, so the link to
       // its new diagram has to survive the merge instead of being dropped as "nothing changed".
       ...(p.detail || e.detail ? { detail: p.detail ?? e.detail } : {}),
+      // Like the kind: a proposal that names no subtype says nothing about it.
+      ...(p.subtype || e.subtype ? { subtype: p.subtype ?? e.subtype } : {}),
     };
-    const changed = next.name !== e.name || next.kind !== e.kind || next.desc !== e.desc || !sameReq(next.req, e.req) || next.detail !== e.detail;
+    const changed = next.name !== e.name || next.kind !== e.kind || next.desc !== e.desc || !sameReq(next.req, e.req) || next.detail !== e.detail || next.subtype !== e.subtype;
     return changed ? { ...next, status: e.status === 'approved' ? 'modified' : e.status } : e;
   });
   for (const p of proposal.elements) if (!remap.has(p.id) && p.status !== 'removed') elements.push({ ...p, status: 'proposed' });
@@ -115,7 +117,7 @@ export function overlay(base: Model, proposal: Model, moved: ReadonlySet<string>
 
 /** An element the reviewer draws in themselves. It is proposed until approved, exactly like
  *  anything Kiro proposes, so the file only changes when someone presses Approve. */
-export function addElement(m: Model, name: string, kind: ElementKind = 'component'): Model {
+export function addElement(m: Model, name: string, kind: ElementKind = 'component', more: { subtype?: string; desc?: string } = {}): Model {
   const clean = name.trim();
   if (!clean) return m;
   const aliases = new Set(m.elements.map((e) => e.alias));
@@ -124,7 +126,51 @@ export function addElement(m: Model, name: string, kind: ElementKind = 'componen
   for (let n = 2; aliases.has(alias); n++) alias = `${aliasOf(clean)}${n}`;
   let id = idFromKey(alias);
   for (let n = 2; ids.has(id); n++) id = `${idFromKey(alias)}-${n}`;
-  return { ...m, elements: [...m.elements, { id, kind, name: clean, alias, req: [], desc: '', status: 'proposed' }] };
+  const subtype = more.subtype?.trim();
+  return { ...m, elements: [...m.elements, { id, kind, name: clean, alias, req: [], desc: more.desc?.trim() ?? '', status: 'proposed', ...(subtype ? { subtype } : {}) }] };
+}
+
+/**
+ * Points a block at the diagram it opens into (`%% detail:`). An approved block becomes `modified`,
+ * like any other change to it, so the new inner diagram is reviewed with it.
+ */
+export function setDetail(m: Model, id: string, detail: string): Model {
+  return {
+    ...m,
+    elements: m.elements.map((e) => (e.id !== id || e.detail === detail ? e
+      : { ...e, detail, status: e.status === 'approved' ? 'modified' : e.status })),
+  };
+}
+
+/**
+ * Changes what a block is: its kind, and the subtype that says which sort of that kind. An
+ * approved block becomes `modified`, like any other change to it, so the change is reviewed.
+ */
+export function setKind(m: Model, id: string, kind: ElementKind, subtype?: string): Model {
+  const clean = subtype?.trim() || undefined;
+  return {
+    ...m,
+    elements: m.elements.map((e) => {
+      if (e.id !== id || (e.kind === kind && e.subtype === clean)) return e;
+      const { subtype: _old, ...rest } = e;
+      return { ...rest, kind, ...(clean ? { subtype: clean } : {}), status: e.status === 'approved' ? 'modified' : e.status };
+    }),
+  };
+}
+
+/**
+ * A link the reviewer draws. Like an added block it is a change to review: between two approved
+ * blocks it marks the first one `modified` (overlay does the same for a proposed link), so it
+ * never arrives looking settled. Drawing the same link twice changes nothing.
+ */
+export function addLink(m: Model, from: string, to: string, label = ''): Model {
+  if (from === to || !m.elements.some((e) => e.id === from) || !m.elements.some((e) => e.id === to)) return m;
+  if (m.links.some((l) => l.from === from && l.to === to && l.label === label)) return m;
+  const elements = m.elements.map((e) => {
+    const other = m.elements.find((x) => x.id === to);
+    return e.id === from && e.status === 'approved' && other?.status === 'approved' ? { ...e, status: 'modified' as const } : e;
+  });
+  return refreshLinkStatus({ ...m, elements, links: [...m.links, { from, to, label: label.trim(), proposed: false }] });
 }
 
 /**
@@ -201,6 +247,20 @@ export function acceptAll(m: Model): Model {
  * 'proposed' (never existed), too strong for 'modified' (existed, now gone instead of
  * reverted). Flagged rather than silently shipped as if it were right.
  */
+/**
+ * The reviewer deletes a block. One that was only proposed simply goes; one that is approved is
+ * taken out (`removed`), drawn faded until Approve, exactly as when a proposal takes it out, so
+ * deleting never changes the approved architecture behind the reviewer's back.
+ */
+export function deleteElement(m: Model, id: string): Model {
+  const e = m.elements.find((x) => x.id === id);
+  if (!e || e.status === 'removed') return m; // already taken out: Approve removes it
+  if (e.status === 'approved' || e.status === 'modified') {
+    return refreshLinkStatus({ ...m, elements: m.elements.map((x) => (x.id === id ? { ...x, status: 'removed' } : x)) });
+  }
+  return reject(m, id);
+}
+
 export function reject(m: Model, id: string): Model {
   // Not taking it out after all: it stays as it was approved.
   if (m.elements.find((e) => e.id === id)?.status === 'removed') {

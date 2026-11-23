@@ -19,6 +19,8 @@ import { MAX_SCALE, MIN_VIEW, VIEW_MARGIN } from '../core/fit.ts';
 import { NODE_H_DESC, NOTE_GAP, nodeWidth, noteWidth, type Layout, type Pos } from '../core/layout.ts';
 import { extentOfGeometry, labelShown, seatPills, wrapLabel, type Geometry } from '../core/geometry.ts';
 import { doppelThinned } from '../core/auto.ts';
+import { keepRoutes } from '../core/keep-routes.ts';
+import { connectionPoints, endsOf, snapToPoints, type Face } from '../core/connect-points.ts';
 import { stubbedLinks } from '../core/stubs.ts';
 import { KIND_NAMES, type BlockStyle } from '../core/appearance.ts';
 import { LINE_STEP, labelBox } from '../core/labels.ts';
@@ -144,6 +146,13 @@ export interface View {
    * somewhere else in the diagram, so whatever was being dragged jumped back and forth.
    */
   hold?: boolean;
+  /**
+   * Draw on a fixed sheet instead of fitting the drawing to the pane: one unit is one pixel, and
+   * only zoom and pan move the view. Ghost mode, where a diagram is drawn by hand: refitted after
+   * every change, the view jumped whenever a block went near the edge, and a block could not be
+   * put there at all.
+   */
+  paper?: boolean;
 }
 
 /**
@@ -173,6 +182,8 @@ export interface RenderHandlers {
   onFrameDragStart?(groupId: string, ev: PointerEvent): void;
   /** A block that opens into another diagram was asked to. Absent where nothing can open. */
   onOpenDetail?(id: string, path: string): void;
+  /** Ghost mode: Kiro is drawing this block's inner diagram, or it waits its turn. Shown where "open" goes. */
+  inside?(id: string): 'drawing' | 'queued' | null;
   /** A context pill (its centre at `at`) was pressed: dragging slides it along the frame's
    *  edge; a press that never moves goes to where that block lives, one level up, instead. */
   onPortDragStart?(key: string, id: string, at: Pos, ev: PointerEvent): void;
@@ -180,6 +191,16 @@ export interface RenderHandlers {
   onStubClick?(otherId: string): void;
   /** A requirement chip on a block was clicked: show that requirement. */
   onRequirement?(id: string, blockId: string): void;
+  /**
+   * The dot on a block's right edge was pressed: the reviewer is drawing a link from it (Ghost
+   * mode). Absent where links cannot be drawn, and then no dot is shown.
+   */
+  onLinkStart?(id: string, ev: PointerEvent): void;
+  /**
+   * The handle at one end of a line was pressed: the reviewer is moving that end to another point,
+   * on its block or on another one (Ghost mode). `anchor` is the line's other end, where it stays.
+   */
+  onEndDrag?(line: { from: string; to: string; links: number[]; end: 'from' | 'to'; anchor: Pos }, ev: PointerEvent): void;
 }
 
 interface NodeParts {
@@ -197,6 +218,8 @@ interface NodeParts {
   /** A UI block's window bar, shown in the monochrome style where shape alone says the kind. */
   bar?: SVGGElement;
   barLine?: SVGLineElement;
+  /** The connection points a link is drawn from, three a face; made the first time a block can have them. */
+  linkDots?: SVGCircleElement[];
 }
 /** A link's path and label; a stub also has a wide invisible path, so it is easy to point at. */
 /** Shows, or hides again, the waiting labels of the lines at one end of which `id` sits. */
@@ -207,7 +230,7 @@ function showWaiting(st: { gLinks: SVGGElement }, id: string | null, on: boolean
   }
 }
 
-interface LinkParts { path: SVGPathElement; label?: SVGTextElement; hit?: SVGPathElement; porthit?: SVGPathElement; tag?: SVGCircleElement }
+interface LinkParts { path: SVGPathElement; label?: SVGTextElement; hit?: SVGPathElement; porthit?: SVGPathElement; tag?: SVGCircleElement; grips?: SVGCircleElement[] }
 /** A subsystem's frame, its name, and the strip along its top that drags it. */
 interface FrameParts { rect: SVGRectElement; label: SVGTextElement; handle: SVGRectElement }
 interface BusParts { trunk: SVGPathElement; stem: SVGPathElement; stubs: SVGPathElement[]; joints: SVGCircleElement[] }
@@ -338,8 +361,9 @@ function light(st: RenderState, id: string | null, on: boolean): void {
 }
 
 /** Room the kind label takes at a block's top-left, so requirement chips start after it. */
-function kindLabelWidth(kind: string): number {
+function kindLabelWidth(kind: string, e?: { kind: string; tag?: string; subtype?: string }): number {
   if (blockStyle === 'mono') return kind === 'ui' ? 30 : 0; // no label; a UI block has its window dots
+  if (e && (e.tag || e.subtype || kindWords)) return kindText(e).length * (blockStyle === 'tinted' ? 7 : 6) + (blockStyle === 'tinted' ? 4 : 0);
   if (blockStyle === 'tinted') return (KIND_NAMES[kind as keyof typeof KIND_NAMES] ?? 'Component').length * 7 + 4;
   return (STEREOTYPE[kind] ?? '«component»').length * 6;
 }
@@ -411,6 +435,20 @@ function titleSpot(f: { title: string; box: Rect; context: boolean }, pills: Rec
 let blockStyle: BlockStyle = 'outline';
 export function setBlockStyle(style: BlockStyle): void { blockStyle = style; }
 
+/**
+ * The words the project's pack uses for the kinds (core/packs.ts): a queue reads «Signal» in an
+ * automotive project. Null for the generic pack, whose words are the kinds' own. Set by the page.
+ */
+let kindWords: Record<string, string> | null = null;
+export function setKindWords(words: Record<string, string> | null): void { kindWords = words; }
+
+/** What a block's kind label says: a platform tag, else its subtype, else its pack's word or kind. */
+function kindText(e: { kind: string; tag?: string; subtype?: string }): string {
+  const own = e.tag ?? e.subtype ?? kindWords?.[e.kind];
+  if (blockStyle === 'tinted') return (own ?? KIND_NAMES[e.kind as keyof typeof KIND_NAMES] ?? 'Component').toUpperCase();
+  return own ? `«${own}»` : STEREOTYPE[e.kind] ?? '«component»';
+}
+
 /** Picks out (or stops picking out) every node standing for one element: what a stub points at. */
 function peer(st: RenderState, id: string | null, on: boolean): void {
   if (!id) return;
@@ -444,6 +482,14 @@ function setLines(text: SVGTextElement, lines: string[], x: number, y: number): 
     attr(t, 'y', y + j * LINE_STEP);
   });
 }
+
+/** The drawing each canvas last showed, before its ends were put on connection points. */
+const lastDrawn = new WeakMap<SVGSVGElement, Geometry>();
+/**
+ * What `render` last drew on `svg`. Ghost mode passes it back as the next frame's drawing, so a
+ * drag re-routes only the moved block's lines and every other line stays exactly where it was.
+ */
+export const drawnOn = (svg: SVGSVGElement): Geometry | undefined => lastDrawn.get(svg);
 
 export function render(
   svg: SVGSVGElement,
@@ -486,14 +532,20 @@ export function render(
   // moves its letters with it instead of bringing every long line back.
   // A dragged pill is pinned in the layout, not in any engine's drawing: it is seated last, on
   // whichever drawing is used, so moving it moves nothing else.
-  const base = drawing && drawingFits(m, ports, layout, drawing)
-    ? drawing
-    : doppelThinned(m, layout, { ports, title: context?.title, style, merge: showBuses, selected },
+  let base: Geometry;
+  if (drawing && drawingFits(m, ports, layout, drawing)) base = drawing;
+  else {
+    const fresh = doppelThinned(m, layout, { ports, title: context?.title, style, merge: showBuses, selected },
       drawing ? stubbedLinks(drawing) : undefined);
+    // A block was moved: only its own lines are routed again; the rest of the drawing stays (keep-routes.ts).
+    base = (drawing && keepRoutes(m, ports, layout, drawing, fresh)) || fresh;
+  }
+  lastDrawn.set(svg, base);
   // A drawing chosen with its context beside the frame is drawn that way: seating its pills on
   // the edge again here is what put them on each other. Until a pill is dragged onto the edge.
   const pins = pinsOf(layout);
-  const g = base.beside && !pins.size ? base : seatPills(m, base, ports, pins, style);
+  // Every line meets a block at one of its connection points (connect-points.ts).
+  const g = snapToPoints(base.beside && !pins.size ? base : seatPills(m, base, ports, pins, style), endsOf(layout));
   const boxById = new Map<string, Rect>(g.boxes);
   for (const p of g.pills) boxById.set(p.key, p.box);
   /** What the extent has to include besides the drawing itself: notes. */
@@ -639,6 +691,36 @@ export function render(
       parts.hit.remove();
       delete parts.hit;
     }
+    // Ghost mode: a handle just off each end, to drag that end to another connection point. Set
+    // back from the block along the line, so it never sits on the block's own dots.
+    const ends = st.h.onEndDrag && !line.stub && !line.port && line.points.length > 1 && g.boxes.has(line.from) && g.boxes.has(line.to);
+    if (ends) {
+      if (!parts.grips) {
+        parts.grips = (['from', 'to'] as const).map((end) => {
+          const grip = el('circle', { class: 'endgrip', r: 4.5 });
+          grip.append(el('title', {}, 'Drag this end to another point, on this block or on another one'));
+          grip.addEventListener('pointerdown', (ev) => {
+            ev.stopPropagation();
+            const data = grip.getAttribute('data-line');
+            if (data) st.h.onEndDrag?.({ ...JSON.parse(data), end }, ev);
+          });
+          st.gLinks.append(grip);
+          return grip;
+        });
+      }
+      const pts = line.points;
+      const off = (a: Pos, b: Pos) => { const d = Math.hypot(b.x - a.x, b.y - a.y) || 1, t = Math.min(11, d / 2); return { x: a.x + ((b.x - a.x) / d) * t, y: a.y + ((b.y - a.y) / d) * t }; };
+      const at = [off(pts[0]!, pts[1]!), off(pts[pts.length - 1]!, pts[pts.length - 2]!)];
+      parts.grips.forEach((grip, i) => {
+        attr(grip, 'cx', Math.round(at[i]!.x * 10) / 10);
+        attr(grip, 'cy', Math.round(at[i]!.y * 10) / 10);
+        const anchor = i === 0 ? pts[pts.length - 1]! : pts[0]!;
+        attr(grip, 'data-line', JSON.stringify({ from: line.from, to: line.to, links: line.links, anchor: { x: anchor.x, y: anchor.y } }));
+        attr(grip, 'display', 'inline');
+      });
+    } else if (parts.grips) {
+      for (const grip of parts.grips) attr(grip, 'display', 'none');
+    }
     attr(parts.path, 'marker-end', `url(#arrow-${cls})`);
     // A call and its answer drawn as one line carry an arrowhead at each end.
     if (line.both) attr(parts.path, 'marker-start', `url(#arrow-${cls})`);
@@ -704,7 +786,7 @@ export function render(
       if (parts.tag) { parts.tag.remove(); delete parts.tag; }
     }
   }
-  reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.hit, v.porthit, v.tag, v.label]);
+  reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.hit, v.porthit, v.tag, v.label, ...(v.grips ?? [])]);
 
   // ---------------------------------------------------------------- notes
   const noteKeys: string[] = [];
@@ -815,7 +897,8 @@ export function render(
 
     // A block that opens into another diagram says so, and says where. It is a control of its
     // own: pressing it must neither select the block nor start dragging it.
-    if (e.detail && !isPort) {
+    const inside = !isPort && !e.ghost ? st.h.inside?.(e.id) ?? null : null;
+    if ((e.detail || inside) && !isPort) {
       if (!parts.open) {
         const open = el('g', { class: 'openDetail' });
         open.append(el('rect', { rx: 9, height: 18 }), el('text', { y: 12.5, 'text-anchor': 'middle' }, 'open ▸'));
@@ -824,8 +907,11 @@ export function render(
         parts.g.append(open);
         parts.open = open;
       }
-      const pillW = 58;
-      attr(parts.open, 'data-path', e.detail);
+      // While Kiro draws the inside, the pill says so; it opens the inner diagram once that is there.
+      const pillW = inside === 'drawing' ? 132 : inside === 'queued' ? 108 : 58;
+      setText(parts.open.lastElementChild as SVGTextElement, inside === 'drawing' ? '✦ Kiro drawing inside…' : inside === 'queued' ? '✦ inside: queued' : 'open ▸');
+      attr(parts.open, 'class', inside ? `openDetail busy ${inside}` : 'openDetail');
+      attr(parts.open, 'data-path', e.detail ?? '');
       attr(parts.open, 'transform', `translate(${b.w - pillW - 8},${b.h - 9})`);
       attr(parts.open.firstElementChild!, 'width', pillW);
       attr(parts.open.lastElementChild!, 'x', pillW / 2);
@@ -834,8 +920,40 @@ export function render(
       attr(parts.open, 'display', 'none');
     }
 
+    // A link starts from a dot on the block's right edge: a control of its own, like the open pill,
+    // so pressing it neither selects nor drags the block. Not on a pill or a ghost, which a link
+    // cannot start from until it is part of the diagram.
+    if (st.h.onLinkStart && !isPort && !e.ghost) {
+      const points = connectionPoints({ x: 0, y: 0, w: b.w, h: b.h });
+      const faces: Face[] = ['top', 'right', 'bottom', 'left'];
+      if (!parts.linkDots) {
+        const id = e.id;
+        parts.linkDots = faces.flatMap(() => [0, 1, 2]).map(() => {
+          const dot = el('circle', { class: 'linkdot', r: 4.5 });
+          dot.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); st.h.onLinkStart?.(id, ev); });
+          dot.append(el('title', {}, 'Drag to another block to link them, or into empty space to add the next block'));
+          parts!.g.append(dot);
+          return dot;
+        });
+      }
+      faces.flatMap((f) => points[f].map((pt, i) => ({ f, i, pt }))).forEach(({ f, i, pt }, n) => {
+        const dot = parts!.linkDots![n]!;
+        attr(dot, 'cx', pt.x);
+        attr(dot, 'cy', pt.y);
+        // Which point this is, so a link drawn from or to it stays on it (connect-points.ts).
+        attr(dot, 'data-face', f);
+        attr(dot, 'data-i', i);
+        attr(dot, 'display', 'inline');
+      });
+    } else if (parts.linkDots) {
+      for (const dot of parts.linkDots) attr(dot, 'display', 'none');
+    }
+
     const focus = lit ? (lit.has(e.id) ? ' lit' : ' faded') : '';
-    attr(parts.g, 'class', `node ${e.status} ${e.kind}${isPort ? ' port' : ''}${selected === e.id ? ' hl' : ''}${focus}`);
+    // A ghost (src/ui/ghost.ts) is a suggestion, not part of the diagram: drawn faint, and the one
+    // Tab would keep is picked out.
+    const ghost = e.ghost ? ` ghosted ghost-${e.ghost.src}${e.ghost.focus ? ' ghostfocus' : ''}` : '';
+    attr(parts.g, 'class', `node ${e.status} ${e.kind}${isPort ? ' port' : ''}${selected === e.id ? ' hl' : ''}${focus}${ghost}`);
     attr(parts.g, 'transform', `translate(${b.x},${b.y})`);
     // A port is a pill whatever its kind: what it is was decided one level up, and here it
     // only has to read as "this lives elsewhere".
@@ -857,7 +975,7 @@ export function render(
     // dashes, so the stereotype no longer has to spend itself saying "proposed".
     // Tinted blocks name their kind as a header; the others keep the stereotype (the
     // monochrome style hides it in CSS, where the shape says the kind).
-    setText(parts.kind, isPort ? '' : blockStyle === 'tinted' ? (e.tag ?? KIND_NAMES[e.kind] ?? 'Component').toUpperCase() : e.tag ? `«${e.tag}»` : STEREOTYPE[e.kind] ?? '«component»');
+    setText(parts.kind, isPort ? '' : kindText(e));
     if (e.kind === 'ui' && !isPort) {
       if (!parts.bar) {
         const bar = el('g', { class: 'uibar' });
@@ -883,7 +1001,7 @@ export function render(
 
     if (e.req.length && !isPort) {
       if (!parts.req) { parts.req = el('g', { class: 'reqs' }); parts.g.append(parts.req); }
-      drawRequirements(st, parts.req, e.id, e.req, b.w, kindLabelWidth(e.kind));
+      drawRequirements(st, parts.req, e.id, e.req, b.w, kindLabelWidth(e.kind, e));
     } else if (parts.req) {
       parts.req.remove();
       delete parts.req;
@@ -909,6 +1027,10 @@ export function render(
   light(st, selected, !!selected);
 
   if (view?.hold && st.fitted) return st.fitted;
+  if (view?.paper) {
+    const sheet = svg.getBoundingClientRect?.();
+    return showView(svg, st, { x: 0, y: 0, w: sheet?.width || MIN_VIEW.w, h: sheet?.height || MIN_VIEW.h }, view);
+  }
   const drawn = extentOfGeometry(g);
   if (!drawn) return null;
 
@@ -941,6 +1063,11 @@ export function render(
     fitted = fitRect(minX, minY, maxX - minX, maxY - minY, MIN_VIEW.w, MIN_VIEW.h);
   }
 
+  return showView(svg, st, fitted, view);
+}
+
+/** Zoom and pan applied to the box the view is measured against, which goes back to the caller. */
+function showView(svg: SVGSVGElement, st: RenderState, fitted: Box, view?: View): Box {
   const zoom = view?.zoom ?? 1;
   const vw = fitted.w / zoom, vh = fitted.h / zoom;
   const cx = fitted.x + fitted.w / 2 + (view?.panX ?? 0);
