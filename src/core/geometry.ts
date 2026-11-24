@@ -270,8 +270,17 @@ export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Ge
     const forwards = start(peers[0]!) > start(hub);
     const hubEdge = forwards ? start(hub) + size(hub) : start(hub);
     const peerEdge = forwards ? Math.min(...peers.map(start)) : Math.max(...peers.map((r) => start(r) + size(r)));
-    const trunk = Math.round((hubEdge + peerEdge) / 2);
     const spread = [...peers.map(mid), mid(hub)];
+    // Halfway across the gap, unless other blocks stand in it (a wide row wrapped, spread.ts):
+    // then halfway across what is left of it next to the peers, so the trunk runs clear of them.
+    const lo = Math.min(...spread), hi = Math.max(...spread);
+    const across = (r: Rect) => (td ? [r.x, r.x + r.w] : [r.y, r.y + r.h]);
+    const inGap = [...boxes.entries()].filter(([id, r]) => id !== bus.hub && !bus.peers.includes(id)
+      && across(r)[0]! < hi && across(r)[1]! > lo
+      && (forwards ? start(r) >= hubEdge && start(r) + size(r) <= peerEdge : start(r) >= peerEdge && start(r) + size(r) <= start(hub)))
+      .map(([, r]) => r);
+    const near = !inGap.length ? hubEdge : forwards ? Math.max(...inGap.map((r) => start(r) + size(r))) : Math.min(...inGap.map(start));
+    const trunk = Math.round((near + peerEdge) / 2);
     const stemIn = bus.direction === 'in';
     const shape: BusShape = {
       key: `${bus.direction}:${bus.hub}:${n}`,

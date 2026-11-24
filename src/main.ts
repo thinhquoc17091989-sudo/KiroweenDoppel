@@ -27,11 +27,6 @@ import type { RouteStyle } from './core/route.ts';
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const svg = $('#canvas') as unknown as SVGSVGElement;
 const svgApproved = $('#canvasApproved') as unknown as SVGSVGElement;
-/** Ghost mode: the block's inner diagram shown beside the open one (paintInner), and its canvas. */
-let innerView: string | null = null;
-/** Inner diagrams as they start (core/inner.ts), shown until Kiro's draft of each is there. */
-const innerStarts = new Map<string, Model>();
-const svgInner = $('#canvasInner') as unknown as SVGSVGElement;
 /** For the compare pane only: it is a reference picture of the previous approved
  *  architecture, so nothing in it responds — selecting there would point the inspector at
  *  an element from a file the reviewer is not working on. */
@@ -257,16 +252,11 @@ const ghost = createGhostMode({
     const m = setDetail(f.model, id, target);
     if (f === active()) setModel(m);
     else { f.model = m; f.draft ??= draftPathOf(f); f.edited = true; saveDraftSoon(f); }
-    // Shown beside this diagram while Kiro draws it: as it starts, until its draft is there.
-    innerStarts.set(name, skeleton);
-    innerView = name;
-    // The inspector's drawer would sit over the pane: the block is let go, which closes it.
-    state.selected = null;
-    drawPanels();
+    // The block says Kiro is drawing inside it until the inner diagram is there; then it opens it.
     draw();
     return { file: name, path: `drafts/${target}.md`, text: print(skeleton), before: skeleton, block: e.name, parent: draftPathOf(f) };
   },
-  openInner(path) { innerView = null; openDetail('', path); },
+  openInner(path) { openDetail('', path); },
 });
 
 /** The diagram Ghost mode works on: the open one, when it is a component diagram on screen as it is now. */
@@ -1283,7 +1273,9 @@ function draftBadge(f: OpenFile): { text: string; cls: string; tip: string } {
   const s = draftSaves.get(f.name);
   if (!f.draft) return { text: 'approved', cls: 'copy', tip: `Approved. Your first change starts a working copy in ${path}` };
   if (s?.error) return { text: 'not saved', cls: 'err', tip: `${path} · not saved: ${s.error}` };
-  return s ? { text: '✓ saved', cls: '', tip: `${path} · saved ${new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` }
+  // A draft read from disk and not changed since is saved, though this page has not saved it yet.
+  const at = s?.at ?? (!f.edited ? f.draftAt : undefined);
+  return at ? { text: '✓ saved', cls: '', tip: `${path} · saved ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` }
     : { text: 'saving…', cls: '', tip: `${path} · saving` };
 }
 
@@ -2020,8 +2012,6 @@ function stubClick(otherId: string): void {
 /** Draws the open component diagram. The one call every redraw goes through, so the canvas
  *  can never be painted with a different set of options by one path than by another. */
 function paint(f: OpenFile): void {
-  // The inner diagram's pane first: it takes half the width, which the diagram is then fitted to.
-  const inner = innerShown();
   // Ghost mode draws its suggestions with the diagram: placed beside what they hang off, never saved.
   const ghosting = f === ghostFile();
   const m = ghosting ? ghost.decorate(f.name, f.model) : f.model;
@@ -2039,60 +2029,6 @@ function paint(f: OpenFile): void {
   const g = ghosting ? drawnOn(svg) : undefined;
   ghostDrawn = g ? { file: f, links, g } : null;
   markChanges(f);
-  if (inner) paintInner(inner);
-}
-
-/**
- * A block's inner diagram, beside the diagram it is in (Ghost mode): shown from Generate inner
- * diagram on, filling in as Kiro draws it, until it is opened or closed. Its ghosts are kept or
- * dropped once it is opened.
- */
-function innerShown(): string | null {
-  // Beside the diagram the block is in, only: elsewhere it waits, and shows again on going back there.
-  const parent = innerView ? `architecture/${innerView.replace(/^architecture\//, '').replace(/\/[^/]+$/, '')}.md` : null;
-  const show = innerView && ghostFile()?.name === parent ? innerView : null;
-  const pane = $('#paneInner');
-  if (pane.hidden !== !show) {
-    pane.hidden = !show;
-    document.body.classList.toggle('innerOn', !!show);
-  }
-  return show;
-}
-function paintInner(name: string): void {
-  const child = state.files.find((x) => x.name === name);
-  const start = innerStarts.get(name);
-  const busy = ghost.drawingInside();
-  const drawing = busy?.file === name;
-  const title = child?.model.title || start?.title || name;
-  const target = name.replace(/^architecture\//, '').replace(/\.md$/, '');
-  const up = state.files.find((x) => x.name === `architecture/${target.slice(0, target.lastIndexOf('/'))}.md`);
-
-  const head = $('#innerHead');
-  head.replaceChildren();
-  const crumb = elt('div', 'innerCrumb');
-  crumb.append(elt('span', 'innerUp', `${up?.label ?? 'diagram'} ›`), elt('b', '', title), elt('span', 'innerPath', `drafts/${target}.md`));
-  const bar = elt('div', `innerBar${drawing ? ' busy' : ''}`);
-  const btn = (text: string, cls: string, run: () => void, tip?: string) => {
-    const b = elt('button', cls, text) as HTMLButtonElement;
-    b.type = 'button';
-    if (tip) b.title = tip;
-    b.addEventListener('click', run);
-    return b;
-  };
-  const own = child ? child.model.elements.filter((e) => !child.ports.has(e.id)).length : 0;
-  bar.append(elt('span', 'innerSay', drawing ? `✦ Kiro is drawing inside ${title}. Keep drawing on the left.`
-    : child ? `${own} block${own === 1 ? '' : 's'} inside ${title}. Open it to keep or drop Kiro's blocks.`
-      : `Nothing inside ${title} yet.`));
-  if (drawing) bar.append(btn('Stop', 'innerBtn', () => ghost.stop(), 'Stop waiting for Kiro: nothing is undone'));
-  if (child) bar.append(btn('Open ▸', 'innerBtn go', () => { innerView = null; openFile(name); }, `Open ${title}'s inner diagram`));
-  bar.append(btn('✕', 'innerBtn', () => { innerView = null; draw(); }, 'Close this pane: the inner diagram stays in its draft'));
-  head.append(crumb, bar);
-
-  const m = child ? ghost.decorate(child.name, child.model) : start;
-  if (!m) { svgInner.replaceChildren(); return; }
-  const layout = child ? mergeLayout(innerOf(child, m), child.layout) : arrangeFor(m, paneSize()).layout;
-  const inert = { onSelect() {}, onRename() {}, onDragStart() {}, onOpenDetail: openDetail };
-  render(svgInner, m, layout, null, inert, state.routeStyle, false, undefined, null, child ? contextOf(child) : null, null);
 }
 /** What Ghost mode last drew, and for which links: the next frame keeps it (paint). */
 let ghostDrawn: { file: OpenFile; links: string; g: Geometry } | null = null;

@@ -12,6 +12,7 @@
  */
 import type { Model } from './model.ts';
 import { arrangeAll, topDown, type Layout } from './layout.ts';
+import { spread } from './spread.ts';
 import { MAX_SCALE, MIN_VIEW, type Pane } from './fit.ts';
 import { doppelGeometry, extentOfGeometry, frameTitleBox, labelShown, labelSize, seatPills, type Geometry, type GeometryOptions } from './geometry.ts';
 import { labelBox, labelTrouble } from './labels.ts';
@@ -47,6 +48,11 @@ export interface Metrics {
   /** Shapes on top of each other: blocks or context pills overlapping one another, or a frame's
    *  title. A drawing with any is broken, however it scores otherwise. */
   collide?: number;
+  /**
+   * How far the drawing's shape is from the pane's, past half as wide or tall again: a column
+   * down a wide screen, or a strip across it. Natural log of the ratio of the two aspect ratios.
+   */
+  aspect?: number;
 }
 
 export interface Candidate { geometry: Geometry; layout: Layout; metrics: Metrics; score: number }
@@ -80,6 +86,7 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
   for (let i = 0; i < segs.length; i++) {
     for (let j = i + 1; j < segs.length; j++) {
       const shareEnd = lines[i]!.from === lines[j]!.from || lines[i]!.to === lines[j]!.to;
+      let together = 0;
       for (const [a, b] of segs[i]!) for (const [c, e] of segs[j]!) {
         if (cross(a, b, c, e)) crossings++;
         let along = 0;
@@ -91,8 +98,10 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
         }
         // A fork or a merge is meant to share a stretch, but not a whole column: four lines
         // from one block drawn on top of each other down the side read as one line.
-        if (shareEnd) shared += along; else overlap += along;
+        if (shareEnd) together += along; else overlap += along;
       }
+      // The start of a fork is free: two lines leaving a block together and parting within FORK.
+      shared += Math.max(0, together - FORK);
     }
   }
   const corners = lines.reduce((s, l) => s + (l.curve ? 0 : Math.max(0, l.points.length - 2)), 0);
@@ -144,6 +153,7 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
   const ext = extentOfGeometry(g);
   const w = Math.max(MIN_VIEW.w, (ext?.w ?? 0) + 80), h = Math.max(MIN_VIEW.h, (ext?.h ?? 0) + 80);
   const scale = Math.min(MAX_SCALE, (pane.w - (pane.inset ?? 0)) / w, pane.h / h);
+  const aspect = Math.max(0, Math.abs(Math.log((w / h) / ((pane.w - (pane.inset ?? 0)) / pane.h))) - Math.log(1.5));
   const skew = lines.filter((l) => !l.curve && l.points.some((p, i) => i > 0
     && Math.abs(p.x - l.points[i - 1]!.x) > 0.5 && Math.abs(p.y - l.points[i - 1]!.y) > 0.5)).length;
   const stubs = g.lines.filter((l) => l.stub === 'out').length;
@@ -156,7 +166,7 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
     for (let j = i + 1; j < blocks.length; j++) if (hit(blocks[i]!.box, blocks[j]!.box)) collide++;
     for (const t of titles) if (hit(blocks[i]!.box, t)) collide++;
   }
-  return { crossings, wraps, overlap: Math.round(overlap), corners, through, labelClash, scale, skew, stubs, shared: Math.round(shared), lanes, collide };
+  return { crossings, wraps, overlap: Math.round(overlap), corners, through, labelClash, scale, skew, stubs, shared: Math.round(shared), lanes, collide, aspect };
 }
 
 /**
@@ -180,13 +190,21 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
  * four clashes. A drawing at 80% reads fine; a label nobody can read does not.
  */
 const READABLE = 0.8;
+/**
+ * What a drawing the wrong shape for the pane costs. Both read at the same size on a tall pane,
+ * but a single column down a wide screen leaves most of it empty and the eye scrolling; the
+ * designer who asked for diagrams spread across the screen found every chain drawn that way.
+ */
+const ASPECT = 0.2;
+/** How far two lines from one block may run together and still read as a fork, not as one line. */
+const FORK = 60;
 export function scoreOf(t: Metrics): number {
   // Past readable, a little for using more of the pane: on a wide screen, of two drawings equally
   // clear, the one drawn across it and larger, not the tall one drawn small in its middle.
   const room = 0.1 * Math.min(0.4, Math.max(0, Math.min(t.scale, MAX_SCALE) - READABLE));
   return Math.min(1, t.scale / READABLE) + room - 0.05 * t.crossings - 0.1 * t.wraps - 0.05 * t.through - 0.08 * t.labelClash
     - 0.002 * t.corners - 0.002 * t.overlap - 0.1 * (t.skew ?? 0) - 0.02 * (t.stubs ?? 0) - 0.0004 * (t.shared ?? 0)
-    - 0.02 * (t.lanes ?? 0) - 0.2 * (t.collide ?? 0);
+    - 0.02 * (t.lanes ?? 0) - 0.2 * (t.collide ?? 0) - ASPECT * (t.aspect ?? 0);
 }
 
 /** Doppel's own engine, both ways round. */
@@ -198,7 +216,15 @@ function doppelCandidates(m: Model, o: GeometryOptions): Raw[] {
     return { layout, geometry: doppelGeometry(mm, layout, { ...oo, selected: null }) };
   };
   const ways = withoutPorts(m, o.ports).links.length ? [false, true] : [false];
-  return ways.map((down) => ({ ...draw(m, o, down), redo: async (mm, oo) => draw(mm, oo, down) }));
+  const out: Raw[] = ways.map((down) => ({ ...draw(m, o, down), redo: async (mm, oo) => draw(mm, oo, down) }));
+  // And spread across the screen as a designer would arrange it (spread.ts). Not with subsystems:
+  // their frames need the bands the layered layout keeps.
+  const spreadOut = (mm: Model, oo: GeometryOptions) => {
+    const layout = spread(withoutPorts(mm, oo.ports));
+    return { layout, geometry: { ...doppelGeometry(mm, layout, { ...oo, selected: null }), setting: 'Doppel, spread' } };
+  };
+  if (!m.groups.length && withoutPorts(m, o.ports).links.length) out.push({ ...spreadOut(m, o), redo: async (mm, oo) => spreadOut(mm, oo) });
+  return out;
 }
 
 async function elkCandidates(m: Model, o: GeometryOptions): Promise<Raw[]> {

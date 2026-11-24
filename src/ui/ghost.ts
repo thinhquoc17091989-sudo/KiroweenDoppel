@@ -104,8 +104,8 @@ export interface GhostHost {
   /** The pack's words for the kinds, for the renderer; null for the generic pack. */
   setKindWords(words: Record<string, string> | null): void;
   /**
-   * Starts block `id`'s inner diagram: its own draft, beside the diagram (core/inner.ts), the block
-   * pointed at it, and the inner diagram shown beside this one. What Kiro is to edit, or why not.
+   * Starts block `id`'s inner diagram: its own draft, beside the diagram (core/inner.ts), and the
+   * block pointed at it, so it opens there once Kiro has drawn it. What Kiro is to edit, or why not.
    */
   makeInner(diagram: string, id: string): InnerStart | string;
   /** Opens a block's inner diagram, `path` as the block's `%% detail:` names it. */
@@ -1260,14 +1260,6 @@ export function createGhostMode(host: GhostHost) {
       if (asking?.inner?.parent === diagram && asking.inner.block === id) return 'drawing';
       return innerQueue.some((j) => j.parent === diagram && j.block === id) ? 'queued' : null;
     },
-
-    /** The inner diagram Kiro is drawing now, if it is: its name, and the block's. */
-    drawingInside(): { file: string; block: string } | null {
-      return asking?.inner ? { file: asking.inner.name, block: asking.label.replace(/^Inside /, '') } : null;
-    },
-
-    /** Stops waiting for Kiro, from outside the left panel (the inner diagram's pane). */
-    stop() { stopWaiting('Stopped waiting for Kiro. Ask again when it is ready.'); },
 
     /** The draft was renamed: its ghosts and decisions go with it. */
     renamed(from: string, to: string) {

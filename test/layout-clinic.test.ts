@@ -100,7 +100,8 @@ describe('the score', () => {
     } as unknown as Geometry;
     const t = measure(parse(CLINIC), g, PANE);
     expect(t.skew).toBe(1);
-    expect(t.shared).toBe(220);
+    // 220 run together; the first 60 of it is a fork, which is free.
+    expect(t.shared).toBe(160);
   });
 });
 
