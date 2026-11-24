@@ -2,16 +2,16 @@
   "version": "v1",
   "hooks": [
     {
-      "name": "Open Doppel when a proposal is written",
-      "description": "The moment a proposal file changes, make sure Doppel is running so the reviewer sees it without having to start anything by hand. A no-op if it is already running.",
+      "name": "Open review on proposal",
+      "description": "When the agent writes a proposal, open Doppel so the reviewer sees it without being told.",
       "enabled": true,
       "trigger": "PostFileSave",
-      "matcher": "(^|/)proposals\\.puml$",
+      "matcher": "(^|/)(doppel/)?proposals\\.md$",
       "action": {
         "type": "command",
-        "command": "node bin/open-review.mjs",
-        "timeout": 20
-      }
+        "command": "node bin/open-review.mjs"
+      },
+      "timeout": 20
     }
   ]
 }

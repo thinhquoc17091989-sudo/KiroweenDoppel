@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { runInit, cleanDemoContent } from '../bin/init.mjs';
+import { runInit } from '../bin/init.mjs';
 
 /**
  * `doppel init` writes into somebody else's project. These tests exist because the ways it
@@ -84,25 +84,6 @@ describe('doppel init, unparseable mcp.json', () => {
   });
 });
 
-describe('cleanDemoContent', () => {
-  it('removes only listed demo files and leaves everything else', () => {
-    mkdirSync(join(project, 'src'), { recursive: true });
-    mkdirSync(join(project, 'architecture'), { recursive: true });
-    writeFileSync(join(project, 'src/moisture-sensor.ts'), 'demo');
-    writeFileSync(join(project, 'src/my-own-code.ts'), 'mine');
-    writeFileSync(join(project, 'architecture/plant-watering.md'), 'demo');
-    writeFileSync(join(project, 'architecture/my-system.md'), 'mine');
-
-    const removed = cleanDemoContent(project);
-
-    expect(existsSync(join(project, 'src/moisture-sensor.ts'))).toBe(false);
-    expect(existsSync(join(project, 'architecture/plant-watering.md'))).toBe(false);
-    expect(existsSync(join(project, 'src/my-own-code.ts')), 'must not touch the user\'s own code').toBe(true);
-    expect(existsSync(join(project, 'architecture/my-system.md')), 'must not touch their architecture').toBe(true);
-    expect(removed).toContain('src/moisture-sensor.ts');
-  });
-});
-
 describe('the steering it installs is valid for Kiro', () => {
   it('includes the architecture folder, never a file glob', () => {
     // Kiro's #[[file:...]] include takes one path and does NOT expand globs: a project
@@ -139,6 +120,55 @@ describe('the hooks it installs can actually fire', () => {
       expect(ide.then.type).toBe('askAgent');
       // Same instruction in both, or the two formats drift into disagreeing.
       expect(ide.then.prompt).toBe(cli.hooks[0].action.prompt);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes the .json hooks in Kiro\'s schema: a trigger Kiro knows, timeout beside it', () => {
+    // Kiro drops a .json hook whose trigger is not one of its names, with only a log line to
+    // say so. `PromptSubmit` is not one: the drift check before every prompt never ran.
+    // Kiro reads `timeout` at the hook's level; inside the action it is not read.
+    const known = new Set(['UserPromptSubmit', 'PostFileSave', 'PostFileCreate', 'PostFileDelete', 'PreToolUse', 'PostToolUse', 'Stop']);
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-hookschema-'));
+    try {
+      runInit(dir, PACKAGE_DIR, {});
+      const hooks = join(dir, '.kiro', 'hooks');
+      for (const f of readdirSync(hooks).filter((n) => n.endsWith('.json'))) {
+        const doc = JSON.parse(readFileSync(join(hooks, f), 'utf8'));
+        expect(doc.version, f).toBe('v1');
+        for (const h of doc.hooks) {
+          expect(known.has(h.trigger), `${f}: trigger ${h.trigger}`).toBe(true);
+          expect(h.action, `${f}: timeout belongs beside the trigger`).not.toHaveProperty('timeout');
+        }
+      }
+      const drift = JSON.parse(readFileSync(join(hooks, 'drift-on-prompt.json'), 'utf8')).hooks[0];
+      expect(drift.trigger).toBe('UserPromptSubmit');
+      expect(drift.timeout).toBe(20);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('puts right a hook file an older Doppel wrote, keeping what a person changed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-hookfix-'));
+    try {
+      mkdirSync(join(dir, '.kiro', 'hooks'), { recursive: true });
+      const file = join(dir, '.kiro', 'hooks', 'drift-on-prompt.json');
+      writeFileSync(file, JSON.stringify({ version: 'v1', hooks: [{
+        name: 'Drift check on every prompt', enabled: false, trigger: 'PromptSubmit',
+        action: { type: 'command', command: 'node my/own/check.mjs', timeout: 45 },
+      }] }));
+      const res = runInit(dir, PACKAGE_DIR, {});
+      const h = JSON.parse(readFileSync(file, 'utf8')).hooks[0];
+      expect(h.trigger).toBe('UserPromptSubmit');
+      expect(h.timeout).toBe(45);
+      expect(h.action).toEqual({ type: 'command', command: 'node my/own/check.mjs' });
+      expect(h.enabled, 'a person turned it off').toBe(false);
+      expect(res.updated.some((u: string) => u.startsWith('.kiro/hooks/drift-on-prompt.json'))).toBe(true);
+
+      const again = runInit(dir, PACKAGE_DIR, {});
+      expect(again.updated.some((u: string) => u.includes('hooks/'))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -207,22 +237,35 @@ describe('the proposal opens the review page by itself', () => {
 });
 
 describe('joining the spec workflow', () => {
-  it('hooks the design step in both schemas, with a command that resolves', () => {
-    // Kiro writes design.md itself, and hooks fire for saves Kiro makes. That is the one
-    // reliable place for Doppel to join the spec flow: the design lands, becomes an
-    // architecture file, and a person sees it before tasks or code exist.
+  it('reviews a spec design once, when Kiro\'s turn ends, not on every save', () => {
+    // Kiro writes a design in many small saves. A hook on each save ran the import, and in the
+    // IDE a Kiro session, sixteen times for one design. The stop hook imports it once.
     const dir = mkdtempSync(join(tmpdir(), 'doppel-spec-'));
     try {
       runInit(dir, PACKAGE_DIR, {});
       const hooks = join(dir, '.kiro', 'hooks');
-      const ide = JSON.parse(readFileSync(join(hooks, 'import-design-on-spec.kiro.hook'), 'utf8'));
-      const cli = JSON.parse(readFileSync(join(hooks, 'import-design-on-spec.json'), 'utf8'));
+      const stop = JSON.parse(readFileSync(join(hooks, 'draft-on-stop.kiro.hook'), 'utf8'));
+      expect(stop.when.type).toBe('agentStop');
+      expect(stop.then.command).toMatch(/cli-hook\.mjs"? stop$/);
+      expect(existsSync(stop.then.command.replace(/^node\s+/, '').replace(/"/g, '').replace(/ stop$/, ''))).toBe(true);
+      expect(existsSync(join(hooks, 'import-design-on-spec.kiro.hook'))).toBe(false);
+      expect(existsSync(join(hooks, 'import-design-on-spec.json'))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
-      expect(ide.when.patterns.some((p: string) => p.includes('specs') && p.endsWith('design.md'))).toBe(true);
-      expect(cli.hooks[0].matcher).toMatch(/design/);
-      for (const command of [ide.then.command, cli.hooks[0].action.command]) {
-        expect(existsSync(command.replace(/^node\s+/, '')), `does not resolve: ${command}`).toBe(true);
-      }
+  it('removes the per-save spec hooks an earlier Doppel wrote, and only Doppel\'s', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'doppel-spec-old-'));
+    try {
+      const hooks = join(dir, '.kiro', 'hooks');
+      mkdirSync(hooks, { recursive: true });
+      writeFileSync(join(hooks, 'import-design-on-spec.kiro.hook'), JSON.stringify({ name: 'Review the spec design', then: { type: 'runCommand', command: 'node x/bin/import-design.mjs' } }));
+      writeFileSync(join(hooks, 'import-design-on-spec.json'), JSON.stringify({ version: 'v1', hooks: [{ name: 'My own design hook', trigger: 'PostFileSave', action: { type: 'command', command: 'make docs' } }] }));
+      const res = runInit(dir, PACKAGE_DIR, {});
+      expect(existsSync(join(hooks, 'import-design-on-spec.kiro.hook'))).toBe(false);
+      expect(existsSync(join(hooks, 'import-design-on-spec.json')), 'not Doppel\'s: kept').toBe(true);
+      expect(res.updated.some((u: string) => u.startsWith('.kiro/hooks/import-design-on-spec.kiro.hook'))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

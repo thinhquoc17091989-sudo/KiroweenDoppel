@@ -91,7 +91,7 @@ beforeAll(() => {
 
 describe('render reuses nodes without drifting from a fresh render', () => {
   let base: Model;
-  beforeAll(() => { base = parse(readFileSync('samples/plant-watering/proposals.md', 'utf8')); });
+  beforeAll(() => { base = parse(readFileSync('test/fixtures/plant-watering/proposals.md', 'utf8')); });
 
   it('is idempotent: rendering the same model twice changes nothing', () => {
     const s = svg();

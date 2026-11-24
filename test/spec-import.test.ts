@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { modelFromDesign, parseComponentsTable, parseMermaid, parseRequirements } from '../src/core/spec-import';
+import { modelFromDesign, parseComponentsTable, parseMermaid, parseRequirements, withSpecRequirements } from '../src/core/spec-import';
 import { parse, print } from '../src/core/mermaid';
 
 const design = () => readFileSync('samples/spec-import/design.md', 'utf8');
@@ -27,6 +27,18 @@ describe('parseMermaid', () => {
     expect(edges.find((e) => e.from === 'reader' && e.to === 'stats')!.label).toBe('on finish');
     expect(nodes.find((n) => n.key === 'LS')!.shape, 'a [(cylinder)] is a data store').toBe('store');
     expect(nodes.find((n) => n.key === 'Shelf')!.shape).toBe('box');
+  });
+
+  it('reads only flowcharts: states and participants of a low-level design are not blocks', () => {
+    // Kiro's design-first spec with "Low-Level Design" adds state and sequence diagrams.
+    const md = [
+      '```mermaid', 'flowchart TD', '  CAN[CAN interface] --> Crash[Crash manager]', '```',
+      '```mermaid', 'stateDiagram-v2', '  [*] --> Normal', '  Normal --> CrashLockout : crash', '```',
+      '```mermaid', 'sequenceDiagram', '  participant CAN', '  CAN->>CrashMgr: frame', '```',
+    ].join('\n');
+    const r = parseMermaid(md);
+    expect(r.nodes.map((n) => n.label)).toEqual(['CAN interface', 'Crash manager']);
+    expect(r.edges).toHaveLength(1);
   });
 
   it('ignores prose, headings and the flowchart direction line', () => {
@@ -263,3 +275,33 @@ describe('a design that draws its flow as chains', () => {
     expect(m.links.map((l) => `${l.from}>${l.to}`)).toEqual(['form>api', 'api>db']);
   });
 });
+
+describe('withSpecRequirements', () => {
+  it('fills each requirement from the spec requirements.md, in the id form the blocks use', () => {
+    // Kiro keeps the statements in requirements.md beside the design; the review showed
+    // "no statement written" for every one when only the design was read.
+    const design = [
+      '```mermaid', 'flowchart TD', '  CH[Crash Handler] --> LC[Lock Controller]', '```',
+      '| Component | Responsibility | Requirements |', '|---|---|---|',
+      '| Crash Handler | Unlocks all doors after a crash | 5, 6 |',
+      '| Lock Controller | Locks and unlocks the doors | 1 |',
+    ].join('\n');
+    const reqs = [
+      '# Requirements Document', '## Requirements',
+      '### Requirement 1: Remote Key Lock Control', '',
+      '**User Story:** As a driver, I want to lock the car, so that it is secure.',
+      '### Requirement 5: Crash Unlock', '',
+      '**User Story:** As an occupant, I want the doors unlocked after a crash, so that rescuers can open them.',
+      '### Requirement 6: Lock Request Lockout After Crash',
+    ].join('\n');
+    const m = withSpecRequirements(modelFromDesign(design, 'door-lock'), reqs);
+    expect(m.requirements.map((r) => r.id)).toEqual(['1', '5', '6']);
+    expect(m.requirements[1]!.text).toBe('Crash Unlock: As an occupant, I want the doors unlocked after a crash, so that rescuers can open them.');
+    expect(m.requirements[2]!.text).toBe('Lock Request Lockout After Crash');
+
+    // And they survive the proposals file: numbered `5`, not `R5`, they were written and then
+    // dropped when the review page read the file back.
+    expect(parse(print(m)).requirements.map((r) => r.id)).toEqual(['1', '5', '6']);
+  });
+});
+

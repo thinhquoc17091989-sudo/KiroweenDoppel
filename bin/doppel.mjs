@@ -6,16 +6,12 @@
  * The distinction that makes this work: Vite's root is the DOPPEL PACKAGE (where index.html
  * and src/ live), while the API plugin reads the HOST PROJECT (wherever the command was run).
  * Conflating the two is the obvious bug here — Vite would look for index.html in the user's
- * repo and fail, or the API would serve Doppel's own sample instead of their architecture.
+ * repo and fail, or the API would serve Doppel's own files instead of their architecture.
  *
  * Commands:
  *   doppel          serve the review page for this project
  *   doppel init     scaffold this project so Kiro knows about Doppel here (steering, hook,
  *                   MCP registration). Run this once in a new project before serving.
- *   doppel init --clean
- *                   same, but first removes Doppel's own demo content (plant-watering).
- *                   For when you have copied/renamed Doppel's folder to start your own
- *                   project in it, and do not want its sample as your architecture.
  *   doppel cli-hooks <agent.json> [--remove]
  *                   add (or remove) Doppel's hooks in a Kiro CLI agent you already use.
  *
@@ -118,13 +114,7 @@ if (process.argv[2] === 'cli-hooks') {
 }
 
 if (process.argv[2] === 'init') {
-  const clean = process.argv.includes('--clean');
-  if (clean && projectRoot === PACKAGE_DIR) {
-    console.log("Refusing --clean on Doppel's own checkout: that would delete the demo this");
-    console.log('repository exists to show. Copy or rename the folder first, then clean there.');
-    process.exit(1);
-  }
-  reportInit(runInit(projectRoot, PACKAGE_DIR, { clean }));
+  reportInit(runInit(projectRoot, PACKAGE_DIR));
   process.exit(0);
 }
 

@@ -1,4 +1,3 @@
-import bundledSampleText from '../samples/plant-watering/proposals.md?raw';
 import { emptyModel, type Element as ArchElement, type Model } from './core/model.ts';
 import { splitProposals } from './core/proposals.ts';
 import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
@@ -42,7 +41,7 @@ interface OpenFile {
   savedStubs?: string[];
   /** The approved diagram before a proposal was laid over it: what an earlier version is laid over too. */
   base?: Model;
-  name: string;   // path as the project sees it, e.g. "architecture/plant-watering.md"
+  name: string;   // path as the project sees it, e.g. "architecture/checkout.md"
   label: string;  // what the tab and tree show
   model: Model;
   layout: Layout;
@@ -305,7 +304,7 @@ function applyGhost(): void {
   document.body.classList.remove('treeOpen');
   if (!ghostOn) { $('#tree').classList.remove('showTools'); $('#ghostLeft').hidden = true; }
   // Ghost mode draws at full size, one unit to a pixel, on a sheet that does not move by itself.
-  requestAnimationFrame(() => { resetView(); if (ghostOn) { state.zoom = 1; showZoom(); } redrawCanvasOnly(); });
+  requestAnimationFrame(() => { resetView(); if (ghostOn) { state.zoom = 1; showZoom(); paperRefit = true; } redrawCanvasOnly(); });
 }
 $('#btnGhost').addEventListener('click', () => void toggleGhost());
 $('#btnNewDiagram').addEventListener('click', () => void newDraft());
@@ -851,13 +850,9 @@ function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
 }
 
 /**
- * Two ways this page gets its data, and it must work both ways:
- *  - **served by the local tool** (`npx doppel`): /api/state returns the HOST project's own
- *    files, so Doppel dropped into someone else's repo shows THEIR architecture.
- *  - **static hosting** (GitHub Pages, no server): that fetch fails and the bundled sample
- *    is used, so a public demo link still works.
- * The page says which one it is: silently showing a sample while a reviewer believes they
- * are looking at their own project would be the worst failure available here.
+ * The page's data comes from the local tool (`npx doppel`, or the extension): /api/state
+ * returns the HOST project's own files, so Doppel dropped into someone else's repo shows THEIR
+ * architecture. With no server the page opens empty and says so; it carries no sample of its own.
  */
 async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: string; text: string } | null; source: string; drift: State['drift'] }> {
   try {
@@ -927,13 +922,13 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
       }
     }
   } catch {
-    // no local server: static hosting, fall through to the bundled sample
+    // no local server: nothing to show
   }
   projectLayouts = {};
   return {
     files: [],
-    proposals: { name: 'samples/plant-watering/proposals.md', text: bundledSampleText },
-    source: 'bundled sample (no project server)',
+    proposals: null,
+    source: 'no project server',
     drift: {},
   };
 }
@@ -2663,8 +2658,13 @@ const viewOf = () => {
   // so the diagram is fitted beside it.
   const panel = document.querySelector<HTMLElement>('#appearancePanel');
   const insetRight = panel && !panel.hidden ? panel.offsetWidth + 28 : 0;
-  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, insetRight, hold: holdView, paper: !!ghostFile() };
+  const g = ghostFile();
+  const refit = paperRefit;
+  paperRefit = false;
+  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, insetRight, hold: holdView, ...(g ? { paper: g.name, refit } : {}) };
 };
+/** Ghost mode's sheet is fitted again on the next drawing: Fit, Arrange, or Ghost mode turned on. */
+let paperRefit = false;
 
 /** Keeps the visible window inside the fitted box, so panning cannot lose the diagram. */
 function clampPan(): void {
@@ -2898,6 +2898,13 @@ function listenForProposals() {
     let data: { type?: string; file?: string } & Partial<DraftStatus>;
     try { data = JSON.parse(ev.data); } catch { return; }
     if (data.type === 'draft') { showDraft({ exists: !!data.exists, waiting: !!data.waiting }); return; }
+    if (data.type === 'asked') {
+      // Kiro's turn ended with a spec design changed, and Doppel asked Kiro for its proposal.
+      const a = data as { where?: string | null; hint?: string | null; request?: string };
+      if (a.where) awaitReceipt(String(a.request ?? ''), a.where, 'Asked for the architecture of Kiro’s spec design; it comes back here as a proposal to review.');
+      else showRun(`Kiro’s spec design changed, but Doppel could not ask Kiro for its proposal: ${a.hint ?? 'no Kiro to send to'}.`, false);
+      return;
+    }
     if (data.type === 'cli-received') { gotReceipt(String((data as { prompt?: string }).prompt ?? ''), String((data as { at?: string }).at ?? '')); return; }
     if (data.type !== 'proposals-changed') return;
 
@@ -2991,7 +2998,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('#groupMode butto
 
 $('#btnZoomIn').addEventListener('click', () => zoomTo(state.zoom * ZOOM_STEP));
 $('#btnZoomOut').addEventListener('click', () => zoomTo(state.zoom / ZOOM_STEP));
-$('#btnFit').addEventListener('click', () => { resetView(); redrawCanvasOnly(); });
+$('#btnFit').addEventListener('click', () => { resetView(); paperRefit = true; redrawCanvasOnly(); });
 
 // The canvas pane does not scroll, so the wheel has nothing else to do here. `passive: false`
 // because the page would otherwise scroll behind the diagram on a trackpad.
@@ -3257,6 +3264,7 @@ function arrangeActive(): void {
   void layOut(f, layoutRound, true).then(() => {
     f.layoutDirty = true; // an explicit arrange is a choice worth keeping
     persistLayout(f);
+    if (f === ghostFile()) { paperRefit = true; redrawCanvasOnly(); } // Ghost mode's sheet fits the new arrangement
     toast(`arranged: ${f.laidOutBy ?? 'Doppel'} · Ctrl+Z to undo`);
   });
 }
@@ -3653,32 +3661,49 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
     note.append(box);
     return;
   }
-  const since = elt('div', 'codeSince');
-  since.append(elt('b', '', `Changed since approved, ${when}`));
+  // A change is the one thing here that asks something of the reviewer: an amber callout, said
+  // first, with how many things changed, then one tidy row each.
+  const since = elt('div', 'codeSince changed');
+  const touched = ch.size + (fresh.length ? 1 : 0) + uses.length + (moves.length ? 1 : 0);
+  const head = elt('div', 'codeSinceHead');
+  head.append(elt('i', 'codeSinceDot'), elt('b', '', 'Code changed since approved'), elt('span', 'codeSinceCount', `${touched}`));
+  since.append(head, elt('div', 'codeSinceWhen', `Approved ${when}`));
+  const list = elt('div', 'codeSinceList');
+  since.append(list);
   const summaries: Array<{ name: string; summary: string }> = [];
   for (const [id, c] of ch) {
     const e = own.find((x) => x.id === id)!;
     const summary = [c.changed.length ? `${c.changed.length} changed` : '', c.added.length ? `${c.added.length} new` : '', c.removed.length ? `${c.removed.length} gone` : ''].filter(Boolean).join(', ');
     summaries.push({ name: e.name, summary: `${summary}: ${[...c.changed, ...c.added, ...c.removed].slice(0, 4).join(', ')}` });
     const row = elt('div', 'codeBlock');
-    const name = elt('button', 'upLink', e.name);
+    const name = elt('button', 'codeName', e.name);
     name.title = [...c.changed.map((x) => `~ ${x}`), ...c.added.map((x) => `+ ${x}`), ...c.removed.map((x) => `− ${x}`)].join('\n');
     name.addEventListener('click', () => onSelect(id));
-    row.append(name, elt('span', 'rel', ` ${summary}`));
-    since.append(row);
+    const chips = elt('span', 'codeChips');
+    if (c.changed.length) chips.append(elt('span', 'codeChip changed', `${c.changed.length} changed`));
+    if (c.added.length) chips.append(elt('span', 'codeChip new', `${c.added.length} new`));
+    if (c.removed.length) chips.append(elt('span', 'codeChip gone', `${c.removed.length} gone`));
+    row.append(name, chips);
+    list.append(row);
   }
-  if (fresh.length) since.append(elt('div', 'codeBlock', `New code no block covers: ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}`));
+  if (fresh.length) {
+    const row = elt('div', 'codeBlock codeNote');
+    row.append(elt('span', '', `New code no block covers: ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}`), elt('span', 'codeChip new', `${fresh.length} new`));
+    list.append(row);
+  }
   const useLines = uses.map((u) => `${nameOf(u.from)} → ${nameOf(u.to)} (${u.file.split('/').pop()} uses ${u.uses.split('/').pop()}${u.reverse ? '; drawn only the other way' : ''})`);
   for (const [i, u] of uses.entries()) {
-    const row = elt('div', 'codeBlock codeUse');
-    row.append(elt('span', 'rel', u.reverse ? 'New use, drawn only the other way: ' : 'New use, drawn nowhere: '), elt('b', '', `${nameOf(u.from)} → ${nameOf(u.to)}`));
+    const row = elt('div', 'codeBlock codeUse codeNote');
+    const what = elt('span', '');
+    what.append(elt('span', 'rel', u.reverse ? 'New use, drawn only the other way: ' : 'New use, drawn nowhere: '), elt('b', '', `${nameOf(u.from)} → ${nameOf(u.to)}`));
+    row.append(what);
     row.title = useLines[i]!;
-    since.append(row);
+    list.append(row);
   }
   if (moves.length) {
     const dirOf = (x: string) => (x.includes('/') ? x.slice(0, x.lastIndexOf('/')) : '.');
     const pairs = [...new Set(moves.map((m) => `${dirOf(m.from)}/ → ${dirOf(m.to)}/`))];
-    const row = elt('div', 'codeBlock codeMoved');
+    const row = elt('div', 'codeBlock codeMoved codeNote');
     row.append(elt('span', 'rel', `Moved: ${pairs.slice(0, 2).join(', ')}${pairs.length > 2 ? ` and ${pairs.length - 2} more` : ''} (${moves.length} file${moves.length === 1 ? '' : 's'}) `));
     row.title = moves.map((m) => `${m.from} → ${m.to}`).join('\n');
     const fix = elt('button', 'small', 'Fix the paths');
@@ -3694,13 +3719,13 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
       } catch { toast('could not reach the project server'); }
     });
     row.append(fix);
-    since.append(row);
+    list.append(row);
   }
   const acts = elt('div', 'codeActs');
-  const same = elt('button', 'small', 'Looks the same');
+  const same = elt('button', 'small ghost', 'Looks the same');
   same.title = 'The diagram still says what this code does: remember the code as it is now';
   same.addEventListener('click', async () => { if (await snapshotDiagram(f)) toast('snapshot updated'); });
-  const ask = elt('button', 'small', 'Ask Kiro to update the diagram');
+  const ask = elt('button', 'small codeAsk', 'Ask Kiro to update the diagram');
   ask.title = 'Kiro reads what changed and proposes the diagram as the code is now, for you to review';
   ask.addEventListener('click', async () => {
     try {
@@ -3711,8 +3736,13 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
       awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its update comes back here as a proposal to review.');
     } catch { toast('could not reach the project server'); }
   });
-  acts.append(same, ask);
-  since.append(acts);
+  acts.append(ask, same);
+  // Which Kiro CLI the request is typed into, said before it is pressed, as in Ghost mode: the
+  // one found running here (Show brings it forward), or Start when there is none. Sent, that CLI
+  // comes to the front, so the person watches Kiro take it.
+  const dest = destinationRow({ compact: true });
+  dest.classList.add('codeDest');
+  since.append(dest, acts);
   box.append(since);
   note.append(box);
 }
@@ -5089,6 +5119,13 @@ let receipt: { request: string; where: string; then: string; since: number; time
 
 function awaitReceipt(request: string, where: string, then: string): void {
   if (receipt) clearTimeout(receipt.timer);
+  // Only a Kiro CLI with Doppel's agent says it took a request (bin/cli-hook.mjs). Kiro's chat
+  // never does, so waiting for it would end in a warning about a CLI nobody used.
+  if (/chat/i.test(where) && !/cli/i.test(where)) {
+    receipt = null;
+    showRun(`Sent to ${where}. ${then}`, false);
+    return;
+  }
   showRun(`Typed into ${where}. Waiting for it to take the request…`, false);
   const timer = window.setTimeout(() => {
     if (receipt?.timer !== timer) return;
@@ -5096,12 +5133,22 @@ function awaitReceipt(request: string, where: string, then: string): void {
     receipt = null;
   }, 30_000);
   receipt = { request, where, then, since: Date.now(), timer };
+  // A quick CLI takes the request while it is still being typed, so its receipt can arrive before
+  // the server has answered the page and this wait has begun. It was kept: count it now.
+  const early = earlyReceipt;
+  earlyReceipt = null;
+  if (early && Date.now() - early.seen < 60_000) gotReceipt(early.prompt, early.at, early.seen);
 }
 
-function gotReceipt(prompt: string, at: string): void {
-  if (!receipt) return;
+/** The last receipt that came with nothing waiting for it, and when the page heard it. */
+let earlyReceipt: { prompt: string; at: string; seen: number } | null = null;
+
+function gotReceipt(prompt: string, at: string, seen = Date.now()): void {
+  if (!receipt) { earlyReceipt = { prompt, at, seen }; return; }
   const when = new Date(at);
-  if (!Number.isNaN(when.getTime()) && when.getTime() < receipt.since - 3000) return;
+  // Typing into a CLI's window takes a few seconds, all before the wait begins.
+  if (!Number.isNaN(when.getTime()) && when.getTime() < receipt.since - 60_000) return;
+  if (seen < receipt.since - 60_000) return;
   // The CLI says what it took; an older Kiro CLI may not, and then any prompt just now counts.
   const head = (x: string) => x.replace(/\s+/g, ' ').trim().slice(0, 40);
   if (prompt && head(prompt) !== head(receipt.request)) return;

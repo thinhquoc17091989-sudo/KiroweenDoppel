@@ -5,7 +5,7 @@ import { accept, acceptAll, approvedOnly, refreshLinkStatus, reject, rename, set
 import { arrangeAll, mergeLayout } from '../src/core/layout';
 
 const base = () => {
-  const m = parse(readFileSync('samples/plant-watering/proposals.md', 'utf8'));
+  const m = parse(readFileSync('test/fixtures/plant-watering/proposals.md', 'utf8'));
   return refreshLinkStatus({ ...m, elements: m.elements.map((e) => ({ ...e, status: 'proposed' as const })) });
 };
 

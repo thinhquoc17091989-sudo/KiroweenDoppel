@@ -44,7 +44,7 @@ const nodes = (s: SVGSVGElement) => all(s as unknown as El);
 const tags = (s: SVGSVGElement, tag: string) => nodes(s).filter((n) => n.tagName === tag);
 const texts = (s: SVGSVGElement) => tags(s, 'text').map((t) => t.textContent);
 
-const sample = (f: string) => readFileSync(`samples/plant-watering/${f}`, 'utf8');
+const sample = (f: string) => readFileSync(`test/fixtures/plant-watering/${f}`, 'utf8');
 
 beforeAll(() => {
   (globalThis as { document?: unknown }).document = { createElementNS: (_ns: string, tag: string) => new El(tag) };

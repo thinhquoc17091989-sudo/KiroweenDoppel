@@ -116,7 +116,7 @@ export function removeRow(trace: TraceFile, id: string): TraceFile {
  * trace.json — 'no-code' when nothing was ever generated for it (a brand-new approval, or
  * trace.json has simply never been written), 'stale' when generated code exists but the
  * element's content has changed since, 'in-sync' otherwise. Interface elements, which
- * never get a test file by convention (see samples/plant-watering/proposals.md), still
+ * never get a test file by convention, still
  * get a row and a state the same way; a missing testPath is not itself staleness.
  */
 /**

@@ -89,6 +89,10 @@ export function parseMermaid(markdown: string): { nodes: FlowNode[]; edges: Link
 
   for (const fence of markdown.matchAll(RE_FENCE)) {
     const body = fence[1] ?? '';
+    // Only a flowchart draws components. A design with low-level detail also has state and
+    // sequence diagrams, whose states and participants would otherwise become blocks.
+    const header = body.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('%%')) ?? '';
+    if (!/^(flowchart|graph)\b/i.test(header)) continue;
     for (const raw of body.split('\n')) {
       const line = raw.trim();
       // A subgraph is the design's own statement of which parts form one subsystem, and so
@@ -303,3 +307,43 @@ export function modelFromDesign(markdown: string, title = 'proposals'): Model {
       .filter((g) => g.members.length),
   };
 }
+
+/**
+ * The statements of a Kiro spec's requirements.md, for the ids the blocks carry.
+ *
+ * Kiro writes each requirement as `### Requirement 5: Crash Unlock` with a user story under it,
+ * in a file beside design.md. Reading the design alone left every requirement in the review as
+ * "no statement written", although the sentences were one file away. A statement the design
+ * itself wrote is kept; the file only fills the ones it did not.
+ */
+export function withSpecRequirements(model: Model, requirementsMd: string): Model {
+  const found: Array<{ n: string; text: string }> = [];
+  const lines = requirementsMd.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const head = /^#{2,4}\s*Requirement\s+(\d+(?:\.\d+)*)\s*[:.—-]?\s*(.*?)\s*$/i.exec(lines[i]!);
+    if (!head) continue;
+    let story = '';
+    for (let j = i + 1; j < Math.min(lines.length, i + 8); j++) {
+      const m = /^\s*\**User Story:?\**:?\s*(.+?)\s*$/i.exec(lines[j]!);
+      if (m) { story = m[1]!.replace(/\*\*/g, ''); break; }
+      if (/^#{2,4}\s/.test(lines[j]!)) break;
+    }
+    const title = head[2]!.replace(/\*\*/g, '');
+    const text = [title, story].filter(Boolean).join(': ');
+    if (text) found.push({ n: head[1]!, text });
+  }
+  if (!found.length) return model;
+
+  // The id as the blocks write it: `5` or `R5`.
+  const used = new Set(model.elements.flatMap((e) => e.req));
+  const prefixed = [...used].some((r) => /^R/i.test(r));
+  const idFor = (n: string) => (used.has(n) ? n : used.has(`R${n}`) ? `R${n}` : prefixed ? `R${n}` : n);
+  const have = new Map(model.requirements.map((r) => [r.id, r] as const));
+  for (const { n, text } of found) {
+    const id = idFor(n);
+    if (!have.get(id)?.text) have.set(id, { id, text });
+  }
+  const requirements = [...have.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  return { ...model, requirements };
+}
+

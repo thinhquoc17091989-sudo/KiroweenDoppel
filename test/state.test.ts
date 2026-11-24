@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { END, START, parse, print, type StateDiagram, type StateNode, type StateTransition } from '../src/core/state';
 
-const SAMPLE = readFileSync('samples/plant-watering/watering-controller.state.md', 'utf8');
+const SAMPLE = readFileSync('test/fixtures/plant-watering/watering-controller.state.md', 'utf8');
 
 describe('parse (state)', () => {
   it('reads the watering-controller sample', () => {

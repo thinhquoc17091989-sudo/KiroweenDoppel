@@ -17,47 +17,6 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { PROPOSALS_SCRATCHPAD } from './proposals-template.mjs';
 import { AGENT_REL, doppelAgent } from './cli-agent.mjs';
 
-/**
- * Doppel's own demo content, by exact path. Only ever removed by an explicit `--clean`,
- * and only these paths — never a glob, never a directory sweep, because this deletes files
- * in someone's project. Everything here is demo material shipped with Doppel; none of it is
- * Doppel's implementation (src/core, src/ui, src/main.ts, mcp/, dev/, bin/ all stay).
- *
- * This matters for the "rename Doppel's folder and build in it" route: without clearing
- * these, plant-watering becomes YOUR approved architecture, trace.json claims five elements
- * you never wrote, and the drift checker cheerfully reports no drift about all of it.
- */
-const DEMO_CONTENT = [
-  'architecture/plant-watering.md',
-  'architecture/layout.json',
-  'trace.json',
-  'src/moisture-sensor.ts',
-  'src/moisture-reading.ts',
-  'src/pump-driver.ts',
-  'src/scheduler.ts',
-  'src/watering-controller.ts',
-  'test/moisture-sensor.test.ts',
-  'test/pump-driver.test.ts',
-  'test/scheduler.test.ts',
-  'test/watering-controller.test.ts',
-  'test/samples.test.ts',
-  'samples/plant-watering/proposals.md',
-  'samples/plant-watering/watering-controller.state.md',
-  'samples/plant-watering/skip-watering-decision.activity.md',
-  'samples/plant-watering/skip-watering-on-rain.seq.md',
-];
-
-export function cleanDemoContent(projectRoot) {
-  const removed = [];
-  for (const rel of DEMO_CONTENT) {
-    const abs = join(projectRoot, rel);
-    if (!existsSync(abs)) continue;
-    rmSync(abs, { force: true });
-    removed.push(rel);
-  }
-  return removed;
-}
-
 /** Path to a Doppel script as the HOST project should refer to it. */
 function scriptPath(projectRoot, packageDir, rel) {
   const abs = join(packageDir, rel);
@@ -75,7 +34,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 16;
+export const STEERING_VERSION = 17;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
 const STEERING = `---
@@ -416,13 +375,25 @@ thing: say what each part IS, not only what it is called.
   diagram says \`DeckSvc[Deck service]\`, the table row should be \`deck-service.js\` and not
   something unrelated.
 
-Doppel imports that section the moment the design is saved and opens it for review. Nothing
-is generated from it until a person approves it, so it is worth being explicit: an element
+### Then publish its architecture, in the same turn
+
+design.md is not the review: a person reviews and approves only what is published to Doppel.
+So when you have written a spec's design.md, and again whenever you change its architecture,
+do this in the same turn, before you stop:
+
+1. Draft the architecture proposal from it as "Proposing a change" above describes: the same
+   parts, arrows and subgraphs, each element with its responsibility and the requirements it
+   serves, and the requirement statements of the spec's requirements.md. Title it after the
+   spec's folder name, like \`# door-lock\`.
+2. Publish it with \`publish_proposal\`, passing \`why\`.
+3. Say it is waiting for review in Doppel, and stop. Tasks and code come after it is approved.
+
+Nothing is generated until a person approves it, so it is worth being explicit: an element
 whose kind or responsibility is vague gets approved as a vague element.
 `;
 
 
-export function runInit(projectRoot, packageDir, { clean = false } = {}) {
+export function runInit(projectRoot, packageDir) {
   const created = [];
   const skipped = [];
   const merged = [];
@@ -430,7 +401,6 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   const updated = [];
   // Clear first, so the starter proposals.md and architecture/ below are written into a
   // project with no leftover demo content rather than alongside it.
-  const removed = clean ? cleanDemoContent(projectRoot) : [];
 
   const write = (relPath, contents) => {
     const abs = join(projectRoot, relPath);
@@ -444,7 +414,6 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   const updateJs = scriptPath(projectRoot, packageDir, 'mcp/update-trace.mjs');
   const driftJs = scriptPath(projectRoot, packageDir, 'mcp/check-drift.mjs');
   const openReviewJs = scriptPath(projectRoot, packageDir, 'bin/open-review.mjs');
-  const importDesignJs = scriptPath(projectRoot, packageDir, 'bin/import-design.mjs');
   const cliHookJs = scriptPath(projectRoot, packageDir, 'bin/cli-hook.mjs');
 
   // architecture/ must exist, or there is nowhere for an approval to land.
@@ -495,24 +464,51 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
   const hookDescription =
     'When an approved architecture file is saved, generate or update code and tests for the changed elements, then record and check them.';
 
-  write('.kiro/hooks/on-architecture-change.json', JSON.stringify({
-    version: 'v1',
-    hooks: [{
-      name: 'On architecture change',
-      description: hookDescription,
-      enabled: true,
-      trigger: 'PostFileSave',
-      matcher: 'architecture/.*\\.md$',
-      action: { type: 'agent', prompt: hookPrompt },
-    }],
-  }, null, 2) + '\n');
+  /**
+   * One hook in Kiro's `.json` schema: `{ version: 'v1', hooks: [...] }`, the trigger one of
+   * Kiro's names, `timeout` (seconds) beside the trigger, not inside the action.
+   *
+   * Kiro drops a hook whose trigger it does not know ("Hook trigger is not a recognized name"),
+   * and reads `timeout` only at the hook's own level. Doppel once wrote `PromptSubmit` and an
+   * action-level timeout, so the drift check never ran. A file from then is put right here: only
+   * those two fields of the hook Doppel named are changed, anything a person edited is kept.
+   */
+  const writeHook = (relPath, hook) => {
+    const abs = join(projectRoot, relPath);
+    if (!existsSync(abs)) { write(relPath, `${JSON.stringify({ version: 'v1', hooks: [hook] }, null, 2)}\n`); return; }
+    let doc;
+    try { doc = JSON.parse(readFileSync(abs, 'utf8')); } catch { skipped.push(relPath); return; }
+    const ours = Array.isArray(doc?.hooks) ? doc.hooks.find((h) => h?.name === hook.name) : undefined;
+    let fixed = false;
+    if (ours?.trigger === 'PromptSubmit') { ours.trigger = 'UserPromptSubmit'; fixed = true; }
+    if (ours?.action && 'timeout' in ours.action) {
+      if (ours.timeout === undefined) ours.timeout = ours.action.timeout;
+      delete ours.action.timeout;
+      fixed = true;
+    }
+    if (!fixed) { skipped.push(relPath); return; }
+    writeFileSync(abs, `${JSON.stringify(doc, null, 2)}\n`);
+    updated.push(`${relPath} — put right for Kiro's hook schema (trigger name, timeout)`);
+  };
+
+  writeHook('.kiro/hooks/on-architecture-change.json', {
+    name: 'On architecture change',
+    description: hookDescription,
+    enabled: true,
+    trigger: 'PostFileSave',
+    matcher: 'architecture/.*\\.md$',
+    action: { type: 'agent', prompt: hookPrompt },
+  });
 
   /**
    * The same hook again in the IDE's own schema, and it is not optional.
    *
    * Kiro reads `*.kiro.hook` in the IDE, and its docs say the CLI reads the `.json` form;
    * neither reads the other. (Kiro CLI 3.5.0 did not read the .json either: the `doppel`
-   * agent below carries these jobs for the CLI.) A project given only the .json gets a hook
+   * agent below carries these jobs for the CLI.) Later Kiro IDE builds also load the `.json`
+   * form, in a chat session, and list `*.kiro.hook` as "legacy" with a Migrate button; the
+   * button writes the same `.json` name and skips a hook that already has one, so a project set
+   * up by Doppel has nothing to migrate but the agent-stop hook. A project given only the .json gets a hook
    * that appears in the IDE's hook list and never fires — which is exactly how an approval produced no code at all, twice,
    * because this template shipped only one of the two formats. Patterns are globs here, not
    * regexes, and a glob does not cross a slash, so the nested form has to be listed too or
@@ -551,73 +547,54 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
     then: { type: 'runCommand', command: `node ${openReviewJs}` },
   }, null, 2) + '\n');
 
-  write('.kiro/hooks/open-review-on-proposal.json', JSON.stringify({
-    version: 'v1',
-    hooks: [{
-      name: 'Open review on proposal',
-      description: openDescription,
-      enabled: true,
-      trigger: 'PostFileSave',
-      matcher: '(^|/)(doppel/)?proposals\\.md$',
-      action: { type: 'command', command: `node ${openReviewJs}`, timeout: 20 },
-    }],
-  }, null, 2) + '\n');
+  writeHook('.kiro/hooks/open-review-on-proposal.json', {
+    name: 'Open review on proposal',
+    description: openDescription,
+    enabled: true,
+    trigger: 'PostFileSave',
+    matcher: '(^|/)(doppel/)?proposals\\.md$',
+    action: { type: 'command', command: `node ${openReviewJs}` },
+    timeout: 20,
+  });
 
   /**
-   * Kiro's turn is over. A draft it never published (mcp/publish.mjs) is otherwise invisible:
-   * the reviewer's screen follows the proposals file only. The hook marks the moment, and
-   * Doppel offers to show the draft.
+   * Kiro's turn is over. Two things become visible here that nothing else shows:
+   *   - a spec design Kiro changed this turn: Kiro is asked once for its architecture proposal,
+   *     in Doppel's own format as in a chat (bin/import-design.mjs askForProposal). It used to be
+   *     a hook on every save of design.md, and Kiro writes a design in many small saves: one design
+   *     ran the import, and in the IDE a Kiro session, sixteen times.
+   *   - a draft it never published (mcp/publish.mjs), which the reviewer's screen would not show,
+   *     since it follows the proposals file only. Doppel offers to show it.
    */
   write('.kiro/hooks/draft-on-stop.kiro.hook', JSON.stringify({
     enabled: true,
-    name: 'Point out an unpublished draft',
-    description: 'When the agent stops with a draft proposal it did not publish, Doppel offers to show it.',
+    name: 'Review what Kiro designed',
+    description: "When Kiro's turn ends: Kiro is asked to propose the architecture of a spec design it changed, and a draft it did not publish is pointed out.",
     version: '1',
     when: { type: 'agentStop' },
     then: { type: 'runCommand', command: `node ${cliHookJs} stop` },
   }, null, 2) + '\n');
 
-  /**
-   * The spec workflow's design step, handed to a reviewer.
-   *
-   * Kiro writes design.md itself, and file hooks fire reliably for saves Kiro makes — which
-   * is the one thing about hooks this project has confirmed the hard way. So this is where
-   * Doppel can join the spec flow without depending on anything subtler: the design lands,
-   * it becomes an architecture file, and the review page opens before tasks or code exist.
-   */
-  const designDescription = 'When a spec design is written, import it as architecture and open it for review before any code is generated.';
+  // The per-save spec hooks an earlier Doppel wrote, removed: the stop hook above does their job
+  // once per turn. Only Doppel's own, recognised by its name and its import command.
+  for (const rel of ['.kiro/hooks/import-design-on-spec.kiro.hook', '.kiro/hooks/import-design-on-spec.json']) {
+    const abs = join(projectRoot, rel);
+    if (!existsSync(abs)) continue;
+    let text = '';
+    try { text = readFileSync(abs, 'utf8'); } catch { continue; }
+    if (!text.includes('Review the spec design') || !text.includes('import-design.mjs')) continue;
+    rmSync(abs, { force: true });
+    updated.push(`${rel} — removed: a spec design now goes to review once, when Kiro's turn ends`);
+  }
 
-  write('.kiro/hooks/import-design-on-spec.kiro.hook', JSON.stringify({
+  writeHook('.kiro/hooks/drift-on-prompt.json', {
+    name: 'Drift check on every prompt',
+    description: 'File hooks only see agent-made saves, so approvals made in the Doppel UI are picked up here instead: report drift before each prompt.',
     enabled: true,
-    name: 'Review the spec design',
-    description: designDescription,
-    version: '1',
-    when: { type: 'fileEdited', patterns: ['.kiro/specs/*/design.md', '.kiro/specs/**/design.md'] },
-    then: { type: 'runCommand', command: `node ${importDesignJs}` },
-  }, null, 2) + '\n');
-
-  write('.kiro/hooks/import-design-on-spec.json', JSON.stringify({
-    version: 'v1',
-    hooks: [{
-      name: 'Review the spec design',
-      description: designDescription,
-      enabled: true,
-      trigger: 'PostFileSave',
-      matcher: '\\.kiro/specs/[^/]+/design\\.md$',
-      action: { type: 'command', command: `node ${importDesignJs}`, timeout: 60 },
-    }],
-  }, null, 2) + '\n');
-
-  write('.kiro/hooks/drift-on-prompt.json', JSON.stringify({
-    version: 'v1',
-    hooks: [{
-      name: 'Drift check on every prompt',
-      description: 'File hooks only see agent-made saves, so approvals made in the Doppel UI are picked up here instead: report drift before each prompt.',
-      enabled: true,
-      trigger: 'PromptSubmit',
-      action: { type: 'command', command: `node ${driftJs} --brief`, timeout: 20 },
-    }],
-  }, null, 2) + '\n');
+    trigger: 'UserPromptSubmit',
+    action: { type: 'command', command: `node ${driftJs} --brief` },
+    timeout: 20,
+  });
 
   /**
    * The Kiro CLI, which runs hooks only as part of an agent. In Kiro CLI 3.5.0 the
@@ -652,7 +629,7 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
       // Malformed JSON: leave it completely alone. Overwriting someone's whole MCP config
       // because it had a trailing comma would be far worse than not registering ourselves.
       failed.push(`${mcpRel} — could not be parsed as JSON, so it was left untouched. Add this to "mcpServers" by hand:\n      "doppel-drift": ${JSON.stringify(ourServer)}`);
-      return { created, skipped, removed, merged, failed, updated, projectRoot };
+      return { created, skipped, merged, failed, updated, projectRoot };
     }
     const servers = existing.mcpServers ?? (existing.mcpServers = {});
     const had = Object.prototype.hasOwnProperty.call(servers, 'doppel-drift');
@@ -677,18 +654,11 @@ export function runInit(projectRoot, packageDir, { clean = false } = {}) {
     }
   }
 
-  return { created, skipped, removed, merged, failed, updated, projectRoot };
+  return { created, skipped, merged, failed, updated, projectRoot };
 }
 
-export function reportInit({ created, skipped, removed = [], merged = [], failed = [], updated = [], projectRoot }) {
+export function reportInit({ created, skipped, merged = [], failed = [], updated = [], projectRoot }) {
   console.log(`Doppel init — ${projectRoot}\n`);
-  // Deletions are reported first and in full: a command that removes files from someone's
-  // project must never be quiet about which ones.
-  if (removed.length) {
-    console.log("  removed Doppel's demo content:");
-    for (const f of removed) console.log(`    - ${f}`);
-    console.log('');
-  }
   if (created.length) {
     console.log('  created:');
     for (const f of created) console.log(`    + ${f}`);

@@ -90,8 +90,8 @@ automatically on install and before packing. That build exists because Node refu
 strip TypeScript types for files under `node_modules`, so an installed package cannot load
 raw `.ts`.
 
-`samples/plant-watering/` holds the Mermaid fixtures the parser tests run against. It is
-an invented plant-watering controller; no real system data is used anywhere.
+`test/fixtures/` holds the Mermaid fixtures the parser tests run against. They describe
+invented systems; no real system data is used anywhere.
 
 ## License
 

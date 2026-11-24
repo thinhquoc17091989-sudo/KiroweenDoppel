@@ -1,0 +1,4 @@
+# Build output Doppel should not map: the copy of these scripts packed into the extension.
+extension/doppel/
+extension/*.vsix
+dist-node/

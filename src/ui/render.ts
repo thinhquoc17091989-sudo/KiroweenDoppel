@@ -147,12 +147,15 @@ export interface View {
    */
   hold?: boolean;
   /**
-   * Draw on a fixed sheet instead of fitting the drawing to the pane: one unit is one pixel, and
-   * only zoom and pan move the view. Ghost mode, where a diagram is drawn by hand: refitted after
-   * every change, the view jumped whenever a block went near the edge, and a block could not be
-   * put there at all.
+   * Draw on a fixed sheet instead of fitting the drawing to the pane after every change: Ghost
+   * mode, where a diagram is drawn by hand. Refitted after every change, the view jumped whenever
+   * a block went near the edge, and a block could not be put there at all. So the sheet is fitted
+   * once, when this diagram (named here) is first drawn or `refit` asks, beside the card and never
+   * larger than life size; after that only zoom and pan move it.
    */
-  paper?: boolean;
+  paper?: string;
+  /** Fit Ghost mode's sheet again (Fit, Arrange). */
+  refit?: boolean;
 }
 
 /**
@@ -251,6 +254,8 @@ interface RenderState {
   h: RenderHandlers;
   /** The box the view was last fitted to, kept while the view is held (View.hold). */
   fitted?: Box;
+  /** Ghost mode's sheet: where its view starts and its scale, fitted once per diagram (View.paper). */
+  paper?: { key: string; x: number; y: number; k: number; empty?: boolean };
   nodeOrder: string;
   linkOrder: string;
   noteOrder: string;
@@ -1027,11 +1032,21 @@ export function render(
   light(st, selected, !!selected);
 
   if (view?.hold && st.fitted) return st.fitted;
+  const drawn = extentOfGeometry(g);
   if (view?.paper) {
     const sheet = svg.getBoundingClientRect?.();
-    return showView(svg, st, { x: 0, y: 0, w: sheet?.width || MIN_VIEW.w, h: sheet?.height || MIN_VIEW.h }, view);
+    const pw = sheet?.width || MIN_VIEW.w, ph = sheet?.height || MIN_VIEW.h;
+    const kept = st.paper;
+    // Kept as it was fitted: the pane may have changed size, the start and scale have not.
+    // A sheet that started empty is fitted once there is something on it (Kiro's sketch).
+    if (kept && kept.key === view.paper && !view.refit && !(kept.empty && drawn)) return showView(svg, st, { x: kept.x, y: kept.y, w: pw / kept.k, h: ph / kept.k }, view);
+    // Nothing drawn yet: life size, starting clear of the card, so the first block goes where it is put.
+    if (!drawn) {
+      const inset = Math.min(view.inset ?? 0, pw * 0.4);
+      st.paper = { key: view.paper, x: -inset, y: 0, k: 1, empty: true };
+      return showView(svg, st, { x: -inset, y: 0, w: pw, h: ph }, view);
+    }
   }
-  const drawn = extentOfGeometry(g);
   if (!drawn) return null;
 
   // The extent is what was actually drawn: blocks, pills, frames, labels, loops and notes. It
@@ -1055,9 +1070,11 @@ export function render(
     const free = Math.max(200, pane.width - inset - right);
     const below = Math.min(BOTTOM_BAR, pane.height * 0.15);
     const w = maxX - minX, h = maxY - minY;
-    const k = Math.min(free / w, (pane.height - below) / h, MAX_SCALE);
+    // Ghost mode's sheet is never enlarged: a block is drawn at the size it is placed at.
+    const k = Math.min(free / w, (pane.height - below) / h, view?.paper ? 1 : MAX_SCALE);
     const vw = pane.width / k, vh = pane.height / k;
     fitted = { x: minX - inset / k - (free / k - w) / 2, y: minY - ((pane.height - below) / k - h) / 2, w: vw, h: vh };
+    if (view?.paper) st.paper = { key: view.paper, x: fitted.x, y: fitted.y, k };
   } else {
     // No laid-out pane (tests): the fixed floor.
     fitted = fitRect(minX, minY, maxX - minX, maxY - minY, MIN_VIEW.w, MIN_VIEW.h);

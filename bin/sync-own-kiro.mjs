@@ -50,12 +50,23 @@ export async function wantedKiro(repo = REPO) {
   }
 }
 
+/**
+ * Kiro upgrades an agent file to its own newer form in place (it adds `kiroUpgrade`) and keeps
+ * the file it read beside it as `.bak`. When that `.bak` is what setup writes today, the agent is
+ * in step: writing setup's form back would only have Kiro upgrade it again.
+ */
+const upgradedByKiro = (at, text) => {
+  try {
+    return 'kiroUpgrade' in JSON.parse(readFileSync(at, 'utf8')) && readFileSync(`${at}.bak`, 'utf8') === text;
+  } catch { return false; }
+};
+
 /** The files of this repository's .kiro that differ from what setup writes, or are missing. */
 export async function behind(repo = REPO) {
   const want = await wantedKiro(repo);
   return Object.entries(want).filter(([rel, text]) => {
     const at = join(repo, '.kiro', ...rel.split('/'));
-    return !existsSync(at) || readFileSync(at, 'utf8') !== text;
+    return !existsSync(at) || (readFileSync(at, 'utf8') !== text && !upgradedByKiro(at, text));
   }).map(([rel]) => rel);
 }
 

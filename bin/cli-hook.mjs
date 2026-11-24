@@ -133,6 +133,13 @@ async function main() {
       mkdirSync(join(root, '.doppel'), { recursive: true });
       writeFileSync(join(root, '.doppel', 'agent-stopped'), `${new Date().toISOString()}\n`);
     }
+    // A spec design Kiro wrote this turn, now finished: Kiro is asked for its architecture
+    // proposal, once per change of the design, and the review opens when it is published.
+    try {
+      const { askForProposal, designPending } = await import('./import-design.mjs');
+      const design = designPending(root);
+      if (design) askForProposal(root, design);
+    } catch { /* never hold up the end of the turn */ }
     return;
   }
 
@@ -140,7 +147,7 @@ async function main() {
     const { root, actions } = actionsFor(event);
     for (const a of actions) {
       if (a.kind === 'proposal') runDetached('bin/open-review.mjs', [], root);
-      if (a.kind === 'design') runDetached('bin/import-design.mjs', [a.file], root);
+      // A design is imported once, when the turn ends (stop above), not after every write of it.
     }
   }
 }

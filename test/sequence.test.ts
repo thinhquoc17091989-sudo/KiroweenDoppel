@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parse, print, type SeqMessage, type SeqParticipant, type SequenceDiagram } from '../src/core/sequence';
 import { idOf } from '../src/core/mermaid-dsl';
 
-const SAMPLE = readFileSync('samples/plant-watering/skip-watering-on-rain.seq.md', 'utf8');
+const SAMPLE = readFileSync('test/fixtures/plant-watering/skip-watering-on-rain.seq.md', 'utf8');
 
 describe('parse (sequence)', () => {
   it('reads the skip-watering-on-rain sample', () => {

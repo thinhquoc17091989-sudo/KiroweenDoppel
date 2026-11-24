@@ -44,6 +44,17 @@ describe('hook files', () => {
         }
       });
 
+      it('uses a trigger name Kiro knows, with timeout beside it, not in the action', () => {
+        // Kiro drops a hook whose trigger it does not know, with only a log line: the drift
+        // check was written as `PromptSubmit` and never ran. Kiro reads `timeout` at the
+        // hook's level only.
+        const known = ['UserPromptSubmit', 'PostFileSave', 'PostFileCreate', 'PostFileDelete', 'PreToolUse', 'PostToolUse', 'Stop'];
+        for (const h of JSON.parse(text).hooks) {
+          expect(known).toContain(h.trigger);
+          expect(h.action).not.toHaveProperty('timeout');
+        }
+      });
+
       it('a file-trigger hook has a regex matcher that actually compiles', () => {
         const data = JSON.parse(text);
         for (const h of data.hooks) {
@@ -80,8 +91,10 @@ describe('IDE hook files (*.kiro.hook)', () => {
         expect(hook.hooks, 'has a "hooks" array: that is the CLI schema, wrong file type').toBeUndefined();
       });
 
-      it('is enabled and watches architecture files with a glob (not a regex)', () => {
+      it('is enabled, and a file hook watches its files with a glob (not a regex)', () => {
         expect(hook.enabled).toBe(true);
+        // The agent-stop hook (draft-on-stop) watches no files.
+        if (hook.when.type === 'agentStop') return;
         expect(hook.when.type).toBe('fileEdited');
         expect(Array.isArray(hook.when.patterns)).toBe(true);
         // IDE patterns are globs; a regex like "architecture/.*\.md$" silently matches nothing.
@@ -94,7 +107,7 @@ describe('IDE hook files (*.kiro.hook)', () => {
         // into a feature folder would write the file and then silently generate nothing —
         // the core loop broken exactly where it is least visible. Hooks watching the
         // proposals file have no such hierarchy and are left alone.
-        const patterns: string[] = hook.when.patterns;
+        const patterns: string[] = hook.when.patterns ?? [];
         if (!patterns.some((p) => p.startsWith('architecture/'))) return;
         expect(patterns.some((p) => p.includes('**')), `no recursive pattern in ${JSON.stringify(patterns)}`).toBe(true);
       });

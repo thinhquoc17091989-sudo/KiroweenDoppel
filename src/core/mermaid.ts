@@ -126,7 +126,9 @@ export function parseRequirementStatements(markdown: string): Requirement[] {
       if (!line.trim().startsWith('|')) break;
       const cells = line.split('|').map((c) => c.trim().replace(/[`*]/g, ''));
       const id = clean(cells[1] ?? '').toUpperCase();
-      if (!/^R-?\d+(\.\d+)*$/.test(id)) continue;
+      // `R5`, or a bare `5`: a Kiro spec numbers its requirements without the R, and the blocks
+      // carry them the same way. The table's header already says these are requirement ids.
+      if (!/^(R-?)?\d+(\.\d+)*$/.test(id)) continue;
       found.set(id.replace('-', ''), clean(cells[iText] ?? ''));
       rows++;
     }

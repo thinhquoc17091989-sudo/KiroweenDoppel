@@ -13,14 +13,14 @@
  * invented here, so these files render as diagrams wherever markdown renders:
  *
  *   flowchart TD
- *     %% id: check-moisture
- *     CheckMoisture[Check moisture]
- *     RainDecision{Rain forecast?}
- *     start((start)) --> CheckMoisture
- *     CheckMoisture --> RainDecision
- *     RainDecision -->|yes| SkipWatering
- *     RainDecision -.->|no| RunPump          (dotted: proposed)
- *     RunPump --> End((end))
+ *     %% id: check-stock
+ *     CheckStock[Check stock]
+ *     InStock{In stock?}
+ *     start((start)) --> CheckStock
+ *     CheckStock --> InStock
+ *     InStock -->|no| Backorder
+ *     InStock -.->|yes| Ship               (dotted: proposed)
+ *     Ship --> End((end))
  *
  * `{braces}` make a decision and `[brackets]` an ordinary step. `start` and `end` are
  * pseudostates rather than nodes: they are drawn where they are used, so the flow reads

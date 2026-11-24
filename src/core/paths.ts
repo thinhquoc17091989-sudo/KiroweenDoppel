@@ -2,7 +2,7 @@
  * How an architecture file is classified from its path alone.
  *
  * The folder under `architecture/` is the feature, and a suffix before `.md` names the
- * dialect: `watering-cycle.seq.md` is the sequence view of the irrigation feature. That
+ * dialect: `place-order.seq.md` is the sequence view of the checkout feature. That
  * convention is the whole classifier — no file needs to be opened and parsed to decide
  * where it belongs in the tree, which is what keeps a large project's tree cheap to draw.
  */
@@ -15,7 +15,7 @@ const DIALECT_SUFFIX = /^(.*)\.(seq|state|activity)$/i;
 const PROPOSALS_BASENAME = 'proposals.md';
 
 export interface ArchPath {
-  /** Path relative to `architecture/`, e.g. "irrigation/watering-cycle.seq.md". */
+  /** Path relative to `architecture/`, e.g. "checkout/place-order.seq.md". */
   rel: string;
   /** First folder under `architecture/`; empty for a file sitting directly in it. */
   feature: string;

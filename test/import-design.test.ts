@@ -12,8 +12,11 @@
  * thing still worth protecting — somebody else's undecided proposal — is protected.
  */
 import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { planImport } from '../bin/import-design.mjs';
+import { askForProposal, designPending, designToImport, planImport } from '../bin/import-design.mjs';
 import { parse, print } from '../src/core/mermaid';
 import type { Model } from '../src/core/model';
 
@@ -72,5 +75,84 @@ describe('what the import produces', () => {
     expect(defaultTarget(parse(written).title)).toBe('link-shortener.md');
     // Nothing arrives approved: the whole point is that a person decides first.
     expect(parse(written).elements.every((e) => e.status === 'proposed')).toBe(true);
+  });
+});
+
+describe('designToImport', () => {
+  it('finds the design Kiro just saved when the hook passes no path', () => {
+    // Kiro runs the hook's command as written, with no file path. Without this every spec
+    // design was skipped as "no design document to import", and Kiro called it a success.
+    const root = mkdtempSync(join(tmpdir(), 'doppel-design-'));
+    try {
+      for (const f of ['old-feature', 'door-lock-ecu']) {
+        mkdirSync(join(root, '.kiro', 'specs', f), { recursive: true });
+        writeFileSync(join(root, '.kiro', 'specs', f, 'design.md'), '# Design');
+      }
+      const old = join(root, '.kiro', 'specs', 'old-feature', 'design.md');
+      utimesSync(old, new Date(2020, 0, 1), new Date(2020, 0, 1));
+      expect(designToImport(root, undefined)).toBe(join(root, '.kiro', 'specs', 'door-lock-ecu', 'design.md'));
+      expect(designToImport(root, old)).toBe(old);
+      expect(designToImport(join(root, 'nowhere'), undefined)).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('designPending', () => {
+  it('names a design only when it changed since the last import', () => {
+    // The stop hook asks this at the end of every turn; a turn that did not touch the design
+    // must not import it, and open the review, again.
+    const root = mkdtempSync(join(tmpdir(), 'doppel-pending-'));
+    try {
+      const dir = join(root, '.kiro', 'specs', 'door-lock');
+      mkdirSync(dir, { recursive: true });
+      const design = join(dir, 'design.md');
+      writeFileSync(design, '# Design');
+      expect(designPending(root), 'never imported').toBe(design);
+
+      mkdirSync(join(root, '.doppel'), { recursive: true });
+      const record = (at: number) => writeFileSync(join(root, '.doppel', 'spec-import.json'), JSON.stringify({ path: '.kiro/specs/door-lock/design.md', at }));
+      record(statSync(design).mtimeMs);
+      expect(designPending(root), 'imported as it is').toBeNull();
+
+      utimesSync(design, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+      expect(designPending(root), 'written again since').toBe(design);
+      expect(designPending(join(root, 'nowhere'))).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+
+describe('askForProposal', () => {
+  it('leaves Kiro the request for the proposal, once per change of the design', () => {
+    // At the end of Kiro's turn a changed spec design is not translated: Kiro is asked for the
+    // proposal, in Doppel's own format, the way a chat asks for it.
+    const root = mkdtempSync(join(tmpdir(), 'doppel-ask-'));
+    try {
+      const dir = join(root, '.kiro', 'specs', 'door-lock');
+      mkdirSync(dir, { recursive: true });
+      const design = join(dir, 'design.md');
+      writeFileSync(design, '# Design');
+      expect(designPending(root)).toBe(design);
+
+      askForProposal(root, design);
+      const ask = JSON.parse(readFileSync(join(root, '.doppel', 'ask-kiro.json'), 'utf8'));
+      expect(ask.request).toContain('.kiro/specs/door-lock/design.md changed');
+      expect(ask.request).toContain('publish_proposal');
+      expect(designPending(root), 'asked already for this design').toBeNull();
+
+      utimesSync(design, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+      expect(designPending(root), 'the design changed again').toBe(design);
+
+      // Kiro published the proposal itself after writing the design, as the steering asks.
+      writeFileSync(join(root, 'proposals.md'), '# door-lock\n\n```mermaid\nflowchart TD\n  A[Crash Handler]\n```\n');
+      utimesSync(join(root, 'proposals.md'), new Date(Date.now() + 9000), new Date(Date.now() + 9000));
+      expect(designPending(root), 'published by Kiro: nothing to ask').toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

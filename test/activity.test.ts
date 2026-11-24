@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { readFileSync } from 'node:fs';
 import { END, START, parse, print, type ActivityDiagram, type ActivityEdge, type ActivityNode } from '../src/core/activity';
 
-const SAMPLE = readFileSync('samples/plant-watering/skip-watering-decision.activity.md', 'utf8');
+const SAMPLE = readFileSync('test/fixtures/plant-watering/skip-watering-decision.activity.md', 'utf8');
 
 describe('parse (activity)', () => {
   it('reads the skip-watering-decision sample', () => {

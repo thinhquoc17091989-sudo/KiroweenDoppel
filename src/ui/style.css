@@ -93,8 +93,33 @@ body.mermaidView .dopOnly { opacity: .4; pointer-events: none; }
 .codeFile.changed { color: #8a5a00; } .codeFile.new { color: #2f7d4f; } .codeFile.gone { color: #b3261e; }
 .codeSince { display: grid; gap: 3px; }
 .codeSince.ok { color: #2f7d4f; }
-.codeBlock { padding-left: 4px; }
+/* Code changed since approved: an amber callout, the colour a changed block has on the canvas. */
+.codeSince.changed { gap: 0; margin-top: 4px; padding: 9px 10px 10px; background: #fdf7ea; border: 1px solid #f0dcae; border-left: 3px solid var(--modified); border-radius: 8px; }
+.codeSinceHead { display: flex; align-items: center; gap: 7px; color: #7a4f0e; font-size: 12.5px; }
+.codeSinceDot { width: 8px; height: 8px; border-radius: 50%; background: var(--modified); flex: none; box-shadow: 0 0 0 3px #b7791f2e; }
+.codeSinceCount { margin-left: auto; min-width: 20px; text-align: center; font-size: 11px; font-weight: 700; color: #fff; background: var(--modified); border-radius: 10px; padding: 1px 7px; }
+.codeSinceWhen { color: var(--muted); font-size: 11.5px; margin: 2px 0 7px 15px; }
+.codeSinceList { display: grid; background: var(--panel); border: 1px solid #f0e4c8; border-radius: 7px; overflow: hidden; }
+.codeBlock { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 8px; border-top: 1px solid var(--line-2); }
+.codeBlock:first-child { border-top: 0; }
+.codeBlock.codeNote { color: var(--muted); font-size: 11.5px; justify-content: space-between; }
+.codeBlock.codeNote b { color: var(--text); }
+button.codeName { height: auto; padding: 0; border: 0; background: none; font: 600 12px var(--sans); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+button.codeName:hover { background: none; color: var(--accent); text-decoration: underline; }
+.codeChips { display: flex; gap: 4px; margin-left: auto; flex: none; }
+.codeChip { font-size: 10.5px; font-weight: 600; border-radius: 10px; padding: 1px 7px; white-space: nowrap; flex: none; }
+.codeChip.changed { color: #8a5a00; background: #fbeccb; }
+.codeChip.new { color: #1f6f4a; background: #e3f3ea; }
+.codeChip.gone { color: #b3261e; background: #fbe4e1; }
 .codeActs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.codeSince.changed .codeActs { display: grid; gap: 6px; margin-top: 8px; }
+.codeSince.changed .codeActs button { justify-content: center; height: 28px; }
+button.codeAsk { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.codeAsk:hover { background: var(--accent); border-color: var(--accent); filter: brightness(1.06); }
+.codeSince.changed button.ghost { background: transparent; border-color: #e6d3a8; color: #6b4a12; }
+.codeSince.changed button.ghost:hover { background: #fff; }
+.wsDest.compact.codeDest { margin-top: 8px; background: var(--panel); border-color: #f0e4c8; }
+.wsDest.compact.codeDest button { height: 24px; padding: 0 9px; font-size: 11.5px; }
 .codeWhere { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); }
 .codeChanged { margin-top: 4px; }
 .wsTech { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1255,3 +1280,10 @@ body.ghostOn .filesBtn { display: none !important; }
 .gStartRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gStartGo { border: 1px solid var(--proposed); background: var(--proposed); color: #fff; border-radius: 9px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
 .gStartAlt { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 9px; padding: 9px 14px; font: inherit; cursor: pointer; }
+
+/* Ghost mode: the left panel takes part of the canvas, so the card over it is smaller. */
+body.ghostOn #navCard, body.ghostOn #navCard:has(#changeBox:not([hidden])) { width: 236px; }
+body.ghostOn #navCard #sizeNote { padding: 6px 10px; font-size: 11.5px; }
+body.ghostOn #navCard .sizeStats { font-size: 11px; }
+body.ghostOn #mapCanvas { height: 104px; }
+body.ghostOn #paneProposal:has(#navCard:not([hidden])) #reqCard { left: 270px; }

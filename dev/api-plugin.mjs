@@ -4,7 +4,7 @@
  * (dev/console.html) AND these API routes, all on one port. No separate server to run or
  * keep in sync with a second port.
  *
- * GET  /api/state        -> architecture files, the plant-watering proposals file, trace,
+ * GET  /api/state        -> architecture files, the proposals file, trace,
  *                            drift — everything the console's diagrams and tables need.
  * POST /api/run {task, model} -> runs Kiro CLI on the task (fs_read/fs_write trust only,
  *                            no shell — the same scoping every manual Kiro call in this
@@ -26,6 +26,7 @@ import { findClisAsync, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs'
 import { noteRequest, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
 import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
+import { askForProposal, designPending } from '../bin/import-design.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
 import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
 import { KINDS, PACKS, detectPack, isPackId } from '../dist-node/core/packs.js';
@@ -56,7 +57,6 @@ const KIRO_EXE = join(process.env.LOCALAPPDATA ?? '', 'kiro-cli', 'kiro-cli.exe'
 const PROPOSALS_CANDIDATES = [
   'proposals.md',
   'doppel/proposals.md',
-  'samples/plant-watering/proposals.md',
 ];
 
 /**
@@ -456,9 +456,61 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       let draftWatcher = null;
       let draftSettle = null;
       let lastDraft = JSON.stringify(draftStatus());
+      // A request a hook left for Kiro (bin/import-design.mjs: the proposal for a spec design that changed).
+      // Sent once, the way the page's own requests are; one left from a session long gone is dropped.
+      const askPath = join(root, '.doppel', 'ask-kiro.json');
+      let asking = false;
+      const sendAsk = async () => {
+        if (asking || !existsSync(askPath)) return;
+        asking = true;
+        try {
+          let ask = null;
+          try { ask = JSON.parse(readFileSync(askPath, 'utf8')); } catch { /* half written: next event */ }
+          if (!ask) return;
+          try { unlinkSync(askPath); } catch { /* already taken */ }
+          if (!ask.request || Date.now() - Date.parse(ask.at) > 120_000) return;
+          const r = await deliver({ ids: [], request: String(ask.request) });
+          const payload = `data: ${JSON.stringify({ type: 'asked', where: r.where ?? null, hint: r.hint ?? null, request: ask.request })}\n\n`;
+          for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+        } catch { /* unsent: the person can still ask Kiro for the proposal in the chat */ } finally { asking = false; }
+      };
+      try { if (existsSync(askPath) && Date.now() - statSync(askPath).mtimeMs > 120_000) unlinkSync(askPath); } catch { /* fine */ }
+
+      // A spec design Kiro wrote and did not publish. The steering asks Kiro to publish its
+      // architecture in the same turn; when that has not happened once the spec, the draft and
+      // the proposals file have all been quiet a while, Kiro is asked, once per change of the
+      // design. Watched here rather than by a Kiro hook: the IDE runs a hook in a session of its
+      // own per save, and does not run end-of-turn hooks at all.
+      const SPEC_QUIET_MS = 90_000;
+      let specTimer = null;
+      const checkSpec = () => {
+        specTimer = null;
+        try {
+          const design = designPending(root);
+          if (!design) return;
+          const draft = join(root, '.doppel', 'draft.md');
+          const latest = Math.max(statSync(design).mtimeMs, existsSync(draft) ? statSync(draft).mtimeMs : 0);
+          const quiet = Date.now() - latest;
+          if (quiet < SPEC_QUIET_MS) { specTimer = setTimeout(checkSpec, SPEC_QUIET_MS - quiet + 1000); return; }
+          askForProposal(root, design);
+        } catch { /* the person can still ask Kiro in the chat */ }
+      };
+      let specWatcher = null;
+      try {
+        if (existsSync(join(root, '.kiro'))) {
+          specWatcher = watch(join(root, '.kiro'), { recursive: true }, (_event, filename) => {
+            if (!filename || !/(^|[\\/])specs[\\/].+[\\/]design\.md$/i.test(filename)) return;
+            clearTimeout(specTimer);
+            specTimer = setTimeout(checkSpec, SPEC_QUIET_MS);
+          });
+          specWatcher.unref?.();
+          specWatcher.on('error', () => { try { specWatcher.close(); } catch { /* gone */ } specWatcher = null; });
+        }
+      } catch { /* no safety net; the steering still asks Kiro to publish */ }
       try {
         mkdirSync(join(root, '.doppel'), { recursive: true });
         draftWatcher = watch(join(root, '.doppel'), { recursive: false }, (_event, filename) => {
+          if (filename === 'ask-kiro.json') { setTimeout(() => void sendAsk(), 200); return; }
           if (filename === 'cli-ack.json') {
             // A Kiro CLI here took a prompt (cli-hook.mjs): the page checks it against what it sent.
             setTimeout(() => {

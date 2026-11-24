@@ -6,7 +6,7 @@ import { parse as parseSequence, print as printSequence } from '../src/core/sequ
 
 describe('Kiro-drafted samples parse correctly and round-trip', () => {
   it('watering-controller.state.md', () => {
-    const text = readFileSync('samples/plant-watering/watering-controller.state.md', 'utf8');
+    const text = readFileSync('test/fixtures/plant-watering/watering-controller.state.md', 'utf8');
     const d = parseState(text);
     expect(d.states.map((s) => s.id)).toEqual(['idle', 'watering', 'skipped']);
     expect(d.states.find((s) => s.id === 'skipped')).toMatchObject({ status: 'proposed', req: ['R8'] });
@@ -18,7 +18,7 @@ describe('Kiro-drafted samples parse correctly and round-trip', () => {
   });
 
   it('skip-watering-decision.activity.md', () => {
-    const text = readFileSync('samples/plant-watering/skip-watering-decision.activity.md', 'utf8');
+    const text = readFileSync('test/fixtures/plant-watering/skip-watering-decision.activity.md', 'utf8');
     const d = parseActivity(text);
     expect(d.nodes.map((n) => n.id)).toEqual(['check-moisture', 'rain-decision', 'skip-watering', 'run-pump']);
     expect(d.nodes.find((n) => n.id === 'rain-decision')).toMatchObject({ kind: 'decision', status: 'proposed' });
@@ -29,7 +29,7 @@ describe('Kiro-drafted samples parse correctly and round-trip', () => {
   });
 
   it('skip-watering-on-rain.seq.md', () => {
-    const text = readFileSync('samples/plant-watering/skip-watering-on-rain.seq.md', 'utf8');
+    const text = readFileSync('test/fixtures/plant-watering/skip-watering-on-rain.seq.md', 'utf8');
     const d = parseSequence(text);
     expect(d.participants.map((p) => p.alias)).toEqual(['Scheduler', 'WateringController', 'WeatherForecast', 'PumpDriver']);
     expect(d.messages).toHaveLength(4);
@@ -54,7 +54,7 @@ describe('every shipped diagram is valid in its dialect', () => {
   // That question disappeared with the format: the files are mermaid now, and what matters
   // is that each one declares the dialect it claims and parses as that dialect.
   const files = [
-    ...readdirSync('samples/plant-watering').map((f) => `samples/plant-watering/${f}`),
+    ...readdirSync('test/fixtures/plant-watering').map((f) => `test/fixtures/plant-watering/${f}`),
     ...readdirSync('samples/layout-cases').map((f) => `samples/layout-cases/${f}`),
   ].filter((f) => /\.(state|seq|activity)\.md$/.test(f));
 
@@ -88,20 +88,20 @@ describe('every shipped diagram is valid in its dialect', () => {
 
 describe('the printers write mermaid, not the old dialect', () => {
   it('an activity writes a decision as a rhombus and a proposed edge as a dotted arrow', () => {
-    const text = printActivity(parseActivity(readFileSync('samples/plant-watering/skip-watering-decision.activity.md', 'utf8')));
+    const text = printActivity(parseActivity(readFileSync('test/fixtures/plant-watering/skip-watering-decision.activity.md', 'utf8')));
     expect(text).toContain('RainDecision{Rain forecast?}');
     expect(text).toContain('-.->');
     expect(text, 'no PlantUML stereotype survives').not.toContain('<<decision>>');
   });
 
   it('a sequence writes a proposed message as the dashed arrow mermaid provides', () => {
-    const text = printSequence(parseSequence(readFileSync('samples/plant-watering/skip-watering-on-rain.seq.md', 'utf8')));
+    const text = printSequence(parseSequence(readFileSync('test/fixtures/plant-watering/skip-watering-on-rain.seq.md', 'utf8')));
     expect(text).toContain('-->>');
     expect(text).not.toContain('..>');
   });
 
   it('a state machine marks a proposed transition with a comment, since mermaid has no dashed form', () => {
-    const text = printState(parseState(readFileSync('samples/plant-watering/watering-controller.state.md', 'utf8')));
+    const text = printState(parseState(readFileSync('test/fixtures/plant-watering/watering-controller.state.md', 'utf8')));
     expect(text).toContain('%% proposed');
     expect(text).not.toContain('-[dashed]->');
   });
