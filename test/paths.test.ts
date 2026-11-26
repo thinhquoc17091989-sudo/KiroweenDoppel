@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { archPath, defaultTarget, layoutPathFor, normaliseTarget, slug } from '../src/core/paths';
 
 describe('archPath', () => {
+  // A BMS mapped from code has a subsystem called Platform (its OS, HAL and simulation): read as
+  // the platform, its diagram was lost and the Platform tab could pick it up instead.
+  it('reads only architecture/platform.md as the platform, not a subsystem of that name', () => {
+    expect(archPath('architecture/platform.md').dialect).toBe('platform');
+    expect(archPath('platform.md').dialect).toBe('platform');
+    expect(archPath('architecture/bms-firmware/platform.md').dialect).toBe('static');
+  });
+
   it('reads the feature from the folder and the dialect from the suffix', () => {
     expect(archPath('architecture/irrigation/watering-cycle.seq.md')).toEqual({
       rel: 'irrigation/watering-cycle.seq.md',

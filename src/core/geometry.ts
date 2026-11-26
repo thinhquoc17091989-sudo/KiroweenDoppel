@@ -129,6 +129,24 @@ export function pillKeysOf(m: Model, ports: ReadonlySet<string>): Set<string> {
   return out;
 }
 
+const settled = new WeakMap<Model, { ports: ReadonlySet<string>; m: Model }>();
+/**
+ * The model as it is drawn: a link with an end on a block of this diagram that is still proposed
+ * is proposed too, whichever arrow drew it. It cannot be approved before its block is, and Kiro
+ * writes a new link as `-->` as often as `-.->`, so a new diagram showed approved links between
+ * proposed blocks. Lines to context pills keep their own look. The same model gives back the same
+ * object, so drawing it again costs nothing.
+ */
+export function settleLinks(m: Model, ports: ReadonlySet<string>): Model {
+  const hit = settled.get(m);
+  if (hit && hit.ports === ports) return hit.m;
+  const pending = new Set(m.elements.filter((e) => e.status === 'proposed' && !ports.has(e.id)).map((e) => e.id));
+  const lift = (l: Link) => !l.proposed && !ports.has(l.from) && !ports.has(l.to) && (pending.has(l.from) || pending.has(l.to));
+  const out = m.links.some(lift) ? { ...m, links: m.links.map((l) => (lift(l) ? { ...l, proposed: true } : l)) } : m;
+  settled.set(m, { ports, m: out });
+  return out;
+}
+
 /**
  * The lines a diagram needs, before anything is placed.
  *

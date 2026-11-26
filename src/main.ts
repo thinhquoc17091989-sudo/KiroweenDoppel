@@ -1,7 +1,7 @@
 import { emptyModel, type Element as ArchElement, type Model } from './core/model.ts';
 import { splitProposals } from './core/proposals.ts';
 import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
-import { changesSince, coverageOf, filesOf, movesSince, newDependencies, newOutside, type Snapshot } from './core/codemap.ts';
+import { changesSince, coverageOf, filesOf, movesSince, newDependencies, newOutside, patternTest, type Snapshot } from './core/codemap.ts';
 import { parse, print } from './core/mermaid.ts';
 import { arrangeAll, changedALot, mergeLayout, type Layout, type Pos } from './core/layout.ts';
 import { splitStubs, stubEntries, stubsIn } from './core/stubs.ts';
@@ -10,7 +10,7 @@ import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, addLink, approvedOnly, movedOut, overlay, rename, setDescription, setDetail } from './core/review.ts';
-import { innerSkeleton, innerTarget } from './core/inner.ts';
+import { BEHAVIOUR_VIEW, innerKindOf, innerSkeleton, innerTarget, type InnerKind } from './core/inner.ts';
 import { describeChange, type VersionChange } from './core/changes.ts';
 import { compareDesign, designAt, moments, wordDiff, type Moment, type Recorded, type RequirementRow } from './core/compare.ts';
 import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
@@ -157,6 +157,7 @@ const ghost = createGhostMode({
   redraw: () => draw(),
   toast: (msg) => toast(msg),
   select: (id) => selectElement(id),
+  mark: (id) => { state.selected = id; menuTarget = id; draw(); },
   selected: () => state.selected,
   pin(id, clientX, clientY) {
     const f = ghostFile();
@@ -168,8 +169,10 @@ const ghost = createGhostMode({
   },
   carry(ghostId, id) {
     const f = ghostFile();
+    // Kept where it was suggested, until Auto lays the diagram out with it; a diagram arranged by
+    // hand keeps it there.
     const at = ghostPlaces[ghostId];
-    if (f && at) { f.layout[id] = { ...at }; f.layoutDirty = true; }
+    if (f && at) f.layout[id] = { ...at };
   },
   positionOf: (id) => { const at = ghostFile()?.layout[id]; return at ? { ...at } : undefined; },
   relink(index, end, to, dot) {
@@ -246,6 +249,15 @@ const ghost = createGhostMode({
     if (!e || !skeleton) return 'That block is no longer on the diagram.';
     const target = innerTarget(archPath(f.name).rel, id);
     const name = `architecture/${target}.md`;
+    const existing = state.files.map((x) => x.name).filter((n) => BEHAVIOUR_VIEW.test(n));
+    // One module: its behaviour is drawn, beside where its inner diagram would be. No draft for it;
+    // the block opens into the first view once Kiro has written them (viewsDrawn).
+    if (innerKindFor(e) === 'behaviour') {
+      const base = `architecture/${target}.`;
+      if (e.detail || state.files.some((x) => x.name.startsWith(base) && BEHAVIOUR_VIEW.test(x.name))) return `${e.name} has its behaviour drawn already: right-click it to open it.`;
+      draw();
+      return { file: `architecture/${target}`, path: `drafts/${target}.md`, text: '', before: skeleton, block: e.name, parent: draftPathOf(f), code: e.code ?? [], views: true, existing };
+    }
     if (e.detail || state.files.some((x) => x.name === name)) return `${e.name} already has an inner diagram: right-click it to open it.`;
     // The block opens into its inner diagram from now on: a change to this diagram like any other.
     const m = setDetail(f.model, id, target);
@@ -253,9 +265,39 @@ const ghost = createGhostMode({
     else { f.model = m; f.draft ??= draftPathOf(f); f.edited = true; saveDraftSoon(f); }
     // The block says Kiro is drawing inside it until the inner diagram is there; then it opens it.
     draw();
-    return { file: name, path: `drafts/${target}.md`, text: print(skeleton), before: skeleton, block: e.name, parent: draftPathOf(f) };
+    return { file: name, path: `drafts/${target}.md`, text: print(skeleton), before: skeleton, block: e.name, parent: draftPathOf(f), code: e.code ?? [], existing };
   },
   openInner(path) { openDetail('', path); },
+  innerKind(id) {
+    const e = active()?.model.elements.find((x) => x.id === id);
+    return e ? innerKindFor(e) : 'component';
+  },
+  viewsDrawn(diagram, id, names) {
+    const f = state.files.find((x) => x.name === diagram);
+    const e = f?.model.elements.find((x) => x.id === id);
+    if (!f || !e || e.detail) { draw(); return; }
+    // The block opens into its state machine first, else its flow, else its sequence: the others
+    // are beside it in the file tree.
+    const rank = (n: string) => ['.state.md', '.activity.md', '.seq.md'].findIndex((x) => n.endsWith(x));
+    const first = [...names].sort((a, b) => rank(a) - rank(b))[0]!;
+    const m = setDetail(f.model, id, first.replace(/^architecture\//, '').replace(/\.md$/, ''));
+    if (f === active()) setModel(m);
+    else { f.model = m; f.draft ??= draftPathOf(f); f.edited = true; saveDraftSoon(f); draw(); }
+  },
+  drawable() {
+    const f = active();
+    return f && f.editable && !f.platform && f.dialect === 'static' && !versionView ? f : undefined;
+  },
+  enterGhost() {
+    const f = active();
+    if (ghostOn || !f || !f.editable || f.platform || f.dialect !== 'static' || versionView) return ghostOn;
+    if (state.view !== 'doppel') { state.view = 'doppel'; applyView(); }
+    ghostOn = true;
+    ghost.opened();
+    applyGhost();
+    draw();
+    return true;
+  },
 });
 
 /** The diagram Ghost mode works on: the open one, when it is a component diagram on screen as it is now. */
@@ -293,6 +335,12 @@ async function toggleGhost(): Promise<void> {
   draw();
 }
 function applyGhost(): void {
+  // The diagram stays as it was on screen: same scale, same part of it in the middle. Ghost mode
+  // used to start again at life size on a freshly fitted sheet, which looked like the diagram had
+  // been laid out anew. A new, empty diagram still starts on a fresh sheet.
+  const before = viewOnScreen();
+  const changed = ghostOn !== ghostShown;
+  ghostShown = ghostOn;
   document.body.classList.toggle('ghostOn', ghostOn);
   const btn = $('#btnGhost');
   btn.classList.toggle('on', ghostOn);
@@ -303,8 +351,51 @@ function applyGhost(): void {
   // The left panel stays docked in Ghost mode (style.css), so its drawer and button are not needed.
   document.body.classList.remove('treeOpen');
   if (!ghostOn) { $('#tree').classList.remove('showTools'); $('#ghostLeft').hidden = true; }
-  // Ghost mode draws at full size, one unit to a pixel, on a sheet that does not move by itself.
-  requestAnimationFrame(() => { resetView(); if (ghostOn) { state.zoom = 1; showZoom(); paperRefit = true; } redrawCanvasOnly(); });
+  if (changed) showGhostNote();
+  requestAnimationFrame(() => {
+    resetView();
+    const f = shown();
+    if (ghostOn && !f?.model.elements.length) { paperRefit = true; redrawCanvasOnly(); return; }
+    // Drawn once to learn where the new mode fits the diagram, then zoomed and moved to show what was shown.
+    paperRefit = ghostOn;
+    redrawCanvasOnly();
+    if (!before || !fitted) return;
+    const width = svg.getBoundingClientRect().width;
+    if (!width) return;
+    state.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, fitted.w / (before.unitsPerPx * width)));
+    state.panX = before.cx - (fitted.x + fitted.w / 2);
+    state.panY = before.cy - (fitted.y + fitted.h / 2);
+    clampPan();
+    showZoom();
+    redrawCanvasOnly();
+  });
+}
+/** Whether Ghost mode is drawn on screen as on: the note says so only when that changes. */
+let ghostShown = false;
+
+/** The middle of what the canvas shows, and its scale, in diagram units. */
+function viewOnScreen(): { cx: number; cy: number; unitsPerPx: number } | null {
+  const vb = svg.viewBox.baseVal;
+  const width = svg.getBoundingClientRect().width;
+  if (!vb || !vb.width || !width || !shown()?.model.elements.length) return null;
+  return { cx: vb.x + vb.width / 2, cy: vb.y + vb.height / 2, unitsPerPx: vb.width / width };
+}
+
+/** A short note under the Ghost switch, saying what turning it on or off just did. */
+let ghostNoteTimer = 0;
+function showGhostNote(): void {
+  let note = document.getElementById('ghostNote');
+  if (!note) { note = elt('div', 'ghostNote'); note.id = 'ghostNote'; note.setAttribute('role', 'status'); document.body.append(note); }
+  note.replaceChildren(elt('b', '', ghostOn ? 'Ghost mode on' : 'Ghost mode off'),
+    document.createTextNode(ghostOn
+      ? ' · Draw on this diagram: drag a kind from Draw, link from a block’s dots, right-click a block for Kiro. Changes are kept as a draft until you Approve.'
+      : ' · Back to reviewing. Your draft is kept; turn Ghost on again to go on drawing.'));
+  const r = $('#btnGhost').getBoundingClientRect();
+  note.style.top = `${Math.round(r.bottom + 8)}px`;
+  note.style.left = `${Math.round(Math.max(12, Math.min(r.left + r.width / 2 - 170, window.innerWidth - 352)))}px`;
+  note.classList.add('on');
+  clearTimeout(ghostNoteTimer);
+  ghostNoteTimer = window.setTimeout(() => note!.classList.remove('on'), 4500);
 }
 $('#btnGhost').addEventListener('click', () => void toggleGhost());
 $('#btnNewDiagram').addEventListener('click', () => void newDraft());
@@ -947,7 +1038,11 @@ function setModel(m: Model) {
   f.model = m;
   if (f === ghostFile()) ghost.edited(before, m);
   if (f === ghostFile() && !f.draft) f.draft = draftPathOf(f);
-  if (f.draft) { f.layoutDirty = true; saveDraftSoon(f); }
+  // A draft is saved as it changes. An edit is not an arrangement: only a block placed by hand
+  // (dragged, dropped where clicked, a line's end chosen) makes one. Marking every edit as one froze
+  // a diagram Kiro drew where its ghosts happened to be, drawn without the engines, their routing or
+  // their lettered connectors, and Auto never laid it out again.
+  if (f.draft) saveDraftSoon(f);
   f.edited = true;
   // Pinned pills (`@pin:`) and chosen link ends (`@end:`) live in the layout too, and outlast an edit.
   // Only those: an old position for a block that became a pill is meant to go (see toFile).
@@ -1003,17 +1098,19 @@ function closeTab(name: string) {
 }
 
 /**
- * Ghost mode follows the diagram that is open: a draft opens in it, since it is being drawn; any
- * other diagram opens without it, and the Ghost switch turns it on there when it is wanted.
+ * Ghost mode follows the diagram that is open: a new, empty diagram opens in it, since there is
+ * nothing to review yet, only to draw. Any other diagram opens without it, a draft with blocks
+ * included, and the Ghost switch turns it on there when it is wanted.
  */
 function ghostFollows(f: OpenFile): void {
-  const drawing = !!f.draft && f.dialect === 'static';
+  const drawing = !!f.draft && f.dialect === 'static' && !f.model.elements.length;
   if (drawing && !ghostOn) {
     if (state.view !== 'doppel') { state.view = 'doppel'; applyView(); }
     ghostOn = true;
     ghost.opened();
     applyGhost();
-  } else if (!drawing && ghostOn) {
+  } else if ((!f.draft || f.dialect !== 'static') && ghostOn) {
+    // Moving between drafts keeps it as the reviewer set it; a reviewed diagram leaves it.
     ghostOn = false;
     applyGhost();
   }
@@ -1322,9 +1419,13 @@ const STATUS_GROUPS = [
   { key: 'approved', label: 'Approved' },
 ] as const;
 
+/** The block the right-click menu is for: picked out on the canvas, without opening the inspector. */
+let menuTarget: string | null = null;
+
 /** Selecting an element — from the canvas, the list, or a connection in the inspector —
  *  always means "show me its detail", so it always lands on the Inspector tab. */
 function selectElement(id: string | null) {
+  menuTarget = null;
   state.selected = id;
   state.rightTab = 'inspector';
   draw();
@@ -1867,10 +1968,7 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
     root.append(reqRow);
   }
 
-  const descLabel = document.createElement('label');
-  descLabel.className = 'fieldLabel';
-  descLabel.textContent = 'Description';
-  root.append(descLabel);
+  root.append(sectionHead('Description'));
 
   if (editable) {
     const textarea = document.createElement('textarea');
@@ -1893,30 +1991,17 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
     root.append(p);
   }
 
-  // Where it lives in an existing project's code, and what changed there since approval.
-  if (e.code?.length && codeMap) {
-    const lbl = document.createElement('label');
-    lbl.className = 'fieldLabel';
-    lbl.textContent = 'Code';
-    const mine = filesOf(e, Object.keys(codeMap.files));
-    const where = elt('div', 'codeWhere', `${e.code.join(', ')} · ${mine.length} file${mine.length === 1 ? '' : 's'}`);
-    root.append(lbl, where);
-    const f = active();
-    const snap = f ? codeMap.baselines[archPath(f.name).rel.replace(/\.md$/i, '')] : undefined;
-    const ch = snap ? changesSince([e], snap, codeMap.files).get(e.id) : undefined;
-    if (ch) {
-      const list = elt('div', 'codeChanged');
-      for (const [what, xs] of [['changed', ch.changed], ['new', ch.added], ['gone', ch.removed]] as const) {
-        for (const x of xs) list.append(elt('div', `codeFile ${what}`, `${what === 'changed' ? '~' : what === 'new' ? '+' : '−'} ${x}`));
-      }
-      root.append(list);
-    }
-  }
-
   // Two lists, said in words, not one list told apart by a small arrow in front of each row:
   // "← Ordering" and "→ Ordering" side by side read as the same thing to most people.
   const incoming = m.links.filter((l) => l.to === e.id && l.from !== e.id);
   const outgoing = m.links.filter((l) => l.from === e.id);
+  // Connections as the diagram draws them, then the block's code: each a zone of its own colour,
+  // so the two are told apart at a glance and neither reads as part of the other.
+  const conn = elt('section', 'iZone conn');
+  if (incoming.length || outgoing.length) {
+    conn.append(sectionHead('Connections', `${incoming.length} in · ${outgoing.length} out`));
+    root.append(conn);
+  }
   const list = (title: string, way: 'in' | 'out', ls: typeof m.links) => {
     if (!ls.length) return;
     const head = document.createElement('label');
@@ -1925,7 +2010,7 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
     icon.className = 'linkIcon';
     icon.textContent = way === 'in' ? '→■' : '■→';
     head.append(icon, document.createTextNode(` ${title} · ${ls.length}`));
-    root.append(head);
+    conn.append(head);
     const group = document.createElement('div');
     group.className = 'linkGroup';
     for (const l of ls) {
@@ -1947,10 +2032,27 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
       }
       group.append(row);
     }
-    root.append(group);
+    conn.append(group);
   };
   list('Receives from', 'in', incoming);
   list('Sends to', 'out', outgoing);
+  // Where it lives in an existing project's code, and what changed there since approval.
+  if (e.code?.length && codeMap) {
+    const zone = elt('section', 'iZone code');
+    root.append(zone);
+    drawCodeOf(zone, e);
+    const f = active();
+    const snap = f ? codeMap.baselines[archPath(f.name).rel.replace(/\.md$/i, '')] : undefined;
+    const ch = snap ? changesSince([e], snap, codeMap.files).get(e.id) : undefined;
+    if (ch) {
+      const list = elt('div', 'codeChanged');
+      for (const [what, xs] of [['changed', ch.changed], ['new', ch.added], ['gone', ch.removed]] as const) {
+        for (const x of xs) list.append(elt('div', `codeFile ${what}`, `${what === 'changed' ? '~' : what === 'new' ? '+' : '−'} ${x}`));
+      }
+      zone.append(list);
+    }
+  }
+
 
   return root;
 }
@@ -2017,16 +2119,22 @@ function paint(f: OpenFile): void {
   // three subscribers) lost its dots. Each frame starts from the one before while the links are
   // the same, so moving a block re-routes only its own lines.
   const links = ghosting ? JSON.stringify(m.links.map((l) => [l.from, l.to, l.label ?? ''])) : '';
-  const drawing = ghosting ? (ghostDrawn?.file === f && ghostDrawn.links === links ? ghostDrawn.g : null)
+  // Ghost mode shows the drawing the review shows, its lettered connectors and lines kept apart on
+  // their own connection points: routing every line again ran several into one track and brought
+  // long lines back across the diagram. Only the lines of a block moved or added are routed again
+  // (render: keep-routes.ts), one per link.
+  // Ghost mode's last frame is kept while the links and the review's drawing are the same: a new
+  // drawing (Use it, Arrange, a layout landing) starts it again.
+  const drawing = ghosting ? (ghostDrawn?.file === f && ghostDrawn.links === links && ghostDrawn.from === f.geometry ? ghostDrawn.g : f.geometry ?? null)
     : m === f.model ? f.geometry : null;
   fitted = render(svg, m, layout, f.platform ? platformBox : state.selected, handlersFor(f),
     state.routeStyle, ghosting ? false : state.showBuses, viewOf(), litByRequirement(f.model), contextOf(f), drawing);
   const g = ghosting ? drawnOn(svg) : undefined;
-  ghostDrawn = g ? { file: f, links, g } : null;
+  ghostDrawn = g ? { file: f, links, g, from: f.geometry } : null;
   markChanges(f);
 }
 /** What Ghost mode last drew, and for which links: the next frame keeps it (paint). */
-let ghostDrawn: { file: OpenFile; links: string; g: Geometry } | null = null;
+let ghostDrawn: { file: OpenFile; links: string; g: Geometry; from?: Geometry | null } | null = null;
 
 function draw() {
   drawTree();
@@ -2043,10 +2151,11 @@ function draw() {
   $('#navCard').hidden = $('#sizeNote').hidden && $('#mapBox').hidden && $('#changeBox').hidden;
   drawPanels();
 
+  drawMapStart();
   if (!f) {
     svg.replaceChildren();
     empty.textContent = state.files.length ? 'Pick a file on the left.' : 'Nothing to show for this project yet.';
-    empty.hidden = false;
+    empty.hidden = !!document.getElementById('mapStart');
   } else if (f.dialect !== 'static' && f.dialect !== 'platform') {
     // A state, sequence or activity view is not a component diagram and gets its own
     // renderer. Its CONTENT is derived from the code, so there is nothing here to rename,
@@ -2448,6 +2557,9 @@ function selectOnRelease(id: string, ev: PointerEvent): void {
 }
 
 function onDragStart(id: string, ev: PointerEvent) {
+  // Only the main button moves or selects a block. A right-click is for its menu: selecting on
+  // release opened the inspector over the canvas behind the menu.
+  if (ev.button !== 0) return;
   const f = shown();
   if (!movable(f)) return;
   // A port drags through onPortDragStart instead, which pins a position rather than moving
@@ -2898,6 +3010,7 @@ function listenForProposals() {
     let data: { type?: string; file?: string } & Partial<DraftStatus>;
     try { data = JSON.parse(ev.data); } catch { return; }
     if (data.type === 'draft') { showDraft({ exists: !!data.exists, waiting: !!data.waiting }); return; }
+    if (data.type === 'reveal') { revealFile(String((data as { path?: string }).path ?? '')); return; }
     if (data.type === 'asked') {
       // Kiro's turn ended with a spec design changed, and Doppel asked Kiro for its proposal.
       const a = data as { where?: string | null; hint?: string | null; request?: string };
@@ -3050,7 +3163,8 @@ svg.addEventListener('pointerdown', (e: PointerEvent) => {
  */
 function drawPanels(): void {
   document.body.classList.toggle('panelsHidden', !state.panels);
-  document.body.classList.toggle('drawerOpen', !state.panels && !!state.selected);
+  // A block picked out for the right-click menu is not asked about: the drawer stays shut.
+  document.body.classList.toggle('drawerOpen', !state.panels && !!state.selected && state.selected !== menuTarget);
   const btn = $('#btnPanels');
   btn.classList.toggle('on', state.panels);
   btn.setAttribute('aria-checked', String(state.panels));
@@ -3577,6 +3691,154 @@ async function approveWithoutServer(f: OpenFile): Promise<void> {
  * wants to know. From there it is theirs to say "still right" or to have Kiro update the diagram.
  */
 let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]> } | null = null;
+
+// ---------------------------------------------------------------- one block's code, traced
+
+/**
+ * The inspector's Code section: the block's patterns, each opening to its files (a filter once
+ * there are many), Open ▸ into the editor, and what the code says about the block's links. All of
+ * it from the code map, file by file: which block owns a file, and which files each file uses.
+ * Reading the code is the editor's job; this answers where the code is, and whether the diagram
+ * tells the truth about it.
+ */
+const codeOpen = new Set<string>();
+const codeFilter = new Map<string, string>();
+/** Lists shown in full (a pattern's files, a block's links in the code); otherwise the first three. */
+const codeAll = new Set<string>();
+const FEW = 3;
+/** "Show all N ▾" / "Show fewer ▴" under a list cut to its first three. */
+function moreButton(key: string, total: number, what: string): HTMLButtonElement {
+  const all = codeAll.has(key);
+  const b = elt('button', 'codeMore', all ? 'Show fewer ▴' : `Show all ${total} ${what} ▾`);
+  b.type = 'button';
+  b.addEventListener('click', () => { if (all) codeAll.delete(key); else codeAll.add(key); lastDetailSig = null; draw(); });
+  return b;
+}
+/** A file the editor asked to be shown (Show in architecture): its pattern opens, its row is picked out. */
+let revealedFile: string | null = null;
+
+const isTestFile = (p: string) => /(^|\/)(tests?|spec|__tests__)\/|(^|\/)test_[^/]*$|[._-](test|spec)\.[a-z]+$/i.test(p);
+const isInterfaceFile = (p: string) => /\.(h|hh|hpp|hxx|pyi)$|\.d\.ts$/i.test(p);
+const roleOfFile = (p: string) => (isTestFile(p) ? 'test' : isInterfaceFile(p) ? 'interface' : '');
+
+/** A project file in the editor (or a folder in its Explorer), brought to the front; else its path copied. */
+async function openInEditor(path: string): Promise<void> {
+  try {
+    const r = await (await fetch('/api/open-file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })).json() as { ok?: boolean; hint?: string; path?: string };
+    if (r.ok) return;
+    await navigator.clipboard?.writeText(r.path ?? path).catch(() => undefined);
+    toast(`${r.hint ?? 'could not open it'} · path copied`);
+  } catch { toast('could not reach the project server'); }
+}
+
+/** What drawing inside a block makes, from its code as the code map knows it (core/inner.ts). */
+function innerKindFor(e: ArchElement): InnerKind {
+  return e.code?.length && codeMap ? innerKindOf(filesOf(e, Object.keys(codeMap.files))) : 'component';
+}
+
+function drawCodeOf(root: HTMLElement, e: ArchElement): void {
+  const files = Object.keys(codeMap!.files);
+  const mine = filesOf(e, files);
+  root.append(sectionHead('Code', `${e.code!.length} pattern${e.code!.length === 1 ? '' : 's'} · ${mine.length} file${mine.length === 1 ? '' : 's'}`));
+
+  const pats = elt('div', 'codePats');
+  for (const p of e.code!) {
+    const test = patternTest(p);
+    const hits = files.filter((x) => test.test(x)).sort();
+    const key = `${e.id}:${p}`;
+    const single = hits.length === 1 && !/[*?]/.test(p) && !p.endsWith('/');
+    if (revealedFile && test.test(revealedFile) && !single) codeOpen.add(key);
+    const open = codeOpen.has(key) && !single;
+    const row = elt('div', `codePat${single && hits[0] === revealedFile ? ' hit' : ''}`);
+    const toggle = elt('button', 'codePatHead');
+    toggle.type = 'button';
+    toggle.append(elt('span', 'codeArrow', single ? '' : open ? '▾' : '▸'), elt('span', 'codePath', p),
+      elt('span', 'codeMeta', single ? roleOfFile(hits[0]!) : `${hits.length} file${hits.length === 1 ? '' : 's'}`));
+    toggle.title = single ? `Open ${hits[0]} in the editor` : open ? 'Hide its files' : 'Show its files';
+    toggle.addEventListener('click', () => {
+      if (single) { void openInEditor(hits[0]!); return; }
+      if (open) codeOpen.delete(key); else codeOpen.add(key);
+      // The detail panel redraws only when its signature changes, and this changes nothing in it.
+      lastDetailSig = null;
+      draw();
+    });
+    // A folder pattern shows the folder; a wildcard one, the folder its files share.
+    const folder = p.replace(/\\/g, '/').replace(/\/?[^/]*[*?].*$/, '').replace(/\/$/, '') || hits[0]?.split('/').slice(0, -1).join('/') || '';
+    const go = elt('button', 'codeGo', single ? 'Open ▸' : 'Reveal ▸');
+    go.type = 'button';
+    go.title = single ? 'Open it in the editor' : 'Show this folder in the editor’s Explorer';
+    if (!single && !folder) go.disabled = true;
+    go.addEventListener('click', () => void openInEditor(single ? hits[0]! : folder));
+    row.append(toggle, go);
+    pats.append(row);
+    if (!open) continue;
+
+    const box = elt('div', 'codeFiles');
+    const list = elt('div', 'codeFileList');
+    const fill = () => {
+      const q = (codeFilter.get(key) ?? '').toLowerCase();
+      let shown = q ? hits.filter((x) => x.toLowerCase().includes(q)) : hits;
+      // The first three, unless asked for all (or filtering); a file the editor asked about is always one of them.
+      const cut = !q && !codeAll.has(key) && shown.length > FEW;
+      if (cut) shown = [...new Set([...(revealedFile && shown.includes(revealedFile) ? [revealedFile] : []), ...shown])].slice(0, FEW);
+      list.replaceChildren(...shown.slice(0, 200).map((x) => {
+        const r = elt('div', `codeFileRow${x === revealedFile ? ' hit' : ''}`);
+        const name = elt('button', 'codeFileName', folder && x.startsWith(`${folder}/`) ? x.slice(folder.length + 1) : x);
+        name.type = 'button';
+        name.title = `Open ${x} in the editor`;
+        name.addEventListener('click', () => void openInEditor(x));
+        r.append(name, elt('span', 'codeMeta', roleOfFile(x)));
+        return r;
+      }), ...(shown.length > 200 ? [elt('div', 'codeMeta', `+ ${shown.length - 200} more: narrow the filter`)] : []),
+      ...(!shown.length ? [elt('div', 'codeMeta', 'No file matches.')] : []),
+      ...(!q && hits.length > FEW ? [moreButton(key, hits.length, 'files')] : []));
+    };
+    if (hits.length > 20 && codeAll.has(key)) {
+      const input = elt('input', 'codeFilter');
+      input.type = 'search';
+      input.placeholder = `Filter ${hits.length} files`;
+      input.value = codeFilter.get(key) ?? '';
+      input.addEventListener('input', () => { codeFilter.set(key, input.value); fill(); });
+      box.append(input);
+    }
+    fill();
+    box.append(list);
+    pats.append(box);
+  }
+  root.append(pats);
+}
+
+/** A section of the inspector: its name, and a few words on what is in it. */
+function sectionHead(title: string, meta = ''): HTMLElement {
+  const h = elt('div', 'iSec');
+  h.append(elt('span', 'iSecTitle', title));
+  if (meta) h.append(elt('span', 'iSecMeta', meta));
+  return h;
+}
+
+/**
+ * Show in architecture, from the editor: the diagram that owns the file opens, its block is
+ * picked out, and the file's row in the Code section is marked. Of several blocks naming the file,
+ * the narrowest pattern's, and of two as narrow, the deeper diagram's.
+ */
+function revealFile(path: string): void {
+  let best: { file: OpenFile; id: string; len: number; depth: number } | null = null;
+  for (const f of state.files) {
+    if (f.dialect !== 'static') continue;
+    const depth = archPath(f.name).rel.split('/').length;
+    for (const x of innerOf(f).elements) for (const p of x.code ?? []) {
+      if (!patternTest(p).test(path)) continue;
+      if (!best || p.length > best.len || (p.length === best.len && depth > best.depth)) best = { file: f, id: x.id, len: p.length, depth };
+    }
+  }
+  if (!best) { toast(`${path} is in no block yet`); return; }
+  revealedFile = path;
+  lastDetailSig = null;
+  if (state.activeName !== best.file.name) openFile(best.file.name);
+  selectElement(best.id);
+  const name = innerOf(best.file).elements.find((x) => x.id === best!.id)?.name ?? best.id;
+  toast(`${path} → ${name}`);
+}
 
 async function refreshCodeMap(): Promise<void> {
   try {
@@ -5230,13 +5492,85 @@ $('#btnDismissRun').addEventListener('click', () => {
   $('#runOutput').hidden = true;
 });
 
+// ---------------------------------------------------------------- a project with code, no architecture
+
+/**
+ * The first view of a project that has code but no architecture yet: Kiro maps it as it is, the
+ * platform and the top level with each block's code, and the review opens on that. Its blocks
+ * then open into inner diagrams mapped from their own code (right-click, Generate inner diagram).
+ */
+let mapStart: { files: number; folders: string[] } | null = null;
+
+async function projectCodeFiles(): Promise<string[]> {
+  try { return Object.keys(((await (await fetch('/api/codemap')).json()) as { files?: Record<string, string> }).files ?? {}); } catch { return []; }
+}
+
+/** The folders the code is in, most files first: `src/`, `lib/`, and `.` for files at the top. */
+function topFolders(files: string[]): string[] {
+  const n = new Map<string, number>();
+  for (const f of files) { const top = f.includes('/') ? `${f.split('/')[0]}/` : '.'; n.set(top, (n.get(top) ?? 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+}
+
+function drawMapStart(): void {
+  const old = document.getElementById('mapStart');
+  if (!mapStart || state.files.length || proposals.length) { old?.remove(); if (old) mapStart = null; return; }
+  if (old) return;
+  const { files, folders } = mapStart;
+  const card = elt('div', 'mapStart');
+  card.id = 'mapStart';
+  const where = folders.slice(0, 4).join(', ') + (folders.length > 4 ? ` and ${folders.length - 4} more` : '');
+  card.append(
+    elt('h2', '', 'This project has code, but no architecture yet'),
+    elt('div', 'mapStartFacts', `${files} code file${files === 1 ? '' : 's'} in ${where}`),
+    elt('p', '', 'Kiro reads the code and proposes what is there today: the platform, what runs where and what it is built with, '
+      + 'and the top level of the architecture, each block with its responsibility, the requirements it finds in the README or docs, and its code files. '
+      + 'No code is changed.'),
+    elt('p', 'mapStartNext', 'You review and approve it, and it becomes your baseline. Then right-click a block to map what is inside it from its code, or pick several at once.'),
+    destinationRow(),
+  );
+  const acts = elt('div', 'mapStartActs');
+  const map = elt('button', 'primary', '✦ Map it with Kiro');
+  map.addEventListener('click', async () => {
+    map.setAttribute('disabled', '');
+    try {
+      const res = await fetch('/api/map-project', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cli: chosenCli ?? undefined }) });
+      const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
+      if (!data.ok) { toast(data.hint ?? 'could not ask Kiro'); map.removeAttribute('disabled'); return; }
+      awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its map comes back here as a proposal to review.');
+      acts.replaceChildren(elt('span', 'mapStartBusy', 'Kiro is reading the code. The review opens here when its map is published.'));
+    } catch { toast('could not reach the project server'); map.removeAttribute('disabled'); }
+  });
+  const draft = elt('button', 'ghost', 'Draw it myself in Ghost mode');
+  draft.addEventListener('click', () => { mapStart = null; drawMapStart(); void newDraft(); });
+  acts.append(map, draft);
+  card.append(acts);
+  $('#paneProposal').append(card);
+}
+
 async function init() {
   chooseAppearance(); // this browser's own look, until the project's arrives with its state
   draw(); // paint the shell immediately so the page is never blank while the fetch resolves
   await reloadProject(false);
-  void ghost.load(); // the project's pack: what the palette and the hints call each kind
+  // Opened by Show in architecture in the editor: the file it was asked about.
+  void fetch('/api/reveal').then((r) => r.json()).then((r: { reveal?: { path: string } | null }) => { if (r.reveal) revealFile(r.reveal.path); }).catch(() => undefined);
+  const pack = ghost.load(); // the project's pack: what the palette and the hints call each kind
   void refreshKiroStatus(); // free, and decides what the Generate button is allowed to claim
   listenForProposals();
+  // A project with nothing in it yet opens on a new diagram in Ghost mode, not an empty page: draw
+  // it, or give Kiro a brief and let a Kiro CLI sketch it. Its draft is saved, so the next opening
+  // finds it and opens it, rather than starting another.
+  if (!state.files.length && !proposals.length && state.source !== 'no project server') {
+    // A project that has code is mapped as it is first; only one with nothing in it is drawn new.
+    const code = await projectCodeFiles();
+    if (code.length) { mapStart = { files: code.length, folders: topFolders(code) }; draw(); return; }
+    await pack;
+    await newDraft();
+    return;
+  }
+  // A new, empty diagram opens in Ghost mode, as it will the next time while it is still empty.
+  const first = active();
+  if (first) ghostFollows(first);
 }
 
 void init();

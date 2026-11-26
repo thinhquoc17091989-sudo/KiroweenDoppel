@@ -14,7 +14,7 @@ import type { Model } from './model.ts';
 import { arrangeAll, topDown, type Layout } from './layout.ts';
 import { spread } from './spread.ts';
 import { MAX_SCALE, MIN_VIEW, type Pane } from './fit.ts';
-import { doppelGeometry, extentOfGeometry, frameTitleBox, labelShown, labelSize, seatPills, type Geometry, type GeometryOptions } from './geometry.ts';
+import { doppelGeometry, settleLinks, extentOfGeometry, frameTitleBox, labelShown, labelSize, seatPills, type Geometry, type GeometryOptions } from './geometry.ts';
 import { labelBox, labelTrouble } from './labels.ts';
 import { pinsOf, withoutPorts } from './ports.ts';
 import { addStubs, chooseStubs, isDense, MAX_STUB_SHARE, withoutLinks } from './stubs.ts';
@@ -288,6 +288,7 @@ const offEdge = (g: Geometry) => !!g.beside && g.pills.length > 0 && /context be
 const unclear = (t: Metrics) => t.labelClash > 0 || (t.collide ?? 0) > 0;
 
 export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, engine: EngineChoice = 'auto', direction: DirectionChoice = 'auto'): Promise<Candidate[]> {
+  m = settleLinks(m, o.ports);
   const all = await allCandidates(m, o, pane, engine);
   if (direction === 'auto') return all;
   // A direction asked for is kept whenever there is a drawing that way at all.
@@ -346,9 +347,12 @@ async function allCandidates(m: Model, o: GeometryOptions, pane: FitPane, engine
  * connectors chosen afresh on a dense diagram. Used for layouts someone arranged by hand.
  */
 export function doppelThinned(m: Model, layout: Layout, o: GeometryOptions, keep?: ReadonlySet<number>): Geometry {
+  m = settleLinks(m, o.ports);
   const seat = (g: Geometry) => seatPills(m, g, o.ports, pinsOf(layout), o.style);
   const full = doppelGeometry(m, layout, o);
-  if (!o.merge) return seat(full);
+  // Without merging (Ghost mode) no connector is chosen afresh, but the ones already drawn stay:
+  // otherwise the first edit brought every long line back.
+  if (!o.merge && !keep?.size) return seat(full);
   const drop = keep ?? (isDense(m) ? chooseStubs(full, (l) => flat(l.points, l.curve)) : new Set<number>());
   if (!drop.size) return seat(full);
   const { model, back } = withoutLinks(m, drop);

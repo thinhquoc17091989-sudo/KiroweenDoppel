@@ -69,9 +69,11 @@ const RE_NODE = /(\w+)\s*(\[|\{|\(\()(.*?)(\]|\}|\)\))/g;
 // Every backslash is doubled: this is a string, not a regex literal, so `\w` written once
 // arrives at RegExp as a plain w and the pattern silently matches nothing.
 const SHAPE = '(?:\\[[^\\]]*\\]|\\{[^}]*\\}|\\(\\([^)]*\\)\\))?';
-const RE_EDGE = new RegExp(`^(\\w+)\\s*${SHAPE}\\s*(-->|-\\.->)\\s*(?:\\|([^|]*)\\|\\s*)?(\\w+)\\s*${SHAPE}\\s*$`);
+/** One end of an edge: a key, with its shape or without. */
+const RE_END = new RegExp(`^(\\w+)\\s*${SHAPE}$`);
+/** An arrow and its label. A line may chain several, `A --> B -->|no| C`, as Mermaid allows. */
+const RE_ARROW = /\s*(-->|-\.->)\s*(?:\|([^|]*)\|\s*)?/g;
 
-const isPseudo = (key: string) => key.toLowerCase() === START || key.toLowerCase() === END;
 
 export function parse(text: string): ActivityDiagram {
   const { title, lines } = stripFence(text);
@@ -81,7 +83,10 @@ export function parse(text: string): ActivityDiagram {
   let pending: Pending = {};
 
   /** Pseudostates are not nodes: they are where the flow begins and ends. */
-  const idFor = (key: string): string => (isPseudo(key) ? key.toLowerCase() : ensure(key).id);
+  /** Where the flow begins and ends: `start` and `end`, or a circle that says so (`done((end))`). */
+  const pseudoKeys = new Map<string, string>();
+  const isPseudo = (key: string) => key.toLowerCase() === START || key.toLowerCase() === END || pseudoKeys.has(key);
+  const idFor = (key: string): string => (isPseudo(key) ? pseudoKeys.get(key) ?? key.toLowerCase() : ensure(key).id);
 
   function ensure(key: string, name?: string, kind?: ActivityKind): ActivityNode {
     const found = byKey.get(key);
@@ -112,14 +117,19 @@ export function parse(text: string): ActivityDiagram {
     // Declarations first: an edge line often names both of its ends and their shapes.
     for (const d of line.matchAll(RE_NODE)) {
       const [, key, open, text2] = d;
+      const said = (text2 ?? '').trim().toLowerCase();
+      if (open === '((' && (said === START || said === END)) pseudoKeys.set(key!, said);
       if (isPseudo(key!)) continue; // ((start)) is where the flow begins, not a node
       ensure(key!, (text2 ?? '').trim() || undefined, open === '{' ? 'decision' : 'action');
     }
-    const m = RE_EDGE.exec(line);
-    if (m) {
-      const [, from, arrow, lbl, to] = m;
-      edges.push({ from: idFor(from!), to: idFor(to!), label: (lbl ?? '').trim(), proposed: arrow === '-.->' });
-    }
+    // Every arrow on the line is an edge from the end before it to the end after it.
+    const arrows = [...line.matchAll(RE_ARROW)];
+    if (!arrows.length) continue;
+    const ends = line.split(RE_ARROW).filter((_, i) => i % 3 === 0).map((x) => RE_END.exec(x.trim())?.[1]);
+    if (ends.length !== arrows.length + 1 || ends.some((x) => !x)) continue;
+    arrows.forEach((a, i) => {
+      edges.push({ from: idFor(ends[i]!), to: idFor(ends[i + 1]!), label: (a[2] ?? '').trim(), proposed: a[1] === '-.->' });
+    });
   }
   return { title, nodes, edges };
 }

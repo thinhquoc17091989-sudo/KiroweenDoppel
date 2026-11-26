@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse, print } from '../src/core/mermaid.ts';
-import { changesSince, coverageOf, filesOf, matches, movesSince, newDependencies, newOutside, refsIn, repath, tracked } from '../src/core/codemap.ts';
+import { changesSince, coverageOf, filesOf, matches, movesSince, newDependencies, newOutside, ownerOf, refsIn, repath, tracked, usesOf } from '../src/core/codemap.ts';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { applyMoves, hashCode, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
@@ -106,6 +106,30 @@ describe('the snapshot, on disk', () => {
     expect(r).toMatchObject({ ok: true, files: 1 });
     const state = await (await fetch(`${server!.url}api/state`)).json() as { entries: Array<{ id: string; state: string }> };
     expect(state.entries.every((x) => x.state === 'in-sync')).toBe(true);
+  });
+
+  it('opens a file in the editor, shows where a file sits, and names its block', async () => {
+    const opened: Array<{ abs: string; folder: boolean }> = [];
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5510, autoOpen: false, clis: null,
+      onOpenFile: async (abs: string, o: { folder: boolean }) => { opened.push({ abs, folder: o.folder }); } });
+    const post = async (route: string, body: object) => (await fetch(`${server!.url}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+
+    expect(await post('api/open-file', { path: 'src/orders/api.py' })).toMatchObject({ ok: true });
+    expect(await post('api/open-file', { path: 'src/orders' })).toMatchObject({ ok: true });
+    expect(opened.map((o) => [o.abs.replace(/\\/g, '/').endsWith('src/orders/api.py') || o.abs.replace(/\\/g, '/').endsWith('src/orders'), o.folder])).toEqual([[true, false], [true, true]]);
+    // Never a file outside the project.
+    expect(await post('api/open-file', { path: '../outside.txt' })).toMatchObject({ ok: false });
+    expect(opened.length).toBe(2);
+
+    // Show in architecture: kept for a page that opens in the next minute, once.
+    expect(await post('api/reveal', { path: 'src/billing/bill.py' })).toMatchObject({ ok: true });
+    const first = await (await fetch(`${server!.url}api/reveal`)).json() as { reveal: { path: string } | null };
+    expect(first.reveal?.path).toBe('src/billing/bill.py');
+    expect((await (await fetch(`${server!.url}api/reveal`)).json() as { reveal: unknown }).reveal).toBeNull();
+
+    const owner = await (await fetch(`${server!.url}api/owner?path=${encodeURIComponent('src/orders/api.py')}`)).json() as { owner: { id: string; diagram: string } | null };
+    expect(owner.owner).toMatchObject({ id: 'orders', diagram: 'shop' });
+    expect((await (await fetch(`${server!.url}api/owner?path=README.md`)).json() as { owner: unknown }).owner).toBeNull();
   });
 });
 
@@ -321,5 +345,34 @@ describe('fixing the paths of moved files, on disk', () => {
     // The use of the moved file is the same use, not a new one.
     expect(readBaselines(dir)['shop'].refs['app/services/billing_service.py']).toEqual(['app/persistence/order_repo.py']);
     expect(refsOf(dir)['app/services/billing_service.py']).toEqual(['app/persistence/order_repo.py']);
+  });
+});
+
+describe('one block\'s code, traced (inspector Code section)', () => {
+  // The elevator controller's shape: Car control owns car/, its inner diagram splits that up.
+  const top = [{ id: 'car-ctrl', code: ['car/'] }, { id: 'drivers', code: ['drivers/'] }, { id: 'safety', code: ['safety/'] }, { id: 'dispatch', code: ['dispatch/'] }];
+  const inner = [{ id: 'car-runner', code: ['car/car_ctrl.c', 'car/car_ctrl.h'] }, { id: 'car-motion', code: ['car/car_motion.c'] }, { id: 'drivers', code: ['drivers/'] }];
+  const all = [...top, ...inner];
+
+  it('gives a file to the narrowest pattern, and to a block of the diagram on screen first', () => {
+    expect(ownerOf('car/car_ctrl.c', inner, all)).toBe('car-runner');
+    expect(ownerOf('car/car_ctrl.c', top, all)).toBe('car-ctrl');
+    expect(ownerOf('safety/fault.c', inner, all)).toBe('safety');
+    expect(ownerOf('docs/readme.md', inner, all)).toBeUndefined();
+  });
+
+  it('says which blocks a block uses and is used by, once per pair and way, with the first files', () => {
+    const refs = {
+      'car/car_ctrl.c': ['car/car_ctrl.h', 'drivers/motor_drv.h', 'drivers/door_drv.h', 'safety/fault.h', 'car/car_motion.h'],
+      'car/car_motion.h': [], 'car/car_motion.c': ['car/car_motion.h'],
+      'dispatch/dispatch.c': ['car/car_ctrl.h'],
+    };
+    const here = [...inner, { id: 'dispatch', code: ['dispatch/'] }];
+    const uses = usesOf('car-runner', [...here, { id: 'car-motion', code: ['car/car_motion.c', 'car/car_motion.h'] }], all, refs);
+    const key = (u: { way: string; other: string }) => `${u.way}:${u.other}`;
+    expect(uses.map(key).sort()).toEqual(['in:dispatch', 'out:car-motion', 'out:drivers', 'out:safety']);
+    const drivers = uses.find((u) => u.other === 'drivers')!;
+    expect(drivers).toMatchObject({ way: 'out', file: 'car/car_ctrl.c', uses: 'drivers/motor_drv.h', count: 2 });
+    expect(uses.find((u) => u.other === 'dispatch')).toMatchObject({ way: 'in', file: 'dispatch/dispatch.c', uses: 'car/car_ctrl.h' });
   });
 });

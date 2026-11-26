@@ -2,7 +2,7 @@
   "name": "doppel",
   "displayName": "Doppel",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.1.68",
+  "version": "0.1.70",
   "publisher": "doppel",
   "icon": "icon.png",
   "license": "MIT",
@@ -21,28 +21,27 @@
     "commands": [
       {
         "command": "doppel.open",
-        "title": "Open architecture review",
-        "category": "Doppel"
+        "title": "Doppel: Open architecture review"
       },
       {
         "command": "doppel.openInBrowser",
-        "title": "Open architecture review in browser",
-        "category": "Doppel"
+        "title": "Doppel: Open architecture review in browser"
       },
       {
         "command": "doppel.init",
-        "title": "Set up this project for Doppel",
-        "category": "Doppel"
+        "title": "Doppel: Set up this project"
       },
       {
         "command": "doppel.addCliHooks",
-        "title": "Add Doppel's hooks to a Kiro CLI agent…",
-        "category": "Doppel"
+        "title": "Doppel: Add hooks to a Kiro CLI agent…"
       },
       {
         "command": "doppel.stop",
-        "title": "Stop the review server",
-        "category": "Doppel"
+        "title": "Doppel: Stop the review server"
+      },
+      {
+        "command": "doppel.showInArchitecture",
+        "title": "Doppel: Show in architecture"
       }
     ],
     "configuration": {
@@ -70,7 +69,11 @@
         },
         "doppel.sendTo": {
           "type": "string",
-          "enum": ["auto", "chat", "cli"],
+          "enum": [
+            "auto",
+            "chat",
+            "cli"
+          ],
           "enumDescriptions": [
             "The Kiro you already have open: a Kiro CLI running in one of Kiro's terminals, else Kiro's chat. A new Kiro CLI only when there is neither.",
             "Always Kiro's chat, in the current session.",
@@ -100,6 +103,20 @@
           ]
         }
       }
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "doppel.showInArchitecture",
+          "group": "navigation@99"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "doppel.showInArchitecture",
+          "group": "navigation@99"
+        }
+      ]
     }
   }
 }

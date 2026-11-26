@@ -32,6 +32,7 @@ const INCLUDE = [
   'bin/cli-hook.mjs',           // run by those hooks: drift before a prompt, review after a write
   'bin/cli-bridge.mjs',         // typing a request into the Kiro CLI a person already has open
   'bin/review-server.mjs',      // the review for a CLI-only session, with no IDE to open it
+  'bin/ghost-request.mjs',      // what Ghost mode asks Kiro (dev/api-plugin.mjs)
   'dev/api-plugin.mjs',         // the API, shared with the CLI
   'dev/history.mjs',            // every version of a proposed diagram, to step through
   'mcp/arch-files.mjs',

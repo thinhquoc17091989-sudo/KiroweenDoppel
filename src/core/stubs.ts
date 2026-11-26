@@ -278,6 +278,17 @@ export function addStubs(m: Model, g: Geometry, back: number[], drop: ReadonlySe
 /** The links a drawing shows as connectors. */
 export const stubbedLinks = (g: Geometry): Set<number> => new Set(g.lines.filter((l) => l.stub).flatMap((l) => l.links));
 
+/**
+ * The links of `m` that `g` drew as connectors, found by their ends rather than their place in
+ * the list: still the right ones after a link is added or taken away (Ghost mode, drawing by hand).
+ */
+export function stubbedIn(m: Model, g: Geometry): Set<number> {
+  const ends = new Set(g.lines.filter((l) => l.stub).map((l) => `${l.from}>${l.to}`));
+  const out = new Set<number>();
+  m.links.forEach((l, i) => { if (ends.has(`${l.from}>${l.to}`)) out.add(i); });
+  return out;
+}
+
 /** The element at the far end of a stub, as an element id even when it is drawn as a pill. */
 export const stubOther = (s: LineShape): string | undefined => (s.other ? elementOfPill(s.other) : undefined);
 

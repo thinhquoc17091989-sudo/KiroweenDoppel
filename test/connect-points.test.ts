@@ -54,6 +54,27 @@ describe('connection points', () => {
     for (const x of starts) expect([50, 100, 150]).toContain(x);
   });
 
+  it('keeps the order the router gave the ends on a face, with more lines than points', () => {
+    // Four lines out of one bottom face with three points. Handed out one line at a time, the
+    // left-most line was given the right-most point and ran back under the block, across the
+    // others (an ELK-drawn inner diagram). In order, the left one stays left.
+    // In this order a line at a time goes wrong: c1 takes the middle point, b2 the left one, and b1,
+    // the left-most, is left only the right one.
+    const g = snapToPoints(geo([
+      line('c1', 'a', 'c', [{ x: 115, y: 80 }, { x: 115, y: 200 }, { x: 450, y: 200 }, { x: 450, y: 300 }]),
+      line('b2', 'a', 'b', [{ x: 85, y: 80 }, { x: 85, y: 300 }]),
+      line('b1', 'a', 'b', [{ x: 60, y: 80 }, { x: 60, y: 190 }, { x: 10, y: 190 }, { x: 10, y: 300 }]),
+      line('c2', 'a', 'c', [{ x: 140, y: 80 }, { x: 140, y: 210 }, { x: 550, y: 210 }, { x: 550, y: 300 }]),
+    ]));
+    const start = Object.fromEntries(g.lines.map((l) => [l.key, l.points[0]!.x]));
+    expect(start.b1).toBe(50);
+    expect(start.b1!).toBeLessThanOrEqual(start.b2!);
+    expect(start.b2!).toBeLessThanOrEqual(start.c1!);
+    expect(start.c1!).toBeLessThanOrEqual(start.c2!);
+    expect(new Set(Object.values(start)).size).toBe(3);
+    for (const l of g.lines) expect(orthogonal(l.points)).toBe(true);
+  });
+
   it('lets lines the router drew out of one place share a point, rather than splitting them apart', () => {
     const g = snapToPoints(geo([
       line('ab', 'a', 'b', [{ x: 104, y: 80 }, { x: 104, y: 300 }]),

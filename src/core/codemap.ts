@@ -298,3 +298,51 @@ export function repath(code: readonly string[], moves: readonly Move[]): string[
     return p;
   });
 }
+
+// ---------------------------------------------------------------- one block's code, traced
+
+/**
+ * The block a file belongs to: of `here` (the blocks of the diagram on screen) first, so a file is
+ * said to belong to "Drivers" on the overview even when a deeper diagram splits Drivers up; else of
+ * `all`. Of several, the one whose pattern names it most narrowly.
+ */
+export function ownerOf(file: string, here: readonly Pick<Element, 'id' | 'code'>[], all: readonly Pick<Element, 'id' | 'code'>[] = here): string | undefined {
+  const best = (blocks: readonly Pick<Element, 'id' | 'code'>[]) => {
+    let hit: { id: string; len: number } | undefined;
+    for (const b of blocks) for (const p of b.code ?? []) if (patternTest(p).test(file) && (!hit || p.length > hit.len)) hit = { id: b.id, len: p.length };
+    return hit?.id;
+  };
+  return best(here) ?? best(all);
+}
+
+/** One block using another, as its code shows it: the first file pair found, and how many there are. */
+export interface Use { other: string; way: 'out' | 'in'; file: string; uses: string; count: number }
+
+/**
+ * What block `id`'s code uses of other blocks (`out`), and what uses it (`in`), from the files each
+ * file imports, includes or names (`refs`). Files are attributed with ownerOf, so a use counts once
+ * per pair of blocks and way, however many files make it.
+ */
+export function usesOf(id: string, here: readonly Pick<Element, 'id' | 'code'>[], all: readonly Pick<Element, 'id' | 'code'>[],
+  refs: Readonly<Record<string, readonly string[]>>): Use[] {
+  const owner = new Map<string, string | undefined>();
+  const of = (f: string) => { if (!owner.has(f)) owner.set(f, ownerOf(f, here, all)); return owner.get(f); };
+  const out = new Map<string, Use>();
+  const note = (way: 'out' | 'in', other: string, file: string, uses: string) => {
+    const k = `${way}:${other}`;
+    const u = out.get(k);
+    if (u) u.count++;
+    else out.set(k, { other, way, file, uses, count: 1 });
+  };
+  for (const [file, used] of Object.entries(refs)) {
+    const from = of(file);
+    if (!from) continue;
+    for (const r of used) {
+      const to = of(r);
+      if (!to || to === from) continue;
+      if (from === id) note('out', to, file, r);
+      else if (to === id) note('in', from, file, r);
+    }
+  }
+  return [...out.values()];
+}

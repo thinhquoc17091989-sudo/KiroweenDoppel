@@ -135,38 +135,82 @@ function slide(pts: Point[], atStart: boolean, axis: 'x' | 'y', to: number): Poi
   return atStart ? out : out.reverse();
 }
 
+/**
+ * Points for ends along one face, keeping their order: `alongs` and `slots` both ascending, the
+ * index of the slot for each end. Ends that were at one place share a point; others share only as
+ * a last resort (as few as the face's points force), and then the least distance moved decides.
+ */
+function inOrder(alongs: number[], slots: number[]): number[] {
+  const SHARE = 1e6;
+  const n = alongs.length, m = slots.length;
+  const cost = alongs.map(() => slots.map(() => Infinity));
+  const back = alongs.map(() => slots.map(() => -1));
+  slots.forEach((v, j) => { cost[0]![j] = Math.abs(v - alongs[0]!); });
+  for (let i = 1; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      for (let k = 0; k <= j; k++) {
+        const share = k === j ? (Math.abs(alongs[i]! - alongs[i - 1]!) < 1 ? 0 : SHARE) : 0;
+        const c = cost[i - 1]![k]! + share + Math.abs(slots[j]! - alongs[i]!);
+        if (c < cost[i]![j]!) { cost[i]![j] = c; back[i]![j] = k; }
+      }
+    }
+  }
+  const out = new Array<number>(n);
+  let j = cost[n - 1]!.indexOf(Math.min(...cost[n - 1]!));
+  for (let i = n - 1; i >= 0; i--) { out[i] = j; j = back[i]![j]!; }
+  return out;
+}
+
 export function snapToPoints(g: Geometry, ends: ReadonlyMap<string, PinnedEnd> = new Map()): Geometry {
-  /** Per box face: which point each end went to, by where the router had put that end. */
-  const taken = new Map<string, Map<number, number[]>>();
-  const choose = (key: string, face: Face, b: Rect, along: number): number => {
-    const slots = connectionPoints(b)[face].map((pt) => (face === 'top' || face === 'bottom' ? pt.x : pt.y));
-    const used = taken.get(`${key}:${face}`) ?? new Map<number, number[]>();
-    taken.set(`${key}:${face}`, used);
-    const order = slots.map((_, i) => i).sort((a, z) => Math.abs(slots[a]! - along) - Math.abs(slots[z]! - along));
-    // Ends the router put at one place (a fan out of one exit) share a point; ends it put apart
-    // stay apart, on the next nearest point, while one is free.
-    const fits = (i: number) => (used.get(i) ?? []).every((was) => Math.abs(was - along) < 1);
-    const pick = order.find(fits) ?? order[0]!;
-    used.set(pick, [...(used.get(pick) ?? []), along]);
-    return slots[pick]!;
-  };
   // The ends the reviewer chose are taken first, so no other line is given their points.
   const pinned = (l: LineShape) => ({ from: ends.get(`${l.from}>${l.to}:from`), to: ends.get(`${l.from}>${l.to}:to`) });
+  const pinnedAt = new Map<string, Set<number>>();
   for (const l of g.lines) {
     const pin = pinned(l);
     for (const [side, p] of [['from', pin.from], ['to', pin.to]] as const) {
       if (!p) continue;
-      const key = side === 'from' ? l.from : l.to;
-      const used = taken.get(`${key}:${p.face}`) ?? new Map<number, number[]>();
-      taken.set(`${key}:${p.face}`, used);
-      used.set(p.i, [...(used.get(p.i) ?? []), Number.NaN]);
+      const k = `${side === 'from' ? l.from : l.to}:${p.face}`;
+      pinnedAt.set(k, (pinnedAt.get(k) ?? new Set()).add(p.i));
     }
   }
-  const lines = g.lines.map((l): LineShape => {
+  // Every face's ends get their points together, in the order the router had them along the face:
+  // handed out one line at a time, nearest free point first, a fourth line on a face with three
+  // points was sent to whichever was left, at the far end, and ran back under the block across
+  // the others ("door events" on an ELK-drawn inner diagram). Ends at one place (a fan out of one
+  // exit) share a point; others share only when the face has more ends than points.
+  const simple = g.lines.map((l) => (l.points.length >= 2 ? simplify(l.points) : l.points));
+  const faces = new Map<string, { slots: number[]; ends: Array<{ id: string; along: number }> }>();
+  g.lines.forEach((l, n) => {
+    if (l.points.length < 2) return;
+    const pin = pinned(l);
+    if (l.curve && !pin.from && !pin.to) return;
+    for (const atStart of [true, false]) {
+      if (atStart ? pin.from : pin.to) continue;
+      const key = atStart ? l.from : l.to;
+      const b = g.boxes.get(key);
+      const end = atStart ? simple[n]![0]! : simple[n]![simple[n]!.length - 1]!;
+      const face = b ? faceOf(end, b) : null;
+      if (!b || !face) continue;
+      const flat = face === 'top' || face === 'bottom';
+      const k = `${key}:${face}`;
+      const pins = pinnedAt.get(k);
+      const at = faces.get(k) ?? { slots: connectionPoints(b)[face].map((pt, i) => (pins?.has(i) ? Number.NaN : flat ? pt.x : pt.y)).filter((v) => !Number.isNaN(v)), ends: [] };
+      at.ends.push({ id: `${n}:${atStart}`, along: flat ? end.x : end.y });
+      faces.set(k, at);
+    }
+  });
+  const assigned = new Map<string, number>();
+  for (const { slots, ends: es } of faces.values()) {
+    if (!slots.length) continue;
+    const sorted = [...es].sort((a, z) => a.along - z.along);
+    const pick = inOrder(sorted.map((e) => e.along), slots);
+    sorted.forEach((e, i) => assigned.set(e.id, slots[pick[i]!]!));
+  }
+  const lines = g.lines.map((l, n): LineShape => {
     if (l.points.length < 2) return l;
     const pin = pinned(l);
     if (l.curve && !pin.from && !pin.to) return l;
-    let pts = simplify(l.points);
+    let pts = simple[n]!;
     for (const atStart of [true, false]) {
       const key = atStart ? l.from : l.to;
       const b = g.boxes.get(key);
@@ -175,7 +219,7 @@ export function snapToPoints(g: Geometry, ends: ReadonlyMap<string, PinnedEnd> =
       const face = faceOf(end, b);
       if (!face) continue;
       const axis = face === 'top' || face === 'bottom' ? 'x' : 'y';
-      if (!(atStart ? pin.from : pin.to)) pts = slide(pts, atStart, axis, choose(key, face, b, end[axis]));
+      if (!(atStart ? pin.from : pin.to)) pts = slide(pts, atStart, axis, assigned.get(`${n}:${atStart}`) ?? end[axis]);
     }
     if (pin.from || pin.to) {
       // Drawn from the chosen point (or points) exactly: straight out of the face, then across.

@@ -95,3 +95,20 @@ describe('round trip (property, activity)', () => {
     }), { numRuns: 200 });
   });
 });
+
+// As Kiro writes a flow mapped from code (the hotel's front desk check-in): chains of arrows on
+// one line, and an end circle under a key of its own. Read one arrow a line, the flow fell apart.
+describe('parse (activity, as Kiro writes it)', () => {
+  const d = parse(['```mermaid', 'flowchart TD',
+    '  start((start))', '  Load[Load reservation]', '  Allowed{Status allows check-in?}', '  BadState[Reject]', '  CheckIn[Check in]', '  done((end))',
+    '  start --> Load --> Allowed', '  Allowed -->|no| BadState --> done', '  Allowed -->|yes| CheckIn', '  CheckIn --> done', '```'].join('\n'));
+  const flow = d.edges.map((e) => `${e.from}>${e.to}${e.label ? `:${e.label}` : ''}`);
+
+  it('reads every arrow of a chain', () => {
+    expect(flow).toEqual([`${START}>load`, 'load>allowed', 'allowed>bad-state:no', `bad-state>${END}`, 'allowed>check-in:yes', `check-in>${END}`]);
+  });
+
+  it('reads a circle that says end as the end, not a step', () => {
+    expect(d.nodes.map((n) => n.name)).toEqual(['Load reservation', 'Status allows check-in?', 'Reject', 'Check in']);
+  });
+});

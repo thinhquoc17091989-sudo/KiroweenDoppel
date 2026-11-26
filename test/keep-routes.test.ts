@@ -7,7 +7,8 @@ import { parse } from '../src/core/mermaid.ts';
 import { arrangeAll } from '../src/core/layout.ts';
 import { doppelThinned } from '../src/core/auto.ts';
 import { keepRoutes } from '../src/core/keep-routes.ts';
-import { addElement } from '../src/core/review.ts';
+import { addElement, addLink } from '../src/core/review.ts';
+import { stubbedIn } from '../src/core/stubs.ts';
 
 const m = parse(['# fw', '', '```mermaid', 'flowchart TD',
   '  Runtime[Runtime]', '  Can[CAN communication]', '  Door[Door control]', '  Hal[IO HAL]',
@@ -47,5 +48,31 @@ describe('moving a block', () => {
     const grown = addElement(m, 'Watchdog');
     expect(keepRoutes(grown, o.ports, { ...moved, watchdog: { x: 0, y: 0 } }, drawn, doppelThinned(grown, { ...moved, watchdog: { x: 0, y: 0 } }, o))).toBeNull();
     expect(keepRoutes(m, o.ports, layout, drawn, drawn)).toBeNull(); // nothing moved: the drawing fits as it is
+  });
+});
+
+// Ghost mode draws without merging lines, and an edit there used to bring every lettered
+// connector back as a long line. The ones already drawn stay; none are chosen afresh.
+describe('connectors while drawing by hand', () => {
+  const layout = arrangeAll(m);
+  const stubbed = (g: { lines: Array<{ stub?: string; from: string; to: string }> }) =>
+    [...new Set(g.lines.filter((l) => l.stub).map((l) => `${l.from}>${l.to}`))];
+  const drawn = doppelThinned(m, layout, { ...o, merge: true }, new Set([4])); // Runtime → Hal as a connector
+
+  it('keeps the connectors already drawn when a link is added', () => {
+    const grown = addLink(m, 'can', 'hal', 'diag');
+    const g = doppelThinned(grown, layout, o, stubbedIn(grown, drawn));
+    expect(stubbed(g)).toEqual(['runtime>hal']);
+    expect(g.lines.some((l) => !l.stub && l.from === 'can' && l.to === 'hal')).toBe(true);
+  });
+
+  it('finds them by their ends when a link before them is taken away', () => {
+    const fewer = { ...m, links: m.links.slice(1) };
+    expect([...stubbedIn(fewer, drawn)]).toEqual([3]);
+    expect(stubbed(doppelThinned(fewer, layout, o, stubbedIn(fewer, drawn)))).toEqual(['runtime>hal']);
+  });
+
+  it('chooses none afresh without merging', () => {
+    expect(stubbed(doppelThinned(m, layout, o))).toEqual([]);
   });
 });

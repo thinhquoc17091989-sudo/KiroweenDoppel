@@ -36,7 +36,9 @@ export function archPath(name: string): ArchPath {
   return {
     rel,
     feature,
-    dialect: m ? (m[2]!.toLowerCase() as Dialect) : noExt.toLowerCase() === 'platform' ? 'platform' : 'static',
+    // Only architecture/platform.md is the platform. A subsystem a project calls Platform (a BMS's
+    // OS, HAL and simulation) is a diagram like any other: bms-firmware/platform.md.
+    dialect: m ? (m[2]!.toLowerCase() as Dialect) : noExt.toLowerCase() === 'platform' && segments.length === 1 ? 'platform' : 'static',
     label: m ? m[1]! : noExt,
   };
 }

@@ -1,0 +1,49 @@
+/**
+ * What drawing inside a block makes at its level of the code (core/inner.ts, innerKindOf), and the
+ * request Kiro gets for each (bin/ghost-request.mjs). Found on the elevator controller: car_door.c,
+ * one module, became a diagram of one block with the same state machine drawn under it twice.
+ */
+import { describe, expect, it } from 'vitest';
+import { innerKindOf, modulesOf } from '../src/core/inner.ts';
+// @ts-expect-error: a plain .mjs module, typed by its use here
+import { ghostRequest } from '../bin/ghost-request.mjs';
+
+describe('the kind of inner diagram', () => {
+  it('draws the behaviour of one module: a source file with its header and tests', () => {
+    expect(innerKindOf(['car/car_door.c', 'car/car_door.h', 'tests/test_car_door.c'])).toBe('behaviour');
+    expect(innerKindOf(['hotel/billing/invoice.py', 'hotel/billing/__init__.py', 'tests/test_invoice.py'])).toBe('behaviour');
+    expect(innerKindOf(['config/config.h'])).toBe('behaviour'); // a header alone: nothing to split
+  });
+
+  it('draws a component diagram for several modules, or for a block with no code', () => {
+    expect(innerKindOf(['car/car_ctrl.c', 'car/car_ctrl.h', 'car/car_door.c', 'car/car_motion.c'])).toBe('component');
+    expect(innerKindOf([])).toBe('component');
+  });
+
+  it('counts only source files as modules', () => {
+    expect(modulesOf(['a/x.c', 'a/x.h', 'a/__init__.py', 'a/y.py', 'tests/test_y.py', 'a/y.pyi', 'src/z.spec.ts'])).toEqual(['a/x.c', 'a/y.py']);
+  });
+});
+
+describe('what Kiro is asked', () => {
+  const ask = { kind: 'inner', block: 'Car door machine', parent: 'drafts/elevator/car-ctrl.md', code: ['car/car_door.c', 'car/car_door.h'] };
+
+  it('asks for the behaviour views of one module, beside where its inner diagram would be, with no draft', () => {
+    const r = ghostRequest({ path: 'drafts/elevator/car-ctrl/car-door.md', ask: { ...ask, views: true } });
+    expect(r.views).toBe(true);
+    expect(r.request).toContain('do not write a component diagram');
+    for (const kind of ['state', 'seq', 'activity']) expect(r.request).toContain(`architecture/elevator/car-ctrl/car-door.${kind}.md`);
+    expect(r.request).toContain('Do not change any code');
+  });
+
+  it('asks for a component diagram in the draft otherwise, as before', () => {
+    const r = ghostRequest({ path: 'drafts/elevator/car-ctrl/car-door.md', ask });
+    expect(r.views).toBeUndefined();
+    expect(r.request).toContain('Edit that file directly');
+    expect(r.request).toContain('one block per real module or part');
+  });
+
+  it('has nothing to ask without a block', () => {
+    expect(ghostRequest({ path: 'drafts/x.md', ask: { kind: 'inner', views: true } }).request).toBeUndefined();
+  });
+});

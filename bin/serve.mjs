@@ -98,9 +98,9 @@ function serveStatic(distDir, req, res) {
  * `port` is a preference, not a promise: it steps forward when the port is taken, the same
  * as the dev server, so a second project does not fail to open with a stack trace.
  */
-export async function startDoppel({ root, packageDir, port = 5173, autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, toRunningCli, clis, tries = 12 } = {}) {
+export async function startDoppel({ root, packageDir, port = 5173, autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null, toRunningCli, clis, tries = 12 } = {}) {
   const distDir = resolve(packageDir, 'dist');
-  const plugin = doppelDevApi(resolve(root), { autoOpen, onNeedsPage, onProposal, onGenerate, ...(toRunningCli !== undefined ? { toRunningCli } : {}), ...(clis !== undefined ? { clis } : {}) });
+  const plugin = doppelDevApi(resolve(root), { autoOpen, onNeedsPage, onProposal, onGenerate, onOpenFile, ...(toRunningCli !== undefined ? { toRunningCli } : {}), ...(clis !== undefined ? { clis } : {}) });
 
   for (let attempt = 0; attempt < tries; attempt++) {
     const tryPort = port + attempt;

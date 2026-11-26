@@ -27,9 +27,10 @@ import { noteRequest, readBaselineMark, readCurrent, readHistory, recordVersions
 import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { askForProposal, designPending } from '../bin/import-design.mjs';
+import { ghostRequest } from '../bin/ghost-request.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
 import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
-import { KINDS, PACKS, detectPack, isPackId } from '../dist-node/core/packs.js';
+import { detectPack, isPackId } from '../dist-node/core/packs.js';
 import { archPath, defaultTarget, layoutPathFor, normaliseTarget } from '../dist-node/core/paths.js';
 import { parse as parseSequence } from '../dist-node/core/sequence.js';
 import { parse as parseState } from '../dist-node/core/state.js';
@@ -38,6 +39,7 @@ import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
 import { acceptAll, approvedOnly } from '../dist-node/core/review.js';
 import { approvePlatform, isPlatformText, parsePlatform, printPlatform } from '../dist-node/core/platform.js';
 import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
+import { patternTest } from '../dist-node/core/codemap.js';
 import { normaliseAppearance } from '../dist-node/core/appearance.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,7 +81,7 @@ const PROPOSALS_BASENAME = 'proposals.md';
  * `onProposal(url, file, pages)` is the other case: a page IS open, but it may be behind the
  * editor or a terminal, where a banner inside it is never seen. The host can bring it forward.
  */
-export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null,
+export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null,
   toRunningCli = process.platform === 'win32' ? sendToRunningCli : null,
   clis = process.platform === 'win32' ? { find: findClisAsync, show: showCli } : null } = {}) {
   // Looking takes PowerShell a few seconds; a page asking again within a few seconds gets the
@@ -107,6 +109,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   }
 
   const archDir = join(root, 'architecture');
+  /** A file the editor asked the review to show, kept briefly for a page that is still opening. */
+  let pendingReveal = null;
   // Ghost mode's new diagrams, one Mermaid file each, saved as they are drawn (src/ui/ghost.ts).
   // Outside architecture/, which means approved: Approve writes architecture/<name>.md from one.
   const draftsDir = join(root, 'drafts');
@@ -561,6 +565,27 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       };
       watchDrafts();
 
+      // A block's behaviour views, which Kiro writes straight into architecture/ (bin/ghost-request.mjs):
+      // the page reloads to show them, and Ghost mode sees its answer arrive. Only those: a diagram
+      // written there is Approve's, and the page reloads after it anyway.
+      let viewsWatcher = null;
+      let viewsSettle = null;
+      try {
+        if (existsSync(archDir)) {
+          viewsWatcher = watch(archDir, { recursive: true }, (_event, filename) => {
+            if (!filename || !/\.(state|seq|activity)\.md$/i.test(String(filename))) return;
+            clearTimeout(viewsSettle);
+            viewsSettle = setTimeout(() => {
+              const file = `architecture/${String(filename).replace(/\\/g, '/')}`;
+              const payload = `data: ${JSON.stringify({ type: 'proposals-changed', file })}\n\n`;
+              for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+            }, 400);
+          });
+          viewsWatcher.unref?.();
+          viewsWatcher.on('error', () => { try { viewsWatcher.close(); } catch { /* gone */ } viewsWatcher = null; });
+        }
+      } catch { /* without it, the views show on the next reload */ }
+
       // Release the watcher, the debounce timer and any held-open SSE responses when the
       // server stops. Without this the handles keep the process alive -- which showed up as
       // vitest reporting "something prevents 2 Vite servers from exiting".
@@ -803,36 +828,19 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           // and caps what Kiro may add: a small answer is a cheap one.
           if (req.url === '/api/ghost-ask' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
-            const clean = (s, n = 80) => String(s ?? '').replace(/["`$\r\n]+/g, ' ').trim().slice(0, n);
             const path = String(body.path ?? '');
             if (!DRAFT_FILE.test(path)) return sendJson(res, 400, { ok: false, hint: 'Ghost mode asks Kiro about a draft in drafts/.' });
-            const draft = String(body.draft ?? '');
-            if (!/```mermaid/.test(draft)) return sendJson(res, 400, { ok: false, hint: 'There is no diagram to send.' });
             const ask = body.ask ?? {};
-            const block = clean(ask.block);
-            const changed = (Array.isArray(ask.changed) ? ask.changed : []).slice(-12).map((x) => clean(x, 60)).filter(Boolean);
-            const parent = clean(ask.parent, 160);
-            const asks = {
-              sketch: ['They wrote what the diagram is for in its "%% brief:" lines: sketch its top level from that brief, the main blocks and how they connect, each new link with a short label.', 6, 'the brief'],
-              inner: [`This file is the inner diagram of ${block}, a block of ${parent}. The blocks in it so far are ${block}'s neighbours there, as context: keep them exactly as they are. Read ${parent} (its "%% brief:" lines say what the system is for), then add the blocks inside ${block}, linked to one another and to those context blocks, each new link with a short label.`, 6, `inside ${block}`],
-              next: [`They asked what comes next from ${block}: propose the blocks it needs, each linked to ${block} or to another new block, with a short label on each new link.`, 3, `${block} and its neighbours`],
-              check: [`They just changed ${changed.join(', ')}. Look at only those and what they touch, and fix what is wrong or missing; if nothing is, leave the file as it is.`, 2, `only the ${changed.length} changed blocks`],
-              review: ['They asked for a review of the whole diagram: fix real problems only.', 4, 'the whole diagram'],
-            };
-            const chosen = asks[String(ask.kind)];
-            if (!chosen || ((ask.kind === 'next' || ask.kind === 'inner') && !block) || (ask.kind === 'inner' && !parent) || (ask.kind === 'check' && !changed.length)) {
-              return sendJson(res, 400, { ok: false, hint: 'Nothing to ask Kiro.' });
+            // A block's behaviour views are written under architecture/, beside where its inner
+            // diagram would be: there is no draft to send for them.
+            const draft = String(body.draft ?? '');
+            if (!ask.views && !/```mermaid/.test(draft)) return sendJson(res, 400, { ok: false, hint: 'There is no diagram to send.' });
+            const { request, scope, hint } = ghostRequest({ path, ask, pack: body.pack });
+            if (!request) return sendJson(res, 400, { ok: false, hint });
+            if (!ask.views) {
+              writeDraft(path, draft);
+              watchDrafts();
             }
-            const [what, most, scope] = chosen;
-            const pack = PACKS[isPackId(body.pack) ? body.pack : 'generic'];
-            const types = pack.id === 'generic' ? ''
-              : ` and a "%% type:" line in ${pack.label} terms (${KINDS.flatMap((k) => pack.subtypes[k] ?? []).join(', ')})`;
-
-            writeDraft(path, draft);
-            watchDrafts();
-            const request = `Doppel Ghost mode: the reviewer is drawing a new diagram in ${path}. ${what} `
-              + 'Edit that file directly, in the format .kiro/steering/architecture.md describes: keep every block and link already in it, and its "%% brief:" lines, '
-              + `add or change at most ${most} blocks, each with Status proposed and a one-line responsibility${types}. Save the file; do not publish a proposal.`;
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
             // Quiet: Kiro's answer comes back as ghosts on the canvas, so its window stays where it is.
             const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined, quiet: true };
@@ -895,6 +903,78 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               sendJson(res, 200, { ok: false, ...plan, viaTerminal: canSend, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
             }
             return;
+          }
+          // A project file opened in the editor, brought to the front (the extension's hook), from the
+          // review's Code section. A path is the project's own, never anything outside it.
+          if (req.url === '/api/open-file' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const rel = String(body.path ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
+            const abs = resolve(root, rel);
+            if (!rel || rel.split('/').includes('..') || !abs.startsWith(resolve(root)) || !existsSync(abs)) {
+              return sendJson(res, 200, { ok: false, hint: `${rel || 'that file'} is not in this project` });
+            }
+            if (!onOpenFile) return sendJson(res, 200, { ok: false, hint: `Open it in your editor: ${rel}`, path: rel });
+            try {
+              await onOpenFile(abs, { folder: statSync(abs).isDirectory() });
+              return sendJson(res, 200, { ok: true, path: rel });
+            } catch (err) {
+              return sendJson(res, 200, { ok: false, hint: `Could not open ${rel}: ${String(err?.message ?? err)}`, path: rel });
+            }
+          }
+          // The editor asks the review to show where a file sits in the design ("Show in
+          // architecture"): said to an open page at once, and kept a minute for one about to open.
+          if (req.url === '/api/reveal' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const rel = String(body.path ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
+            if (!rel || rel.split('/').includes('..')) return sendJson(res, 400, { ok: false, error: 'which file?' });
+            pendingReveal = { path: rel, at: Date.now() };
+            const payload = `data: ${JSON.stringify({ type: 'reveal', path: rel })}\n\n`;
+            for (const c of clients) { try { c.write(payload); } catch { clients.delete(c); } }
+            return sendJson(res, 200, { ok: true, pages: clients.size });
+          }
+          if (req.url === '/api/reveal' && req.method === 'GET') {
+            const p = pendingReveal && Date.now() - pendingReveal.at < 60_000 ? pendingReveal : null;
+            pendingReveal = null;
+            return sendJson(res, 200, { ok: true, reveal: p });
+          }
+          // Which block a file belongs to, for the editor's status bar: the narrowest pattern of any
+          // diagram, approved, drafted or proposed, and of two as narrow, the deeper diagram's.
+          if (req.url?.startsWith('/api/owner') && req.method === 'GET') {
+            const rel = decodeURIComponent(new URL(req.url, 'http://x').searchParams.get('path') ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
+            if (!rel) return sendJson(res, 400, { ok: false, error: 'which file?' });
+            const diagrams = [
+              ...readArchitectureFiles(archDir).filter((d) => !/\.(seq|state|activity)\.md$/i.test(d.name) && d.name !== 'platform.md').map((d) => ({ name: d.name.replace(/\.md$/i, ''), text: d.text })),
+              ...loadDrafts().map((d) => ({ name: d.name.replace(/^drafts\//, '').replace(/\.md$/i, ''), text: d.text })),
+              ...(() => { const p = loadProposals(); return p ? splitProposals(p.text).filter((x) => !isPlatformText(x.text)).map((x) => ({ name: normaliseTarget(defaultTarget(x.title)).replace(/\.md$/i, ''), text: x.text })) : []; })(),
+            ];
+            let best = null;
+            for (const d of diagrams) {
+              let m;
+              try { m = parseArch(d.text); } catch { continue; }
+              const depth = d.name.split('/').length;
+              for (const e of m.elements) for (const p of e.code ?? []) {
+                if (!patternTest(p).test(rel)) continue;
+                if (!best || p.length > best.len || (p.length === best.len && depth > best.depth)) best = { len: p.length, depth, id: e.id, name: e.name, diagram: d.name };
+              }
+            }
+            return sendJson(res, 200, { ok: true, owner: best && { id: best.id, name: best.name, diagram: best.diagram } });
+          }
+          // A project with code and no architecture yet: Kiro maps it as it is, platform and the top
+          // level, each block with its code (the steering's "map it as it is"), for review.
+          if (req.url === '/api/map-project' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const request = 'Map the architecture of this project as it is today, so the team can review it in Doppel. '
+              + 'Follow .kiro/steering/architecture.md, "A project that already has code": propose the platform and the top level of the architecture, '
+              + 'each block with its responsibility, the requirements found in the README or docs, and its Code files, so that every code file is in a block. '
+              + 'Do not change any code. Write the draft in small steps, then publish it with publish_proposal.';
+            const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
+            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };
+            try {
+              const r = await deliver(plan);
+              return sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
+            } catch (err) {
+              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+            }
           }
           if (req.url === '/api/ask-kiro' && req.method === 'POST') {
             // The reviewer's own words about the platform, handed to Kiro in the visible

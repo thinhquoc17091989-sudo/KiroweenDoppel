@@ -123,9 +123,13 @@ async function ensureServer(context) {
       bringReviewToFront();
     },
     onGenerate: (plan) => sendToKiro(plan, root),
+    // Open ▸ in the review's Code section: the file in the editor, or a folder in the Explorer,
+    // with Kiro brought in front of the review.
+    onOpenFile: (abs, { folder }) => openInEditor(abs, folder),
   });
   say(`server: listening at ${server.url} for ${root}`);
   showStatus();
+  showBlockOf(vscode.window.activeTextEditor);
   return server;
 }
 
@@ -292,6 +296,61 @@ function startKiroCli(plan, root, what) {
   return `a new Kiro CLI in the "${CLI_TERMINAL}" terminal in Kiro`;
 }
 
+/** A project file in the editor, or a folder shown in the Explorer, from the review. */
+async function openInEditor(abs, folder) {
+  const uri = vscode.Uri.file(abs);
+  if (folder) await vscode.commands.executeCommand('revealInExplorer', uri);
+  else await vscode.window.showTextDocument(uri, { preview: false });
+  raiseIde();
+  say(`open: ${path.relative(workspaceRoot() || '', abs)} ${folder ? 'in the Explorer' : 'in the editor'}`);
+}
+
+/**
+ * The other way: the review shows where a file sits in the design. Asked of an open page at once;
+ * a review that is not open is opened, and picks the request up as it loads.
+ */
+async function showInArchitecture(context, uri) {
+  const root = workspaceRoot();
+  const target = uri instanceof vscode.Uri ? uri : vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.uri;
+  if (!root || !target) return;
+  const rel = path.relative(root, target.fsPath).split(path.sep).join('/');
+  if (!rel || rel.startsWith('..')) { vscode.window.showInformationMessage('Doppel: that file is not in this project.'); return; }
+  const s = await ensureServer(context);
+  if (!s) return;
+  let pages = 0;
+  try {
+    const res = await fetch(new URL('api/reveal', s.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: rel }) });
+    pages = (await res.json()).pages || 0;
+  } catch (err) { say(`reveal: ${err && err.message ? err.message : err}`); }
+  if (pages) bringReviewToFront(); else openReviewAt(s.url);
+  say(`reveal: ${rel} in the review`);
+}
+
+/**
+ * The block the open file belongs to, in the status bar: a trace from code to design that is
+ * always there, and a click away from showing it. Asked of a running server only.
+ */
+let blockStatus = null;
+let blockTimer = null;
+function showBlockOf(editor) {
+  clearTimeout(blockTimer);
+  blockTimer = setTimeout(async () => {
+    const root = workspaceRoot();
+    const doc = editor && editor.document;
+    if (!blockStatus || !server || !root || !doc || doc.uri.scheme !== 'file') { if (blockStatus) blockStatus.hide(); return; }
+    const rel = path.relative(root, doc.uri.fsPath).split(path.sep).join('/');
+    if (!rel || rel.startsWith('..')) { blockStatus.hide(); return; }
+    try {
+      const res = await fetch(new URL(`api/owner?path=${encodeURIComponent(rel)}`, server.url));
+      const owner = (await res.json()).owner;
+      if (!owner) { blockStatus.hide(); return; }
+      blockStatus.text = `$(symbol-class) Doppel: ${owner.name}`;
+      blockStatus.tooltip = `${rel} is in block ${owner.name} (${owner.diagram}). Click to show it in the architecture review.`;
+      blockStatus.show();
+    } catch { blockStatus.hide(); }
+  }, 250);
+}
+
 /** Kiro's window in front of the review, so the person sees Kiro take the request. */
 function raiseIde() {
   if (!vscode.workspace.getConfiguration('doppel').get('bringToFront', true)) return;
@@ -392,7 +451,7 @@ function showStatus() {
     status.command = 'doppel.init';
   } else {
     status.text = '$(circuit-board) Doppel';
-    status.tooltip = 'Open the architecture review';
+    status.tooltip = 'Doppel: open the architecture review';
     status.command = 'doppel.open';
   }
   status.show();
@@ -478,6 +537,9 @@ function activate(context) {
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.command = 'doppel.open';
   context.subscriptions.push(status);
+  blockStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+  blockStatus.command = 'doppel.showInArchitecture';
+  context.subscriptions.push(blockStatus);
 
   context.subscriptions.push(
     vscode.commands.registerCommand('doppel.open', async () => {
@@ -491,6 +553,11 @@ function activate(context) {
     }),
 
     vscode.commands.registerCommand('doppel.init', () => setUpProject(context)),
+
+    vscode.commands.registerCommand('doppel.showInArchitecture', (uri) => showInArchitecture(context, uri).catch((err) => {
+      say(`reveal failed: ${err && err.message ? err.message : err}`);
+    })),
+    vscode.window.onDidChangeActiveTextEditor((ed) => showBlockOf(ed)),
 
     // Whether the generation terminal still has a CLI in it: the shell reports when the command
     // it ran ends, so the next request starts a new CLI rather than landing at a shell prompt.

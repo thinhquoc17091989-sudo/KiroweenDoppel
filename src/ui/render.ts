@@ -17,11 +17,11 @@
 import type { Model } from '../core/model.ts';
 import { MAX_SCALE, MIN_VIEW, VIEW_MARGIN } from '../core/fit.ts';
 import { NODE_H_DESC, NOTE_GAP, nodeWidth, noteWidth, type Layout, type Pos } from '../core/layout.ts';
-import { extentOfGeometry, labelShown, seatPills, wrapLabel, type Geometry } from '../core/geometry.ts';
+import { extentOfGeometry, labelShown, seatPills, settleLinks, wrapLabel, type Geometry } from '../core/geometry.ts';
 import { doppelThinned } from '../core/auto.ts';
 import { keepRoutes } from '../core/keep-routes.ts';
 import { connectionPoints, endsOf, snapToPoints, type Face } from '../core/connect-points.ts';
-import { stubbedLinks } from '../core/stubs.ts';
+import { stubbedIn } from '../core/stubs.ts';
 import { KIND_NAMES, type BlockStyle } from '../core/appearance.ts';
 import { LINE_STEP, labelBox } from '../core/labels.ts';
 import { pinsOf, withoutPorts } from '../core/ports.ts';
@@ -233,7 +233,7 @@ function showWaiting(st: { gLinks: SVGGElement }, id: string | null, on: boolean
   }
 }
 
-interface LinkParts { path: SVGPathElement; label?: SVGTextElement; hit?: SVGPathElement; porthit?: SVGPathElement; tag?: SVGCircleElement; grips?: SVGCircleElement[] }
+interface LinkParts { path: SVGPathElement; label?: SVGTextElement; hit?: SVGPathElement; linehit?: SVGPathElement; tag?: SVGCircleElement; grips?: SVGCircleElement[] }
 /** A subsystem's frame, its name, and the strip along its top that drags it. */
 interface FrameParts { rect: SVGRectElement; label: SVGTextElement; handle: SVGRectElement }
 interface BusParts { trunk: SVGPathElement; stem: SVGPathElement; stubs: SVGPathElement[]; joints: SVGCircleElement[] }
@@ -468,6 +468,25 @@ function partner(st: RenderState, letter: string | null, on: boolean): void {
   }
 }
 
+/**
+ * Picks out one line: the line and its label in the accent colour, the blocks at its two ends
+ * outlined, everything else stepped back. A selected block's highlight steps aside meanwhile.
+ */
+function lightLine(st: RenderState, key: string, on: boolean): void {
+  const parts = st.links.get(key);
+  if (!parts) return;
+  const ends = (parts.path.getAttribute('data-nodes') ?? '').split(' ').filter(Boolean);
+  if (on && st.selected) light(st, st.selected, false);
+  st.svg.classList.toggle('focusing', on);
+  parts.path.classList.toggle('hot', on);
+  parts.label?.classList.toggle('hot', on);
+  for (const n of st.gNodes.children) {
+    const who = n.getAttribute('data-id');
+    if (who && ends.includes(who)) n.classList.toggle('peer', on);
+  }
+  if (!on && st.selected) light(st, st.selected, true);
+}
+
 /** A tooltip, created the first time it is needed. */
 function setTitle(node: SVGElement, text: string): void {
   let t = node.querySelector?.('title') as SVGTitleElement | null | undefined;
@@ -533,6 +552,7 @@ export function render(
   // it still matches the layout. Once a block is dragged, renamed or added it no longer does,
   // and Doppel's own engine draws the diagram from the positions as they now are.
   const ports = context?.ports ?? new Set<string>();
+  m = settleLinks(m, ports);
   // The fallback keeps whichever links the drawing showed as connectors, so dragging a block
   // moves its letters with it instead of bringing every long line back.
   // A dragged pill is pinned in the layout, not in any engine's drawing: it is seated last, on
@@ -541,7 +561,7 @@ export function render(
   if (drawing && drawingFits(m, ports, layout, drawing)) base = drawing;
   else {
     const fresh = doppelThinned(m, layout, { ports, title: context?.title, style, merge: showBuses, selected },
-      drawing ? stubbedLinks(drawing) : undefined);
+      drawing ? stubbedIn(m, drawing) : undefined);
     // A block was moved: only its own lines are routed again; the rest of the drawing stays (keep-routes.ts).
     base = (drawing && keepRoutes(m, ports, layout, drawing, fresh)) || fresh;
   }
@@ -676,6 +696,8 @@ export function render(
     attr(parts.path, 'class', `link ${cls}${line.port ? ' port' : ''}${line.both ? ' both' : ''}${line.stub ? ` stub ${line.stub}` : ''}`);
     // Which links it draws, `from>to`, so a page can pick out the ones a version added.
     attr(parts.path, 'data-ends', line.links.map((i) => (m.links[i] ? `${m.links[i]!.from}>${m.links[i]!.to}` : '')).join(' '));
+    // The blocks it joins, picked out while the pointer is on the line or its label.
+    attr(parts.path, 'data-nodes', `${elementOfPill(line.from)} ${elementOfPill(line.to)}`);
     // A stub names the block at its far end; pointing at it picks that block out, and clicking
     // it goes there. The wide invisible path is what the pointer actually lands on.
     if (line.stub && line.other) {
@@ -737,21 +759,26 @@ export function render(
     // pointer: over the line or over the pill, it shows. Drawn either way, so hovering needs no redraw.
     const shownNow = labelShown(line, m, selected);
     const waiting = !shownNow && line.port && !line.stub && line.labels.length > 0;
-    if (waiting && !parts.porthit) {
-      const hit = el('path', { class: 'porthit' });
-      hit.addEventListener('pointerenter', () => parts!.label?.classList.add('hover'));
-      hit.addEventListener('pointerleave', () => parts!.label?.classList.remove('hover'));
+    // Every other line gets a wide invisible path the pointer lands on, the line itself being
+    // too thin to find: over it, the line, its label and the blocks at its ends are picked out.
+    if (!line.stub && !parts.linehit) {
+      const hit = el('path', { class: 'linehit' });
+      const key = line.key;
+      hit.addEventListener('pointerenter', () => { parts!.label?.classList.add('hover'); lightLine(st, key, true); });
+      hit.addEventListener('pointerleave', () => { parts!.label?.classList.remove('hover'); lightLine(st, key, false); });
       st.gLinks.append(hit);
-      parts.porthit = hit;
+      parts.linehit = hit;
     }
-    if (waiting) attr(parts.porthit!, 'd', line.d);
-    else if (parts.porthit) { parts.porthit.remove(); delete parts.porthit; }
+    if (!line.stub) attr(parts.linehit!, 'd', line.d);
+    else if (parts.linehit) { parts.linehit.remove(); delete parts.linehit; }
     if (line.labelAt && (shownNow || waiting)) {
       if (!parts.label) {
         const label = el('text', { class: 'linklabel' });
         // A stub's label is part of the stub: the same hover, the same click.
-        label.addEventListener('pointerenter', () => peer(st, label.getAttribute('data-other'), true));
-        label.addEventListener('pointerleave', () => peer(st, label.getAttribute('data-other'), false));
+        // Any other label stands for its line.
+        const key = line.key;
+        label.addEventListener('pointerenter', () => { if (label.getAttribute('data-other')) peer(st, label.getAttribute('data-other'), true); else lightLine(st, key, true); });
+        label.addEventListener('pointerleave', () => { if (label.getAttribute('data-other')) peer(st, label.getAttribute('data-other'), false); else lightLine(st, key, false); });
         label.addEventListener('pointerdown', (ev) => { if (label.getAttribute('data-other')) ev.stopPropagation(); });
         label.addEventListener('click', (ev) => { const o = label.getAttribute('data-other'); if (o) { ev.stopPropagation(); st.h.onStubClick?.(o); } });
         parts.label = label;
@@ -791,7 +818,7 @@ export function render(
       if (parts.tag) { parts.tag.remove(); delete parts.tag; }
     }
   }
-  reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.hit, v.porthit, v.tag, v.label, ...(v.grips ?? [])]);
+  reconcile(st.gLinks, st.links, linkKeys, 'linkOrder', st, (v) => [v.path, v.hit, v.linehit, v.tag, v.label, ...(v.grips ?? [])]);
 
   // ---------------------------------------------------------------- notes
   const noteKeys: string[] = [];
