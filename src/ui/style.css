@@ -1368,3 +1368,49 @@ body.ghostOn #paneProposal:has(#navCard:not([hidden])) #reqCard { left: 270px; }
 .iZone .codePats { background: var(--panel); margin-bottom: 4px; }
 .iZone .linkGroup .linkRow { border-top-color: var(--zb); }
 .gPickHint.views { color: var(--accent); }
+/* A sequence message takes a right-click (go to its code) on a wide invisible line and on its caption. */
+.dynMsgHit { stroke: transparent; stroke-width: 12px; fill: none; pointer-events: stroke; cursor: context-menu; }
+.dynLabel.dynMsgTarget { pointer-events: all; cursor: context-menu; }
+.dynLabel.dynMsgTarget:hover { fill: var(--accent); }
+/* Ghost mode waits for the reviewer to confirm which Kiro CLI gets the request: the row flashes. */
+.wsDest.confirm { flex-wrap: wrap; gap: 6px; padding: 6px; border-radius: 8px; outline: 2px solid var(--accent); animation: cliFlash 0.9s ease-in-out infinite alternate; }
+@keyframes cliFlash { from { background: transparent; } to { background: var(--proposed-soft); } }
+.wsDest.confirm .wsDestWhere { flex-basis: 100%; white-space: normal; font-weight: 600; }
+.codeMenu { position: fixed; z-index: 60; }
+
+/* Design tree: each level indented with a guide line, a twist to fold what is under a diagram,
+   and a behaviour view's kind in its own colour. */
+.treeItem { position: relative; }
+.treeItem.nested { padding-left: calc(8px + var(--depth) * 16px); }
+.treeItem.nested::before { content: ''; position: absolute; left: calc(var(--depth) * 16px - 2px); top: 0; bottom: 0; border-left: 1px solid var(--line-2); }
+.treeItem .twist { width: 12px; flex: none; font-size: 11px; color: var(--muted); text-align: center; transition: transform .12s; cursor: pointer; }
+.treeItem .twist.closed { transform: rotate(-90deg); }
+.treeItem .twist.none { cursor: default; }
+.treeItem .twist:not(.none):hover { color: var(--text); }
+.treeItem.view { font-weight: 400; font-size: 12.5px; }
+.treeItem .kindTag.state { color: #2f7d6b; }
+.treeItem .kindTag.seq { color: #3b6fc4; }
+.treeItem .kindTag.activity { color: #a8692a; }
+.treeItem .ct { font: 500 10.5px var(--mono); color: var(--faint); }
+/* A state is a capsule in teal (the colour the tree gives "◎ states"), so a state machine never
+   reads as a component diagram. A proposed state keeps the proposal's dashes. */
+.dynNode .dynBody.state { fill: #eef8f4; stroke: #2f7d6b; }
+.dynNode .dynBody.state.proposed { fill: #f3f8f6; stroke: #2f7d6b; stroke-dasharray: 6 4; }
+.dynNode .dynBody.state.modified { fill: #fff8e8; stroke: var(--modified); }
+/* A state machine's frame round the states whose shared exits leave from it (core/state-fold.ts). */
+.dynFrame { fill: rgba(47, 125, 107, 0.05); stroke: #2f7d6b; stroke-width: 1.4; stroke-dasharray: 7 5; }
+.dynFrameLabel { font: 600 11px var(--sans); fill: #2f7d6b; letter-spacing: .02em; pointer-events: none; }
+/* Stepping back and coming forward fade rather than snap, so a highlight never flashes. */
+#canvas .node, #canvas .link, #canvas .linklabel, #canvas .bus, #canvas circle.stubtag { transition: opacity .16s ease; }
+
+.dynExitStart { fill: #2f7d6b; stroke: #fff; stroke-width: 1.5; }
+/* A sequence is read message by message: its captions and participants are drawn larger. */
+.dynLabel.seqLabel { font-size: 13.5px; }
+.dynNode:has(.dynBody.seqHead) .dynName { font-size: 15px; }
+
+/* A sequence's blocks (loop, opt, alt …): a dashed frame, a tab naming the kind, the condition beside it. */
+.seqFrame { fill: rgba(122, 75, 214, 0.03); stroke: #8a7cc0; stroke-width: 1.2; stroke-dasharray: 5 4; }
+.seqFrameTab { fill: #eee9fb; stroke: #8a7cc0; stroke-width: 1.2; }
+.seqFrameKind { font: 700 12px var(--sans); fill: #4b3c8f; }
+.seqFrameCond { font: 600 12.5px var(--sans); fill: #4b3c8f; }
+.seqFrameSplit { stroke: #8a7cc0; stroke-width: 1.2; stroke-dasharray: 5 4; }

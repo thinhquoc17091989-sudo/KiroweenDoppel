@@ -79,8 +79,11 @@ export function isApprovedArchitectureFile(name: string): boolean {
   // README and other notes are not architecture, so only files Doppel writes count: it
   // writes every element table and every mermaid fence itself.
   // platform.md says what the system runs on, not what it is made of: no blocks, no code.
-  const lower = name.toLowerCase();
-  return lower.endsWith('.md') && lower !== 'proposals.md' && lower !== 'readme.md' && lower !== 'platform.md';
+  // `name` is the path under architecture/: only the top-level platform.md is the platform, while
+  // a subsystem called Platform (bms-firmware/platform.md) is a diagram like any other.
+  const lower = name.toLowerCase().replace(/\\/g, '/');
+  const base = lower.split('/').pop() ?? lower;
+  return lower.endsWith('.md') && base !== 'proposals.md' && base !== 'readme.md' && lower !== 'platform.md';
 }
 
 export function emptyTrace(): TraceFile {

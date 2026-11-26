@@ -85,3 +85,38 @@ describe('round trip (property, sequence)', () => {
     }), { numRuns: 200 });
   });
 });
+
+// The BMS's SOC estimator, as Kiro wrote it: blocks round the messages that repeat or are optional.
+// They were dropped, so the view showed the calls with no hint of what repeats every 10 ms.
+describe('parse (sequence blocks)', () => {
+  const d = parse(['```mermaid', 'sequenceDiagram',
+    '  participant App', '  participant Soc', '  participant Plat',
+    '  App->>Soc: soc_init()',
+    '  loop every 10 ms (acquisition task)',
+    '    App->>Soc: soc_update()',
+    '    opt at rest long enough',
+    '      Soc->>Plat: cal_interp1d()',
+    '      Plat-->>Soc: SOC x100',
+    '    end',
+    '  end',
+    '  alt fault',
+    '    Soc->>App: report',
+    '  else no fault',
+    '    Soc-)App: ok',
+    '  end',
+    '  App->>+Soc: soc_get()',
+    '```'].join('\n'));
+
+  it('reads each block over the messages inside it, nested blocks one level deeper', () => {
+    expect(d.fragments!.map((f) => `${f.kind}:${f.label}:${f.from}-${f.to}:${f.depth}`).sort()).toEqual([
+      'alt:fault:4-6:0', 'loop:every 10 ms (acquisition task):1-4:0', 'opt:at rest long enough:2-4:1']);
+  });
+
+  it("reads an alt's else as a section of it, with its condition", () => {
+    expect(d.fragments!.find((f) => f.kind === 'alt')!.sections).toEqual([{ at: 5, label: 'no fault' }]);
+  });
+
+  it('reads every arrow Mermaid draws, with or without an activation mark', () => {
+    expect(d.messages.map((m) => m.label)).toEqual(['soc_init()', 'soc_update()', 'cal_interp1d()', 'SOC x100', 'report', 'ok', 'soc_get()']);
+  });
+});

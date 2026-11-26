@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { parse as parseState } from '../src/core/state';
 import { parse as parseSequence } from '../src/core/sequence';
 import { parse as parseActivity } from '../src/core/activity';
-import { renderActivity, renderDynamic, renderSequence, renderState } from '../src/ui/render-dynamic';
+import { endsFor, nameLines, renderActivity, renderDynamic, renderSequence, renderState } from '../src/ui/render-dynamic';
 
 class El {
   attrs = new Map<string, string>();
@@ -189,5 +189,22 @@ describe('renderDynamic', () => {
     expect(() => renderDynamic(svg(), 'state', ['```mermaid', 'stateDiagram-v2', '```'].join('\n'))).not.toThrow();
     expect(() => renderDynamic(svg(), 'seq', ['```mermaid', 'sequenceDiagram', '```'].join('\n'))).not.toThrow();
     expect(() => renderDynamic(svg(), 'activity', ['```mermaid', 'flowchart TD', '```'].join('\n'))).not.toThrow();
+  });
+});
+
+// Flows Kiro maps from code: steps that are sentences, and many ways out (the BMS's SOC estimator).
+describe('activity, as mapped from code', () => {
+  it('wraps a long step between words, about thirty characters a line', () => {
+    const lines = nameLines('Look up SOC from OCV table, move remaining charge a quarter of the way to it, clamp');
+    expect(lines.length).toBeGreaterThan(2);
+    expect(lines.every((l) => l.length <= 30)).toBe(true);
+    expect(lines.join(' ')).toBe('Look up SOC from OCV table, move remaining charge a quarter of the way to it, clamp');
+    expect(nameLines('Short step')).toEqual(['Short step']);
+  });
+
+  it('gives each of three or more ways out its own end, and leaves one or two on the one end', () => {
+    const three = [{ to: 'a' }, { to: 'end' }, { to: 'end' }, { to: 'b' }, { to: 'end' }];
+    expect(endsFor(three, 'end')).toEqual(['a', 'end', 'end~2', 'b', 'end~3']);
+    expect(endsFor([{ to: 'end' }, { to: 'end' }], 'end')).toEqual(['end', 'end']);
   });
 });

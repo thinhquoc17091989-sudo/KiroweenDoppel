@@ -39,7 +39,7 @@ import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
 import { acceptAll, approvedOnly } from '../dist-node/core/review.js';
 import { approvePlatform, isPlatformText, parsePlatform, printPlatform } from '../dist-node/core/platform.js';
 import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
-import { patternTest } from '../dist-node/core/codemap.js';
+import { CODE_FILE, findDefinition, patternTest } from '../dist-node/core/codemap.js';
 import { normaliseAppearance } from '../dist-node/core/appearance.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -913,12 +913,32 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (!rel || rel.split('/').includes('..') || !abs.startsWith(resolve(root)) || !existsSync(abs)) {
               return sendJson(res, 200, { ok: false, hint: `${rel || 'that file'} is not in this project` });
             }
-            if (!onOpenFile) return sendJson(res, 200, { ok: false, hint: `Open it in your editor: ${rel}`, path: rel });
+            const line = Number.isInteger(body.line) && body.line > 0 ? body.line : undefined;
+            if (!onOpenFile) return sendJson(res, 200, { ok: false, hint: `Open it in your editor: ${rel}${line ? `:${line}` : ''}`, path: rel });
             try {
-              await onOpenFile(abs, { folder: statSync(abs).isDirectory() });
-              return sendJson(res, 200, { ok: true, path: rel });
+              await onOpenFile(abs, { folder: statSync(abs).isDirectory(), ...(line ? { line } : {}) });
+              return sendJson(res, 200, { ok: true, path: rel, ...(line ? { line } : {}) });
             } catch (err) {
               return sendJson(res, 200, { ok: false, hint: `Could not open ${rel}: ${String(err?.message ?? err)}`, path: rel });
+            }
+          }
+          // A diagram's message or step, opened where its code is: `symbol` defined in the block's
+          // own files (`patterns`) first, then anywhere in the project (core/codemap.ts, findDefinition).
+          if (req.url === '/api/open-symbol' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const symbol = String(body.symbol ?? '');
+            const patterns = (Array.isArray(body.patterns) ? body.patterns : []).map(String).slice(0, 40);
+            const files = listFiles(root).map((f) => f.path).filter((f) => CODE_FILE.test(f))
+              .map((path) => { try { return { path, text: readFileSync(join(root, path), 'utf8') }; } catch { return null; } })
+              .filter(Boolean);
+            const hit = findDefinition(symbol, files, patterns, !!body.part);
+            if (!hit) return sendJson(res, 200, { ok: false, hint: `${symbol || 'That'} is not found in the code` });
+            if (!onOpenFile) return sendJson(res, 200, { ok: false, hint: `It is at ${hit.path}:${hit.line}`, ...hit });
+            try {
+              await onOpenFile(join(root, hit.path), { folder: false, line: hit.line });
+              return sendJson(res, 200, { ok: true, ...hit });
+            } catch (err) {
+              return sendJson(res, 200, { ok: false, hint: `Could not open ${hit.path}: ${String(err?.message ?? err)}`, ...hit });
             }
           }
           // The editor asks the review to show where a file sits in the design ("Show in

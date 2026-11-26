@@ -346,3 +346,49 @@ export function usesOf(id: string, here: readonly Pick<Element, 'id' | 'code'>[]
   }
   return [...out.values()];
 }
+
+/**
+ * The name a message or step is about, to find in the code: a call (`cell_meas_update()`,
+ * `hal_afe_read_cells(chip, raw)`), else a snake_case or CONSTANT name (`EV_CAR_ARRIVED`).
+ */
+export function symbolIn(label: string): string | null {
+  const call = /([A-Za-z_]\w*)\s*\(/.exec(label);
+  if (call) return call[1]!;
+  return /\b([A-Za-z_]\w*_\w+|[A-Z][A-Z0-9_]{3,})\b/.exec(label)?.[1] ?? null;
+}
+
+/**
+ * Where `symbol` is defined, for "go to the code" from a diagram: the files a block owns first
+ * (`preferred`), then the rest. A definition beats a declaration (a C prototype ends in `;`),
+ * and any definition beats a mere use. Line numbers count from 1.
+ */
+export function findDefinition(symbol: string, files: ReadonlyArray<{ path: string; text: string }>,
+  preferred: readonly string[] = [], part = false): { path: string; line: number } | null {
+  if (!/^[A-Za-z_]\w*$/.test(symbol)) return null;
+  const s = symbol;
+  // `part`: the word is the end of a name, as a state's name is of its constant ("Precharge" of
+  // BMS_STATE_PRECHARGE): where the code handles it (its `case`), else where it is declared.
+  const kinds: RegExp[] = part ? [
+    new RegExp(String.raw`\bcase\s+(?:\w+(?:\.|::))?\w*${s}\s*:|^\s*(?:elif|if)\s+\w+\s*==\s*\w*\.?${s}\b`, 'i'),
+    new RegExp(String.raw`^\s*\w*${s}\s*(?:=[^=]|,|$)`, 'i'),
+    new RegExp(String.raw`\b\w*${s}\b`, 'i'),
+  ] : [
+    // A function: C (not a prototype, not a call statement), Python, TypeScript and JavaScript.
+    new RegExp(String.raw`^(?!\s*(?:return|if|while|for|switch|else|case)\b)[A-Za-z_][\w\s*]*\b${s}\s*\([^;]*$`),
+    new RegExp(String.raw`^\s*(?:async\s+)?def\s+${s}\s*\(|^\s*class\s+${s}\b|\bfunction\s+${s}\s*\(|\b${s}\s*=\s*(?:async\s*)?\(`),
+    // A type, a macro or an enum constant.
+    new RegExp(String.raw`^\s*#\s*define\s+${s}\b|\}\s*${s}\s*;|^\s*(?:typedef\s+)?(?:struct|enum|union)\s+${s}\b|^\s*${s}\s*(?:=[^=]|,|$)`),
+    // Anything that names it, in the block's own files only.
+    new RegExp(String.raw`\b${s}\b`),
+  ];
+  const order = [...files].sort((a, b) => Number(matches(b.path, preferred)) - Number(matches(a.path, preferred)));
+  for (const [k, re] of kinds.entries()) {
+    for (const f of order) {
+      if (k === kinds.length - 1 && !matches(f.path, preferred)) continue;
+      const lines = f.text.split(/\r?\n/);
+      const at = lines.findIndex((l) => re.test(l));
+      if (at >= 0) return { path: f.path, line: at + 1 };
+    }
+  }
+  return null;
+}

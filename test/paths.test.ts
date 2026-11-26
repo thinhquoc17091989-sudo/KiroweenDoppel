@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { archPath, defaultTarget, layoutPathFor, normaliseTarget, slug } from '../src/core/paths';
+import { isApprovedArchitectureFile } from '../src/core/trace';
 
 describe('archPath', () => {
   // A BMS mapped from code has a subsystem called Platform (its OS, HAL and simulation): read as
@@ -8,6 +9,13 @@ describe('archPath', () => {
     expect(archPath('architecture/platform.md').dialect).toBe('platform');
     expect(archPath('platform.md').dialect).toBe('platform');
     expect(archPath('architecture/bms-firmware/platform.md').dialect).toBe('static');
+  });
+
+  it('lists a subsystem called Platform as a diagram, and still leaves notes out', () => {
+    expect(isApprovedArchitectureFile('platform.md')).toBe(false);
+    expect(isApprovedArchitectureFile('bms-firmware/platform.md')).toBe(true);
+    expect(isApprovedArchitectureFile('bms-firmware/README.md')).toBe(false);
+    expect(isApprovedArchitectureFile('bms-firmware\\proposals.md')).toBe(false);
   });
 
   it('reads the feature from the folder and the dialect from the suffix', () => {

@@ -70,6 +70,8 @@ export interface FlowLabel {
 export interface FlowRoute {
   /** Index into the edge list handed in, so the caller can recover its own edge data. */
   edge: number;
+  /** A shared exit, drawn from the frame round its states rather than from one of them. */
+  fromFrame?: boolean;
   points: Point[];
   label?: FlowLabel;
 }
@@ -77,6 +79,8 @@ export interface FlowRoute {
 export interface FlowLayout {
   /** Real nodes only — the dummies that carry long routes are not drawable. */
   boxes: Map<string, Rect>;
+  /** Frames round states whose shared exits are drawn once, from the frame (core/state-fold.ts). */
+  frames?: Array<Rect & { label: string }>;
   routes: FlowRoute[];
   /** Everything the drawing occupies, labels included, before any margin. */
   bounds: Rect;

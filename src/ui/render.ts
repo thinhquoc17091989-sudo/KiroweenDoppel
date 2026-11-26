@@ -52,6 +52,28 @@ function setText(node: Element, value: string): void {
   if (node.textContent !== value) node.textContent = value;
 }
 
+/**
+ * A one-line label cut to `room` pixels with an ellipsis, its whole text on hover. A platform's
+ * "Runs on · PC simulation, Linux, macOS or Windows with mingw32-make" ran far past its frame.
+ * Measured by the browser, once per text and room, so dragging does not measure every frame.
+ */
+function fitText(t: SVGTextElement, text: string, room: number): void {
+  const key = `${room}|${text}`;
+  if (t.getAttribute('data-fit') === key) return;
+  t.setAttribute('data-fit', key);
+  t.textContent = text;
+  const len = () => { try { return t.getComputedTextLength(); } catch { return 0; } };
+  if (room <= 0 || len() <= room) return;
+  let lo = 0, hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    t.textContent = `${text.slice(0, mid).trimEnd()}…`;
+    if (len() <= room) lo = mid; else hi = mid - 1;
+  }
+  t.textContent = `${text.slice(0, lo).trimEnd()}…`;
+  setTitle(t, text);
+}
+
 /** The stereotype line, which names the kind in words for anyone who does not read shapes. */
 const STEREOTYPE: Record<string, string> = {
   component: '«component»',
@@ -454,6 +476,26 @@ function kindText(e: { kind: string; tag?: string; subtype?: string }): string {
   return own ? `«${own}»` : STEREOTYPE[e.kind] ?? '«component»';
 }
 
+/**
+ * How long the pointer rests on a block or a line before the rest of the diagram steps back. Lit
+ * on every pointerenter, a pointer crossing the diagram on its way somewhere else dimmed and
+ * undimmed it block after block, and the whole drawing flashed. A pause shows intent; leaving
+ * undoes it at once.
+ */
+const HOVER_DELAY = 180;
+let hoverTimer = 0;
+let hoverUndo: (() => void) | null = null;
+function hoverIn(apply: () => void, undo: () => void): void {
+  clearTimeout(hoverTimer);
+  hoverTimer = window.setTimeout(() => { hoverUndo?.(); apply(); hoverUndo = undo; }, HOVER_DELAY);
+}
+function hoverOut(): void {
+  clearTimeout(hoverTimer);
+  const undo = hoverUndo;
+  hoverUndo = null;
+  undo?.();
+}
+
 /** Picks out (or stops picking out) every node standing for one element: what a stub points at. */
 function peer(st: RenderState, id: string | null, on: boolean): void {
   if (!id) return;
@@ -563,7 +605,7 @@ export function render(
     const fresh = doppelThinned(m, layout, { ports, title: context?.title, style, merge: showBuses, selected },
       drawing ? stubbedIn(m, drawing) : undefined);
     // A block was moved: only its own lines are routed again; the rest of the drawing stays (keep-routes.ts).
-    base = (drawing && keepRoutes(m, ports, layout, drawing, fresh)) || fresh;
+    base = (drawing && keepRoutes(m, ports, layout, drawing, fresh, !!view?.hold)) || fresh;
   }
   lastDrawn.set(svg, base);
   // A drawing chosen with its context beside the frame is drawn that way: seating its pills on
@@ -602,7 +644,9 @@ export function render(
     attr(parts.label, 'x', spot.x);
     attr(parts.label, 'y', spot.y);
     attr(parts.label, 'text-anchor', spot.anchor);
-    setText(parts.label, f.title);
+    // The title stays inside its frame: from where it starts to the frame's far edge.
+    const room = spot.anchor === 'end' ? spot.x - f.box.x - 14 : f.box.x + f.box.w - spot.x - 14;
+    fitText(parts.label, f.title, room);
     // The frame round a whole subsystem diagram is not a group to move; only subsystems are.
     attr(parts.handle, 'display', f.context || !h.onFrameDragStart ? 'none' : 'inline');
     attr(parts.handle, 'x', f.box.x);
@@ -764,8 +808,8 @@ export function render(
     if (!line.stub && !parts.linehit) {
       const hit = el('path', { class: 'linehit' });
       const key = line.key;
-      hit.addEventListener('pointerenter', () => { parts!.label?.classList.add('hover'); lightLine(st, key, true); });
-      hit.addEventListener('pointerleave', () => { parts!.label?.classList.remove('hover'); lightLine(st, key, false); });
+      hit.addEventListener('pointerenter', () => { parts!.label?.classList.add('hover'); hoverIn(() => lightLine(st, key, true), () => lightLine(st, key, false)); });
+      hit.addEventListener('pointerleave', () => { parts!.label?.classList.remove('hover'); hoverOut(); });
       st.gLinks.append(hit);
       parts.linehit = hit;
     }
@@ -777,8 +821,8 @@ export function render(
         // A stub's label is part of the stub: the same hover, the same click.
         // Any other label stands for its line.
         const key = line.key;
-        label.addEventListener('pointerenter', () => { if (label.getAttribute('data-other')) peer(st, label.getAttribute('data-other'), true); else lightLine(st, key, true); });
-        label.addEventListener('pointerleave', () => { if (label.getAttribute('data-other')) peer(st, label.getAttribute('data-other'), false); else lightLine(st, key, false); });
+        label.addEventListener('pointerenter', () => { if (label.getAttribute('data-other')) peer(st, label.getAttribute('data-other'), true); else hoverIn(() => lightLine(st, key, true), () => lightLine(st, key, false)); });
+        label.addEventListener('pointerleave', () => { if (label.getAttribute('data-other')) peer(st, label.getAttribute('data-other'), false); else hoverOut(); });
         label.addEventListener('pointerdown', (ev) => { if (label.getAttribute('data-other')) ev.stopPropagation(); });
         label.addEventListener('click', (ev) => { const o = label.getAttribute('data-other'); if (o) { ev.stopPropagation(); st.h.onStubClick?.(o); } });
         parts.label = label;
@@ -914,13 +958,15 @@ export function render(
       });
       // Pointing at a block picks out what it is connected to, for as long as the pointer is on it.
       g.addEventListener('pointerenter', () => {
-        if (st.selected && st.selected !== e.id) light(st, st.selected, false);
-        light(st, e.id, true);
+        hoverIn(() => {
+          if (st.selected && st.selected !== e.id) light(st, st.selected, false);
+          light(st, e.id, true);
+        }, () => {
+          light(st, e.id, false);
+          if (st.selected) light(st, st.selected, true);
+        });
       });
-      g.addEventListener('pointerleave', () => {
-        light(st, e.id, false);
-        if (st.selected) light(st, st.selected, true);
-      });
+      g.addEventListener('pointerleave', hoverOut);
       g.addEventListener('dblclick', () => st.h.onRename(e.id));
       st.gNodes.append(g);
       parts = { g, rect, shape, kind, label, title, descLines: [] };

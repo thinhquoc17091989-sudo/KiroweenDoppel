@@ -125,7 +125,7 @@ async function ensureServer(context) {
     onGenerate: (plan) => sendToKiro(plan, root),
     // Open ▸ in the review's Code section: the file in the editor, or a folder in the Explorer,
     // with Kiro brought in front of the review.
-    onOpenFile: (abs, { folder }) => openInEditor(abs, folder),
+    onOpenFile: (abs, { folder, line }) => openInEditor(abs, folder, line),
   });
   say(`server: listening at ${server.url} for ${root}`);
   showStatus();
@@ -297,12 +297,66 @@ function startKiroCli(plan, root, what) {
 }
 
 /** A project file in the editor, or a folder shown in the Explorer, from the review. */
-async function openInEditor(abs, folder) {
+/**
+ * A line Doppel opened (a message's function or a state's case, from a right-click in the review),
+ * marked in Doppel's orange so it stands out from the editor's own selection and search
+ * highlights. Put on whichever editor shows the file, again if that editor comes back into view,
+ * and kept until the reviewer clicks or types in it, or for 15 seconds; the next one replaces it.
+ */
+let doppelLine = null;
+let doppelMark = null; // { uri, range, until }
+let doppelLineTimer = null;
+const ORANGE = 'rgba(242, 107, 42, ';
+function paintDoppelLine() {
+  for (const e of vscode.window.visibleTextEditors) {
+    const here = doppelMark && Date.now() < doppelMark.until && e.document.uri.toString() === doppelMark.uri;
+    e.setDecorations(doppelLine, here ? [doppelMark.range] : []);
+  }
+}
+function markFromDoppel(uri, range) {
+  doppelLine ??= vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    backgroundColor: `${ORANGE}0.22)`,
+    borderColor: `${ORANGE}0.95)`,
+    borderStyle: 'solid',
+    borderWidth: '0 0 0 4px',
+    overviewRulerColor: `${ORANGE}0.95)`,
+    overviewRulerLane: vscode.OverviewRulerLane.Full,
+    after: { contentText: '  \u25c2 from Doppel', color: `${ORANGE}0.95)`, fontStyle: 'italic' },
+  });
+  doppelMark = { uri: uri.toString(), range, until: Date.now() + 15000 };
+  paintDoppelLine();
+  // The editor may still be settling (opening, or raised from behind the review): painted again.
+  setTimeout(paintDoppelLine, 150);
+  setTimeout(paintDoppelLine, 600);
+  clearTimeout(doppelLineTimer);
+  doppelLineTimer = setTimeout(() => { doppelMark = null; paintDoppelLine(); }, 15000);
+}
+/** The mark follows its editor in and out of view, and goes once the reviewer works in it. */
+function watchDoppelLine(context) {
+  context.subscriptions.push(
+    vscode.window.onDidChangeVisibleTextEditors(() => { if (doppelMark) paintDoppelLine(); }),
+    vscode.window.onDidChangeTextEditorSelection((ev) => {
+      if (!doppelMark || ev.textEditor.document.uri.toString() !== doppelMark.uri) return;
+      if (ev.kind === vscode.TextEditorSelectionChangeKind.Mouse || ev.kind === vscode.TextEditorSelectionChangeKind.Keyboard) { doppelMark = null; paintDoppelLine(); }
+    }),
+  );
+}
+
+async function openInEditor(abs, folder, line) {
   const uri = vscode.Uri.file(abs);
   if (folder) await vscode.commands.executeCommand('revealInExplorer', uri);
-  else await vscode.window.showTextDocument(uri, { preview: false });
+  else {
+    // A line from a diagram (a message's function): the editor opens there, the line in view.
+    const at = line ? new vscode.Range(line - 1, 0, line - 1, 0) : undefined;
+    const editor = await vscode.window.showTextDocument(uri, { preview: false, ...(at ? { selection: at } : {}) });
+    if (at && editor) {
+      editor.revealRange(at, vscode.TextEditorRevealType.InCenter);
+      markFromDoppel(uri, at);
+    }
+  }
   raiseIde();
-  say(`open: ${path.relative(workspaceRoot() || '', abs)} ${folder ? 'in the Explorer' : 'in the editor'}`);
+  say(`open: ${path.relative(workspaceRoot() || '', abs)}${line ? `:${line}` : ''} ${folder ? 'in the Explorer' : 'in the editor'}`);
 }
 
 /**
@@ -533,6 +587,7 @@ function activate(context) {
   packageDir = path.join(context.extensionPath, 'doppel');
   log = vscode.window.createOutputChannel('Doppel');
   context.subscriptions.push(log);
+  watchDoppelLine(context);
   say(`activated, version ${context.extension.packageJSON.version}`);
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.command = 'doppel.open';

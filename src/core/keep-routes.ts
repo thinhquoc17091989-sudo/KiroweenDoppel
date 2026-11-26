@@ -24,7 +24,7 @@ import type { Point, Rect } from './route.ts';
 /** How close a bus point must be to a moved block's old place to count as attached to it. */
 const NEAR = 14;
 
-export function keepRoutes(m: Model, ports: ReadonlySet<string>, layout: Layout, drawn: Geometry, fresh: Geometry): Geometry | null {
+export function keepRoutes(m: Model, ports: ReadonlySet<string>, layout: Layout, drawn: Geometry, fresh: Geometry, live = false): Geometry | null {
   const inner = withoutPorts(m, ports);
   if (drawn.boxes.size !== inner.elements.length) return null;
   const moved = new Set<string>();
@@ -73,6 +73,13 @@ export function keepRoutes(m: Model, ports: ReadonlySet<string>, layout: Layout,
     if (!b) return null;
     boxes.set(id, b);
   }
+  // The frame round a whole subsystem diagram, with its context pills on the edge: a block dragged
+  // past it left the frame where it was (the BMS's NTC conversion, below Temperature measurement).
+  // Growing it moves the pills and so every line to them, so the diagram is drawn afresh: once the
+  // block is let go (`live` is mid-drag), since doing it on every move only made the drag heavy.
+  const outer = (g: Geometry) => g.frames.find((f) => f.context)?.box;
+  const before = outer(drawn), after = outer(fresh);
+  if (!live && before && after && (before.x !== after.x || before.y !== after.y || before.w !== after.w || before.h !== after.h)) return null;
   // A subsystem's frame follows its blocks: drawn afresh when one of them moved.
   const grouped = m.groups.some((g) => g.members.some((id) => moved.has(id)));
   return { ...drawn, boxes, lines, frames: grouped ? fresh.frames : drawn.frames };

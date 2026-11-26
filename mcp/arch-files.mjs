@@ -19,7 +19,7 @@ export function listArchitectureFiles(dir, prefix = '') {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) out.push(...listArchitectureFiles(join(dir, entry.name), rel));
-    else if (isApprovedArchitectureFile(entry.name)) out.push(rel);
+    else if (isApprovedArchitectureFile(rel)) out.push(rel);
   }
   return prefix ? out : out.sort();
 }

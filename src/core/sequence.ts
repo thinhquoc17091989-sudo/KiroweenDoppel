@@ -32,10 +32,26 @@ export interface SeqMessage {
   status: Status;
 }
 
+/**
+ * A block round some of the messages (Mermaid's loop, opt, alt, par, critical, break … end): what
+ * repeats, what is optional, which branch runs. `from` and `to` are message indexes, `to` one past
+ * the last; `sections` are where an alt's `else` (or a par's `and`) starts, with its condition.
+ */
+export interface SeqFragment {
+  kind: string;
+  label: string;
+  from: number;
+  to: number;
+  depth: number;
+  sections: Array<{ at: number; label: string }>;
+}
+
 export interface SequenceDiagram {
   title: string;
   participants: SeqParticipant[];
   messages: SeqMessage[];
+  /** Read for drawing only: the blocks and their conditions (never printed back). */
+  fragments?: SeqFragment[];
 }
 
 const HEADER = 'sequenceDiagram';
@@ -45,7 +61,12 @@ const RE_PARTICIPANT = /^participant\s+(\w+)(?:\s+as\s+(.*?))?\s*$/;
  * Mermaid gives a dashed arrow of its own, `-->>`, so a proposed message says so in the
  * syntax rather than in a comment. `->>` is the ordinary solid one.
  */
-const RE_MESSAGE = /^(\w+)\s*(->>|-->>)\s*(\w+)\s*:\s*(.*?)\s*$/;
+// Every arrow Mermaid draws (solid or dotted; open, filled, cross or async head), with or
+// without an activation mark (->>+ / -->>-). Only `->>` and `-->>` were read before, and a
+// message written another way vanished from the view.
+const RE_MESSAGE = /^(\w+)\s*(-->>|->>|-->|->|--x|-x|--\)|-\))[+-]?\s*(\w+)\s*:\s*(.*?)\s*$/;
+const RE_BLOCK = /^(loop|opt|alt|par|critical|break)\b\s*(.*)$/;
+const RE_SECTION = /^(else|and|option)\b\s*(.*)$/;
 
 export function parse(text: string): SequenceDiagram {
   const { title, lines } = stripFence(text);
@@ -54,6 +75,8 @@ export function parse(text: string): SequenceDiagram {
   const messages: SeqMessage[] = [];
   let pending: Pending = {};
   let seq = 0;
+  const fragments: SeqFragment[] = [];
+  const open: SeqFragment[] = [];
 
   const ensure = (key: string, name?: string): SeqParticipant => {
     const found = byKey.get(key);
@@ -73,6 +96,19 @@ export function parse(text: string): SequenceDiagram {
     if (!line || line.startsWith('%%')) continue;
 
     let m: RegExpExecArray | null;
+    if ((m = RE_BLOCK.exec(line))) {
+      open.push({ kind: m[1]!, label: (m[2] ?? '').trim(), from: messages.length, to: messages.length, depth: open.length, sections: [] });
+      continue;
+    }
+    if ((m = RE_SECTION.exec(line))) {
+      open[open.length - 1]?.sections.push({ at: messages.length, label: (m[2] ?? '').trim() });
+      continue;
+    }
+    if (/^end\b/.test(line)) {
+      const f = open.pop();
+      if (f) { f.to = messages.length; fragments.push(f); }
+      continue;
+    }
     if ((m = RE_PARTICIPANT.exec(line))) {
       ensure(m[1]!, (m[2] ?? '').trim() || undefined);
       pending = {};
@@ -93,7 +129,8 @@ export function parse(text: string): SequenceDiagram {
       pending = {};
     }
   }
-  return { title, participants, messages };
+  for (const f of open.reverse()) { f.to = messages.length; fragments.push(f); }
+  return { title, participants, messages, ...(fragments.some((f) => f.to > f.from) ? { fragments: fragments.filter((f) => f.to > f.from) } : {}) };
 }
 
 export function print(d: SequenceDiagram): string {

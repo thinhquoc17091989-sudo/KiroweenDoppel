@@ -102,6 +102,11 @@ export interface GhostHost {
   /** Where Kiro requests go: the Kiro CLI found for this project, a picker when there are several,
    *  and Show it, which brings that window to the front. The same row Generate shows. */
   cliRow(): HTMLElement;
+  /**
+   * A Kiro CLI to type the next ask into: one is started when none is running, and the reviewer
+   * confirms which when some are. False when there is none to ask.
+   */
+  ensureCli(): Promise<boolean>;
   /** Something else has the keyboard (a sheet, a menu, the compare view): Ghost mode stays out of it. */
   busyElsewhere(): boolean;
   /** The pack's words for the kinds, for the renderer; null for the generic pack. */
@@ -384,9 +389,17 @@ export function createGhostMode(host: GhostHost) {
    */
   async function send(t: { file: string; path: string; text: string; before: Model }, kind: AskKind, label: string,
     extra: Record<string, unknown>, about: string | null, inner?: PendingAsk['inner']): Promise<boolean> {
-    const body = { path: t.path, draft: t.text, pack: pack.id, cli: host.cli() ?? undefined, ask: { kind, label, ...extra } };
     asking = { file: t.file, label, before: t.before, at: Date.now(), ...(inner ? { inner } : {}) };
     host.redraw();
+    // Asked from a block with no Kiro CLI chosen yet: started, or picked on the left, first.
+    if (!(await host.ensureCli())) {
+      asking = null;
+      innerQueue.splice(0); // the blocks waiting their turn would wait for a CLI nobody chose
+      say('Kiro was not asked: no Kiro CLI to type into. Start or choose one under Kiro, then ask again.');
+      host.redraw();
+      return false;
+    }
+    const body = { path: t.path, draft: t.text, pack: pack.id, cli: host.cli() ?? undefined, ask: { kind, label, ...extra } };
     try {
       const res = await fetch('/api/ghost-ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const r = await res.json() as { ok?: boolean; saved?: boolean; where?: string; hint?: string; scope?: string };
@@ -1447,6 +1460,13 @@ export function createGhostMode(host: GhostHost) {
     },
 
     /** Any press on the canvas: the reviewer is still working, so a waiting check waits longer. */
+    /** The Kiro CLIs changed, or one waits to be confirmed: the Kiro section is shown and drawn again. */
+    cliChanged() {
+      cliRowEl = null;
+      tab = 'draw';
+      redrawUi();
+    },
+
     pressed() {
       active();
       confirming = false;

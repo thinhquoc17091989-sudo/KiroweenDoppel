@@ -1,7 +1,10 @@
 import { emptyModel, type Element as ArchElement, type Model } from './core/model.ts';
 import { splitProposals } from './core/proposals.ts';
 import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
-import { changesSince, coverageOf, filesOf, movesSince, newDependencies, newOutside, patternTest, type Snapshot } from './core/codemap.ts';
+import { changesSince, coverageOf, filesOf, movesSince, newDependencies, newOutside, patternTest, symbolIn, type Snapshot } from './core/codemap.ts';
+import { parse as parseSequenceView } from './core/sequence.ts';
+import { parse as parseStateView } from './core/state.ts';
+import { parse as parseActivityView } from './core/activity.ts';
 import { parse, print } from './core/mermaid.ts';
 import { arrangeAll, changedALot, mergeLayout, type Layout, type Pos } from './core/layout.ts';
 import { splitStubs, stubEntries, stubsIn } from './core/stubs.ts';
@@ -10,7 +13,7 @@ import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, addLink, approvedOnly, movedOut, overlay, rename, setDescription, setDetail } from './core/review.ts';
-import { BEHAVIOUR_VIEW, innerKindOf, innerSkeleton, innerTarget, type InnerKind } from './core/inner.ts';
+import { BEHAVIOUR_VIEW, innerKindOf, innerSkeleton, innerTarget, modulesOf, type InnerKind } from './core/inner.ts';
 import { describeChange, type VersionChange } from './core/changes.ts';
 import { compareDesign, designAt, moments, wordDiff, type Moment, type Recorded, type RequirementRow } from './core/compare.ts';
 import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
@@ -239,6 +242,7 @@ const ghost = createGhostMode({
   discard: () => { const f = ghostFile(); return f ? discardDraft(f) : Promise.resolve(); },
   cli: () => chosenCli,
   cliRow: () => destinationRow({ compact: true }),
+  ensureCli: () => ensureCli(),
   busyElsewhere: () => !!sheetKind || !$('#cmpView').hidden || !$('#doppelMenu').hidden || !$('#appearancePanel').hidden,
   setKindWords(words) { setKindWords(words); },
   makeInner(diagram, id) {
@@ -254,7 +258,15 @@ const ghost = createGhostMode({
     // the block opens into the first view once Kiro has written them (viewsDrawn).
     if (innerKindFor(e) === 'behaviour') {
       const base = `architecture/${target}.`;
-      if (e.detail || state.files.some((x) => x.name.startsWith(base) && BEHAVIOUR_VIEW.test(x.name))) return `${e.name} has its behaviour drawn already: right-click it to open it.`;
+      if (e.detail) return `${e.name} has its behaviour drawn already: right-click it to open it.`;
+      // Drawn before without the block pointing at it (a page closed while Kiro worked): it does now.
+      const drawn = state.files.map((x) => x.name).filter((n) => n.startsWith(base) && BEHAVIOUR_VIEW.test(n));
+      if (drawn.length) {
+        this.viewsDrawn(f.name, id, drawn);
+        const opens = state.files.find((x) => x.name === f.name)?.model.elements.find((x) => x.id === id)?.detail;
+        if (opens) openDetail(id, opens);
+        return `${e.name} has its behaviour drawn already: opened it.`;
+      }
       draw();
       return { file: `architecture/${target}`, path: `drafts/${target}.md`, text: '', before: skeleton, block: e.name, parent: draftPathOf(f), code: e.code ?? [], views: true, existing };
     }
@@ -1073,6 +1085,7 @@ function openFile(name: string) {
   ($('#filterText') as HTMLInputElement).value = '';
   // A zoom belongs to the diagram it was set on, so a new file opens showing all of itself.
   resetView();
+  dynFresh = true;
   draw();
 }
 
@@ -1133,10 +1146,35 @@ function statusClass(f: OpenFile): string {
   return isDiagram(f) ? 'app' : 'gen';
 }
 
-function treeRow(f: OpenFile): HTMLButtonElement {
+/** The words and mark for a behaviour view's kind, so a state machine and a flow of one block differ at a glance. */
+const VIEW_KIND: Record<string, string> = { state: '◎ states', seq: '⇄ sequence', activity: '◇ flow' };
+
+/**
+ * One file in the tree. In the design tree it sits `depth` levels in, and a file with others under
+ * it has a twist to fold them (`kids`: how many there are, shown while folded).
+ */
+function treeRow(f: OpenFile, depth = 0, kids = 0): HTMLButtonElement {
   const b = document.createElement('button');
-  b.className = `treeItem${f.name === state.activeName ? ' on' : ''}`;
+  const view = f.dialect === 'state' || f.dialect === 'seq' || f.dialect === 'activity';
+  b.className = `treeItem${f.name === state.activeName ? ' on' : ''}${view ? ' view' : ''}${depth ? ' nested' : ''}`;
   b.title = f.name; // the extension and the full path live here, not in the label
+  b.style.setProperty('--depth', String(depth));
+
+  if (state.groupMode === 'feature') {
+    const folded = state.collapsed.has(f.name);
+    const twist = document.createElement('span');
+    twist.className = `twist${kids ? '' : ' none'}${folded ? ' closed' : ''}`;
+    twist.textContent = kids ? '▾' : '';
+    if (kids) {
+      twist.title = folded ? `Show the ${kids} under it` : 'Fold';
+      twist.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (folded) state.collapsed.delete(f.name); else state.collapsed.add(f.name);
+        drawTree();
+      });
+    }
+    b.append(twist);
+  }
 
   const ic = document.createElement('i');
   ic.className = `ic ${statusClass(f)}`;
@@ -1154,10 +1192,11 @@ function treeRow(f: OpenFile): HTMLButtonElement {
     tag.className = 'tag pending';
     tag.textContent = 'draft';
   } else {
-    tag.className = 'kindTag';
-    tag.textContent = f.dialect;
+    tag.className = `kindTag${view ? ` ${f.dialect}` : ''}`;
+    tag.textContent = VIEW_KIND[f.dialect] ?? (f.dialect === 'static' ? 'diagram' : f.dialect);
   }
   b.append(tag);
+  if (kids && state.collapsed.has(f.name)) b.append(Object.assign(document.createElement('span'), { className: 'ct', textContent: `+${kids}` }));
 
   b.addEventListener('click', () => openFile(f.name));
   return b;
@@ -1170,7 +1209,8 @@ function treeRow(f: OpenFile): HTMLButtonElement {
  */
 function treeSignature(): string {
   const files = state.files.map((f) => {
-    return `${f.name}|${f.isNew ? 1 : 0}|${f.draft ? 1 : 0}|${f.label}|${f.feature}|${f.dialect}|${pendingCount(f.model)}|${isStale(f) ? 1 : 0}`;
+    const opens = f.dialect === 'static' ? f.model.elements.map((e) => e.detail ?? '').filter(Boolean).join(',') : '';
+    return `${f.name}|${f.isNew ? 1 : 0}|${f.draft ? 1 : 0}|${f.label}|${f.feature}|${f.dialect}|${pendingCount(f.model)}|${isStale(f) ? 1 : 0}|${opens}`;
   });
   return [state.activeName, state.groupMode, [...state.collapsed].sort().join(','), ...files].join('\n');
 }
@@ -1194,8 +1234,15 @@ function drawTree() {
   // has approved them, so a second place to look was just somewhere to forget to look.
   const approved = state.files;
 
-  // Feature mode groups by the folder under architecture/; folder mode shows the literal
-  // containing directory. The same files, read two ways.
+  // Design mode: the diagrams as they open into each other, each behaviour view under the
+  // diagram it belongs to. A flat list per folder put an inner diagram at the bottom, away from
+  // the subsystem it is inside, and a block's state machine nowhere near its block.
+  if (state.groupMode === 'feature') {
+    drawDesignTree(body, approved);
+    drawCrumb();
+    return;
+  }
+  // Folder mode shows the literal containing directory.
   const keyOf = (f: OpenFile) => state.groupMode === 'feature'
     ? featureTitle(f.feature)
     : (f.name.split('/').slice(0, -1).join('/') || 'architecture');
@@ -1250,6 +1297,65 @@ function drawTree() {
   }
 
   drawCrumb();
+}
+
+/**
+ * Where a file sits in the design tree: under the diagram with a block that opens into it, else
+ * under the diagram its folder is named after (bms-firmware/measurement/temp-scan.seq.md is beside
+ * Measurement, under bms-firmware/measurement.md). A file with neither is a root.
+ */
+function treeParents(files: readonly OpenFile[]): Map<OpenFile, OpenFile> {
+  const relOf = (f: OpenFile) => archPath(f.name).rel.replace(/\.md$/i, '');
+  const diagrams = files.filter((f) => f.dialect === 'static');
+  const byRel = new Map(diagrams.map((f) => [relOf(f), f] as const));
+  const opener = new Map<string, OpenFile>();
+  for (const g of diagrams) for (const e of g.model.elements) if (e.detail && !opener.has(e.detail)) opener.set(e.detail, g);
+  const parent = new Map<OpenFile, OpenFile>();
+  for (const f of files) {
+    const rel = relOf(f);
+    const dir = rel.split('/').slice(0, -1).join('/');
+    const p = opener.get(rel) ?? (dir ? byRel.get(dir) : undefined);
+    if (p && p !== f) parent.set(f, p);
+  }
+  // A loop (two diagrams opening into each other) would hide both: the first one met is a root.
+  for (const f of files) {
+    const seen = new Set<OpenFile>([f]);
+    for (let p = parent.get(f); p; p = parent.get(p)) {
+      if (seen.has(p)) { parent.delete(f); break; }
+      seen.add(p);
+    }
+  }
+  return parent;
+}
+
+function drawDesignTree(body: HTMLElement, files: readonly OpenFile[]): void {
+  const parent = treeParents(files);
+  const kids = new Map<OpenFile, OpenFile[]>();
+  const roots: OpenFile[] = [];
+  for (const f of files) {
+    const p = parent.get(f);
+    if (p) { if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(f); } else roots.push(f);
+  }
+  // Diagrams before views, then by name; the platform first among the roots, as what all runs on.
+  const rank = (f: OpenFile) => (f.dialect === 'platform' ? 0 : f.dialect === 'static' ? 1 : 2);
+  const order = (xs: OpenFile[]) => xs.sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
+  const all = (f: OpenFile): number => (kids.get(f) ?? []).reduce((n, c) => n + 1 + all(c), 0);
+  // The file open now is never folded out of sight.
+  const open = files.find((f) => f.name === state.activeName);
+  for (let p = open ? parent.get(open) : undefined; p; p = parent.get(p)) state.collapsed.delete(p.name);
+  const walk = (f: OpenFile, depth: number) => {
+    const under = order(kids.get(f) ?? []);
+    body.append(treeRow(f, depth, under.length ? all(f) : 0));
+    if (state.collapsed.has(f.name)) return;
+    for (const c of under) walk(c, depth + 1);
+  };
+  for (const r of order(roots)) walk(r, 0);
+  if (!files.length) {
+    const e = document.createElement('div');
+    e.className = 'treeEmpty';
+    e.textContent = 'nothing approved yet';
+    body.append(e);
+  }
 }
 
 /** The destination, spelled out as a path and clickable to change. */
@@ -2164,7 +2270,7 @@ function draw() {
     // what greys the canvas out, and a drag handler on every node.
     svg.classList.remove('readonly');
     try {
-      drawnPositions = renderDynamic(svg, f.dialect, f.text, { pinned: f.layout, handlers: { onDragStart: onDynamicDragStart } }) ?? {};
+      drawDynamicView(f);
       empty.hidden = true;
     } catch (err) {
       // A view that does not parse means the agent wrote something wrong, not a crash here.
@@ -2412,6 +2518,32 @@ const DRAG_SLOP = 5;
  * rounding moved a block 8 the moment the pointer had gone 4, which a zoomed-in click can.
  */
 const step = (d: number): number => Math.trunc(d / 8) * 8;
+
+/** How near, in diagram units, a dragged block's centre must come to another's to line up with it. */
+const ALIGN = 12;
+/**
+ * A dragged block lines up with a block it is near: its centre on the other's, across or down,
+ * when within ALIGN. Snapped to the grid alone, blocks of different heights sat a few units off,
+ * and every line between them drew a small kink (a reviewer arranging the BMS overview by hand).
+ * Blocks it links to come first; then any other block on the diagram.
+ */
+function alignNear(f: OpenFile, id: string, at: { x: number; y: number }, sizes: ReadonlyMap<string, { w: number; h: number }> | undefined,
+  linked: ReadonlySet<string>): { x: number; y: number } {
+  const me = sizes?.get(id);
+  if (!me) return at;
+  let best = { x: Infinity, y: Infinity, dx: 0, dy: 0 };
+  for (const [other, p] of Object.entries(f.layout)) {
+    if (other === id || other.startsWith('@') || f.ports.has(other)) continue;
+    const b = sizes!.get(other);
+    if (!b) continue;
+    // A neighbour counts as nearer than it is, so it wins over a block that merely happens to be close.
+    const weight = linked.has(other) ? 0.5 : 1;
+    const dx = p.x + b.w / 2 - (at.x + me.w / 2), dy = p.y + b.h / 2 - (at.y + me.h / 2);
+    if (Math.abs(dx) <= ALIGN && Math.abs(dx) * weight < best.x) best = { ...best, x: Math.abs(dx) * weight, dx };
+    if (Math.abs(dy) <= ALIGN && Math.abs(dy) * weight < best.y) best = { ...best, y: Math.abs(dy) * weight, dy };
+  }
+  return { x: Math.round(at.x + best.dx), y: Math.round(at.y + best.dy) };
+}
 const samePos = (a: { x: number; y: number } | undefined, b: { x: number; y: number }): boolean => !!a && a.x === b.x && a.y === b.y;
 
 /** Takes back the snapshot a drag took when it turned out to move nothing. */
@@ -2450,6 +2582,12 @@ function onDynamicDragStart(id: string, ev: PointerEvent) {
   const start = f.layout[id] ?? drawnPositions[id];
   if (!start) return;
   if (ev.button !== 0) return;
+  // A state machine with its shared exits folded into a frame is ELK's drawing, which cannot keep
+  // a position someone chose: dragging would draw it again without the frame, every exit a line.
+  if (f.dialect === 'state' && svg.querySelector('.dynFrame')) {
+    toast('This state machine is laid out with its shared exits folded into a frame, so its states stay where they are.');
+    return;
+  }
   ev.preventDefault();
 
   const horizontalOnly = f.dialect === 'seq';
@@ -2481,6 +2619,10 @@ function onDynamicDragStart(id: string, ev: PointerEvent) {
     if (!dragging) {
       if (Math.abs(e.clientX - from.x) < DRAG_SLOP && Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
       dragging = true;
+      // The first move in a view nobody has arranged: every node is pinned where it is drawn now,
+      // so moving one moves that one. Pinned only the one, the rest were laid out again from
+      // scratch by another engine, and the whole diagram changed under the pointer.
+      if (!Object.keys(f.layout).length) Object.assign(f.layout, structuredClone(drawnPositions));
     }
     pending = e;
     if (!frame) frame = requestAnimationFrame(apply);
@@ -2504,8 +2646,48 @@ function onDynamicDragStart(id: string, ev: PointerEvent) {
 function redrawDynamic(f: OpenFile) {
   if (f.dialect === 'static' || f.dialect === 'platform') return;
   try {
-    drawnPositions = renderDynamic(svg, f.dialect, f.text, { pinned: f.layout, handlers: { onDragStart: onDynamicDragStart } }) ?? {};
+    drawDynamicView(f);
   } catch { /* the error state is already on screen from the last full draw */ }
+}
+
+/** How big a behaviour view opens, at least, in screen pixels per diagram unit: readable text. */
+const READABLE = 0.85;
+/** A view just opened: it starts readable, from its top, rather than shrunk to fit. */
+let dynFresh = true;
+
+/**
+ * Draws a state, sequence or activity view, zoomed and panned the way a diagram is. Fitted whole,
+ * a 15-message sequence or a 7-state machine was drawn at a third of its size with no way to
+ * zoom in. Opened, a view too big to read whole starts at a readable size, scrolled to its top;
+ * Fit shows all of it.
+ */
+function drawDynamicView(f: OpenFile): void {
+  drawnPositions = renderDynamic(svg, f.dialect, f.text, {
+    pinned: f.layout, handlers: dynamicHandlers(f),
+    // A state machine's ELK layout arrives a moment later: drawn again then, if it is still open.
+    onLayout: () => { if (shown() === f) redrawDynamic(f); },
+  }) ?? {};
+  const vb = svg.viewBox.baseVal;
+  if (!vb || !vb.width) return;
+  fitted = { x: vb.x, y: vb.y, w: vb.width, h: vb.height };
+  if (dynFresh) {
+    dynFresh = false;
+    const pane = svg.getBoundingClientRect();
+    const scale = Math.min(pane.width / fitted.w, pane.height / fitted.h);
+    // A sequence is read message by message, so it opens a little larger than other views.
+    const readable = f.dialect === 'seq' ? 1 : READABLE;
+    if (scale > 0 && scale < readable) {
+      state.zoom = Math.min(ZOOM_MAX, readable / scale);
+      // A sequence is read from its first participant: it opens at its left edge, the rest centred.
+      state.panX = f.dialect === 'seq' ? -(fitted.w - fitted.w / state.zoom) / 2 : 0;
+      state.panY = -(fitted.h - fitted.h / state.zoom) / 2;
+      clampPan();
+      showZoom();
+    }
+  }
+  const w = fitted.w / state.zoom, h = fitted.h / state.zoom;
+  const cx = fitted.x + fitted.w / 2 + state.panX, cy = fitted.y + fitted.h / 2 + state.panY;
+  svg.setAttribute('viewBox', `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
 }
 
 /**
@@ -2574,6 +2756,9 @@ function onDragStart(id: string, ev: PointerEvent) {
   const origin = { ...start };
   const from = { x: ev.clientX, y: ev.clientY };
   let dragging = false;
+  // The blocks' sizes as drawn, and which blocks this one links to: what it lines up with.
+  const sizes = drawnOn(svg)?.boxes;
+  const linked = new Set(f.model.links.flatMap((l) => (l.from === id ? [l.to] : l.to === id ? [l.from] : [])));
 
   const move = (e: PointerEvent) => {
     if (!dragging) {
@@ -2584,7 +2769,7 @@ function onDragStart(id: string, ev: PointerEvent) {
       g.classList.add('dragging');
     }
     const pt = clientToSvg(e.clientX, e.clientY);
-    f.layout[id] = { x: origin.x + step(pt.x - pt0.x), y: origin.y + step(pt.y - pt0.y) };
+    f.layout[id] = alignNear(f, id, { x: origin.x + step(pt.x - pt0.x), y: origin.y + step(pt.y - pt0.y) }, sizes, linked);
     paint(f);
   };
   const up = () => {
@@ -2823,7 +3008,8 @@ function zoomTo(next: number, at?: { clientX: number; clientY: number }): void {
 function redrawCanvasOnly(): void {
   // The drawing on screen: an earlier version stays the earlier version when the view moves.
   const f = shown();
-  if (!f || !isDiagram(f)) return;
+  if (!f) return;
+  if (!isDiagram(f)) { redrawDynamic(f); return; }
   paint(f);
 }
 
@@ -3117,7 +3303,7 @@ $('#btnFit').addEventListener('click', () => { resetView(); paperRefit = true; r
 // because the page would otherwise scroll behind the diagram on a trackpad.
 svg.addEventListener('wheel', (e: WheelEvent) => {
   const f = active();
-  if (!f || !isDiagram(f)) return;
+  if (!f) return;
   e.preventDefault();
   zoomTo(state.zoom * (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), e);
 }, { passive: false });
@@ -3127,9 +3313,9 @@ svg.addEventListener('wheel', (e: WheelEvent) => {
  * drag, and never reaches here, so this is only ever the empty space between them.
  */
 svg.addEventListener('pointerdown', (e: PointerEvent) => {
-  if ((e.target as Element).closest('.node, .note, .framehandle')) return;
+  if ((e.target as Element).closest('.node, .note, .framehandle, .dynNode, .dynMsgTarget')) return;
   const f = active();
-  if (!f || !isDiagram(f)) return;
+  if (!f) return;
 
   // Where the pointer last was, in diagram units. It is re-read after each redraw rather
   // than remembered from the press: the view has moved by then, and the clamp may have
@@ -3720,6 +3906,132 @@ let revealedFile: string | null = null;
 const isTestFile = (p: string) => /(^|\/)(tests?|spec|__tests__)\/|(^|\/)test_[^/]*$|[._-](test|spec)\.[a-z]+$/i.test(p);
 const isInterfaceFile = (p: string) => /\.(h|hh|hpp|hxx|pyi)$|\.d\.ts$/i.test(p);
 const roleOfFile = (p: string) => (isTestFile(p) ? 'test' : isInterfaceFile(p) ? 'interface' : '');
+
+// ---------------------------------------------------------------- behaviour views to code
+
+/**
+ * Right-click in a behaviour view offers the code, in a menu: the reviewer chooses to jump to the
+ * IDE, it is never done for them. A message offers the function it calls (looked for in the block
+ * it goes to first) and that block's code, a step or state the name it carries, a participant its
+ * block's main file. The blocks come from the diagrams, matched by id or name.
+ */
+function dynamicHandlers(f: OpenFile) {
+  return {
+    onDragStart: onDynamicDragStart,
+    onNodeMenu: (id: string, ev: MouseEvent) => showCodeMenu(ev, nodeCode(f, id)),
+    onMessageMenu: (i: number, ev: MouseEvent) => showCodeMenu(ev, messageCode(f, i)),
+  };
+}
+
+interface CodeItem { text: string; hint: string; run: () => void }
+let codeMenu: HTMLElement | null = null;
+function closeCodeMenu(): void { codeMenu?.remove(); codeMenu = null; }
+/** The menu at the pointer; closed by a pick, Escape, or a press anywhere else. */
+function showCodeMenu(ev: MouseEvent, items: CodeItem[]): void {
+  closeCodeMenu();
+  if (!items.length) { toast('Nothing here maps to code in the diagrams'); return; }
+  const menu = elt('div', 'ghostMenu codeMenu');
+  menu.setAttribute('role', 'menu');
+  for (const it of items) {
+    const b = elt('button', 'gMenuItem');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.append(elt('span', '', it.text), elt('span', 'gMenuKey', it.hint));
+    b.addEventListener('click', () => { closeCodeMenu(); it.run(); });
+    menu.append(b);
+  }
+  menu.addEventListener('keydown', (e) => {
+    const all = [...menu.querySelectorAll<HTMLButtonElement>('.gMenuItem')];
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); all[(at + 1) % all.length]?.focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); all[(at - 1 + all.length) % all.length]?.focus(); }
+  });
+  document.body.append(menu);
+  codeMenu = menu;
+  menu.style.left = `${Math.max(6, Math.min(ev.clientX, window.innerWidth - menu.offsetWidth - 6))}px`;
+  menu.style.top = `${Math.max(6, Math.min(ev.clientY, window.innerHeight - menu.offsetHeight - 6))}px`;
+  menu.querySelector<HTMLButtonElement>('.gMenuItem')?.focus();
+}
+document.addEventListener('pointerdown', (e) => { if (codeMenu && !codeMenu.contains(e.target as Node)) closeCodeMenu(); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCodeMenu(); });
+
+/** The Code of the block a name stands for: by id, alias or name, in any component diagram. */
+function codeNamed(name: string): string[] {
+  const key = name.replace(/[^a-z0-9]/gi, '').toLowerCase();
+  for (const g of state.files) {
+    if (g.dialect !== 'static') continue;
+    const e = g.model.elements.find((x) => x.code?.length && [x.id, x.alias ?? '', x.name].some((n) => n.replace(/[^a-z0-9]/gi, '').toLowerCase() === key));
+    if (e) return e.code!;
+  }
+  return [];
+}
+
+/** The Code of the block that opens into this view (its `%% detail:`), or that it sits beside. */
+function codeOfView(f: OpenFile): string[] {
+  const rel = archPath(f.name).rel.replace(/\.md$/i, '');
+  for (const g of state.files) {
+    const e = g.dialect === 'static' ? g.model.elements.find((x) => x.detail === rel && x.code?.length) : undefined;
+    if (e) return e.code!;
+  }
+  return codeNamed(archPath(f.name).label);
+}
+
+/** A block's main source file: its first module, else its first file. */
+function mainFileOf(code: string[]): string | undefined {
+  if (!code.length || !codeMap) return undefined;
+  const mine = filesOf({ code }, Object.keys(codeMap.files)).sort();
+  return modulesOf(mine)[0] ?? mine[0];
+}
+
+async function openSymbol(symbol: string, patterns: string[], fallback?: string, part = false): Promise<void> {
+  try {
+    const r = await (await fetch('/api/open-symbol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol, patterns, part }) })).json() as { ok?: boolean; hint?: string; path?: string; line?: number };
+    if (r.ok) { toast(`${symbol} → ${r.path}:${r.line}`); return; }
+    // Found, with no editor to open it in (the review in a plain browser): said, and copied.
+    if (r.path) { await navigator.clipboard?.writeText(`${r.path}:${r.line}`).catch(() => undefined); toast(`${r.hint ?? `${symbol} is at ${r.path}:${r.line}`} · copied`); return; }
+    if (fallback) { await openInEditor(fallback); return; }
+    toast(r.hint ?? `${symbol} is not found in the code`);
+  } catch { toast('could not reach the project server'); }
+}
+
+const fileName = (path: string) => path.split('/').pop() ?? path;
+/** "Go to cell_meas_update() in the IDE": the name a label carries, found in the code when picked. */
+const symbolItem = (label: string, patterns: string[], fallback?: string): CodeItem[] => {
+  const symbol = symbolIn(label);
+  if (!symbol) return [];
+  const call = new RegExp(`\\b${symbol}\\s*\\(`).test(label);
+  return [{ text: `Go to ${symbol}${call ? '()' : ''} in the IDE`, hint: 'IDE ↗', run: () => void openSymbol(symbol, patterns, fallback) }];
+};
+/** "Open CellMeas code in the IDE": a block's main file. */
+const fileItem = (who: string, code: string[]): CodeItem[] => {
+  const file = mainFileOf(code);
+  return file ? [{ text: `Open ${who} code in the IDE`, hint: fileName(file), run: () => void openInEditor(file) }] : [];
+};
+
+function messageCode(f: OpenFile, i: number): CodeItem[] {
+  const d = parseSequenceView(f.text);
+  const m = d.messages[i];
+  if (!m) return [];
+  const nameOf = (id: string) => d.participants.find((p) => p.id === id)?.name ?? id;
+  const to = codeNamed(nameOf(m.to)), from = codeNamed(nameOf(m.from));
+  // A call is defined where it goes; a reply ("status and 12 cell mV") is the sender's code.
+  const calls = symbolItem(m.label, [...to, ...from, ...codeOfView(f)], mainFileOf(to));
+  return calls.length ? [...calls, ...fileItem(nameOf(m.to), to)] : [...fileItem(nameOf(m.from), from), ...fileItem(nameOf(m.to), to)];
+}
+
+function nodeCode(f: OpenFile, id: string): CodeItem[] {
+  if (f.dialect === 'seq') {
+    const p = parseSequenceView(f.text).participants.find((x) => x.id === id);
+    return p ? fileItem(p.name, codeNamed(p.name)) : [];
+  }
+  const name = f.dialect === 'state' ? parseStateView(f.text).states.find((x) => x.id === id)?.name
+    : f.dialect === 'activity' ? parseActivityView(f.text).nodes.find((x) => x.id === id)?.name : undefined;
+  const code = codeOfView(f);
+  // A state has no code name of its own ("Precharge"): its constant's end, BMS_STATE_PRECHARGE.
+  const word = name && f.dialect === 'state' && !symbolIn(name) ? name.trim().replace(/\W+/g, '_') : '';
+  const own = word ? [{ text: `Go to ${name} in the IDE`, hint: 'IDE \u2197', run: () => void openSymbol(word, code, mainFileOf(code), true) }] : [];
+  return [...own, ...(name ? symbolItem(name, code, mainFileOf(code)) : []), ...fileItem('its block\u2019s', code)];
+}
 
 /** A project file in the editor (or a folder in its Explorer), brought to the front; else its path copied. */
 async function openInEditor(path: string): Promise<void> {
@@ -5365,6 +5677,17 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
       pick.addEventListener('change', () => { chosenCli = Number(pick.value); });
       where.replaceChildren(pick);
     }
+    // Ghost mode waits for the reviewer to say which CLI: the row flashes, with the choice and its button.
+    if (cliWaiting && opts.compact) {
+      row.classList.add('confirm');
+      const use = elt('button', 'wsDestShow wsDestStart', '✓ Use this one');
+      use.title = 'Send the request to this Kiro CLI, and the next ones too';
+      use.addEventListener('click', () => { cliConfirmed = chosenCli; cliWaiting?.(true); });
+      const not = elt('button', 'ghost wsDestShow', 'Not now');
+      not.addEventListener('click', () => cliWaiting?.(false));
+      row.append(use, not);
+      return;
+    }
     const show = elt('button', 'ghost wsDestShow', opts.compact ? 'Show' : 'Show it');
     show.title = 'Bring that window to the front, typing nothing';
     show.addEventListener('click', async () => {
@@ -5375,6 +5698,44 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
   };
   void fill();
   return row;
+}
+
+/**
+ * Before Ghost mode asks Kiro (Generate inner diagram, and the other asks): a Kiro CLI to type
+ * into. None running: one is started in a window of its own and the ask waits for it to come
+ * up. Some running: the reviewer confirms which, once a session, in the Kiro section on the left,
+ * which flashes until they do. Without the bridge (Kiro in the IDE) the server finds the target.
+ */
+let cliConfirmed: number | null = null;
+let cliWaiting: ((ok: boolean) => void) | null = null;
+async function ensureCli(): Promise<boolean> {
+  clisSeen = null;
+  const { list, bridge, canStart } = await projectClis();
+  if (!bridge) return true;
+  if (!list.length) {
+    if (!canStart) { toast('No Kiro CLI is running in this project: start one, then ask again.'); return false; }
+    try {
+      const r = await (await fetch('/api/kiro-clis/start', { method: 'POST' })).json() as { ok: boolean; hint?: string };
+      if (!r.ok) { toast(r.hint ?? 'the Kiro CLI could not be started'); return false; }
+    } catch { toast('no project server'); return false; }
+    toast('Starting a Kiro CLI for this project: the request goes to it once it is up.');
+    for (let i = 0; i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 2500));
+      clisSeen = null;
+      const { list: now } = await projectClis();
+      if (now.length) { chosenCli = now[0]!.pid; cliConfirmed = chosenCli; ghost.cliChanged(); return true; }
+    }
+    ghost.cliChanged();
+    toast('The Kiro CLI did not come up: check its window, then ask again.');
+    return false;
+  }
+  if (cliConfirmed !== null && list.some((c) => c.pid === cliConfirmed)) { chosenCli = cliConfirmed; return true; }
+  cliWaiting?.(false);
+  toast('Choose the Kiro CLI for this request under Kiro, on the left.');
+  const ok = await new Promise<boolean>((resolve) => { cliWaiting = resolve; ghost.cliChanged(); });
+  cliWaiting = null;
+  ghost.cliChanged();
+  return ok;
 }
 
 let receipt: { request: string; where: string; then: string; since: number; timer: number } | null = null;

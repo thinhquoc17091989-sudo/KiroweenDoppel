@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse, print } from '../src/core/mermaid.ts';
-import { changesSince, coverageOf, filesOf, matches, movesSince, newDependencies, newOutside, ownerOf, refsIn, repath, tracked, usesOf } from '../src/core/codemap.ts';
+import { changesSince, coverageOf, filesOf, findDefinition, matches, movesSince, newDependencies, newOutside, ownerOf, refsIn, repath, symbolIn, tracked, usesOf } from '../src/core/codemap.ts';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { applyMoves, hashCode, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
@@ -374,5 +374,54 @@ describe('one block\'s code, traced (inspector Code section)', () => {
     const drivers = uses.find((u) => u.other === 'drivers')!;
     expect(drivers).toMatchObject({ way: 'out', file: 'car/car_ctrl.c', uses: 'drivers/motor_drv.h', count: 2 });
     expect(uses.find((u) => u.other === 'dispatch')).toMatchObject({ way: 'in', file: 'dispatch/dispatch.c', uses: 'car/car_ctrl.h' });
+  });
+});
+
+// Right-click a message in a sequence view: the BMS's "cell_meas_update()" opens cell_meas.c there.
+describe('finding a message in the code', () => {
+  const files = [
+    { path: 'measurement/cells/cell_meas.h', text: '#ifndef CELL_MEAS_H\nvoid cell_meas_update(void);\ntypedef struct {\n  int mv;\n} cell_data_t;\n#endif' },
+    { path: 'measurement/cells/cell_meas.c', text: '#include "cell_meas.h"\n\nvoid cell_meas_update(void)\n{\n  if (cell_meas_ready()) return;\n}\n' },
+    { path: 'app/main.c', text: 'int main(void)\n{\n  cell_meas_update();\n  return 0;\n}\n' },
+    { path: 'app/events.h', text: 'typedef enum {\n  EV_CAR_ARRIVED = 1,\n  EV_ESTOP,\n} ev_t;\n#define MAX_CARS 4\n' },
+    { path: 'hotel/front_desk.py', text: 'class FrontDesk:\n    def check_in(self, rid):\n        return rid\n' },
+  ];
+
+  it('reads the name a message is about', () => {
+    expect(symbolIn('cell_meas_init() at start-up')).toBe('cell_meas_init');
+    expect(symbolIn('hal_afe_read_cells(chip, raw)')).toBe('hal_afe_read_cells');
+    expect(symbolIn('EV_HALL_CALL, EV_CAR_ARRIVED')).toBe('EV_HALL_CALL');
+    expect(symbolIn('status and 12 cell mV')).toBeNull();
+  });
+
+  it('finds the definition, not the prototype or a call', () => {
+    expect(findDefinition('cell_meas_update', files)).toEqual({ path: 'measurement/cells/cell_meas.c', line: 3 });
+    expect(findDefinition('check_in', files)).toEqual({ path: 'hotel/front_desk.py', line: 2 });
+  });
+
+  it('finds a type, a macro and an enum constant', () => {
+    expect(findDefinition('cell_data_t', files)).toEqual({ path: 'measurement/cells/cell_meas.h', line: 5 });
+    expect(findDefinition('MAX_CARS', files)).toEqual({ path: 'app/events.h', line: 5 });
+    expect(findDefinition('EV_ESTOP', files)).toEqual({ path: 'app/events.h', line: 3 });
+  });
+
+  it('looks in the block that owns the code first, and finds a bare use only there', () => {
+    expect(findDefinition('cell_meas_ready', files, ['measurement/cells/'])).toEqual({ path: 'measurement/cells/cell_meas.c', line: 5 });
+    expect(findDefinition('cell_meas_ready', files, ['app/'])).toBeNull();
+  });
+});
+
+// Right-click a state ("Precharge") in a state view: the code that handles it, not the file's top.
+describe('finding a state in the code', () => {
+  const files = [
+    { path: 'app/bms_fsm.h', text: 'typedef enum {\n  BMS_STATE_INIT,\n  BMS_STATE_PRECHARGE,\n} bms_state_t;\n' },
+    { path: 'app/bms_fsm.c', text: 'void step(void)\n{\n  enter(BMS_STATE_PRECHARGE);\n  switch (s) {\n  case BMS_STATE_PRECHARGE:\n    break;\n  }\n}\n' },
+    { path: 'hotel/state.py', text: 'def go(s):\n    if s == Status.CHECKED_IN:\n        return 1\n' },
+  ];
+
+  it('goes to the case that handles it, then to where it is declared', () => {
+    expect(findDefinition('Precharge', files, ['app/'], true)).toEqual({ path: 'app/bms_fsm.c', line: 5 });
+    expect(findDefinition('Precharge', files.slice(0, 1), ['app/'], true)).toEqual({ path: 'app/bms_fsm.h', line: 3 });
+    expect(findDefinition('Checked_in', files, ['hotel/'], true)).toEqual({ path: 'hotel/state.py', line: 2 });
   });
 });
