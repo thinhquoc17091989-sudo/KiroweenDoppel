@@ -386,6 +386,52 @@ export function symbolIn(label: string): string | null {
 /** A line that is only a comment: `//`, `/*`, a doc comment's ` * `, or `#` that is not the preprocessor's. */
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|#(?!\s*(?:define|include|if|ifdef|ifndef|else|elif|endif|pragma)\b))/;
 
+/** Words a step says that never name anything in the code. */
+const FILLER = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'are', 'was', 'its', 'one', 'add', 'set', 'get', 'yes', 'any', 'each', 'all']);
+
+/**
+ * The line a step written in words is done on, for "go to the code" from an activity or a
+ * message with no code name ("IMU calibrated?" is `(!i.imu_calibrated)`, "Clear the due list" is
+ * `due.clear();`): of the block's own files, the line, outside comments, whose names hold most of
+ * the step's words. A word counts when a name starts with it or it starts with a name of four
+ * letters or more ("barometer" and `baro`); a line that does something (a call, a test, an
+ * assignment) beats one that only declares a field. At least half the words must be found.
+ * The drone's arming checks opened at the top of their file before: their words are no name.
+ */
+export function findPhrase(text: string, files: ReadonlyArray<{ path: string; text: string }>,
+  preferred: readonly string[] = []): { path: string; line: number } | null {
+  // Split as the code is ("BagScreened" is bag and screened); a number counts, so level 3 is not level 1.
+  const split = (t: string): string[] => t.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const words = [...new Set(split(text))].filter((w) => (w.length >= 3 || /^\d+$/.test(w)) && !FILLER.has(w));
+  if (!words.length) return null;
+  const said = (w: string, t: string) => t === w || t.startsWith(w) || (t.length >= 4 && w.startsWith(t)) || (w.length >= 6 && t.length >= 6 && t.slice(0, 5) === w.slice(0, 5));
+  let best: { path: string; line: number; score: number } | null = null;
+  for (const f of files) {
+    if (preferred.length && !matches(f.path, preferred)) continue;
+    // Tests say the same words (`fn dispatch_order_puts_sensors_first`): the code under test wins.
+    const testFile = /(^|\/)(tests?|spec|__tests__)\/|[._-](test|spec)\.\w+$|Test\.(java|kt)$/i.test(f.path);
+    let inTests = false;
+    const lines = f.text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i]!;
+      if (/^\s*#\[cfg\(test\)\]/.test(l)) inTests = true;
+      if (testFile || inTests || COMMENT_LINE.test(l)) continue;
+      // Names only: a string's words are what the program prints ("IMU calibration not finished").
+      const code = l.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, ' ');
+      const names = split(code), quoted = split(l).filter((t) => !names.includes(t));
+      // A word in a name counts whole; one only in quoted text (an alarm's "SCR-L2-") counts half.
+      const found = words.reduce((n, w) => n + (names.some((t) => said(w, t)) ? 1 : quoted.some((t) => said(w, t)) ? 0.5 : 0), 0);
+      if (found < Math.max(1, Math.ceil(words.length / 2))) continue;
+      const score = found
+        + (/[(=<>!]/.test(code) ? 0.5 : 0) // does something, not only declares
+        - (/=>\s*["']/.test(l) ? 1 : 0) // a name table's arm (`X => "X",`)
+        + (0.4 * found) / names.length; // of two as good, the line that says little else
+      if (!best || score > best.score) best = { path: f.path, line: i + 1, score };
+    }
+  }
+  return best ? { path: best.path, line: best.line } : null;
+}
+
 /**
  * Where `symbol` is defined, for "go to the code" from a diagram: the files a block owns first
  * (`preferred`), then the rest. A definition beats a declaration (a C prototype ends in `;`),

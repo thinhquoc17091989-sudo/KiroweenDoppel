@@ -91,7 +91,10 @@ body.mermaidView .dopOnly { opacity: .4; pointer-events: none; }
 .codeMore summary { cursor: pointer; color: var(--muted); }
 .codeFile { font: 11.5px ui-monospace, Consolas, monospace; color: var(--muted); padding-left: 10px; }
 .codeFile.changed { color: #8a5a00; } .codeFile.new { color: #2f7d4f; } .codeFile.gone { color: #b3261e; }
-.codeSince { display: grid; gap: 3px; }
+/* One column no wider than the card: sized to its content, the Kiro CLI line ("Kiro CLI in node in a
+   terminal in VS Code") pushed the box past the card, which cut it and the Ask Kiro button off. */
+.codeSince { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.codeSince > * { min-width: 0; }
 .codeSince.ok { color: #2f7d4f; }
 /* Code changed since approved: an amber callout, the colour a changed block has on the canvas. */
 .codeSince.changed { gap: 0; margin-top: 4px; padding: 9px 10px 10px; background: #fdf7ea; border: 1px solid #f0dcae; border-left: 3px solid var(--modified); border-radius: 8px; }
@@ -1071,6 +1074,7 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 .cmpStripWhy { flex: 1 1 300px; color: var(--muted); line-height: 1.4; }
 .cmpPanes { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 14px; }
 .cmpPanes.hidden, .cmpSideReqs.hidden { display: none; }
+.cmpPane.hidden { display: none; }
 .cmpPane { flex: 1 1 460px; min-width: 0; background: var(--paper); border: 1px solid var(--grid); border-radius: 12px; display: flex; flex-direction: column; }
 .cmpPaneHead { display: flex; justify-content: space-between; gap: 10px; padding: 9px 14px; }
 .cmpSvg { width: 100%; height: 42vh; display: block; }
@@ -1421,3 +1425,53 @@ body.ghostOn #paneProposal:has(#navCard:not([hidden])) #reqCard { left: 270px; }
 .seqFrameKind { font: 700 12px var(--sans); fill: #4b3c8f; }
 .seqFrameCond { font: 600 12.5px var(--sans); fill: #4b3c8f; }
 .seqFrameSplit { stroke: #8a7cc0; stroke-width: 1.2; stroke-dasharray: 5 4; }
+
+/* Compare, side by side: zoomed and moved together (main.ts, cmpPanZoom). */
+.cmpSvg { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cmpSvg.panning { cursor: grabbing; }
+
+/* Compare: the versions as a timeline (main.ts, drawCompare). */
+.cmpTimeline { padding: 8px 6px; gap: 0; }
+.cmpTimeline .cmpVersion { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 8px; row-gap: 1px; padding: 7px 8px 7px 6px; border: 0; border-radius: 8px; }
+.cmpTimeline .cmpVersion::before { content: ''; position: absolute; left: 16px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.cmpTimeline .cmpVersion:first-child::before { top: 14px; }
+.cmpTimeline .cmpVersion:last-child::before { bottom: calc(100% - 14px); }
+.cmpTimeline .cmpVersion.inRange::before, .cmpTimeline .cmpVersion.to::before { background: var(--accent); }
+.cmpTimeline .cmpVersion.from, .cmpTimeline .cmpVersion.to { background: none; }
+.cmpTimeline .cmpVersion:hover { background: var(--hover); }
+.cmpTimeline .cmpDot { grid-row: 1 / span 2; justify-self: center; margin-top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--panel); border: 2px solid var(--faint); position: relative; z-index: 1; }
+.cmpTimeline .cmpVersion.from .cmpDot { border-color: #2f7d4f; background: #2f7d4f; }
+.cmpTimeline .cmpVersion.to .cmpDot { border-color: var(--accent); background: var(--accent); }
+.cmpTimeline .cmpVersion.inRange:not(.to) .cmpDot { border-color: var(--accent); }
+.cmpVerHead { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.cmpVerHead b { flex: none; font-size: 12.5px; }
+.cmpVerTitle { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cmpVerMeta { grid-column: 2; color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cmpVerMeta .cmpMark { flex: none; font-size: 10px; padding: 0 6px; border-radius: 999px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.cmpVerMeta .cmpMark.from { background: #e3f1e8; color: #2f7d4f; }
+.cmpVerMeta .cmpMark.to { background: var(--accent-soft); color: #b44c0c; }
+
+/* Compare: a diagram's name in the report, hovered (main.ts, showCmpPeek). */
+.cmpDiaName { border: 0; background: none; padding: 0; height: auto; font: 700 13.5px var(--sans); color: var(--text); cursor: pointer; text-decoration: underline dotted #0004; text-underline-offset: 3px; }
+.cmpDiaName:hover { color: var(--accent); text-decoration-color: currentColor; }
+.cmpDiaName:disabled { cursor: default; text-decoration: none; color: var(--muted); }
+.cmpPeek { position: fixed; z-index: 95; width: 560px; height: 360px; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px #0002; pointer-events: none; overflow: hidden; }
+.cmpPeekHead { padding: 8px 12px; font-weight: 600; font-size: 12.5px; border-bottom: 1px solid var(--line-2); background: var(--panel); }
+.cmpPeekSvg { flex: 1; width: 100%; height: auto !important; min-height: 0; }
+.cmpPeekFoot { padding: 5px 12px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line-2); background: var(--panel); }
+
+/* Requirements of the selected block first, the others folded into one row (main.ts, drawRequirements). */
+.reqFold { display: flex; align-items: center; width: 100%; height: 36px; margin: 6px 0; padding: 0 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); font: 500 12.5px var(--sans); text-align: left; cursor: pointer; }
+.reqFold:hover { color: var(--text); border-color: var(--faint); }
+
+/* Compare: how a version came about (main.ts, originOf). */
+.cmpTimeline .cmpDot.origin { width: 20px; height: 20px; margin-top: 1px; display: grid; place-items: center; }
+.cmpDotIcon { width: 11px; height: 11px; fill: none; stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.cmpTimeline .cmpVersion.from .cmpDotIcon, .cmpTimeline .cmpVersion.to .cmpDotIcon { stroke: #fff; }
+.cmpOrigin { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-top: 4px; flex-wrap: wrap; }
+.cmpOrigin b { color: #2f7d4f; font-weight: 600; }
+.cmpOrigin.code b { color: #b4500f; }
+.cmpOrigin.mapped b { color: var(--muted); }
+.cmpOriginIcon { width: 14px; height: 14px; fill: none; stroke: #2f7d4f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.cmpOrigin.code .cmpOriginIcon { stroke: #b4500f; }
+.cmpOrigin.mapped .cmpOriginIcon { stroke: var(--muted); }

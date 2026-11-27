@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse, print } from '../src/core/mermaid.ts';
-import { changesSince, coverageOf, filesOf, findDefinition, matches, movesSince, newDependencies, newOutside, ownerOf, refsIn, repath, symbolIn, tracked, usesOf } from '../src/core/codemap.ts';
+import { changesSince, coverageOf, filesOf, findDefinition, findPhrase, matches, movesSince, newDependencies, newOutside, ownerOf, refsIn, repath, symbolIn, tracked, usesOf } from '../src/core/codemap.ts';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { applyMoves, hashCode, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
@@ -453,5 +453,29 @@ describe('findDefinition (comments)', () => {
     expect(findDefinition('LEVEL1', [java], [], true)).toEqual({ path: 'BagScreening.java', line: 6 });
     const c = { path: 'cfg.h', text: ['// MAX_CELLS is the pack size', '#define MAX_CELLS 96'].join('\n') };
     expect(findDefinition('MAX_CELLS', [c], ['cfg.h'])).toEqual({ path: 'cfg.h', line: 2 });
+  });
+});
+
+describe('findPhrase', () => {
+  it('finds the line a step in words is done on, not a name table, a field or a test', () => {
+    const rs = { path: 'src/safety/arming/mod.rs', text: [
+      'pub enum ArmRefusal { ImuNotCalibrated }',
+      'fn label(r: ArmRefusal) -> &str { match r {',
+      '    ArmRefusal::ImuNotCalibrated => "IMU calibration not finished",',
+      '} }',
+      'pub struct PreArmInputs {',
+      '    pub imu_calibrated: bool,',
+      '}',
+      'fn check_imu(i: &PreArmInputs) -> Option<ArmRefusal> {',
+      '    (!i.imu_calibrated).then_some(ArmRefusal::ImuNotCalibrated)',
+      '}',
+      '#[cfg(test)]',
+      'mod tests {',
+      '    fn imu_calibrated_refuses() {}',
+      '}',
+    ].join('\n') };
+    expect(findPhrase('IMU calibrated?', [rs], ['src/safety/'])).toEqual({ path: 'src/safety/arming/mod.rs', line: 9 });
+    expect(findPhrase('Add refusal: IMU not calibrated', [rs], ['src/safety/'])).toEqual({ path: 'src/safety/arming/mod.rs', line: 9 });
+    expect(findPhrase('Return Ok: arming may proceed', [rs], ['src/safety/'])).toBeNull();
   });
 });

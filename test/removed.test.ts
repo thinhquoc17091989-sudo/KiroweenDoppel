@@ -67,6 +67,18 @@ describe('taking blocks out', () => {
     // Something else between the same two blocks, not restating the first: a second link.
     const other = overlay(lock('stock.reserved'), lock('stock.low'));
     expect(other.links.map((l) => l.label)).toEqual(['stock.reserved', 'stock.low']);
+    // Its words all kept, though no part of it is word for word one of the new label's (the drone).
+    const drone = overlay(lock('pre-arm and failsafe inputs'), lock('pre-arm, failsafe and command-authority inputs'));
+    expect(drone.links.map((l) => l.label)).toEqual(['pre-arm, failsafe and command-authority inputs']);
+    const rc = overlay(lock('RC frames in, telemetry frames out'), lock('RC and GCS frames in, telemetry and acknowledgements out'));
+    expect(rc.links.map((l) => l.label)).toEqual(['RC and GCS frames in, telemetry and acknowledgements out']);
+    const swapped = overlay(lock('pre-arm inputs for arm commands'), lock('pre-arm refusal for arm commands'));
+    expect(swapped.links.map((l) => l.label)).toEqual(['pre-arm refusal for arm commands']);
+    const plural = overlay(lock('GCS commands to authorise, mission uploads, GCS link state'),
+      lock('GCS commands to authorise, mission upload and mission progress, GCS link state, obstacle distance'));
+    expect(plural.links).toHaveLength(1);
+    const twoThings = overlay(lock('SBUS frame encoding'), lock('scripted GCS command frames'));
+    expect(twoThings.links.map((l) => l.label)).toEqual(['SBUS frame encoding', 'scripted GCS command frames']);
   });
 });
 

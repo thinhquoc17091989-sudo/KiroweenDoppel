@@ -58,9 +58,24 @@ export function overlay(base: Model, proposal: Model, moved: ReadonlySet<string>
   // else ("stock.low" beside "stock.reserved") is a second link, as is any link beside one the
   // proposal restates unchanged.
   const parts = (label: string) => label.toLowerCase().split(/\s*[,;]\s*|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+  // Word by word too: "pre-arm and failsafe inputs" is in "pre-arm, failsafe and command-authority
+  // inputs" though no part of it is word for word one of the other's, and both stayed drawn
+  // (the drone's GCS change left three such pairs on the overview).
+  // A plural is the same word ("mission uploads" kept as "mission upload and mission progress").
+  const words = (label: string) => new Set((label.toLowerCase().match(/[a-z0-9]+/g) ?? [])
+    .filter((w) => !['and', 'or', 'the', 'a', 'an', 'to', 'of', 'for', 'with'].includes(w))
+    .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)));
+  const within = (x: Set<string>, y: Set<string>) => x.size > 0 && [...x].every((w) => y.has(w));
   const sameThing = (a: string, b: string) => {
     const x = parts(a), y = parts(b);
-    return x.length > 0 && y.length > 0 && (x.every((p) => y.includes(p)) || y.every((p) => x.includes(p)));
+    if (x.length > 0 && y.length > 0 && (x.every((p) => y.includes(p)) || y.every((p) => x.includes(p)))) return true;
+    const wa = words(a), wb = words(b);
+    if (within(wa, wb) || within(wb, wa)) return true;
+    // Most of its words kept, one swapped ("pre-arm inputs for arm commands" now "pre-arm refusal
+    // for arm commands"): the same link said differently. "stock.low" beside "stock.reserved"
+    // shares one word in three, and stays a second link.
+    const shared = [...wa].filter((w) => wb.has(w)).length;
+    return shared / (wa.size + wb.size - shared) >= 0.6;
   };
   const ends = (l: Link) => `${l.from}\u0000${l.to}`;
   const restated = new Set(proposal.links.map((l) => key({ ...l, from: idOf(l.from), to: idOf(l.to) })));

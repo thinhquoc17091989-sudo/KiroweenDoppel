@@ -39,7 +39,7 @@ import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
 import { acceptAll, approvedOnly } from '../dist-node/core/review.js';
 import { approvePlatform, isPlatformText, parsePlatform, printPlatform } from '../dist-node/core/platform.js';
 import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
-import { CODE_FILE, findDefinition, patternTest } from '../dist-node/core/codemap.js';
+import { CODE_FILE, findDefinition, findPhrase, patternTest } from '../dist-node/core/codemap.js';
 import { normaliseAppearance } from '../dist-node/core/appearance.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -760,7 +760,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               + (blocks ? `Changed blocks: ${blocks}. ` : '') + (outside ? `New code no block covers: ${outside}. ` : '')
               + (uses ? `New uses between blocks that no diagram draws: ${uses}. ` : '')
               + 'Read those files and bring the diagram up to date with what the code does now, following .kiro/steering/architecture.md: '
-              + 'start your draft from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns), then publish it with publish_proposal.';
+              + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.';
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
             const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };
             try {
@@ -931,8 +931,12 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const files = listFiles(root).map((f) => f.path).filter((f) => CODE_FILE.test(f))
               .map((path) => { try { return { path, text: readFileSync(join(root, path), 'utf8') }; } catch { return null; } })
               .filter(Boolean);
-            const hit = findDefinition(symbol, files, patterns, !!body.part);
-            if (!hit) return sendJson(res, 200, { ok: false, hint: `${symbol || 'That'} is not found in the code` });
+            // A step in words ("IMU calibrated?") is found by its words; a name, where it is defined.
+            // A state the code names the other way round (DefaultSession, UDS_SESSION_DEFAULT) is
+            // found by its words when its name is not.
+            const hit = body.phrase ? findPhrase(String(body.phrase), files, patterns)
+              : findDefinition(symbol, files, patterns, !!body.part) ?? (body.part ? findPhrase(symbol, files, patterns) : null);
+            if (!hit) return sendJson(res, 200, { ok: false, hint: `${body.phrase ? 'That step' : symbol || 'That'} is not found in the code` });
             if (!onOpenFile) return sendJson(res, 200, { ok: false, hint: `It is at ${hit.path}:${hit.line}`, ...hit });
             try {
               await onOpenFile(join(root, hit.path), { folder: false, line: hit.line });

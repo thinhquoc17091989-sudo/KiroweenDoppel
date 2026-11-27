@@ -41,6 +41,9 @@ export interface VersionChange {
   removed: Element[];
   linksAdded: Link[];
   linksRemoved: Link[];
+  /** Links kept between the same two blocks whose words changed ("setpoints in, motor demands
+   *  out" now "…, uploaded mission"): what the link carries is part of the design. */
+  linksReworded: Array<{ from: string; to: string; was: string; now: string }>;
 }
 
 /** A code pattern as a path prefix: `src/a/**` and `src/a/` both cover `src/a/b.java`. */
@@ -125,10 +128,20 @@ export function describeChange(beforeAll: Model, afterAll: Model, codeOf: (e: El
   }).sort((a, b) => byId(a.id, b.id));
 
   const linksBefore = new Set(before.links.map(linkKey)), linksAfter = new Set(after.links.map(linkKey));
+  // The words between two blocks, every link of the pair together, as each version says them.
+  const said = (m: Model) => {
+    const out = new Map<string, string>();
+    for (const l of m.links) out.set(linkKey(l), [out.get(linkKey(l)), (l.label ?? '').trim()].filter(Boolean).join('; '));
+    return out;
+  };
+  const saidBefore = said(before), saidAfter = said(after);
+  const linksReworded = [...saidAfter].filter(([k, now]) => saidBefore.has(k) && saidBefore.get(k) !== now)
+    .map(([k, now]) => { const [from, to] = k.split('>') as [string, string]; return { from, to, was: saidBefore.get(k)!, now }; });
   return {
     delivers, drops, reworded, folds: [...into.values()], added, changed, removed,
     linksAdded: after.links.filter((l) => !linksBefore.has(linkKey(l))),
     linksRemoved: before.links.filter((l) => !linksAfter.has(linkKey(l))),
+    linksReworded,
   };
 }
 

@@ -16,7 +16,7 @@ import { acceptAll, addElement, addLink, approvedOnly, movedOut, overlay, rename
 import { isShared, usersOf, withSharedBlocks } from './core/shared-blocks.ts';
 import { BEHAVIOUR_VIEW, innerKindOf, innerSkeleton, innerTarget, modulesOf, type InnerKind } from './core/inner.ts';
 import { describeChange, type VersionChange } from './core/changes.ts';
-import { compareDesign, designAt, moments, wordDiff, type Moment, type Recorded, type RequirementRow } from './core/compare.ts';
+import { compareDesign, designAt, moments, wordDiff, type DiagramChange, type Moment, type Recorded, type RequirementRow } from './core/compare.ts';
 import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
 import { drawnOn, render, setBlockStyle, setKindWords, type Context, type RenderHandlers } from './ui/render.ts';
@@ -1633,6 +1633,9 @@ function inheritedStatements(f: OpenFile | undefined): Map<string, { text: strin
   return out;
 }
 
+/** Whether the requirements a selected block does not serve are unfolded, for the block selected. */
+let reqOthers = { block: '', open: false };
+
 function drawRequirements(m: Model, f?: OpenFile): void {
   const body = $('#reqsBody');
   const card = $('#reqCard');
@@ -1712,7 +1715,24 @@ function drawRequirements(m: Model, f?: OpenFile): void {
     return row;
   };
 
-  for (const r of rows) {
+  // A block selected (its requirement chip clicked): its own requirements first, the others folded
+  // into one row below them, so the panel answers "what is this block for" at a glance. The fold
+  // opens on a click, and by itself when the requirement open is one of the others.
+  const selectedBlock = state.selected ? m.elements.find((e) => e.id === state.selected) : undefined;
+  const mine = selectedBlock?.req.length ? selectedBlock.req : undefined;
+  if (reqOthers.block !== (state.selected ?? '')) reqOthers = { block: state.selected ?? '', open: false };
+  const ownRows = mine ? rows.filter((r) => mine.includes(r.id)) : rows;
+  const otherRows = mine ? rows.filter((r) => !mine.includes(r.id)) : [];
+  if (otherRows.some((r) => r.id === state.openReq)) reqOthers.open = true;
+  if (mine && selectedBlock) cap.textContent = `${selectedBlock.name} serves ${ownRows.length} of ${rows.length}`;
+  for (const [i, r] of [...ownRows, ...otherRows].entries()) {
+    if (mine && i === ownRows.length) {
+      const fold = elt('button', 'reqFold', `${reqOthers.open ? '▾' : '▸'} ${otherRows.length} other requirement${otherRows.length === 1 ? '' : 's'}, served by other blocks`);
+      fold.type = 'button';
+      fold.addEventListener('click', () => { reqOthers.open = !reqOthers.open; draw(); });
+      body.append(fold);
+      if (!reqOthers.open) break;
+    }
     const serves = servedBy.get(r.id) ?? [];
     const open = state.openReq === r.id;
     const wrap = document.createElement('div');
@@ -4040,9 +4060,9 @@ function mainFileOf(code: string[]): string | undefined {
   return modulesOf(mine)[0] ?? mine[0];
 }
 
-async function openSymbol(symbol: string, patterns: string[], fallback?: string, part = false): Promise<void> {
+async function openSymbol(symbol: string, patterns: string[], fallback?: string, part = false, phrase?: string): Promise<void> {
   try {
-    const r = await (await fetch('/api/open-symbol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol, patterns, part }) })).json() as { ok?: boolean; hint?: string; path?: string; line?: number };
+    const r = await (await fetch('/api/open-symbol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol, patterns, part, ...(phrase ? { phrase } : {}) }) })).json() as { ok?: boolean; hint?: string; path?: string; line?: number };
     if (r.ok) { toast(`${symbol} → ${r.path}:${r.line}`); return; }
     // Found, with no editor to open it in (the review in a plain browser): said, and copied.
     if (r.path) { await navigator.clipboard?.writeText(`${r.path}:${r.line}`).catch(() => undefined); toast(`${r.hint ?? `${symbol} is at ${r.path}:${r.line}`} · copied`); return; }
@@ -4059,6 +4079,13 @@ const symbolItem = (label: string, patterns: string[], fallback?: string): CodeI
   const call = new RegExp(`\\b${symbol}\\s*\\(`).test(label);
   return [{ text: `Go to ${symbol}${call ? '()' : ''} in the IDE`, hint: 'IDE ↗', run: () => void openSymbol(symbol, patterns, fallback) }];
 };
+/**
+ * "Go to this step in the IDE": a step said in words ("IMU calibrated?"), found by its words in the
+ * block's code (core/codemap.ts, findPhrase). Before, such a step only opened its file at the top.
+ */
+const phraseItem = (text: string, what: string, patterns: string[], fallback?: string): CodeItem[] =>
+  text.trim() && patterns.length ? [{ text: `Go to this ${what} in the IDE`, hint: 'IDE ↗', run: () => void openSymbol(text.trim().slice(0, 40), patterns, fallback, false, text) }] : [];
+
 /** "Open CellMeas code in the IDE": a block's main file. */
 const fileItem = (who: string, code: string[]): CodeItem[] => {
   const file = mainFileOf(code);
@@ -4073,13 +4100,20 @@ function messageCode(f: OpenFile, i: number): CodeItem[] {
   const to = codeNamed(nameOf(m.to)), from = codeNamed(nameOf(m.from));
   // A call is defined where it goes; a reply ("status and 12 cell mV") is the sender's code.
   const calls = symbolItem(m.label, [...to, ...from, ...codeOfView(f)], mainFileOf(to));
-  return calls.length ? [...calls, ...fileItem(nameOf(m.to), to)] : [...fileItem(nameOf(m.from), from), ...fileItem(nameOf(m.to), to)];
+  return calls.length ? [...calls, ...fileItem(nameOf(m.to), to)]
+    : [...phraseItem(m.label, 'message', [...to, ...from, ...codeOfView(f)], mainFileOf(to)), ...fileItem(nameOf(m.from), from), ...fileItem(nameOf(m.to), to)];
 }
 
 function nodeCode(f: OpenFile, id: string): CodeItem[] {
   if (f.dialect === 'seq') {
     const p = parseSequenceView(f.text).participants.find((x) => x.id === id);
-    return p ? fileItem(p.name, codeNamed(p.name)) : [];
+    if (!p) return [];
+    const own = codeNamed(p.name);
+    if (own.length) return fileItem(p.name, own);
+    // A participant no block is named for (the elevator's CarCtrlUnit, the unit the view is
+    // about): looked for by its words in the view's own code, else that code's file.
+    const view = codeOfView(f);
+    return [...phraseItem(p.name, 'participant', view, mainFileOf(view)), ...fileItem('its block’s', view)];
   }
   const name = f.dialect === 'state' ? parseStateView(f.text).states.find((x) => x.id === id)?.name
     : f.dialect === 'activity' ? parseActivityView(f.text).nodes.find((x) => x.id === id)?.name : undefined;
@@ -4092,7 +4126,8 @@ function nodeCode(f: OpenFile, id: string): CodeItem[] {
     const word = symbolIn(name) ?? name.trim().replace(/\W+/g, '_');
     return [{ text: `Go to ${name} in the IDE`, hint: 'IDE \u2197', run: () => void openSymbol(word, code, mainFileOf(code), true) }, ...fileItem('its block\u2019s', code)];
   }
-  return [...(name ? symbolItem(name, code, mainFileOf(code)) : []), ...fileItem('its block\u2019s', code)];
+  const named = name ? symbolItem(name, code, mainFileOf(code)) : [];
+  return [...named, ...(name && !named.length ? phraseItem(name, 'step', code, mainFileOf(code)) : []), ...fileItem('its block\u2019s', code)];
 }
 
 /** The Shared zone of the Inspector: how the block is used, and the blocks whose code uses it. */
@@ -4782,11 +4817,54 @@ $('#btnVerChanges').addEventListener('click', () => {
  * (dev/history.mjs), kept in the project.
  */
 let historyBaseline: { at: string } | null = null;
-type CmpDrawn = { model: Model; layout: Layout; geometry?: Geometry; ctx: Context | null; svg: SVGSVGElement; marks: () => void };
+type CmpDrawn = { model: Model; layout: Layout; geometry?: Geometry; ctx: Context | null; svg: SVGSVGElement; marks: () => void; fitted?: { x: number; y: number; w: number; h: number } };
 const cmp = {
   mode: 'report' as 'report' | 'side', from: '', to: '', diagram: '', tab: 'both' as 'arch' | 'both' | 'req',
   onlyChanged: true, showSame: false, reqScope: 'diagram' as 'diagram' | 'all', lit: null as string | null, round: 0, drawn: [] as CmpDrawn[],
+  /** One zoom and one offset for both sides, in diagram units: both are drawn on the same layout, so
+   *  the same offset shows the same part of the design on each. */
+  view: { zoom: 1, panX: 0, panY: 0 },
 };
+
+/**
+ * How a version came about, from what was recorded with it: mapped from the code as it was, designed
+ * first and then built, or found in the code and then drawn (Doppel saw the code change and asked Kiro
+ * to update the diagrams). Doppel's own requests say which; failing one, Kiro's reason does.
+ */
+type Origin = 'mapped' | 'designed' | 'code';
+const ORIGIN: Record<Origin, { words: string; icon: string }> = {
+  mapped: { words: 'mapped from the code', icon: '<path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/>' },
+  designed: { words: 'designed first, then built', icon: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>' },
+  code: { words: 'found in the code, then drawn', icon: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>' },
+};
+const isUpdateRequest = (r: string) => /^The code has changed since/i.test(r);
+const isMapRequest = (r: string) => /^Map the architecture of this project/i.test(r);
+function originOf(vs: readonly Recorded[]): Origin {
+  const req = vs.map((v) => v.request).find(Boolean) ?? '', why = vs.map((v) => v.why).find(Boolean) ?? '';
+  if (isUpdateRequest(req) || /\bup to date with\b[^.]*\bcode\b/i.test(why)) return 'code';
+  if (isMapRequest(req) || /^Maps?\b/.test(why)) return 'mapped';
+  return 'designed';
+}
+function originIcon(o: Origin, cls = 'cmpOriginIcon'): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', cls);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = ORIGIN[o].icon;
+  return svg;
+}
+/** The versions recorded at a moment, one per diagram it changed. */
+const versionsAt = (m: Moment): Recorded[] => {
+  const vs = cmpHistory();
+  return m.titles.map((t) => [...(vs[t] ?? [])].reverse().find((v) => v.at <= m.at)).filter((v): v is Recorded => !!v);
+};
+
+/** A version in a few words: Kiro's reason up to its first colon or bracket ("Adds the GCS command link"). */
+function shortReason(why: string): string {
+  const cut = why.search(/[:(;]|\. /);
+  const s = (cut > 12 ? why.slice(0, cut) : why).trim().replace(/[,.]$/, '');
+  return s.length > 56 ? `${s.slice(0, 54).replace(/\s+\S*$/, '')}…` : s;
+}
 
 /** The recorded versions of the component diagrams (the platform has no requirements to compare). */
 const cmpHistory = (): Record<string, Recorded[]> =>
@@ -4809,7 +4887,64 @@ function openCompare(): void {
   drawCompare();
 }
 
+/**
+ * A diagram's name in the report, hovered: the diagram at the version compared to, as it is
+ * arranged, its new blocks green and changed ones amber, so a reviewer sees where a change sits
+ * without leaving the report. After a short rest of the pointer, so running down the list does not
+ * flash a picture per row.
+ */
+let peekTimer = 0;
+function peekSoon(d: DiagramChange, file: OpenFile, e: MouseEvent): void {
+  clearTimeout(peekTimer);
+  const at = { x: e.clientX, y: e.clientY };
+  peekTimer = window.setTimeout(() => showCmpPeek(d, file, at), 280);
+}
+function hideCmpPeek(): void {
+  clearTimeout(peekTimer);
+  document.getElementById('cmpPeek')?.remove();
+}
+function showCmpPeek(d: DiagramChange, file: OpenFile, at: { x: number; y: number }): void {
+  hideCmpPeek();
+  const model = cmpModels(cmp.to).get(d.title);
+  if (!model) return;
+  const box = elt('div', 'cmpPeek');
+  box.id = 'cmpPeek';
+  box.append(elt('div', 'cmpPeekHead', `${d.title} · ${cmpLabel(moments(cmpHistory()), cmp.to)}`));
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'cmpSvg cmpPeekSvg');
+  box.append(svg, elt('div', 'cmpPeekFoot', 'green new · amber changed · click the name to open it'));
+  document.body.append(box);
+  const w = 560, h = 360; // before the diagram is measured
+  box.style.left = `${Math.max(8, Math.min(at.x + 16, window.innerWidth - w - 8))}px`;
+  box.style.top = `${Math.max(8, Math.min(at.y + 16, window.innerHeight - h - 8))}px`;
+  const layout = mergeLayout(model, file.layout ?? arrangeAll(model));
+  const draw = () => render(svg, model, layout, null, inertHandlers, state.routeStyle, state.showBuses, undefined, null, contextOf(file));
+  draw();
+  // As high as the diagram's own shape asks, and drawn again into it: a long row of blocks (the
+  // drone's sensing) in a 560 by 360 box was a thin strip in the middle of it.
+  try {
+    const b = svg.getBBox();
+    if (b.width > 0 && b.height > 0) {
+      // A wide one gets a wider window: the screen's width, up to 960 pixels.
+      const wide = b.width / b.height > 2.2 ? Math.min(960, window.innerWidth - 32) : w;
+      box.style.width = `${wide}px`;
+      box.style.left = `${Math.max(8, Math.min(at.x + 16, window.innerWidth - wide - 8))}px`;
+      const svgH = Math.max(120, Math.min(420, Math.round((wide - 24) * (b.height / b.width)) + 40));
+      box.style.height = `${svgH + 64}px`;
+      box.style.top = `${Math.max(8, Math.min(at.y + 16, window.innerHeight - svgH - 72))}px`;
+      draw();
+    }
+  } catch { /* not laid out yet */ }
+  const added = new Set(d.change?.added ?? []), changed = new Set(d.change?.changed.map((x) => x.id) ?? []);
+  for (const g of svg.querySelectorAll<SVGGElement>('.node[data-id]')) {
+    const id = g.getAttribute('data-id')!;
+    g.classList.toggle('isNew', added.has(id));
+    g.classList.toggle('isChanged', changed.has(id));
+  }
+}
+
 function closeCompare(): void {
+  hideCmpPeek();
   $('#cmpView').hidden = true;
   cmp.round++;
   cmp.drawn = [];
@@ -4858,7 +4993,8 @@ function cmpReasons(): Array<{ who: string; text: string }> {
   const seen = new Set<string>();
   for (const vs of Object.values(cmpHistory())) for (const v of vs) {
     if (v.at <= cmp.from || v.at > cmp.to) continue;
-    for (const [who, text] of [['Asked', v.request], ['Kiro', v.why]] as const) {
+    const asked = v.request && !isUpdateRequest(v.request) && !isMapRequest(v.request) ? v.request : undefined;
+    for (const [who, text] of [['Asked', asked], ['Kiro', v.why]] as const) {
       if (text && !seen.has(text)) { seen.add(text); out.push({ who, text }); }
     }
   }
@@ -4875,18 +5011,27 @@ function drawCompareReport(ms: Moment[]): void {
   // The versions, oldest first: click one to compare to it, or, before the one compared, from it.
   const rail = elt('div', 'cmpRail');
   rail.append(elt('div', 'cmpLabel', 'Versions'));
-  const list = elt('div', 'cmpCard cmpVersions');
+  // A timeline: a dot per version on one line, the stretch compared drawn on it; each version said
+  // in a few words (the start of Kiro's reason), its full reason on hover.
+  const list = elt('div', 'cmpCard cmpVersions cmpTimeline');
   ms.forEach((m, i) => {
-    const b = elt('button', `cmpVersion${m.at === cmp.from ? ' from' : ''}${m.at === cmp.to ? ' to' : ''}`);
+    const inRange = m.at > cmp.from && m.at <= cmp.to;
+    const b = elt('button', `cmpVersion${m.at === cmp.from ? ' from' : ''}${m.at === cmp.to ? ' to' : ''}${inRange ? ' inRange' : ''}`);
     b.type = 'button';
     const vs = cmpHistory();
     // Its own reason: the version each of its diagrams got at that moment, not an older one.
     const why = m.titles.map((t) => [...(vs[t] ?? [])].reverse().find((v) => v.at <= m.at)?.why).find(Boolean);
-    b.append(elt('b', '', `v${i + 1}${m.at === historyBaseline?.at ? ' · baseline' : ''}`), elt('span', 'cmpMuted', `${cmpWhen(m.at)} · ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'}`));
-    if (why) b.append(elt('span', 'cmpWhy', why.length > 90 ? `${why.slice(0, 88)}…` : why));
-    if (m.at === cmp.from) b.append(elt('span', 'cmpMark from', 'FROM'));
-    if (m.at === cmp.to) b.append(elt('span', 'cmpMark to', 'TO'));
-    b.title = 'Compare to this version, or from it when it is earlier than the one compared';
+    const head = elt('span', 'cmpVerHead');
+    head.append(elt('b', '', `v${i + 1}`), elt('span', 'cmpVerTitle', why ? shortReason(why) : 'Version'));
+    const meta = elt('span', 'cmpVerMeta', `${cmpWhen(m.at)} · ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'}${m.at === historyBaseline?.at ? ' · baseline' : ''}`);
+    if (m.at === cmp.from) meta.append(elt('span', 'cmpMark from', 'From'));
+    if (m.at === cmp.to) meta.append(elt('span', 'cmpMark to', 'To'));
+    const origin = originOf(versionsAt(m));
+    meta.prepend(`${ORIGIN[origin].words} · `);
+    const dot = elt('i', `cmpDot origin`);
+    dot.append(originIcon(origin, 'cmpDotIcon'));
+    b.append(dot, head, meta);
+    b.title = `${why ? `${why}\n\n` : ''}Click: compare to this version, or from it when it is earlier than the one compared`;
     b.addEventListener('click', () => {
       if (m.at > cmp.from) cmp.to = m.at; else cmp.from = m.at;
       drawCompare();
@@ -4916,6 +5061,18 @@ function drawCompareReport(ms: Moment[]): void {
   // What changed, in one line each.
   const head = elt('div', 'cmpCard cmpHeader');
   head.append(elt('h2', '', `From ${cmpLabel(ms, cmp.from)} to ${cmpLabel(ms, cmp.to)}`), elt('span', 'cmpMuted', `${cmpWhen(cmp.from)} → ${cmpWhen(cmp.to)}`));
+  // How each version compared came about, a line each: designed first, or found in the code.
+  for (const m of ms.filter((x) => x.at > cmp.from && x.at <= cmp.to).slice(-4)) {
+    const vs = versionsAt(m), origin = originOf(vs);
+    const line = elt('div', `cmpOrigin ${origin}`);
+    const words = ORIGIN[origin].words;
+    line.append(originIcon(origin), elt('b', '', `${cmpLabel(ms, m.at)}: ${words[0]!.toUpperCase()}${words.slice(1)}.`));
+    const req = vs.map((v) => v.request).find(Boolean);
+    if (origin === 'code') line.append(elt('span', 'cmpMuted', req && isUpdateRequest(req)
+      ? `Doppel found the code changed and asked Kiro to bring ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} up to date.`
+      : `The code changed first; these ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} were then drawn from it.`));
+    head.append(line);
+  }
   for (const r of cmpReasons()) {
     const p = elt('div', `cmpReason ${r.who === 'Kiro' ? 'kiro' : 'asked'}`);
     p.append(elt('span', 'cmpWho', r.who), r.text);
@@ -5001,7 +5158,17 @@ function drawCompareReport(ms: Moment[]): void {
   for (const d of c.diagrams.filter((x) => x.kind !== 'same')) {
     const row = elt('div', 'cmpDiaRow');
     const left = elt('div', 'cmpDiaWhat');
-    left.append(elt('b', '', d.title), elt('span', `cmpTag ${d.kind === 'changed' ? 'changed' : d.kind === 'new' ? 'new' : 'gone'}`, d.kind === 'changed' ? 'Changed' : d.kind === 'new' ? 'New' : 'Removed'));
+    const title = elt('button', 'cmpDiaName', d.title);
+    title.type = 'button';
+    const file = state.files.find((x) => isDiagram(x) && historyKey(x) === d.title);
+    title.disabled = !file;
+    title.title = file ? 'Open this diagram' : 'Not in the design any more';
+    if (file) {
+      title.addEventListener('click', () => { hideCmpPeek(); closeCompare(); openFile(file.name); });
+      title.addEventListener('mouseenter', (e) => peekSoon(d, file, e));
+      title.addEventListener('mouseleave', () => hideCmpPeek());
+    }
+    left.append(title, elt('span', `cmpTag ${d.kind === 'changed' ? 'changed' : d.kind === 'new' ? 'new' : 'gone'}`, d.kind === 'changed' ? 'Changed' : d.kind === 'new' ? 'New' : 'Removed'));
     const ch = d.change;
     if (ch) {
       const lines: string[] = [
@@ -5010,6 +5177,7 @@ function drawCompareReport(ms: Moment[]): void {
         ...(ch.removed.length ? [`gone: ${ch.removed.map((e) => e.name).join(', ')}`] : []),
         ...ch.linksAdded.map((l) => `new link: ${name(l.from)} → ${name(l.to)}${l.label ? ` (${l.label})` : ''}`),
         ...(ch.linksRemoved.length ? [`${ch.linksRemoved.length} link(s) gone`] : []),
+        ...ch.linksReworded.map((l) => `link reworded: ${name(l.from)} → ${name(l.to)} (${l.now})`),
       ];
       const ul = elt('ul', 'cmpList');
       for (const t of lines.slice(0, 8)) ul.append(elt('li', '', t));
@@ -5069,6 +5237,7 @@ function drawCompareSide(ms: Moment[]): void {
   chip(ch?.removed.length ?? 0, 'block(s) gone', 'gone');
   chip(ch?.linksAdded.length ?? 0, 'link(s) new', 'new');
   chip(ch?.linksRemoved.length ?? 0, 'link(s) gone', 'gone');
+  chip(ch?.linksReworded.length ?? 0, 'link(s) reworded', 'changed');
   const why = cmpHistory()[cmp.diagram]?.filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop()?.why;
   if (why) { const k = elt('span', 'cmpStripWhy'); k.append(elt('span', 'cmpWho', 'Kiro'), why); strip.append(k); }
   body.append(strip);
@@ -5085,8 +5254,13 @@ function drawCompareSide(ms: Moment[]): void {
     panes.append(p);
     return svg;
   };
-  const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, 'from', 'faded: gone in the other');
-  const svgTo = pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', 'halo: amber changed · green new');
+  // The same blocks and links at both moments (only words changed): two drawings would be the same
+  // picture twice, so the newer one is drawn alone, the words that changed listed under it.
+  const sameShape = !!ch && !ch.added.length && !ch.removed.length && !ch.linksAdded.length && !ch.linksRemoved.length;
+  const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, `from${sameShape ? ' hidden' : ''}`, 'faded: gone in the other · scroll to zoom, drag to move: both follow');
+  const svgTo = sameShape
+    ? pane(`${cmpLabel(ms, cmp.from)} → ${cmpLabel(ms, cmp.to)} · same blocks and links`, 'to', 'only words changed: amber halo, listed below · scroll to zoom, drag to move')
+    : pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', 'halo: amber changed · green new');
   body.append(panes);
   if (cmp.tab !== 'req') {
     const gone = new Set(ch?.removed.map((e) => e.id) ?? []);
@@ -5142,6 +5316,11 @@ function drawCompareSide(ms: Moment[]): void {
     for (const e of ch?.removed ?? []) row(['gone', 'Gone'], e.name, e.desc || null, e.id);
     for (const l of ch?.linksAdded ?? []) row(['new', 'New link'], `${name(l.from)} → ${name(l.to)}`, l.label || null);
     for (const l of ch?.linksRemoved ?? []) row(['gone', 'Link gone'], `${name(l.from)} → ${name(l.to)}`, l.label || null);
+    for (const l of ch?.linksReworded ?? []) {
+      const detail = elt('span', 'cmpWhatDetail');
+      detail.append(wording(l.was, l.now, 'both'));
+      row(['changed', 'Link reworded'], `${name(l.from)} → ${name(l.to)}`, detail);
+    }
     if (!what.querySelector('.cmpWhatRow')) what.append(elt('div', 'cmpRow cmpMuted', 'Nothing changed in this diagram between these two versions.'));
     body.append(what);
   }
@@ -5219,6 +5398,8 @@ async function drawCmpPair(svgFrom: SVGSVGElement, from: Model, marksFrom: () =>
     if (best) layout = best.layout;
   } catch { /* Doppel's own arrangement */ }
   if (round !== cmp.round) return;
+  cmp.view = { zoom: 1, panX: 0, panY: 0 };
+  for (const svg of [svgFrom, svgTo]) cmpPanZoom(svg);
   for (const d of [
     { model: from, layout: mergeLayout(from, layout), ctx, svg: svgFrom, marks: marksFrom },
     { model: to, layout, ctx, svg: svgTo, marks: marksTo },
@@ -5231,8 +5412,71 @@ async function drawCmpPair(svgFrom: SVGSVGElement, from: Model, marksFrom: () =>
 function paintCmp(d: CmpDrawn): void {
   const block = cmp.lit?.startsWith('block:') ? cmp.lit.slice(6) : null;
   const lit = block ? new Set([block]) : cmp.lit ? new Set(d.model.elements.filter((e) => e.req.includes(cmp.lit!)).map((e) => e.id)) : null;
-  render(d.svg, d.model, d.layout, null, inertHandlers, state.routeStyle, state.showBuses, undefined, lit, d.ctx, d.geometry);
+  d.fitted = render(d.svg, d.model, d.layout, null, inertHandlers, state.routeStyle, state.showBuses, { ...cmp.view }, lit, d.ctx, d.geometry) ?? undefined;
   d.marks();
+}
+
+/** Both sides shown at the shared zoom and offset, without drawing them again. */
+function applyCmpView(): void {
+  const { zoom, panX, panY } = cmp.view;
+  for (const d of cmp.drawn) {
+    const f = d.fitted;
+    if (!f) continue;
+    const vw = f.w / zoom, vh = f.h / zoom;
+    d.svg.setAttribute('viewBox', `${f.x + f.w / 2 + panX - vw / 2} ${f.y + f.h / 2 + panY - vh / 2} ${vw} ${vh}`);
+  }
+}
+
+/**
+ * Zoom and move on either side, and the other follows: scroll zooms about the pointer, a drag
+ * moves, a double-click fits both again. Two small drawings side by side could not be read; zoomed
+ * on one, the same blocks are at the same place on the other.
+ */
+function cmpPanZoom(svg: SVGSVGElement): void {
+  if (svg.dataset['panzoom']) return;
+  svg.dataset['panzoom'] = '1';
+  const fittedOf = () => cmp.drawn.find((d) => d.svg === svg)?.fitted;
+  svg.addEventListener('wheel', (e) => {
+    const f = fittedOf();
+    if (!f) return;
+    e.preventDefault();
+    const r = svg.getBoundingClientRect();
+    const z0 = cmp.view.zoom, z1 = Math.max(1, Math.min(8, z0 * Math.exp(-e.deltaY * 0.0015)));
+    const cx = f.x + f.w / 2 + cmp.view.panX, cy = f.y + f.h / 2 + cmp.view.panY;
+    // The point under the pointer stays under it.
+    const px = cx + ((e.clientX - r.left) / r.width - 0.5) * (f.w / z0), py = cy + ((e.clientY - r.top) / r.height - 0.5) * (f.h / z0);
+    cmp.view.zoom = z1;
+    cmp.view.panX = px - (px - cx) * (z0 / z1) - (f.x + f.w / 2);
+    cmp.view.panY = py - (py - cy) * (z0 / z1) - (f.y + f.h / 2);
+    applyCmpView();
+  }, { passive: false });
+  let drag: { x: number; y: number; panX: number; panY: number; id: number } | null = null;
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !fittedOf()) return;
+    // A drag moves the view; it never selects the diagram's text (and so never opens the browser's text menu).
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    drag = { x: e.clientX, y: e.clientY, panX: cmp.view.panX, panY: cmp.view.panY, id: e.pointerId };
+    svg.setPointerCapture(e.pointerId);
+    svg.classList.add('panning');
+  });
+  svg.addEventListener('pointermove', (e) => {
+    const f = fittedOf();
+    if (!drag || !f || e.pointerId !== drag.id) return;
+    const r = svg.getBoundingClientRect();
+    cmp.view.panX = drag.panX - ((e.clientX - drag.x) / r.width) * (f.w / cmp.view.zoom);
+    cmp.view.panY = drag.panY - ((e.clientY - drag.y) / r.height) * (f.h / cmp.view.zoom);
+    applyCmpView();
+  });
+  const stop = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null;
+    svg.classList.remove('panning');
+    if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
+  };
+  svg.addEventListener('pointerup', stop);
+  svg.addEventListener('pointercancel', stop);
+  svg.addEventListener('dblclick', () => { cmp.view = { zoom: 1, panX: 0, panY: 0 }; applyCmpView(); });
 }
 const relightCompare = () => { for (const d of cmp.drawn) paintCmp(d); };
 

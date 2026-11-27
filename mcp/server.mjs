@@ -174,10 +174,13 @@ server.registerTool(
       why: z.string().optional().describe('One or two sentences in the user\'s terms: what this change does to the design and why, '
         + 'e.g. "Adds subscriptions (R7-R9): a registry and monthly invoicing; Garage now lets subscriber plates in." '
         + 'Say when blocks were merged, split or moved into a subsystem, and into which.'),
+      asked: z.string().optional().describe('The person\'s request this change answers, in their own words: its first sentence or two, '
+        + 'e.g. "Add a ground control station command link to the flight controller." Leave it out when Doppel asked you '
+        + '(an update because the code changed, a sketch in Ghost mode): Doppel keeps its own requests.'),
     },
   },
-  async ({ why }) => {
-    const r = publishDraft(ROOT, { why });
+  async ({ why, asked }) => {
+    const r = publishDraft(ROOT, { why, asked });
     if (!r.ok) return text([r.error, ...(r.report ? ['', ...r.report] : [])].join('\n'));
     // Doppel not running yet: start it, as the hooks do when a proposal is written by hand.
     // DOPPEL_NO_OPEN=1 (tests) leaves that to whoever is driving.

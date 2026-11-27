@@ -134,3 +134,13 @@ describe('word by word', () => {
     expect(d.filter((p) => p.kind !== 'del').map((p) => p.text).join('')).toBe('Control (50 ms, 2) and Diag (100 ms, 3)');
   });
 });
+
+describe('links whose words changed', () => {
+  it('reports a link kept between the same blocks that now says something else', () => {
+    const at = (label: string) => parse(['# q', '', '```mermaid', 'flowchart TD', '  App[Flight application]', '  Control[Control]', `  App -->|${label}| Control`, '```', ''].join('\n'));
+    const c = describeChange(at('setpoints in, motor demands out'), at('setpoints in, motor demands out, uploaded mission'));
+    expect(c.linksAdded).toEqual([]);
+    expect(c.linksReworded).toEqual([{ from: 'app', to: 'control', was: 'setpoints in, motor demands out', now: 'setpoints in, motor demands out, uploaded mission' }]);
+    expect(describeChange(at('same'), at('same')).linksReworded).toEqual([]);
+  });
+});

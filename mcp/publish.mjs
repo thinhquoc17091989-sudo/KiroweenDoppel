@@ -19,7 +19,7 @@ import { readArchitectureFiles } from './arch-files.mjs';
 import { LIMITS, needsSplit, reviewability } from '../dist-node/core/limits.js';
 import { defaultTarget, levelOfTarget } from '../dist-node/core/paths.js';
 import { splitProposals } from '../dist-node/core/proposals.js';
-import { noteWhy, replaceProposal } from '../dev/history.mjs';
+import { noteRequest, noteWhy, replaceProposal } from '../dev/history.mjs';
 import { contextIds, withoutPorts } from '../dist-node/core/ports.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
 
@@ -98,7 +98,7 @@ export function checkDiagrams(root, proposalText) {
  *
  * @returns {{ ok: true, file: string, report: string[] } | { ok: false, error: string, report?: string[] }}
  */
-export function publishDraft(root, { force = false, why = '' } = {}) {
+export function publishDraft(root, { force = false, why = '', asked = '' } = {}) {
   const raw = readDraft(root);
   const draft = raw === null ? null : raw.replace(/^\uFEFF/, '');
   if (draft === null) return { ok: false, error: `There is no draft at ${DRAFT_REL}. Write the proposal there first.` };
@@ -127,6 +127,10 @@ export function publishDraft(root, { force = false, why = '' } = {}) {
   }
   writeFileSync(tmp, next);
   // Kiro's reason goes first: the review server records the version when the file changes.
+  // What the person asked for, in their words, when Kiro was asked in its chat: Doppel never sees
+  // that request, so Compare could not say what a version answered. Kept with the version as
+  // Doppel's own requests are.
+  noteRequest(root, asked);
   noteWhy(root, why);
   renameSync(tmp, target);
   try { unlinkSync(join(root, DRAFT_REL)); } catch { /* published either way */ }

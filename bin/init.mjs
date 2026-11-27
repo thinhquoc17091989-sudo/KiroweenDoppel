@@ -34,7 +34,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 19;
+export const STEERING_VERSION = 20;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
 const STEERING = `---
@@ -227,9 +227,12 @@ says where its code will live; keep every block's Code patterns true when files 
 you write is also wrapped in \`@doppel\` markers, as below.
 
 **Bringing a diagram up to date.** Asked to update a diagram because its code changed, read the
-changed files, start the draft from the approved diagram, and change only what the code changed:
-a new block, a responsibility, a link, a Code pattern, and a block the code no longer has
-(Status \`removed\`). Publish it like any other proposal.
+changed files, start the draft from the change already proposed for that diagram in
+\`proposals.md\` when there is one (it is waiting for review), otherwise from the approved diagram,
+and change only what the code changed: a new block, a responsibility, a link, a Code pattern, and a
+block the code no longer has (Status \`removed\`). Publish it like any other proposal. Publish only
+the diagrams the code changed; when another diagram has to change too, start it the same way, from
+its pending proposal if it has one, so an update made a moment ago is never written over.
 
 ## The platform: what it runs on and is built with
 

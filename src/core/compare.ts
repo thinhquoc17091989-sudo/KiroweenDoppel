@@ -167,7 +167,7 @@ export function compareDesign(from: Map<string, Model>, to: Map<string, Model>, 
     if (!b) return { title, kind: 'removed', change: null };
     const change = describeChange(a, b, codeOf);
     const quiet = !change.added.length && !change.removed.length && !change.changed.length && !change.linksAdded.length
-      && !change.linksRemoved.length && !change.reworded.length && !change.delivers.length && !change.drops.length;
+      && !change.linksRemoved.length && !change.linksReworded.length && !change.reworded.length && !change.delivers.length && !change.drops.length;
     return { title, kind: quiet ? 'same' : 'changed', change };
   });
 
