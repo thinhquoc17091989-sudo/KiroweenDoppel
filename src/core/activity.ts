@@ -75,12 +75,19 @@ const RE_END = new RegExp(`^(\\w+)\\s*${SHAPE}$`);
 const RE_ARROW = /\s*(-->|-\.->)\s*(?:\|([^|]*)\|\s*)?/g;
 
 
+/** Mermaid's quoted text, `["Fallback = land"]`: the words, without the quotes that let them hold `=` or `(`. */
+const unquote = (t: string) => t.trim().replace(/^"([\s\S]*)"$/, '$1').trim();
+
 export function parse(text: string): ActivityDiagram {
   const { title, lines } = stripFence(text);
   const nodes: ActivityNode[] = [];
   const byKey = new Map<string, ActivityNode>();
   const edges: ActivityEdge[] = [];
   let pending: Pending = {};
+  // Ids stacked one after another before any node wait for the node they name, and no id is given
+  // out twice (core/state.ts: the same habit drew two states as one).
+  const stacked = new Map<string, Pending>();
+  const used = new Set<string>();
 
   /** Pseudostates are not nodes: they are where the flow begins and ends. */
   /** Where the flow begins and ends: `start` and `end`, or a circle that says so (`done((end))`). */
@@ -95,15 +102,20 @@ export function parse(text: string): ActivityDiagram {
       if (kind) found.kind = kind;
       return found;
     }
+    if (stacked.size && pending.id) { stacked.set(pending.id, pending); pending = {}; }
+    const meta = (stacked.size ? stacked.get(idOf(key)) : pending) ?? {};
+    if (stacked.size) stacked.delete(idOf(key));
+    const id = meta.id && !used.has(meta.id) ? meta.id : idOf(key);
+    used.add(id);
     const n: ActivityNode = {
-      id: pending.id ?? idOf(key),
+      id,
       kind: kind ?? 'action',
       name: name ?? key,
       alias: key,
-      req: pending.req ?? [],
-      status: pending.status ?? 'approved',
+      req: meta.req ?? [],
+      status: meta.status ?? 'approved',
     };
-    pending = {};
+    if (!stacked.size) pending = {};
     byKey.set(key, n);
     nodes.push(n);
     return n;
@@ -111,6 +123,7 @@ export function parse(text: string): ActivityDiagram {
 
   for (const raw of lines) {
     const line = raw.trim();
+    if (/^%%\s*id\s*:/.test(line) && pending.id) { stacked.set(pending.id, pending); pending = {}; }
     if (readMeta(line, pending)) continue;
     if (!line || line.startsWith('%%') || /^(flowchart|graph)/.test(line)) continue;
 
@@ -120,7 +133,7 @@ export function parse(text: string): ActivityDiagram {
       const said = (text2 ?? '').trim().toLowerCase();
       if (open === '((' && (said === START || said === END)) pseudoKeys.set(key!, said);
       if (isPseudo(key!)) continue; // ((start)) is where the flow begins, not a node
-      ensure(key!, (text2 ?? '').trim() || undefined, open === '{' ? 'decision' : 'action');
+      ensure(key!, unquote(text2 ?? '') || undefined, open === '{' ? 'decision' : 'action');
     }
     // Every arrow on the line is an edge from the end before it to the end after it.
     const arrows = [...line.matchAll(RE_ARROW)];
@@ -128,7 +141,7 @@ export function parse(text: string): ActivityDiagram {
     const ends = line.split(RE_ARROW).filter((_, i) => i % 3 === 0).map((x) => RE_END.exec(x.trim())?.[1]);
     if (ends.length !== arrows.length + 1 || ends.some((x) => !x)) continue;
     arrows.forEach((a, i) => {
-      edges.push({ from: idFor(ends[i]!), to: idFor(ends[i + 1]!), label: (a[2] ?? '').trim(), proposed: a[1] === '-.->' });
+      edges.push({ from: idFor(ends[i]!), to: idFor(ends[i + 1]!), label: unquote(a[2] ?? ''), proposed: a[1] === '-.->' });
     });
   }
   return { title, nodes, edges };

@@ -13,11 +13,18 @@ describe('the kind of inner diagram', () => {
     expect(innerKindOf(['car/car_door.c', 'car/car_door.h', 'tests/test_car_door.c'])).toBe('behaviour');
     expect(innerKindOf(['hotel/billing/invoice.py', 'hotel/billing/__init__.py', 'tests/test_invoice.py'])).toBe('behaviour');
     expect(innerKindOf(['config/config.h'])).toBe('behaviour'); // a header alone: nothing to split
+    // A Rust module's root above it only declares it (the drone controller's safety/mod.rs).
+    expect(innerKindOf(['src/safety/arming/mod.rs', 'src/safety/mod.rs'])).toBe('behaviour');
+    expect(innerKindOf(['src/safety/arming.rs', 'src/safety.rs'])).toBe('behaviour');
+    expect(innerKindOf(['com/x/Screening.java', 'com/x/package-info.java'])).toBe('behaviour');
   });
 
   it('draws a component diagram for several modules, or for a block with no code', () => {
     expect(innerKindOf(['car/car_ctrl.c', 'car/car_ctrl.h', 'car/car_door.c', 'car/car_motion.c'])).toBe('component');
     expect(innerKindOf([])).toBe('component');
+    // Beside its files, a Rust mod.rs is a module like them (the drone controller's IMU driver).
+    expect(innerKindOf(['src/imu/mod.rs', 'src/imu/calibration.rs', 'src/imu/plausibility.rs'])).toBe('component');
+    expect(modulesOf(['src/lib.rs', 'src/math.rs', 'src/config/mod.rs'])).toEqual(['src/math.rs', 'src/config/mod.rs']);
   });
 
   it('counts only source files as modules', () => {

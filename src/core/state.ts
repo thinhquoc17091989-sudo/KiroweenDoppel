@@ -66,6 +66,12 @@ export function parse(text: string): StateDiagram {
   const transitions: StateTransition[] = [];
   let pending: Pending = {};
   let proposedNext = false;
+  // Ids written one after another, before any state (Kiro's habit: six `%% id:` lines, then the
+  // transitions). Read as one pending id, the last of them went to the first state met, and two
+  // states came out with the same id and were drawn as one: "confirmed" under "no_show"'s name.
+  // Stacked, each waits for the state it names.
+  const stacked = new Map<string, Pending>();
+  const used = new Set<string>();
 
   const ensure = (key: string, name?: string): StateNode => {
     const found = byKey.get(key);
@@ -73,14 +79,21 @@ export function parse(text: string): StateDiagram {
       if (name && found.name === found.alias) found.name = name;
       return found;
     }
+    if (stacked.size && pending.id) { stacked.set(pending.id, pending); pending = {}; }
+    const own = stacked.size ? stacked.get(idOf(key)) : pending;
+    if (own && stacked.size) stacked.delete(idOf(key));
+    const meta = own ?? {};
+    // An id is one state's: never given out twice, whatever the file says.
+    const id = meta.id && !used.has(meta.id) ? meta.id : idOf(key);
+    used.add(id);
     const s: StateNode = {
-      id: pending.id ?? idOf(key),
+      id,
       name: name ?? key,
       alias: key,
-      req: pending.req ?? [],
-      status: pending.status ?? 'approved',
+      req: meta.req ?? [],
+      status: meta.status ?? 'approved',
     };
-    pending = {};
+    if (!stacked.size) pending = {};
     byKey.set(key, s);
     states.push(s);
     return s;
@@ -89,6 +102,8 @@ export function parse(text: string): StateDiagram {
   for (const raw of lines) {
     const line = raw.trim();
     if (/^%%\s*proposed\s*$/.test(line)) { proposedNext = true; continue; }
+    // A second id before any state: the first is stacked to wait for the state it names.
+    if (/^%%\s*id\s*:/.test(line) && pending.id) { stacked.set(pending.id, pending); pending = {}; }
     if (readMeta(line, pending)) continue;
     if (!line || line.startsWith('%%')) continue;
 

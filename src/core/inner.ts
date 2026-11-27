@@ -18,12 +18,28 @@ export const BEHAVIOUR_VIEW = /\.(state|seq|activity)\.md$/i;
 
 /** A test, a header or a package marker: files that come with a module, not modules of their own. */
 const TEST_FILE = /(^|\/)(tests?|spec|__tests__)\/|(^|\/)test_[^/]*$|[._-](test|spec)\.[a-z]+$/i;
-const NOT_A_MODULE = /\.(h|hh|hpp|hxx|ipp|pyi)$|\.d\.ts$|(^|\/)__init__\.py$/i;
+const NOT_A_MODULE = /\.(h|hh|hpp|hxx|ipp|pyi)$|\.d\.ts$|(^|\/)__init__\.py$|(^|\/)(package|module)-info\.java$/i;
 const SOURCE_FILE = /\.(py|java|kt|kts|scala|c|cc|cpp|cxx|cs|go|rs|swift|dart|rb|php|ts|tsx|js|jsx|mjs|cjs|vue|svelte)$/i;
 
-/** The source files among `files`: each one a module, without its headers and tests. */
+/**
+ * A Rust module's root above another of the block's files (`safety/mod.rs`, `lib.rs` or
+ * `safety.rs` over `safety/arming/mod.rs`): it declares that module (`pub mod arming;`), as an
+ * `__init__.py` does, rather than being one. Found on the drone controller: Kiro put
+ * `src/safety/mod.rs` with the arming checks, and the one module they are was split into a
+ * diagram of two blocks, one of them "Safety module root".
+ */
+function rustRootAbove(f: string, files: readonly string[]): boolean {
+  const m = /^(.*\/)?(mod|lib|main)\.rs$/i.exec(f) ?? /^(.*\/)?([^/]+)\.rs$/i.exec(f);
+  if (!m) return false;
+  // mod.rs declares what is in the folders below its own; safety.rs, what is in safety/.
+  const named = !/^(mod|lib|main)$/i.test(m[2]!);
+  const dir = named ? `${m[1] ?? ''}${m[2]}/` : (m[1] ?? '');
+  return files.some((g) => g !== f && g.startsWith(dir) && (named || g.slice(dir.length).includes('/')) && SOURCE_FILE.test(g));
+}
+
+/** The source files among `files`: each one a module, without its headers, tests and package markers. */
 export const modulesOf = (files: readonly string[]): string[] =>
-  files.filter((f) => SOURCE_FILE.test(f) && !NOT_A_MODULE.test(f) && !TEST_FILE.test(f));
+  files.filter((f) => SOURCE_FILE.test(f) && !NOT_A_MODULE.test(f) && !TEST_FILE.test(f) && !rustRootAbove(f, files));
 
 /**
  * What drawing inside a block means at its level of the code. Code of several modules: a

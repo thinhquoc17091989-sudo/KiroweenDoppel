@@ -647,6 +647,9 @@ export function render(
     // The title stays inside its frame: from where it starts to the frame's far edge.
     const room = spot.anchor === 'end' ? spot.x - f.box.x - 14 : f.box.x + f.box.w - spot.x - 14;
     fitText(parts.label, f.title, room);
+    // The handle lies over the title and takes the pointer: it carries the full title too, so
+    // a title cut short ("Shared · used throughout, links n…") reads whole on hover.
+    setTitle(parts.handle, f.title);
     // The frame round a whole subsystem diagram is not a group to move; only subsystems are.
     attr(parts.handle, 'display', f.context || !h.onFrameDragStart ? 'none' : 'inline');
     attr(parts.handle, 'x', f.box.x);

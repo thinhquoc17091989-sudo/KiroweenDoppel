@@ -17,6 +17,12 @@ describe('parse (activity)', () => {
     expect(d.edges.find((e) => e.label === 'yes')).toMatchObject({ proposed: true });
   });
 
+  it('reads quoted text without its quotes (the drone failsafe)', () => {
+    const d = parse(['```mermaid', 'flowchart TD', '  start((start)) --> Pick["Fallback = land"]', '  Pick --> Low{"Battery low?"}', '  Low -->|"yes"| End((end))', '```'].join('\n'));
+    expect(d.nodes.map((n) => n.name)).toEqual(['Fallback = land', 'Battery low?']);
+    expect(d.edges.find((e) => e.to === END)?.label).toBe('yes');
+  });
+
   it('creates a node an edge mentions but never declares, as mermaid does', () => {
     // The PlantUML dialect dropped such an edge. Mermaid renders `A --> Ghost` as two
     // boxes, so dropping it would hide part of a diagram that renders fine elsewhere.

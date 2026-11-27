@@ -87,3 +87,30 @@ describe('round trip (property, state)', () => {
     }), { numRuns: 200 });
   });
 });
+
+// Kiro's habit on the hotel's reservation machine: every `%% id:` first, then the transitions.
+// Read as one pending id, the last went to the first state met, and two states shared an id.
+describe('parse (state ids written before the states)', () => {
+  const d = parse(['```mermaid', 'stateDiagram-v2',
+    '  %% id: requested', '  %% req: R2', '  [*] --> requested',
+    '  %% id: confirmed', '  %% req: R2', '  %% id: checked-in', '  %% id: no-show', '  %% req: R3',
+    '  requested --> confirmed: confirm',
+    '  confirmed --> checked_in: check-in',
+    '  confirmed --> no_show: no-show detected',
+    '  no_show --> [*]',
+    '```'].join('\n'));
+
+  it('gives each state the id that names it, and no id twice', () => {
+    expect(d.states.map((x) => `${x.id}=${x.name}`)).toEqual(['requested=requested', 'confirmed=confirmed', 'checked-in=checked_in', 'no-show=no_show']);
+    expect(new Set(d.states.map((x) => x.id)).size).toBe(d.states.length);
+  });
+
+  it('keeps each id\'s requirements with it', () => {
+    expect(d.states.find((x) => x.id === 'confirmed')!.req).toEqual(['R2']);
+    expect(d.states.find((x) => x.id === 'no-show')!.req).toEqual(['R3']);
+  });
+
+  it('draws every transition between the right states', () => {
+    expect(d.transitions.map((t) => `${t.from}>${t.to}`)).toEqual(['start>requested', 'requested>confirmed', 'confirmed>checked-in', 'confirmed>no-show', 'no-show>end']);
+  });
+});

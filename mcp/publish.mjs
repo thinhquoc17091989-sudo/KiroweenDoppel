@@ -57,7 +57,11 @@ export function checkDiagrams(root, proposalText) {
   const diagrams = [...proposed, ...approved.filter((d) => !proposedTargets.has(d.target))];
   if (!diagrams.length) return { lines: ['No diagrams yet: nothing to check.'], mustSplit: 0, diagrams: 0 };
 
-  const known = new Set(diagrams.map((d) => d.target));
+  // A block of one module opens into its behaviour view (front-desk.activity): somewhere to open
+  // too, so not reported as a missing diagram, which invited Kiro to drop the block's link.
+  const views = readArchitectureFiles(join(root, 'architecture'))
+    .filter((f) => /\.(state|seq|activity)\.md$/i.test(f.name)).map((f) => f.name.replace(/\.md$/, ''));
+  const known = new Set([...diagrams.map((d) => d.target), ...views]);
   const byTarget = new Map(diagrams.map((d) => [d.target, d]));
   const lines = [];
   let mustSplit = 0;

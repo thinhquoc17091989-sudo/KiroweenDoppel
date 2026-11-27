@@ -34,7 +34,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 17;
+export const STEERING_VERSION = 19;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
 const STEERING = `---
@@ -187,6 +187,16 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
   infrastructure: one block at most, or only in the platform, never a hub every line passes
   through, which hides who reacts to whom. Name the files that declare topics or routes (a
   \`topics.json\`, a routing table) in the Code column of the block they configure.
+- **A block nearly every other block uses** (the domain model, the store, configuration,
+  logging): draw its links when only a few blocks use it. When most of them do, draw none of its
+  links: put a \`%% shared: <who uses it, and how>\` line above the block, naming who reads it,
+  who writes or changes it, and what for (\`%% shared: read by every subsystem for its tuning
+  values; written only by Config loader at start-up\`, \`%% shared: Intake, Screening and Tracking
+  raise and clear alarms; Reporting reads the active list\`), never only "every module", and
+  say it in its responsibility too. Doppel draws such blocks together, captioned
+  as used throughout, so they never look forgotten; a block with no links and no such line is
+  shown as not linked to anything. The block that wires the others together (the composition
+  root, \`main\`, a container) is not shared: draw its links to what it builds.
 
 ## Behaviour: state machines, flows and timing
 

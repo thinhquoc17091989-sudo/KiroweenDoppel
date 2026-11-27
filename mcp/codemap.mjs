@@ -150,13 +150,17 @@ export const hasCodeMap = (root) => existsSync(baselinePath(root));
  * What every code file refers to now (codemap.ts refsIn): `{ path: [files] }`. Kept in
  * `.doppel/refs.json` by content hash, so a file is read again only when it changed.
  */
+/** Raised whenever refsIn reads code differently, so every file's cached refs are read again. */
+const REFS_VERSION = 2;
+
 export function refsOf(root, now = hashCode(root)) {
   const cachePath = join(root, '.doppel', 'refs.json');
   let cache = {};
   try { cache = JSON.parse(readFileSync(cachePath, 'utf8')); } catch { /* first time */ }
   const files = Object.keys(now);
-  // A file names others by what exists: a new file can make an old one refer to it.
-  const world = createHash('sha1').update(files.join('\n')).digest('hex').slice(0, 12);
+  // A file names others by what exists: a new file can make an old one refer to it. And by how
+  // they are read: a cache written before Rust's `use crate::` paths were followed is read again.
+  const world = createHash('sha1').update(`${REFS_VERSION}\n${files.join('\n')}`).digest('hex').slice(0, 12);
   const next = {}, out = {};
   for (const f of files) {
     if (!CODE_FILE.test(f)) continue;

@@ -425,3 +425,33 @@ describe('finding a state in the code', () => {
     expect(findDefinition('Checked_in', files, ['hotel/'], true)).toEqual({ path: 'hotel/state.py', line: 2 });
   });
 });
+
+describe('refsIn (Rust)', () => {
+  it('follows crate, super and grouped use paths to the module files, from the library root', () => {
+    const files = ['src/lib.rs', 'src/app/main.rs', 'src/app/flight.rs', 'src/app/scheduler.rs', 'src/config/mod.rs', 'src/math.rs', 'src/control/rate/mod.rs', 'src/control/pid/mod.rs'];
+    const text = ['use super::scheduler::Scheduler;', 'use crate::control::{rate::RateController, pid::Pid};', 'use crate::math::Vec3;', 'fn f() { crate::config::load(); }', 'mod nothing;'].join('\n');
+    expect(refsIn('src/app/flight.rs', text, files).sort()).toEqual(['src/app/scheduler.rs', 'src/config/mod.rs', 'src/control/pid/mod.rs', 'src/control/rate/mod.rs', 'src/math.rs']);
+  });
+});
+
+describe('findDefinition (states in Java and Rust)', () => {
+  it('finds a state where Java or Rust handles it, else in a one-line enum', () => {
+    const java = { path: 'app/SystemMode.java', text: ['enum SystemMode {', '    STARTUP, NORMAL, DEGRADED;', '    boolean x() { switch (this) {', '        case DEGRADED -> { return true; }', '    } }', '}'].join('\n') };
+    expect(findDefinition('Degraded', [java], [], true)).toEqual({ path: 'app/SystemMode.java', line: 4 });
+    expect(findDefinition('Normal', [java], [], true)).toEqual({ path: 'app/SystemMode.java', line: 2 });
+    const rust = { path: 'src/app/flight_mode.rs', text: ['pub enum FlightMode {', '    Disarmed,', '    Landing,', '}', 'fn step(m: FlightMode) {', '    match m {', '        FlightMode::Landing => land(),', '        _ => {}', '    }', '}'].join('\n') };
+    expect(findDefinition('Landing', [rust], [], true)).toEqual({ path: 'src/app/flight_mode.rs', line: 7 });
+    // A name table's arm (`FlightMode::Landing => "LANDING",`) gives way to the arm that handles it.
+    const both = { path: 'src/app/flight_mode.rs', text: ['fn name(m: FlightMode) -> &str { match m {', '    FlightMode::Landing => "LANDING",', '} }', 'fn update(m: FlightMode) { match m {', '    Landing => {', '        descend();', '    }', '} }'].join(String.fromCharCode(10)) };
+    expect(findDefinition('Landing', [both], [], true)).toEqual({ path: 'src/app/flight_mode.rs', line: 5 });
+  });
+});
+
+describe('findDefinition (comments)', () => {
+  it('never lands on a comment that mentions the name', () => {
+    const java = { path: 'BagScreening.java', text: ['/**', ' * PENDING  -begin-> LEVEL1', ' */', 'class BagScreening {', '  State next() { return switch (s) {', '    case LEVEL1 -> State.LEVEL3;', '  }; }', '}'].join('\n') };
+    expect(findDefinition('LEVEL1', [java], [], true)).toEqual({ path: 'BagScreening.java', line: 6 });
+    const c = { path: 'cfg.h', text: ['// MAX_CELLS is the pack size', '#define MAX_CELLS 96'].join('\n') };
+    expect(findDefinition('MAX_CELLS', [c], ['cfg.h'])).toEqual({ path: 'cfg.h', line: 2 });
+  });
+});

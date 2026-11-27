@@ -42,7 +42,7 @@ const OPENERS: Array<[string, string, ElementKind]> = [
 ];
 
 const RE_FENCE = /```mermaid\s*([\s\S]*?)```/;
-const RE_META = /^%%\s*(id|status|desc|req|detail|type)\s*:\s*(.*?)\s*$/;
+const RE_META = /^%%\s*(id|status|desc|req|detail|type|shared)\s*:\s*(.*?)\s*$/;
 /** One line of the diagram's brief (Model.brief): anywhere in the chart, in order. */
 const RE_BRIEF = /^%%\s*brief\s*:\s?(.*)$/;
 const RE_NOTE = /^%%\s*note\s+(right|left|top|bottom)\s+of\s+([A-Za-z0-9_]+)\s*:\s*(.*?)\s*$/;
@@ -193,6 +193,7 @@ export function parse(markdown: string): Model {
   let pendingId: string | null = null;
   let pendingDetail: string | null = null;
   let pendingType: string | null = null;
+  let pendingShared: string | null = null;
   const brief: string[] = [];
 
   const ensure = (key: string, label?: string, kind?: ElementKind): Element => {
@@ -213,11 +214,13 @@ export function parse(markdown: string): Model {
       status: row?.status ?? 'proposed',
       ...(pendingDetail ? { detail: pendingDetail } : {}),
       ...(pendingType ? { subtype: pendingType } : {}),
+      ...(pendingShared ? { shared: pendingShared } : {}),
       ...(row?.code ? { code: row.code } : {}),
     };
     pendingId = null;
     pendingDetail = null;
     pendingType = null;
+    pendingShared = null;
     openGroups[openGroups.length - 1]?.members.push(e.id);
     byKey.set(key, e);
     elements.push(e);
@@ -241,6 +244,7 @@ export function parse(markdown: string): Model {
       if (meta[1] === 'id') pendingId = clean(meta[2] ?? '') || null;
       if (meta[1] === 'detail') pendingDetail = clean(meta[2] ?? '').replace(/\.md$/i, '') || null;
       if (meta[1] === 'type') pendingType = clean(meta[2] ?? '') || null;
+      if (meta[1] === 'shared') pendingShared = clean(meta[2] ?? '') || 'every block';
       continue;
     }
     const sub = RE_SUBGRAPH.exec(line);
@@ -347,6 +351,7 @@ export function print(m: Model): string {
     if (e.id !== idFromKey(e.alias)) out.push(`${indent}%% id: ${e.id}`);
     if (e.detail) out.push(`${indent}%% detail: ${e.detail}`);
     if (e.subtype) out.push(`${indent}%% type: ${e.subtype}`);
+    if (e.shared) out.push(`${indent}%% shared: ${e.shared}`);
     const [open, close] = SHAPE[e.kind];
     out.push(`${indent}${e.alias}${open}${e.name}${close}`);
   };

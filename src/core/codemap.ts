@@ -183,6 +183,32 @@ export function refsIn(path: string, text: string, files: readonly string[]): st
       const tail = `/${m[1]!.replace(/\./g, '/')}`;
       add(files.find((f) => f !== path && (f.endsWith(`${tail}.java`) || f.endsWith(`${tail}.kt`))));
     }
+  } else if (ext === 'rs') {
+    // `use crate::sensors::imu::Imu;`, `crate::config::Params`, `super::pid::{Pid, Gains}`: a path
+    // down from the crate's root (the folder holding lib.rs or main.rs) or up from this module, to
+    // the file of the longest module it names (`imu.rs` or `imu/mod.rs`). A `mod x;` line declares
+    // a module rather than using it, and is not counted.
+    const parent = (d: string) => (d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '');
+    // The library's root first: a binary's main.rs nearer by (the drone's src/app/main.rs) is a
+    // crate of its own, and the modules beside it belong to the library above.
+    const up = (root: string) => { let d = dir; for (;;) { if (has.has(`${d ? `${d}/` : ''}${root}`)) return d; if (!d) return null; d = parent(d); } };
+    const crate = up('lib.rs') ?? up('main.rs') ?? dir;
+    const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.rs$/, '');
+    const self = /^(mod|lib|main)$/.test(stem) ? dir : [dir, stem].filter(Boolean).join('/');
+    const resolve = (base: string, segs: string[]) => {
+      for (let k = segs.length; k > 0; k--) {
+        const m = [base, ...segs.slice(0, k)].filter(Boolean).join('/');
+        const hit = first(`${m}.rs`, `${m}/mod.rs`);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+    for (const m of text.matchAll(/\b(crate|super|self)((?:::\w+)*)(?:::\{([^}]*)\})?/g)) {
+      const base = m[1] === 'crate' ? crate : m[1] === 'super' ? parent(self) : self;
+      const head = m[2]!.split('::').filter(Boolean);
+      const items = m[3] ? m[3].split(',').map((x) => x.trim().split('::').filter((w) => w && w !== 'self')) : [[]];
+      for (const item of items) add(resolve(base, [...head, ...item.map((w) => w.trim())]));
+    }
   } else if (/^(c|cc|cpp|cxx|h|hh|hpp|hxx|ipp)$/.test(ext)) {
     for (const m of text.matchAll(/#\s*include\s*"([^"]+)"/g)) {
       add(first([dir, m[1]!].filter(Boolean).join('/')) ?? files.find((f) => f !== path && (f === m[1] || f.endsWith(`/${m[1]}`))));
@@ -357,6 +383,9 @@ export function symbolIn(label: string): string | null {
   return /\b([A-Za-z_]\w*_\w+|[A-Z][A-Z0-9_]{3,})\b/.exec(label)?.[1] ?? null;
 }
 
+/** A line that is only a comment: `//`, `/*`, a doc comment's ` * `, or `#` that is not the preprocessor's. */
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|#(?!\s*(?:define|include|if|ifdef|ifndef|else|elif|endif|pragma)\b))/;
+
 /**
  * Where `symbol` is defined, for "go to the code" from a diagram: the files a block owns first
  * (`preferred`), then the rest. A definition beats a declaration (a C prototype ends in `;`),
@@ -369,8 +398,13 @@ export function findDefinition(symbol: string, files: ReadonlyArray<{ path: stri
   // `part`: the word is the end of a name, as a state's name is of its constant ("Precharge" of
   // BMS_STATE_PRECHARGE): where the code handles it (its `case`), else where it is declared.
   const kinds: RegExp[] = part ? [
-    new RegExp(String.raw`\bcase\s+(?:\w+(?:\.|::))?\w*${s}\s*:|^\s*(?:elif|if)\s+\w+\s*==\s*\w*\.?${s}\b`, 'i'),
-    new RegExp(String.raw`^\s*\w*${s}\s*(?:=[^=]|,|$)`, 'i'),
+    // C's `case X:`, Java's `case X ->`, Rust's `X => {` (the baggage system's modes, the drone's):
+    // where the state is handled. A Rust arm that only maps it to a value (`Mode::X => "X",`, a
+    // name table) comes after, so the drone's Disarmed opens on its update logic, not its label.
+    new RegExp(String.raw`\bcase\s+(?:\w+(?:\.|::))?\w*${s}\s*(?::|->)|^\s*(?:\w+::)?\w*${s}\b[^=]*=>\s*\{|^\s*(?:elif|if)\s+\w+\s*==\s*\w*\.?${s}\b`, 'i'),
+    new RegExp(String.raw`^\s*(?:\w+::)?\w*${s}\b[^=]*=>`, 'i'),
+    // Its declaration, one to a line or several (`STARTUP, NORMAL, DEGRADED;`).
+    new RegExp(String.raw`^\s*(?:\w+\s*,\s*)*\w*${s}\s*(?:=[^=]|,|;|\(|\{|$)`, 'i'),
     new RegExp(String.raw`\b\w*${s}\b`, 'i'),
   ] : [
     // A function: C (not a prototype, not a call statement), Python, TypeScript and JavaScript.
@@ -386,7 +420,9 @@ export function findDefinition(symbol: string, files: ReadonlyArray<{ path: stri
     for (const f of order) {
       if (k === kinds.length - 1 && !matches(f.path, preferred)) continue;
       const lines = f.text.split(/\r?\n/);
-      const at = lines.findIndex((l) => re.test(l));
+      // Never a comment's line: a class's doc that draws its states (`* LEVEL1 -CLEAR-> CLEARED`)
+      // is not where they are.
+      const at = lines.findIndex((l) => !COMMENT_LINE.test(l) && re.test(l));
       if (at >= 0) return { path: f.path, line: at + 1 };
     }
   }

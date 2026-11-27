@@ -13,6 +13,7 @@ import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, addLink, approvedOnly, movedOut, overlay, rename, setDescription, setDetail } from './core/review.ts';
+import { isShared, usersOf, withSharedBlocks } from './core/shared-blocks.ts';
 import { BEHAVIOUR_VIEW, innerKindOf, innerSkeleton, innerTarget, modulesOf, type InnerKind } from './core/inner.ts';
 import { describeChange, type VersionChange } from './core/changes.ts';
 import { compareDesign, designAt, moments, wordDiff, type Moment, type Recorded, type RequirementRow } from './core/compare.ts';
@@ -861,30 +862,32 @@ function clearerBy(own: Metrics, other: Metrics): string[] {
 async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> {
   if ((f.dialect !== 'static' && f.dialect !== 'platform') || !f.model.elements.length) { f.pending = false; return; }
   const model = f.model;
+  // Laid out as it is drawn: shared and unlinked blocks in frames of their own (core/shared-blocks.ts).
+  const drawn = f.platform ? model : withSharedBlocks(model, f.ports, f !== ghostFile());
   const o = { ports: f.ports, title: contextOf(f)?.title, style: state.routeStyle, merge: state.showBuses };
   const pane = { ...paneSize(), inset: CARD_INSET };
   try {
     if (f.layoutDirty && !fresh) {
-      const hit = await matchSaved(model, f.layout, o, pane);
+      const hit = await matchSaved(drawn, f.layout, o, pane);
       if (round !== layoutRound || f.model !== model) return;
       // A layout arranged by hand is drawn where it was left, with connectors on a dense diagram
       // as an engine's drawing would have them.
-      f.geometry = hit?.geometry ?? doppelThinned(model, f.layout, { ...o, selected: null }, stubsIn(model, f.savedStubs));
+      f.geometry = hit?.geometry ?? doppelThinned(drawn, f.layout, { ...o, selected: null }, stubsIn(model, f.savedStubs));
       f.laidOutBy = hit ? hit.geometry.setting : 'arranged by hand';
       // A saved layout is the reviewer's and is kept. But one saved before the engines got
       // better can be far worse than what they draw now, and nothing on screen would say so:
       // it is measured, and when Auto's best is clearly clearer the card offers it.
-      const own = hit?.metrics ?? measure(model, f.geometry, pane);
+      const own = hit?.metrics ?? measure(drawn, f.geometry, pane);
       f.metrics = own;
       f.better = undefined;
       if (!hit) {
-        const [best] = await candidates(model, o, pane, state.engine, state.direction);
+        const [best] = await candidates(drawn, o, pane, state.engine, state.direction);
         if (round !== layoutRound || f.model !== model) return;
         const gains = best && best.score > scoreOf(own) + 0.05 ? clearerBy(own, best.metrics) : [];
         if (gains.length) f.better = { gains, setting: best!.geometry.setting };
       }
     } else {
-      const [best] = await candidates(model, o, pane, state.engine, state.direction);
+      const [best] = await candidates(drawn, o, pane, state.engine, state.direction);
       if (round !== layoutRound || f.model !== model || !best) return;
       f.layout = best.layout;
       // Kept whichever engine drew it: a drawing with stubs cannot be re-derived from the
@@ -1086,6 +1089,8 @@ function openFile(name: string) {
   // A zoom belongs to the diagram it was set on, so a new file opens showing all of itself.
   resetView();
   dynFresh = true;
+  staticFresh = true;
+  autoView = { zoom: state.zoom, panX: state.panX, panY: state.panY };
   draw();
 }
 
@@ -1817,7 +1822,9 @@ function drawSizeNote(f: OpenFile | undefined) {
 
   const target = archPath(f.name).rel.replace(/\.md$/i, '');
   const level = levelOfTarget(target);
-  const known = new Set(state.files.filter((x) => x.dialect === 'static').map((x) => archPath(x.name).rel.replace(/\.md$/i, '')));
+  // A block of one module opens into its behaviour view (front-desk.activity) rather than a
+  // diagram of blocks: that is somewhere to open too, not a missing diagram.
+  const known = new Set(state.files.filter((x) => x.dialect === 'static' || BEHAVIOUR_VIEW.test(x.name)).map((x) => archPath(x.name).rel.replace(/\.md$/i, '')));
   // Counted on what the reviewer has to read: context drawn as ports is not part of the load.
   const reading = reviewability(innerOf(f), level, known);
   const opensDown = f.model.elements.some((e) => e.detail);
@@ -2097,6 +2104,10 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
     root.append(p);
   }
 
+  // A shared block's links are not drawn: what stands for them is how it is used, in Kiro's words
+  // (`%% shared: read by every subsystem`), and who uses it, from the code.
+  if (isShared(e) && !m.links.some((l) => l.from === e.id || l.to === e.id)) root.append(sharedZone(e, m));
+
   // Two lists, said in words, not one list told apart by a small arrow in front of each row:
   // "← Ordering" and "→ Ordering" side by side read as the same thing to most people.
   const incoming = m.links.filter((l) => l.to === e.id && l.from !== e.id);
@@ -2233,7 +2244,7 @@ function paint(f: OpenFile): void {
   // drawing (Use it, Arrange, a layout landing) starts it again.
   const drawing = ghosting ? (ghostDrawn?.file === f && ghostDrawn.links === links && ghostDrawn.from === f.geometry ? ghostDrawn.g : f.geometry ?? null)
     : m === f.model ? f.geometry : null;
-  fitted = render(svg, m, layout, f.platform ? platformBox : state.selected, handlersFor(f),
+  fitted = render(svg, f.platform ? m : withSharedBlocks(m, f.ports, !ghosting), layout, f.platform ? platformBox : state.selected, handlersFor(f),
     state.routeStyle, ghosting ? false : state.showBuses, viewOf(), litByRequirement(f.model), contextOf(f), drawing);
   const g = ghosting ? drawnOn(svg) : undefined;
   ghostDrawn = g ? { file: f, links, g, from: f.geometry } : null;
@@ -2288,6 +2299,12 @@ function draw() {
     const shown = versionView?.name === f.name ? versionView.file : f;
     svg.classList.toggle('readonly', !movable(shown));
     paint(shown);
+    // Once its final drawing is in: fitted if that reads, else readable from its top.
+    if (staticFresh && !shown.pending && fitted && ghostFile() !== shown) {
+      staticFresh = false;
+      if (openReadable(STATIC_READABLE, 1)) paint(shown);
+      autoView = { zoom: state.zoom, panX: state.panX, panY: state.panY };
+    }
     // Drawn but not shown while the final drawing is on its way, so only the final one is seen.
     svg.classList.toggle('pending', !!shown.pending);
     empty.textContent = 'Laying out…';
@@ -2652,6 +2669,42 @@ function redrawDynamic(f: OpenFile) {
 
 /** How big a behaviour view opens, at least, in screen pixels per diagram unit: readable text. */
 const READABLE = 0.85;
+/** Below this (block text under about 10 px), a component diagram fitted whole is too small to read, and opens at full size instead. */
+const STATIC_READABLE = 0.8;
+/** A component diagram just opened, its opening view not yet decided. */
+let staticFresh = true;
+/** The view a diagram was opened at: while it is still so, it may be decided again. */
+let autoView: { zoom: number; panX: number; panY: number } | null = null;
+const untouched = () => !!autoView && state.zoom === autoView.zoom && state.panX === autoView.panX && state.panY === autoView.panY;
+
+/**
+ * Where a diagram opens. Fitted whole when that is big enough to read; when fitting would shrink it
+ * below `min` screen pixels per diagram unit, it opens at `target` instead, showing its first part:
+ * its top, centred on where it starts (a state machine's start dot), its middle, or its left edge
+ * (a sequence's first participant). The rest is a drag away, and Fit still shows all of it.
+ */
+function openReadable(min: number, target: number, anchor?: number | 'left'): boolean {
+  if (!fitted) return false;
+  const pane = svg.getBoundingClientRect();
+  const scale = Math.min(pane.width / fitted.w, pane.height / fitted.h);
+  if (!(scale > 0 && scale < min)) return false;
+  state.zoom = Math.min(ZOOM_MAX, target / scale);
+  let box: { x: number; y: number; w: number; h: number } = fitted;
+  try { const b = svg.getBBox(); if (b.width && b.height) box = { x: b.x, y: b.y, w: b.width, h: b.height }; } catch { /* not laid out */ }
+  const vw = fitted.w / state.zoom, vh = fitted.h / state.zoom;
+  const cx = fitted.x + fitted.w / 2, cy = fitted.y + fitted.h / 2;
+  state.panY = Math.max(box.y - 24, fitted.y) + vh / 2 - cy;
+  // Sideways: on the anchor, but never past the diagram's edge. Centred on flight-mode's start
+  // dot, at its far right, half the screen was empty and the states on the left were cut off;
+  // held to the edge, the dot stays in view and the screen fills with the diagram.
+  const lo = box.x - 24 + vw / 2, hi = box.x + box.w + 24 - vw / 2;
+  // With nothing to start from (a component diagram), it stays centred as fitted, which already
+  // leaves room for the card over the canvas's left.
+  state.panX = anchor === undefined ? 0 : (lo > hi ? box.x + box.w / 2 : Math.max(lo, Math.min(hi, anchor === 'left' ? lo : anchor))) - cx;
+  clampPan();
+  showZoom();
+  return true;
+}
 /** A view just opened: it starts readable, from its top, rather than shrunk to fit. */
 let dynFresh = true;
 
@@ -2665,25 +2718,24 @@ function drawDynamicView(f: OpenFile): void {
   drawnPositions = renderDynamic(svg, f.dialect, f.text, {
     pinned: f.layout, handlers: dynamicHandlers(f),
     // A state machine's ELK layout arrives a moment later: drawn again then, if it is still open.
-    onLayout: () => { if (shown() === f) redrawDynamic(f); },
+    // Its size is only known then, so where it opens is decided again, unless it was moved since.
+    onLayout: () => {
+      if (shown() !== f) return;
+      if (untouched()) { dynFresh = true; resetView(); }
+      redrawDynamic(f);
+    },
   }) ?? {};
   const vb = svg.viewBox.baseVal;
   if (!vb || !vb.width) return;
   fitted = { x: vb.x, y: vb.y, w: vb.width, h: vb.height };
   if (dynFresh) {
     dynFresh = false;
-    const pane = svg.getBoundingClientRect();
-    const scale = Math.min(pane.width / fitted.w, pane.height / fitted.h);
-    // A sequence is read message by message, so it opens a little larger than other views.
+    // A sequence is read message by message, so it opens a little larger than other views, from
+    // its first participant; a state machine or a flow from its start dot.
     const readable = f.dialect === 'seq' ? 1 : READABLE;
-    if (scale > 0 && scale < readable) {
-      state.zoom = Math.min(ZOOM_MAX, readable / scale);
-      // A sequence is read from its first participant: it opens at its left edge, the rest centred.
-      state.panX = f.dialect === 'seq' ? -(fitted.w - fitted.w / state.zoom) / 2 : 0;
-      state.panY = -(fitted.h - fitted.h / state.zoom) / 2;
-      clampPan();
-      showZoom();
-    }
+    const start = drawnPositions['start'];
+    openReadable(readable, readable, f.dialect === 'seq' ? 'left' : start ? start.x : undefined);
+    autoView = { zoom: state.zoom, panX: state.panX, panY: state.panY };
   }
   const w = fitted.w / state.zoom, h = fitted.h / state.zoom;
   const cx = fitted.x + fitted.w / 2 + state.panX, cy = fitted.y + fitted.h / 2 + state.panY;
@@ -3973,7 +4025,12 @@ function codeOfView(f: OpenFile): string[] {
     const e = g.dialect === 'static' ? g.model.elements.find((x) => x.detail === rel && x.code?.length) : undefined;
     if (e) return e.code!;
   }
-  return codeNamed(archPath(f.name).label);
+  const named = codeNamed(archPath(f.name).label);
+  if (named.length || !codeMap) return named;
+  // A view no block opens into, beside a diagram (Kiro's system-mode.state next to the overview):
+  // the source file of the same name (SystemMode.java), so its states are still found in the code.
+  const key = archPath(f.name).label.replace(/\.(state|seq|activity)$/i, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+  return modulesOf(Object.keys(codeMap.files)).filter((p) => fileName(p).replace(/\.[^.]+$/, '').replace(/[^a-z0-9]/gi, '').toLowerCase() === key);
 }
 
 /** A block's main source file: its first module, else its first file. */
@@ -4027,10 +4084,37 @@ function nodeCode(f: OpenFile, id: string): CodeItem[] {
   const name = f.dialect === 'state' ? parseStateView(f.text).states.find((x) => x.id === id)?.name
     : f.dialect === 'activity' ? parseActivityView(f.text).nodes.find((x) => x.id === id)?.name : undefined;
   const code = codeOfView(f);
-  // A state has no code name of its own ("Precharge"): its constant's end, BMS_STATE_PRECHARGE.
-  const word = name && f.dialect === 'state' && !symbolIn(name) ? name.trim().replace(/\W+/g, '_') : '';
-  const own = word ? [{ text: `Go to ${name} in the IDE`, hint: 'IDE \u2197', run: () => void openSymbol(word, code, mainFileOf(code), true) }] : [];
-  return [...own, ...(name ? symbolItem(name, code, mainFileOf(code)) : []), ...fileItem('its block\u2019s', code)];
+  // A state is found where the code handles it (`case NORMAL ->`, `Mode::Landing =>`), else where it
+  // is declared, and by the end of its constant's name when it has none of its own ("Precharge" of
+  // BMS_STATE_PRECHARGE). Even a state named as code is (the baggage system's NORMAL) is looked up
+  // so: looked up as a plain name, it landed on the enum's line, or on a comment that mentions it.
+  if (name && f.dialect === 'state') {
+    const word = symbolIn(name) ?? name.trim().replace(/\W+/g, '_');
+    return [{ text: `Go to ${name} in the IDE`, hint: 'IDE \u2197', run: () => void openSymbol(word, code, mainFileOf(code), true) }, ...fileItem('its block\u2019s', code)];
+  }
+  return [...(name ? symbolItem(name, code, mainFileOf(code)) : []), ...fileItem('its block\u2019s', code)];
+}
+
+/** The Shared zone of the Inspector: how the block is used, and the blocks whose code uses it. */
+function sharedZone(e: ArchElement, m: Model): HTMLElement {
+  const zone = elt('section', 'iZone shared');
+  const users = codeMap && e.code?.length ? usersOf(e, m.elements, Object.keys(codeMap.files), codeMap.refs) : null;
+  zone.append(sectionHead('Shared', users ? `used by ${users.length} block${users.length === 1 ? '' : 's'} in the code` : 'links not drawn'));
+  zone.append(elt('label', 'fieldLabel', 'How it is used'));
+  zone.append(elt('div', `sharedHow${e.shared ? '' : ' none'}`, e.shared ?? 'Not said. Ask Kiro to say who reads it, who writes it, and what for.'));
+  if (users) {
+    zone.append(elt('label', 'fieldLabel', 'Used in the code by'));
+    if (!users.length) zone.append(elt('div', 'sharedHow none', 'No other block’s code refers to it.'));
+    for (const u of users) {
+      const row = elt('button', 'sharedUser');
+      row.type = 'button';
+      row.title = `Select ${u.name}`;
+      row.append(elt('span', 'target', u.name), elt('span', 'sharedFiles', `${u.files} file${u.files === 1 ? '' : 's'}`));
+      row.addEventListener('click', () => selectElement(u.id));
+      zone.append(row);
+    }
+  }
+  return zone;
 }
 
 /** A project file in the editor (or a folder in its Explorer), brought to the front; else its path copied. */

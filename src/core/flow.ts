@@ -106,6 +106,27 @@ const LANE_STEP = 18;
 /** How far a self-loop stands out from the box it loops on. */
 const SELF_LOOP_W = 42;
 
+/**
+ * A line's label in a behaviour view as it is drawn: a long one over several lines of about 26
+ * characters, broken between words (the drone's "arming delay 500 ms, RTH switch, position ok,
+ * home valid" ran half across the drawing on one line). The layout sizes it and the page draws it
+ * by these same lines.
+ */
+export const LABEL_WRAP = 26;
+export const LABEL_LINE = 13;
+export function labelLines(text: string): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (line && line.length + 1 + word.length > LABEL_WRAP) { lines.push(line); line = word; }
+    else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [text];
+}
+/** How many characters wide, and how many lines high, a label is drawn. */
+export const labelExtent = (text: string) => { const lines = labelLines(text); return { chars: Math.max(...lines.map((l) => l.length)), lines: lines.length }; };
+
 /** Roughly how wide a caption will be drawn. A per-character estimate, not a text metric —
  *  good enough to open a row gap and to keep two captions off each other. */
 export function labelWidth(text: string): number {

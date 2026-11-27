@@ -27,8 +27,9 @@
  * therefore reported upward (`handlers.onDragStart`) and each render returns the positions
  * it actually drew at, which is what the caller needs in order to move anything at all.
  */
-import { layoutFlow, roundedPath, type Anchor, type FlowEdge, type FlowLayout, type FlowNode, type FlowRoute, type FlowShape, type Pinned, type Point, type Rect } from '../core/flow.ts';
+import { labelLines, LABEL_LINE, layoutFlow, roundedPath, type Anchor, type FlowLabel, type FlowEdge, type FlowLayout, type FlowNode, type FlowRoute, type FlowShape, type Pinned, type Point, type Rect } from '../core/flow.ts';
 import { layoutFlowElk, type FlowFold } from '../core/flow-elk.ts';
+import { routeLike, type Segment } from '../core/flow-route.ts';
 import { foldExits } from '../core/state-fold.ts';
 import { parse as parseState, START as S_START, END as S_END, type StateDiagram } from '../core/state.ts';
 import { parse as parseSequence, type SeqFragment, type SequenceDiagram } from '../core/sequence.ts';
@@ -156,6 +157,14 @@ function fitRects(svg: SVGSVGElement, rects: Rect[]): void {
   viewBoxOf(svg, { x, y, w, h });
 }
 
+/** A line's label where the layout put it, a line per tspan (core/flow.ts, labelLines). */
+function placeLabel(text: SVGTextElement, l: FlowLabel): void {
+  attr(text, 'x', l.x);
+  attr(text, 'y', l.y);
+  attr(text, 'text-anchor', l.anchor);
+  [...text.children].forEach((t, k) => { attr(t as SVGElement, 'x', l.x); attr(t as SVGElement, 'y', l.y + k * LABEL_LINE); });
+}
+
 /** Makes one drawn node draggable. The listener is on the node's own group, so the whole
  *  shape — border, fill, caption and req tag — is the handle, as it is for a static block. */
 function draggable(node: SVGGElement, id: string, drag?: DynamicHandlers): SVGGElement {
@@ -259,85 +268,21 @@ function keepElk(base: FlowLayout, nodes: FlowNode[], edges: FlowEdge[], pinned:
   for (const id of moved) { const b = base.boxes.get(id)!; boxes.set(id, { ...b, x: pinned[id]!.x, y: pinned[id]!.y }); }
   const touches = (i: number) => moved.has(edges[i]!.from) || moved.has(edges[i]!.to);
   const shape = new Map(nodes.map((n) => [n.id, n.shape] as const));
-  const redone = edges.flatMap((_, i) => (touches(i) && edges[i]!.from !== edges[i]!.to ? [routeLike(i, edges, boxes, shape)] : []));
-  const routes = [...base.routes.filter((r) => !touches(r.edge) || edges[r.edge]!.from === edges[r.edge]!.to), ...redone].sort((a, b) => a.edge - b.edge);
+  // The kept lines are what the moved node's lines should not run along.
+  const kept = base.routes.filter((r) => !touches(r.edge) || edges[r.edge]!.from === edges[r.edge]!.to);
+  const taken: Segment[] = kept.flatMap((r) => r.points.slice(1).map((p, k) => [r.points[k]!, p] as const));
+  const redone: FlowRoute[] = [];
+  edges.forEach((e, i) => {
+    if (!touches(i) || e.from === e.to) return;
+    const r = routeLike(i, edges, boxes, shape, taken);
+    for (let k = 1; k < r.points.length; k++) taken.push([r.points[k - 1]!, r.points[k]!]);
+    redone.push(r);
+  });
+  const routes = [...kept, ...redone].sort((a, b) => a.edge - b.edge);
   const pts = [...[...boxes.values()].flatMap((b) => [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h }]), ...routes.flatMap((r) => r.points)];
   const x = Math.min(...pts.map((p) => p.x)), y = Math.min(...pts.map((p) => p.y));
   const bounds = { x, y, w: Math.max(...pts.map((p) => p.x)) - x, h: Math.max(...pts.map((p) => p.y)) - y };
   return { boxes, routes, bounds, ...(base.frames ? { frames: base.frames } : {}) };
-}
-
-type Side = 'N' | 'S' | 'E' | 'W';
-const sidePoint = (b: Rect, side: Side) => (side === 'N' ? { x: b.x + b.w / 2, y: b.y } : side === 'S' ? { x: b.x + b.w / 2, y: b.y + b.h }
-  : side === 'E' ? { x: b.x + b.w, y: b.y + b.h / 2 } : { x: b.x, y: b.y + b.h / 2 });
-
-/**
- * One line routed the way ELK draws them: a decision's branch leaves from its point (down, right,
- * then left, in the order the file gives them), anything else from any side, bottom first, and
- * comes in at the top if it can. Every pair of sides is joined by a short stub out of each and an
- * L or a Z between; the route kept is the one that passes through no shape (its own included),
- * then the one with the fewest bends and the shortest run.
- */
-function routeLike(i: number, edges: FlowEdge[], boxes: Map<string, Rect>, shape: Map<string, FlowShape>): FlowRoute {
-  const e = edges[i]!;
-  const a = boxes.get(e.from)!, b = boxes.get(e.to)!;
-  const nth = edges.slice(0, i).filter((x) => x.from === e.from).length;
-  const outs: Side[] = shape.get(e.from) === 'diamond' ? [(['S', 'E', 'W'] as const)[nth] ?? 'S'] : ['S', 'E', 'W', 'N'];
-  // A decision's points are its branches' (down, right, left, as many as it has): a line coming in
-  // takes the top, or a point no branch leaves from, never the one a branch does.
-  const branches = edges.filter((x) => x.from === e.to).length;
-  const ins: Side[] = shape.get(e.to) === 'diamond'
-    ? (['N', 'E', 'W'] as const).filter((side) => side === 'N' || !(['S', 'E', 'W'] as const).slice(0, branches).includes(side))
-    : ['N', 'W', 'E', 'S'];
-  const dir = (side: Side) => (side === 'N' ? { x: 0, y: -1 } : side === 'S' ? { x: 0, y: 1 } : side === 'E' ? { x: 1, y: 0 } : { x: -1, y: 0 });
-  const STUB = 16;
-  const inside = (q: Point, p2: Point, r: Rect, pad: number) => {
-    const lo = { x: Math.min(q.x, p2.x), y: Math.min(q.y, p2.y) }, hi = { x: Math.max(q.x, p2.x), y: Math.max(q.y, p2.y) };
-    return hi.x > r.x - pad && lo.x < r.x + r.w + pad && hi.y > r.y - pad && lo.y < r.y + r.h + pad;
-  };
-  const clear = (pts: Point[]) => pts.slice(1).every((p2, k) => {
-    const q = pts[k]!;
-    const stub = k === 0 || k === pts.length - 2;
-    for (const [id, r] of boxes) {
-      const own = id === e.from || id === e.to;
-      if (own && stub) continue; // the stub leaves (or reaches) its own shape at its edge
-      if (inside(q, p2, r, own ? -1 : 4)) return false;
-    }
-    return true;
-  });
-  const tidy = (pts: Point[]) => pts.filter((p2, k) => {
-    const q = pts[k - 1], n = pts[k + 1];
-    if (!q || !n) return true;
-    return !((q.x === p2.x && p2.x === n.x) || (q.y === p2.y && p2.y === n.y));
-  });
-  let best: { pts: Point[]; cost: number } | null = null;
-  for (const out of outs) for (const into of ins) {
-    const s = sidePoint(a, out), t = sidePoint(b, into);
-    const d1 = dir(out), d2 = dir(into);
-    const p1 = { x: s.x + d1.x * STUB, y: s.y + d1.y * STUB }, p4 = { x: t.x + d2.x * STUB, y: t.y + d2.y * STUB };
-    for (const mid of [[{ x: p4.x, y: p1.y }], [{ x: p1.x, y: p4.y }],
-      [{ x: p1.x, y: (p1.y + p4.y) / 2 }, { x: p4.x, y: (p1.y + p4.y) / 2 }],
-      [{ x: (p1.x + p4.x) / 2, y: p1.y }, { x: (p1.x + p4.x) / 2, y: p4.y }]]) {
-      // Checked before the straight runs are merged: merged, a run back through the line's own
-      // shape became its first stretch, which is allowed to touch that shape.
-      const raw = [s, p1, ...mid, p4, t];
-      if (!clear(raw)) continue;
-      const pts = tidy(raw);
-      const run = pts.slice(1).reduce((n, p2, k) => n + Math.abs(p2.x - pts[k]!.x) + Math.abs(p2.y - pts[k]!.y), 0);
-      const cost = run + (pts.length - 2) * 40 + (out === 'S' || outs.length === 1 ? 0 : 30) + (into === 'N' ? 0 : 30);
-      if (!best || cost < best.cost) best = { pts, cost };
-    }
-  }
-  // Nothing clear: round the outside on the right, which crosses no shape.
-  const far = Math.max(...[...boxes.values()].map((r) => r.x + r.w)) + 24;
-  const back = sidePoint(a, 'E'), home = sidePoint(b, 'E');
-  const points = best?.pts ?? [back, { x: far, y: back.y }, { x: far, y: home.y }, home];
-  const first = points[0]!, second = points[1] ?? first;
-  const longest = points.slice(1).map((p2, k) => [points[k]!, p2] as const).sort((x, y) => (Math.abs(y[1].x - y[0].x) + Math.abs(y[1].y - y[0].y)) - (Math.abs(x[1].x - x[0].x) + Math.abs(x[1].y - x[0].y)))[0]!;
-  const label = !e.label ? undefined : shape.get(e.from) === 'diamond'
-    ? { text: e.label, x: first.x + (second.x > first.x ? 8 : second.x < first.x ? -8 : 6), y: first.y + (second.y > first.y ? 14 : -6), anchor: (second.x < first.x ? 'end' : 'start') as Anchor }
-    : { text: e.label, x: (longest[0].x + longest[1].x) / 2 + (longest[0].x === longest[1].x ? 6 : 0), y: (longest[0].y + longest[1].y) / 2 - (longest[0].y === longest[1].y ? 5 : 0), anchor: (longest[0].x === longest[1].x ? 'start' : 'middle') as Anchor };
-  return { edge: i, points, ...(label ? { label } : {}) };
 }
 
 function drawFlow(
@@ -386,11 +331,7 @@ function drawFlow(
     routes.forEach((r, i) => {
       attr(dom.paths[i]!, 'd', roundedPath(r.points));
       const text = dom.labels.get(i);
-      if (r.label && text) {
-        attr(text, 'x', r.label.x);
-        attr(text, 'y', r.label.y);
-        attr(text, 'text-anchor', r.label.anchor);
-      }
+      if (r.label && text) placeLabel(text, r.label);
     });
     viewBoxOf(svg, bounds);
     return drawn;
@@ -421,7 +362,9 @@ function drawFlow(
     // A shared exit starts with a dot on the frame's edge: the frame's line, not a state's.
     if (r.fromFrame && r.points[0]) g.append(el('circle', { cx: r.points[0].x, cy: r.points[0].y, r: 4.5, class: 'dynExitStart' }));
     if (r.label) {
-      const text = el('text', { x: r.label.x, y: r.label.y, class: 'dynLabel', 'text-anchor': r.label.anchor }, r.label.text);
+      const text = el('text', { class: 'dynLabel' });
+      for (const line of labelLines(r.label.text)) text.append(el('tspan', {}, line));
+      placeLabel(text, r.label);
       g.append(text);
       labels.set(i, text);
     }
@@ -442,18 +385,22 @@ function drawFlow(
 // ---------------------------------------------------------------- state
 
 export function renderState(svg: SVGSVGElement, d: StateDiagram, opts: DynamicOptions = {}): DrawnPositions {
-  // Pseudostates exist only where a transition actually mentions them.
+  // Pseudostates exist only where a transition actually mentions them. Three or more ways out of
+  // the machine each get an end of their own, as an activity's do (endsFor), so their lines do not
+  // all run into one dot.
+  const to = endsFor(d.transitions, S_END);
   const used = new Set<string>();
-  for (const t of d.transitions) { used.add(t.from); used.add(t.to); }
+  d.transitions.forEach((t, i) => { used.add(t.from); used.add(to[i]!); });
   const byId = new Map(d.states.map((s) => [s.id, s] as const));
+  const ends = [...used].filter((id) => id === S_END || id.startsWith(`${S_END}~`));
 
   const nodes: FlowNode[] = [
     ...(used.has(S_START) ? [{ id: S_START, w: PSEUDO_R * 2, h: PSEUDO_R * 2, shape: 'dot' as FlowShape }] : []),
     // Wider by the round ends, so a name never runs into them.
     ...d.states.map((s) => { const b = boxSize(s.name); return { id: s.id, w: b.w + 18, h: b.h, shape: 'box' as FlowShape }; }),
-    ...(used.has(S_END) ? [{ id: S_END, w: PSEUDO_R * 2, h: PSEUDO_R * 2, shape: 'dot' as FlowShape }] : []),
+    ...ends.map((id) => ({ id, w: PSEUDO_R * 2, h: PSEUDO_R * 2, shape: 'dot' as FlowShape })),
   ];
-  const edges: FlowEdge[] = d.transitions.map((t) => ({ from: t.from, to: t.to, label: t.label }));
+  const edges: FlowEdge[] = d.transitions.map((t, i) => ({ from: t.from, to: to[i]!, label: t.label }));
   // Exits most states share (into Fault, into Shutdown) drawn once, from a frame round those states.
   const f = foldExits(d.states.map((s) => s.id), d.transitions);
   const fold: FlowFold | undefined = f ? {

@@ -44,6 +44,12 @@ export interface Element {
    */
   detail?: string;
   /**
+   * Who uses this block when nearly every other block does (`%% shared: every application
+   * service`): its links are left out on purpose, and it is drawn with the other shared blocks
+   * rather than looking forgotten (core/shared-blocks.ts).
+   */
+  shared?: string;
+  /**
    * The label over the block when it is not its kind's: the platform view draws its boxes as
    * blocks, and a runtime box reads «runtime», not «component». Never written to a file.
    */
