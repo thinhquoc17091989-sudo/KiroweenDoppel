@@ -1058,12 +1058,12 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
 }
 
 /** Every diagram, the open one first so the one being looked at is never last in line. */
-async function layOutAll(skip?: OpenFile): Promise<void> {
+async function layOutAll(skip?: OpenFile, kept?: ReadonlySet<OpenFile>): Promise<void> {
   const round = ++layoutRound;
   const order = [...state.files].sort((a, b) => Number(b.name === state.activeName) - Number(a.name === state.activeName));
   for (const f of order) {
     if (round !== layoutRound) return;
-    if (f === skip) continue;
+    if (f === skip || kept?.has(f)) continue;
     await layOut(f, round);
   }
 }
@@ -3414,6 +3414,23 @@ function relinkInner(files: OpenFile[]): void {
   }
 }
 
+/**
+ * What a drawing is made from: the blocks, the names that size them, their kinds and groups, the
+ * links and their labels. Not where a block opens to, its status or its responsibility, which the
+ * renderer draws on the block as it is. A reload that changed only those keeps the drawing it had:
+ * asking for one block's inner diagram adds its "opens into" link to the overview, and that redrew
+ * every line of an overview arranged by hand with Doppel's own router (the drone, after
+ * "Inside Simulator").
+ */
+function shapeOf(m: Model): string {
+  return JSON.stringify([
+    m.elements.map((e) => [e.id, e.name, e.kind, e.subtype ?? '', e.shared ? 1 : 0]),
+    m.links.map((l) => [l.from, l.to, l.label, l.proposed ? 1 : 0]),
+    m.groups.map((g) => [g.id, g.name, g.members]),
+    m.notes.length,
+  ]);
+}
+
 async function reloadProject(announce = true, showChanged = false) {
   const { files, proposals: proposalsFile, source, drift } = await loadProject();
   // An emptied proposals file, or one with nothing in it yet, proposes nothing.
@@ -3449,10 +3466,14 @@ async function reloadProject(announce = true, showChanged = false) {
   // A diagram whose content did not change keeps the drawing it already had: a reload (Kiro
   // writing a file, say) must not blank every diagram while it is laid out again to the same result.
   const before = new Map(state.files.map((x) => [x.name, x] as const));
+  // The ones that keep their drawing are not laid out again after the reload either: arranged by hand,
+  // that would route every line afresh with Doppel's own router, for a change that moved nothing.
+  const kept = new Set<OpenFile>();
   for (const f of files) {
     const old = before.get(f.name);
-    if (!old || old.pending || !old.geometry || (f.dialect !== 'static' && f.dialect !== 'platform') || print(old.model) !== print(f.model)) continue;
+    if (!old || old.pending || !old.geometry || (f.dialect !== 'static' && f.dialect !== 'platform') || shapeOf(old.model) !== shapeOf(f.model)) continue;
     Object.assign(f, { layout: old.layout, geometry: old.geometry, laidOutBy: old.laidOutBy, metrics: old.metrics, layoutDirty: old.layoutDirty, pending: false });
+    kept.add(f);
   }
   // A diagram Kiro just mapped where the page had none (a project with no architecture yet, or one
   // emptied): there is no earlier drawing whose places matter, so it is laid out afresh, as Arrange
@@ -3471,7 +3492,7 @@ async function reloadProject(announce = true, showChanged = false) {
   state.files = files;
   ghost.reloaded(files);
   // Doppel's engine has drawn everything already; the best drawing replaces it as it lands.
-  queueMicrotask(() => void layOutAll());
+  queueMicrotask(() => void layOutAll(undefined, kept));
   state.source = source;
   state.drift = drift;
   state.openTabs = state.openTabs.filter((n) => files.some((f) => f.name === n));

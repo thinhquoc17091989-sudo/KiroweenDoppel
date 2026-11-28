@@ -1063,6 +1063,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               + 'each block with its responsibility, the requirements found in the README or docs, and its Code files, so that every code file is in a block. '
               + 'Use as few blocks as tell how the system works: 8 or fewer is best, 12 at most. Prefer fewer, larger blocks, one per part of the system by what it is for, '
               + 'with all its modules in its Code column, over one block per module: the reviewer opens a block to see inside it. '
+              + 'Draw only the component diagrams: write no behaviour view (state, flow or sequence) now; the reviewer asks for those block by block. '
+              + 'A link goes from the caller to what it calls; where the caller uses what comes back, add a link the other way labelled with what is returned. '
               + 'Do not change any code. Write the draft in small steps, then publish it with publish_proposal.';
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
             const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };

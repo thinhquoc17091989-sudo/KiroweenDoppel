@@ -35,6 +35,13 @@ describe('keeping an arrangement, or laying the diagram out again', () => {
     expect(changedALot(ids, at(ids), { before, after: [...before.slice(1), 'a>c'] })).toBe(false);
     expect(changedALot(ids, at(ids), { before, after: ['a>c', 'b>d', 'c>e', 'd>f', 'e>g', 'f>h', 'g>a', 'h>b'] })).toBe(true);
   });
+
+  it('keeps the arrangement when links were only added, however many', () => {
+    // An inner diagram asked for: Kiro adds the return arrows on the overview, and takes nothing away.
+    const before = ['a>b', 'b>c', 'c>d', 'd>e', 'e>f', 'f>g', 'g>h', 'h>a'];
+    const returns = ['b>a', 'c>b', 'd>c', 'e>d', 'f>e'];
+    expect(changedALot(ids, at(ids), { before, after: [...before, ...returns] })).toBe(false);
+  });
 });
 
 import { mergeLayout, nodeHeight, nodeWidth } from '../src/core/layout.ts';

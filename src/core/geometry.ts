@@ -11,7 +11,7 @@ import type { Link, Model } from './model.ts';
 import { bundled, buses } from './bus.ts';
 import { flowOf, nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
 import { labelBox, placeLabels, type LabelAsk, type LabelSpot } from './labels.ts';
-import { elementOfPill, placePorts, pillOf, roleOf, withoutPorts, PORT_GAP } from './ports.ts';
+import { elementOfPill, placePorts, pillOf, roleOf, withoutPorts, PORT_GAP, PORT_LABEL_WRAP } from './ports.ts';
 import { elbowRoute, freeRoute, keepStems, planChannels, tidyRoute, toCurve, toPath, type Point, type Rect, type RouteStyle } from './route.ts';
 
 export type Engine = 'doppel' | 'elk';
@@ -202,20 +202,30 @@ export const LABEL_WRAP = 26;
  * 250 px, wider than the gap between two blocks, so in a packed diagram it could not be put
  * anywhere without a line running through it. Two short lines fit beside the route.
  */
-export function wrapLabel(labels: string[]): string[] {
+/**
+ * The wrap for a label on a line to a context pill, narrower than the rest. It shows only when one
+ * of its ends is selected, but its room is kept beside the subsystem all the same, and at the full
+ * width that room was a wide empty band down each side of a subsystem (the drone's Control and
+ * navigation). Three short lines fit in a narrower band than two long ones.
+ */
+export { PORT_LABEL_WRAP };
+/** The wrap for a line's label: narrower for a line to a context pill. */
+export const wrapFor = (port: boolean | undefined): number => (port ? PORT_LABEL_WRAP : LABEL_WRAP);
+
+export function wrapLabel(labels: string[], width: number = LABEL_WRAP): string[] {
   return labels.flatMap((text) => {
-    if (text.length <= LABEL_WRAP) return [text];
+    if (text.length <= width) return [text];
     const out: string[] = [];
     let line = '';
     for (const word of text.split(' ')) {
-      if (line && line.length + 1 + word.length > LABEL_WRAP) { out.push(line); line = word; }
+      if (line && line.length + 1 + word.length > width) { out.push(line); line = word; }
       else line = line ? `${line} ${word}` : word;
     }
     if (line) out.push(line);
     // A word or two left alone on the last line ("approver") reads as a stray label of its
     // own: it goes back on the line before, which may then run a little past the wrap.
     const last = out[out.length - 1]!;
-    if (out.length > 1 && last.length <= 10 && out[out.length - 2]!.length + 1 + last.length <= LABEL_WRAP + 10) {
+    if (out.length > 1 && last.length <= 10 && out[out.length - 2]!.length + 1 + last.length <= width + Math.round(width * 0.4)) {
       out.splice(out.length - 2, 2, `${out[out.length - 2]} ${last}`);
     }
     return out;
@@ -223,8 +233,8 @@ export function wrapLabel(labels: string[]): string[] {
 }
 
 /** The size a line's label takes when drawn: its longest line, and how many lines. */
-export const labelSize = (labels: string[]) => {
-  const lines = wrapLabel(labels);
+export const labelSize = (labels: string[], port?: boolean) => {
+  const lines = wrapLabel(labels, wrapFor(port));
   return { text: lines.reduce((a, b) => (b.length > a.length ? b : a), ''), lines: lines.length };
 };
 
@@ -357,7 +367,7 @@ export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Ge
   // A label on a line to a context pill is placed too, though it shows only on selection or
   // hover: its spot is then kept free of the others, and it has one when the pointer comes.
   const asks: LabelAsk[] = lines.flatMap((x, n) => (labelShown(x, m, o.selected) || (x.port && !x.stub && x.labels.length > 0)
-    ? [{ key: x.key, ...labelSize(x.labels), points: x.points, line: n }] : []));
+    ? [{ key: x.key, ...labelSize(x.labels, x.port), points: x.points, line: n }] : []));
   const spots = placeLabels(asks, [...boxes.values(), ...pills.map((p) => p.box), ...frames.filter((f) => f.title).map(frameTitleBox)], [...lines.map((x) => x.points), ...busLines]);
   for (const x of lines) {
     const s = spots.get(x.key);
@@ -471,7 +481,7 @@ export function seatPills(m: Model, g: Geometry, ports: ReadonlySet<string>, pin
 
   // A label that was showing goes with its line.
   const asks: LabelAsk[] = rerouted.filter((n) => g.lines[n]!.labelAt)
-    .map((n) => ({ key: lines[n]!.key, ...labelSize(lines[n]!.labels), points: lines[n]!.points, line: n }));
+    .map((n) => ({ key: lines[n]!.key, ...labelSize(lines[n]!.labels, lines[n]!.port), points: lines[n]!.points, line: n }));
   if (asks.length) {
     const spots = placeLabels(asks, [...g.boxes.values(), ...pills.map((p) => p.box), ...g.frames.filter((f) => f.title).map(frameTitleBox)], lines.map((x) => x.points));
     for (const n of rerouted) {
@@ -486,7 +496,7 @@ export function seatPills(m: Model, g: Geometry, ports: ReadonlySet<string>, pin
 export function extentOfGeometry(g: Geometry): Rect | null {
   const all: Rect[] = [...g.boxes.values(), ...g.pills.map((p) => p.box), ...g.frames.map((f) => f.box)];
   for (const l of g.lines) {
-    if (l.labelAt && l.labels.length) all.push(labelBox(labelSize(l.labels).text, l.labelAt, labelSize(l.labels).lines));
+    if (l.labelAt && l.labels.length) all.push(labelBox(labelSize(l.labels, l.port).text, l.labelAt, labelSize(l.labels, l.port).lines));
     if (l.from === l.to) { const b = g.boxes.get(l.from); if (b) all.push({ x: b.x + b.w, y: b.y - 40, w: 50, h: 40 }); }
   }
   if (!all.length) return null;

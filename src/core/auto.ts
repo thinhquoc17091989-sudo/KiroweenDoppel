@@ -127,7 +127,7 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
   // up labels with lines through them that the choice of drawing had never seen.
   const seen = (l: Geometry['lines'][number]) => labelShown(l, m, null) || (l.port && l.labels.length > 0);
   const labels = g.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labelAt && !l.connector && seen(l))
-    .map(({ l, i }) => ({ box: labelBox(labelSize(l.labels).text, l.labelAt!, labelSize(l.labels).lines), line: i }));
+    .map(({ l, i }) => ({ box: labelBox(labelSize(l.labels, l.port).text, l.labelAt!, labelSize(l.labels, l.port).lines), line: i }));
   // A label with no place found is as bad as one in the way: a compact drawing must not win by
   // having left its labels out.
   const unplaced = g.lines.filter((l) => !l.labelAt && l.labels.length && l.from !== l.to && seen(l)).length;

@@ -292,3 +292,32 @@ describe('arrow stems', () => {
     expect(keepStems(pts)).toEqual(pts);
   });
 });
+
+describe('a caller that reads back what it called', () => {
+  // The drone's State estimation: the app calls both estimators and reads their estimates back.
+  const inner = (back: boolean) => diagram('state-estimation', [
+    'App[Flight controller app]', 'Att[Attitude estimator]', 'Pos[Position estimator]',
+    'App -->|gyro, accel| Att', 'App -->|accel, attitude, fixes| Pos',
+    ...(back ? ['Att -->|attitude| App', 'Pos -->|position estimate| App'] : []),
+  ]);
+  const top = (back: boolean) => diagram('quadflight', [
+    'App[Flight controller app]', 'StateEstimation[State estimation]', 'Control[Control]',
+    'App -->|gyro, accel, fixes| StateEstimation', 'App -->|setpoints| Control',
+    ...(back ? ['StateEstimation -->|attitude, position estimate| App'] : []),
+  ]);
+  const roleOfApp = (backUp: boolean, backIn: boolean) => {
+    const m = inner(backIn);
+    const up = top(backUp);
+    const ports = contextIds(m, up, up.elements.find((e) => e.name === 'State estimation')!.id);
+    return roleOf(m, ports, m.elements.find((e) => e.name === 'Flight controller app')!.id);
+  };
+
+  it('is one input pill while only the call is drawn, as the overview has it', () => {
+    expect(roleOfApp(false, false)).toBe('in');
+    // A return drawn only inside still follows the overview: one pill, where the diagram above has it.
+    expect(roleOfApp(false, true)).toBe('in');
+  });
+  it('is an input pill and an output pill once what comes back is drawn on both levels', () => {
+    expect(roleOfApp(true, true)).toBe('both');
+  });
+});

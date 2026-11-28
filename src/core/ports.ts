@@ -28,8 +28,38 @@ const CONTEXT_PAD = 30;
 const CONTEXT_TITLE = 30;
 const GROUP_REACH = 18;
 const GROUP_TITLE = 22;
-/** Clear space between a port and the subsystem's blocks inside the frame. */
-export const PORT_CLEAR = 26;
+/**
+ * Clear space between a port and the subsystem's blocks inside the frame: a line's stub out of the
+ * pill, the trunk it fans out on, and an arrowhead into each block. At 26 the three were squeezed
+ * into one short dash (the drone's Estimation: one pill feeding two blocks), and the arrows touched;
+ * The least there is: a side whose lines carry labels gets as much as its widest label needs
+ * (labelRoom), so the gap fits what is written in it, neither cramped nor wide apart.
+ */
+export const PORT_CLEAR = 48;
+
+/**
+ * The wrap for a label on a line to a context pill (geometry.ts wraps it so): narrower than the
+ * rest, so the band it needs beside the subsystem is narrower.
+ */
+export const PORT_LABEL_WRAP = 16;
+const LABEL_CHAR_W = 6.1;
+/** Beside a label: the stub into the block and its arrowhead. */
+const LABEL_ROOM_EXTRA = 36;
+
+/** The longest line of a label wrapped at PORT_LABEL_WRAP, as geometry.ts wrapLabel wraps it. */
+function widestLine(text: string): number {
+  const w = PORT_LABEL_WRAP;
+  if (text.length <= w) return text.length;
+  const out: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line && line.length + 1 + word.length > w) { out.push(line); line = word; } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) out.push(line);
+  const last = out[out.length - 1]!;
+  if (out.length > 1 && last.length <= 10 && out[out.length - 2]!.length + 1 + last.length <= w + Math.round(w * 0.4)) out.splice(out.length - 2, 2, `${out[out.length - 2]} ${last}`);
+  return Math.max(...out.map((l) => l.length));
+}
 /** Two ports side by side on one edge never touch. */
 export const PORT_GAP = 14;
 
@@ -186,8 +216,23 @@ export function placePorts(m: Model, layout: Layout, ports: ReadonlySet<string>,
   const half = (ids: string[]) => (flow === 'LR'
     ? Math.max(0, ...ids.map((id) => portWidth(nameOfKey(id)) / 2))
     : (ids.length ? PORT_H / 2 : 0));
-  const padStart = Math.max(CONTEXT_PAD, half(first) + PORT_CLEAR);
-  const padEnd = Math.max(CONTEXT_PAD, half(last) + PORT_CLEAR);
+  // And room for what is written beside those lines: across the flow, the widest label on that side
+  // (an arrow before it when the line runs both ways), plus the stub and arrowhead into the block. Too
+  // little and PC simulation's labels hung past the frame on the drone's Sensors; a fixed lot was too
+  // much on a side with no labels.
+  const labelRoom = (start: boolean): number => {
+    if (flow !== 'LR') return 0;
+    const on = m.links.filter((l) => {
+      if (!l.label || ports.has(l.from) === ports.has(l.to)) return false;
+      const p = ports.has(l.from) ? l.from : l.to;
+      const r = role.get(p);
+      if (!r) return false;
+      return r === 'both' ? (start ? l.from === p : l.to === p) : (start ? r === 'in' : r === 'out');
+    });
+    return on.length ? Math.max(...on.map((l) => widestLine(l.label) + 2)) * LABEL_CHAR_W + LABEL_ROOM_EXTRA : 0;
+  };
+  const padStart = Math.max(CONTEXT_PAD, half(first) + Math.max(PORT_CLEAR, labelRoom(true)));
+  const padEnd = Math.max(CONTEXT_PAD, half(last) + Math.max(PORT_CLEAR, labelRoom(false)));
 
   const reach = inner.groups.some((g) => g.members.length) ? GROUP_REACH : 0;
   const lift = reach ? GROUP_TITLE : 0;

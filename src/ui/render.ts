@@ -17,7 +17,7 @@
 import type { Model } from '../core/model.ts';
 import { MAX_SCALE, MIN_VIEW, VIEW_MARGIN } from '../core/fit.ts';
 import { NODE_H_DESC, NOTE_GAP, nodeWidth, noteWidth, type Layout, type Pos } from '../core/layout.ts';
-import { extentOfGeometry, labelShown, seatPills, settleLinks, wrapLabel, type Geometry } from '../core/geometry.ts';
+import { extentOfGeometry, labelShown, seatPills, settleLinks, wrapFor, wrapLabel, type Geometry } from '../core/geometry.ts';
 import { doppelThinned } from '../core/auto.ts';
 import { keepRoutes } from '../core/keep-routes.ts';
 import { connectionPoints, endsOf, snapToPoints, type Face } from '../core/connect-points.ts';
@@ -859,7 +859,7 @@ export function render(
       if (line.stub && line.other) attr(parts.label, 'data-other', elementOfPill(line.other));
       else parts.label.removeAttribute('data-other');
       attr(parts.label, 'text-anchor', line.labelAt.anchor);
-      setLines(parts.label, wrapLabel(line.labels), Math.round(line.labelAt.x), Math.round(line.labelAt.y));
+      setLines(parts.label, wrapLabel(line.labels, wrapFor(line.port)), Math.round(line.labelAt.x), Math.round(line.labelAt.y));
     } else {
       if (parts.label) { parts.label.remove(); delete parts.label; }
       if (parts.tag) { parts.tag.remove(); delete parts.tag; }

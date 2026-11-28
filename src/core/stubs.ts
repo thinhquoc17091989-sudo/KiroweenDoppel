@@ -157,7 +157,7 @@ export function addStubs(m: Model, g: Geometry, back: number[], drop: ReadonlySe
   // The lines' own labels too: packed tight, two circles landed on "phone booking, check-in,
   // co-payment entry" and hid it.
   const labelled = lines.filter((l) => l.labelAt && l.labels.length && !l.stub)
-    .map((l) => labelBox(labelSize(l.labels).text, l.labelAt!, labelSize(l.labels).lines));
+    .map((l) => labelBox(labelSize(l.labels, l.port).text, l.labelAt!, labelSize(l.labels, l.port).lines));
   const onTitle = (c: Point) => [...titles, ...labelled].some((t) => c.x > t.x - CONNECTOR_R && c.x < t.x + t.w + CONNECTOR_R && c.y > t.y - CONNECTOR_R && c.y < t.y + t.h + CONNECTOR_R);
   const nearLine = (c: Point) => onTitle(c) || segs.some(([p, q]) => {
     const dx = q.x - p.x, dy = q.y - p.y, len = dx * dx + dy * dy || 1;
@@ -272,7 +272,46 @@ export function addStubs(m: Model, g: Geometry, back: number[], drop: ReadonlySe
   }
 
   const count = drop.size;
-  return { ...g, lines: [...lines, ...stubs], setting: `${g.setting}, ${count} as stub${count === 1 ? '' : 's'}` };
+  return { ...g, frames: roomForConnectors(g, stubs), lines: [...lines, ...stubs], setting: `${g.setting}, ${count} as stub${count === 1 ? '' : 's'}` };
+}
+
+/** Room kept between a connector's circle and the edge of the subsystem's frame. */
+const CONNECTOR_CLEAR = 14;
+
+/**
+ * The subsystem's frame, grown to hold its connectors. They are placed after the frame was sized,
+ * so a circle beyond a block near the edge sat on the frame's line (the drone's Control: A and B
+ * under Altitude controller, on the bottom edge). A side with pills on it is not moved: they sit on
+ * it, and their lines end there.
+ */
+export function roomForConnectors(g: Geometry, stubs: LineShape[]): Geometry['frames'] {
+  const ctx = g.frames.find((f) => f.context);
+  if (!ctx) return g.frames;
+  const b = ctx.box;
+  const near = (a: number, z: number) => Math.abs(a - z) < 3;
+  const pillOn = {
+    left: g.pills.some((p) => near(p.box.x + p.box.w / 2, b.x)),
+    right: g.pills.some((p) => near(p.box.x + p.box.w / 2, b.x + b.w)),
+    top: g.pills.some((p) => near(p.box.y + p.box.h / 2, b.y)),
+    bottom: g.pills.some((p) => near(p.box.y + p.box.h / 2, b.y + b.h)),
+  };
+  // The title strip along the top edge (render.ts): a circle under it needs the edge above the strip.
+  const titleW = Math.max(80, ctx.title.length * 7.5 + 28), TITLE_H = 28;
+  let left = b.x, right = b.x + b.w, top = b.y, bottom = b.y + b.h;
+  for (const s of stubs) {
+    const c = s.connector;
+    if (!c) continue;
+    // Only connectors of blocks inside this frame: a circle well outside it belongs to no edge here.
+    if (c.x < b.x - 2 * c.r - CONNECTOR_CLEAR || c.x > b.x + b.w + 2 * c.r + CONNECTOR_CLEAR
+      || c.y < b.y - 2 * c.r - CONNECTOR_CLEAR - TITLE_H || c.y > b.y + b.h + 2 * c.r + CONNECTOR_CLEAR) continue;
+    const reach = c.r + CONNECTOR_CLEAR;
+    if (!pillOn.left) left = Math.min(left, c.x - reach);
+    if (!pillOn.right) right = Math.max(right, c.x + reach);
+    if (!pillOn.top) top = Math.min(top, c.y - reach - (c.x - c.r < b.x + titleW ? TITLE_H : 0));
+    if (!pillOn.bottom) bottom = Math.max(bottom, c.y + reach);
+  }
+  if (left === b.x && right === b.x + b.w && top === b.y && bottom === b.y + b.h) return g.frames;
+  return g.frames.map((f) => (f === ctx ? { ...f, box: { x: left, y: top, w: right - left, h: bottom - top } } : f));
 }
 
 /** The links a drawing shows as connectors. */

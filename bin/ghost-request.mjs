@@ -54,12 +54,14 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
       + 'their Code column "-", since their code belongs to them on the level above. '
       + `Read that code and draw what is inside ${block} as it is: one block per real part, as few as tell how it works (8 or fewer is best, 12 at most; modules that only serve each other are one block), each with a Code row listing its own files, `
       + 'linked to one another and to the context blocks only where the code really calls or imports them, each new link with a short label. '
+      // An estimator the controller calls and reads looked like a dead end with one arrow in.
+      + 'Where the caller uses what comes back, add a link the other way labelled with what is returned (to a context block too: it becomes an output on the edge). '
       + `Every one of those files belongs to exactly one block. Do not change any code. `
-      // The order matters as much as the parts where the code has it: a state machine, or a
-      // flow across these parts, is drawn beside the inner diagram as the steering says.
+      // Only the blocks. Behaviour views came along when Kiro judged the code had a state machine or
+      // a flow: more cost and files nobody asked for, and never the same twice. They are asked for
+      // block by block (Generate behaviour views), so what one ask gives is known in advance.
       + already
-      + `If that code has a state machine, or a flow that runs across these parts, also draw it as .kiro/steering/architecture.md "Behaviour" describes, `
-      + `beside this inner diagram in architecture/${target}/ (a .state.md or .seq.md), and name each one you wrote in your reply.`, 10, `the code of ${block}`]
+      + 'Draw only this component diagram: write no behaviour view (no .state.md, .seq.md or .activity.md) in this request; the reviewer asks for those block by block.', 10, `the code of ${block}`]
     : null;
   const asks = {
     sketch: ['They wrote what the diagram is for in its "%% brief:" lines: sketch its top level from that brief, the main blocks and how they connect, each new link with a short label.', 6, 'the brief'],

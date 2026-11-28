@@ -117,7 +117,7 @@ function simplify(pts: Point[]): Point[] {
  * coordinate, so every segment stays horizontal or vertical. When the whole route shares it (a
  * straight line), a jog is put in halfway, so the far end does not move with it.
  */
-function slide(pts: Point[], atStart: boolean, axis: 'x' | 'y', to: number): Point[] {
+export function slide(pts: Point[], atStart: boolean, axis: 'x' | 'y', to: number): Point[] {
   const p = atStart ? pts : [...pts].reverse();
   const v = p[0]![axis];
   if (Math.abs(v - to) < 0.5) return pts;

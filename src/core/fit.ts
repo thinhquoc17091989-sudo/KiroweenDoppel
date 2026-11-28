@@ -27,8 +27,12 @@ export const MIN_VIEW = { w: 600, h: 400 };
  * which reads as something gone wrong rather than as room to spare.
  */
 export const MAX_SCALE = 1.3;
-/** The margin the renderer leaves round everything it draws. */
-export const VIEW_MARGIN = 40;
+/**
+ * The margin the renderer leaves round everything it draws: room for arrowheads and the glow of a
+ * selected block, no more. It was 40, and a tall subsystem drawn to fit the pane's height came out
+ * smaller than it needed to (the drone's Sensing: six blocks in a column).
+ */
+export const VIEW_MARGIN = 24;
 
 /**
  * Size stops mattering once names are readable: past life size, a bigger drawing only

@@ -19,6 +19,7 @@ import { frameTitleBox, labelSize, relationships, LABEL_LINE, type FrameShape, t
 import { labelBox, labelTrouble, placeLabels } from './labels.ts';
 import { elementOfPill, portWidth, PORT_CLEAR, PORT_H, roleOf, withoutPorts } from './ports.ts';
 import { flatten, keepStems, toPath, type Point, type Rect } from './route.ts';
+import { alignFacing, unjog } from './unjog.ts';
 
 /** One way of running ELK. The cycle-breaking strategy decides which lines point backwards,
  *  and no one strategy is best on every diagram, so several are tried. */
@@ -156,7 +157,7 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     },
     children,
     edges: rels.map((r, i) => {
-      const { text, lines } = labelSize(r.labels);
+      const { text, lines } = labelSize(r.labels, r.port);
       return {
         id: `e${i}`, sources: [r.from], targets: [r.to],
         labels: r.labels.length && !s.compact ? [{ id: `e${i}l`, text, width: Math.ceil(text.length * CHAR_W) + 8, height: lines * LABEL_LINE + 2 }] : [],
@@ -230,6 +231,18 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
       ...(lab && r.labels.length ? { labelAt: { x: off.x + (lab.x ?? 0) + (lab.width ?? 0) / 2, y: off.y + (lab.y ?? 0) + 11, anchor: 'middle' as const } } : {}),
     };
   });
+  // A line between two blocks ELK left a few pixels apart is drawn straight where it can be
+  // (unjog.ts), before the labels are placed: a label ELK put on the old route is placed again.
+  if (!curved) {
+    const before = lines.map((l) => l.points);
+    // Blocks a few pixels off level are lined up first: a line ends on a connection point, and only
+    // level blocks have points level with each other, so only then can it stay straight (unjog.ts).
+    alignFacing(lines, boxes, layout, [...pills.map((p) => p.box), ...frames.filter((f) => f.title).map(frameTitleBox)],
+      frames.filter((f) => !f.context).map((f) => f.box));
+    const all = new Map<string, Rect>([...boxes, ...pills.map((p) => [p.key, p.box] as const)]);
+    unjog(lines, all);
+    lines.forEach((l, i) => { if (l.points !== before[i]) { l.d = toPath(l.points); delete l.labelAt; } });
+  }
   // A link from a block to itself is not given to ELK; it is drawn as a loop on the block.
   for (const r of relationships(m, ports, o.merge).filter((x) => x.from === x.to)) {
     const a = boxes.get(r.from);
@@ -247,9 +260,9 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
   if (labelled.length) {
     const polylines = lines.map((l) => flatten(l.points, l.curve));
     const blocks = [...boxes.values(), ...pills.map((p) => p.box), ...frames.filter((f) => f.title).map(frameTitleBox)];
-    const boxFor = (l: LineShape, at: NonNullable<LineShape['labelAt']>) => labelBox(labelSize(l.labels).text, at, labelSize(l.labels).lines);
+    const boxFor = (l: LineShape, at: NonNullable<LineShape['labelAt']>) => labelBox(labelSize(l.labels, l.port).text, at, labelSize(l.labels, l.port).lines);
     const elkWay = labelled.filter(({ l }) => l.labelAt).map(({ l, i }) => ({ box: boxFor(l, l.labelAt!), line: i }));
-    const spots = placeLabels(labelled.map(({ l, i }) => ({ key: l.key, ...labelSize(l.labels), points: polylines[i]!, line: i })), blocks, polylines);
+    const spots = placeLabels(labelled.map(({ l, i }) => ({ key: l.key, ...labelSize(l.labels, l.port), points: polylines[i]!, line: i })), blocks, polylines);
     const ourWay = labelled.filter(({ l }) => spots.has(l.key)).map(({ l, i }) => ({ box: boxFor(l, spots.get(l.key)!), line: i }));
     // Compact, ELK placed no labels, so Doppel's placer has the only spots there are.
     const elkPlacedAll = elkWay.length === labelled.length;
@@ -257,7 +270,112 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
       for (const { l } of labelled) { const at = spots.get(l.key); if (at) l.labelAt = at; }
     }
   }
+  if (s.edge) closeUp(frames, pills, boxes, layout, lines, s.dir === 'DOWN' ? 'y' : 'x');
+  if (s.edge) trimFrame(frames, pills, boxes, lines);
   const flow: Flow = s.dir === 'DOWN' ? 'TD' : 'LR';
   const words = `ELK, ${flow === 'TD' ? 'top-down' : 'left to right'}${s.compact ? ', compact' : ''}${s.edge ? ', context on the edge' : ''}`;
   return { geometry: { engine: 'elk', setting: words, flow, boxes, pills, frames, lines, buses: [], ...(s.edge ? { beside: true } : {}) }, layout };
+}
+
+/** Room kept between a trimmed frame and what it holds. */
+const FRAME_PAD = 24;
+
+/**
+ * The subsystem's frame, brought in to what it holds. With the context as ports on its edge, ELK
+ * sizes the frame itself and left bands of nothing inside it: the drone's Simulator had empty strips
+ * down both sides and its blocks in a corner. Each side comes in to the blocks, lines, labels (those
+ * shown only on selection too) and pills, with a margin, and never so far that the title no longer
+ * fits. A side with pills on it stays where it is: they sit on it, and their lines end there.
+ */
+function trimFrame(frames: FrameShape[], pills: Pill[], boxes: ReadonlyMap<string, Rect>, lines: LineShape[]): void {
+  const ctx = frames.find((f) => f.context);
+  if (!ctx) return;
+  const f = ctx.box;
+  const near = (a: number, b: number) => Math.abs(a - b) < 3;
+  const on = { left: false, right: false, top: false, bottom: false };
+  for (const p of pills) {
+    const cx = p.box.x + p.box.w / 2, cy = p.box.y + p.box.h / 2;
+    if (near(cx, f.x)) on.left = true;
+    if (near(cx, f.x + f.w)) on.right = true;
+    if (near(cy, f.y)) on.top = true;
+    if (near(cy, f.y + f.h)) on.bottom = true;
+  }
+  const held: Rect[] = [...boxes.values(), ...pills.map((p) => p.box), ...frames.filter((x) => !x.context).map((x) => x.box)];
+  for (const l of lines) {
+    for (const p of l.points) held.push({ x: p.x, y: p.y, w: 0, h: 0 });
+    if (l.labelAt && l.labels.length) { const z = labelSize(l.labels, l.port); held.push(labelBox(z.text, l.labelAt, z.lines)); }
+  }
+  if (!held.length) return;
+  const x0 = Math.min(...held.map((r) => r.x)) - FRAME_PAD, x1 = Math.max(...held.map((r) => r.x + r.w)) + FRAME_PAD;
+  const title = frameTitleBox(ctx);
+  // The title strip runs along the top: content may not start above it.
+  const y0 = Math.min(...held.map((r) => r.y)) - FRAME_PAD - title.h, y1 = Math.max(...held.map((r) => r.y + r.h)) + FRAME_PAD;
+  let left = f.x, right = f.x + f.w, top = f.y, bottom = f.y + f.h;
+  if (!on.left && x0 > left) left = x0;
+  if (!on.right && x1 < right) right = x1;
+  if (!on.top && y0 > top) top = y0;
+  if (!on.bottom && y1 < bottom) bottom = y1;
+  if (right - left < title.w + FRAME_PAD) right = Math.min(f.x + f.w, left + title.w + FRAME_PAD);
+  // The title goes in the top-left corner: brought in, it must not land under a pill on the top edge
+  // (the Simulator's Flight app did). Then the left side comes in only as far as the title still clears it.
+  const under = (l: number) => pills.filter((p) => p.box.x < l + title.w + 8 && p.box.x + p.box.w > l - 8 && p.box.y < top + title.h && p.box.y + p.box.h > top);
+  if (under(left).length) left = Math.max(f.x, Math.min(left, Math.min(...under(left).map((p) => p.box.x)) - title.w - 8));
+  if (under(left).length) left = f.x;
+  ctx.box = { x: left, y: top, w: right - left, h: bottom - top };
+}
+
+/** Room kept between the pills on an edge and the first line or label past them. */
+const PILL_GAP = 28;
+
+/**
+ * Takes out the band of nothing ELK leaves between the pills on an edge and what follows them.
+ * With the context as ports, ELK kept 70 to 115 units clear past the pills down the left of the
+ * drone's Flight application, before the first line or label, which no setting of its removed.
+ * Everything past the pills on that side moves towards them, together, until the first line or label
+ * is PILL_GAP from the widest pill: blocks, labels and lines alike, so each line keeps its shape and
+ * only its stretch from the pill gets shorter. The same on the far side, and top and bottom in a
+ * top-down drawing. `layout` follows the blocks.
+ */
+function closeUp(frames: FrameShape[], pills: Pill[], boxes: Map<string, Rect>, layout: Layout, lines: LineShape[], along: 'x' | 'y'): void {
+  const ctx = frames.find((f) => f.context);
+  if (!ctx) return;
+  const len = (r: Rect) => (along === 'x' ? r.w : r.h);
+  const near = (a: number, b: number) => Math.abs(a - b) < 3;
+  const labelRects = () => lines.filter((l) => l.labelAt && l.labels.length).map((l) => { const z = labelSize(l.labels, l.port); return { l, r: labelBox(z.text, l.labelAt!, z.lines) }; });
+  for (const start of [true, false]) {
+    const f = ctx.box;
+    const edge = start ? f[along] : f[along] + len(f);
+    const mine = pills.filter((p) => near(p.box[along] + len(p.box) / 2, edge));
+    if (!mine.length) continue;
+    // Where the pills end, inwards, and the first thing past them.
+    const lip = start ? Math.max(...mine.map((p) => p.box[along] + len(p.box))) : Math.min(...mine.map((p) => p.box[along]));
+    const past = (v: number) => (start ? v > lip + 0.5 : v < lip - 0.5);
+    const firsts: number[] = [];
+    for (const b of boxes.values()) firsts.push(start ? b[along] : b[along] + len(b));
+    for (const g of frames) if (!g.context) firsts.push(start ? g.box[along] : g.box[along] + len(g.box));
+    for (const { r } of labelRects()) firsts.push(start ? r[along] : r[along] + len(r));
+    for (const l of lines) for (const q of l.points) if (past(q[along])) firsts.push(q[along]);
+    const inner = firsts.filter(past);
+    if (!inner.length) continue;
+    const first = start ? Math.min(...inner) : Math.max(...inner);
+    const shift = start ? first - (lip + PILL_GAP) : (lip - PILL_GAP) - first;
+    if (shift < 8) continue;
+    // Moved towards these pills: on the start side everything past them goes back by `shift`, on
+    // the far side these pills and the edge come in by it instead.
+    const by = start ? -shift : shift;
+    const moves = (v: number) => (start ? past(v) : !past(v));
+    if (start) {
+      for (const [id, b] of boxes) { boxes.set(id, { ...b, [along]: b[along] + by }); if (layout[id]) layout[id] = { ...layout[id]!, [along]: layout[id]![along] + by }; }
+      for (const g of frames) if (!g.context) g.box = { ...g.box, [along]: g.box[along] + by };
+      for (const p of pills) if (!mine.includes(p)) p.box = { ...p.box, [along]: p.box[along] + by };
+    } else {
+      for (const p of mine) p.box = { ...p.box, [along]: p.box[along] - shift };
+    }
+    for (const { l } of labelRects()) if (moves(l.labelAt![along])) l.labelAt = { ...l.labelAt!, [along]: l.labelAt![along] + (start ? by : -shift) };
+    for (const l of lines) {
+      const pts = l.points.map((q) => (moves(q[along]) ? { ...q, [along]: q[along] + (start ? by : -shift) } : q));
+      if (pts.some((q, i) => q !== l.points[i])) { l.points = pts; l.d = l.curve ? curvePath(pts) : toPath(pts); }
+    }
+    ctx.box = start ? { ...f, [along === 'x' ? 'w' : 'h']: len(f) - shift } : { ...f, [along === 'x' ? 'w' : 'h']: len(f) - shift };
+  }
 }

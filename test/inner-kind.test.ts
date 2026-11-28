@@ -48,6 +48,10 @@ describe('what Kiro is asked', () => {
     expect(r.views).toBeUndefined();
     expect(r.request).toContain('Edit that file directly');
     expect(r.request).toContain('one block per real part, as few as tell how it works');
+    // Only the blocks: behaviour views are asked for block by block, so one ask gives what it says.
+    expect(r.request).toContain('write no behaviour view');
+    // What comes back is drawn too, so a block that only answers is not a dead end.
+    expect(r.request).toContain('add a link the other way labelled with what is returned');
   });
 
   it('has nothing to ask without a block', () => {

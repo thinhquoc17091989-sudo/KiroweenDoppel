@@ -689,6 +689,11 @@ export function changedALot(ids: readonly string[], saved: Layout, links?: { bef
   if (blocks > Math.max(2, Math.round(ids.length * 0.2))) return true;
   if (!links) return false;
   const a = new Set(links.before), b = new Set(links.after);
+  // Links only added, none taken away: the blocks still sit where they belong, and the new lines
+  // are routed between them. Asked for one block's inner diagram, Kiro added the overview's return
+  // arrows (what each subsystem hands back), and the overview the reviewer had arranged was laid
+  // out afresh, for a change made inside one block.
+  if (links.before.every((l) => b.has(l))) return false;
   const rewired = links.after.filter((l) => !a.has(l)).length + links.before.filter((l) => !b.has(l)).length;
   return rewired > Math.max(2, Math.round(Math.max(links.after.length, links.before.length) * 0.25));
 }

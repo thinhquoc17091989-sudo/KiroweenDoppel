@@ -34,7 +34,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 23;
+export const STEERING_VERSION = 25;
 
 /** The lines setup adds to a project's .gitignore, once: the files each person keeps to themselves. */
 export const GITIGNORE_MARK = '# Doppel: each person\'s own files';
@@ -221,9 +221,11 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
 
 ## Behaviour: state machines, flows and timing
 
-A component diagram shows who talks to whom, not what happens in what order. Where the order is
-the design, draw it as well, next to the diagram it belongs to, and keep it true when the code
-changes, in the same turn:
+A component diagram shows who talks to whom, not what happens in what order. A behaviour view
+shows the order, next to the diagram it belongs to. **Draw one only when you are asked for it**
+(Doppel asks block by block: "draw the behaviour of …"), never alongside a map or an inner
+diagram you were asked to draw, so a request gives what it says and nothing more. Keep the views
+that exist true when you change their code, in the same turn. Their formats:
 
 - **A state machine** in the code (a transition table, an enum of states with a switch): draw it
   as \`architecture/<diagram>/<name>.state.md\`, a mermaid \`stateDiagram-v2\` with every state
@@ -377,6 +379,14 @@ block its link like this, matching the heading of the diagram that opens it:
 State the requirements once, on the overview, one per line as \`- R1: <what the user needs>\`.
 In every diagram, tag each block with the requirement ids it serves, so each requirement can be
 traced down to the blocks that satisfy it. Label every link with what travels along it.
+
+**A link goes from the caller to what it calls. When the caller uses what comes back, draw that
+too**, as a link the other way labelled with what is returned:
+\`App -->|gyro, accel| StateEstimation\` and \`StateEstimation -->|attitude, position estimate| App\`.
+Draw it on the overview as well as inside the subsystem: the subsystem's diagram then shows the
+caller as an input pill on its edge and again as an output pill, where the result goes. Without
+it, a block that only answers (an estimator, a store, a parser) looks like a dead end. A call whose
+answer is not used (a command, an event, a write) has only the one arrow.
 
 **Then check your own work.** While the draft takes shape, call the \`check_diagrams\` tool. It
 measures every diagram of the draft against these limits. If it says any diagram must be split,
