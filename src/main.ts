@@ -12,7 +12,7 @@ import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
-import { acceptAll, addElement, addLink, approvedOnly, movedOut, overlay, rename, setDescription, setDetail } from './core/review.ts';
+import { acceptAll, addElement, addLink, approvedOnly, clearDetail, movedOut, overlay, rename, setDescription, setDetail } from './core/review.ts';
 import { isShared, usersOf, withSharedBlocks } from './core/shared-blocks.ts';
 import { BEHAVIOUR_VIEW, innerKindOf, innerSkeleton, innerTarget, modulesOf, type InnerKind } from './core/inner.ts';
 import { describeChange, type VersionChange } from './core/changes.ts';
@@ -219,8 +219,10 @@ const ghost = createGhostMode({
   hud: $('#ghostHud'),
   head: $('#ghostHead'),
   showFiles(on) {
-    $('#tree').classList.toggle('showTools', ghostOn && !on);
-    $('#ghostLeft').hidden = !ghostOn || on;
+    // Ghost mode's panel, or with it off the one question (which Kiro CLI) while it is being asked.
+    const panel = (ghostOn && !on) || (!ghostOn && !!cliChooser);
+    $('#tree').classList.toggle('showTools', panel);
+    $('#ghostLeft').hidden = !panel;
   },
   draft() {
     const f = ghostFile();
@@ -246,7 +248,7 @@ const ghost = createGhostMode({
   ensureCli: () => ensureCli(),
   busyElsewhere: () => !!sheetKind || !$('#cmpView').hidden || !$('#doppelMenu').hidden || !$('#appearancePanel').hidden,
   setKindWords(words) { setKindWords(words); },
-  makeInner(diagram, id) {
+  makeInner(diagram, id, force) {
     const f = state.files.find((x) => x.name === diagram);
     if (!f || f.dialect !== 'static' || !f.editable) return 'That diagram can no longer be drawn on.';
     const e = f.model.elements.find((x) => x.id === id);
@@ -259,10 +261,10 @@ const ghost = createGhostMode({
     // the block opens into the first view once Kiro has written them (viewsDrawn).
     if (innerKindFor(e) === 'behaviour') {
       const base = `architecture/${target}.`;
-      if (e.detail) return `${e.name} has its behaviour drawn already: right-click it to open it.`;
+      if (e.detail && !force) return `${e.name} has its behaviour drawn already: right-click it to open it.`;
       // Drawn before without the block pointing at it (a page closed while Kiro worked): it does now.
       const drawn = state.files.map((x) => x.name).filter((n) => n.startsWith(base) && BEHAVIOUR_VIEW.test(n));
-      if (drawn.length) {
+      if (drawn.length && !force) {
         this.viewsDrawn(f.name, id, drawn);
         const opens = state.files.find((x) => x.name === f.name)?.model.elements.find((x) => x.id === id)?.detail;
         if (opens) openDetail(id, opens);
@@ -271,14 +273,24 @@ const ghost = createGhostMode({
       draw();
       return { file: `architecture/${target}`, path: `drafts/${target}.md`, text: '', before: skeleton, block: e.name, parent: draftPathOf(f), code: e.code ?? [], views: true, existing };
     }
-    if (e.detail || state.files.some((x) => x.name === name)) return `${e.name} already has an inner diagram: right-click it to open it.`;
+    if (!force && (e.detail || state.files.some((x) => x.name === name))) return `${e.name} already has an inner diagram: right-click it to open it.`;
     // The block opens into its inner diagram from now on: a change to this diagram like any other.
     const m = setDetail(f.model, id, target);
     if (f === active()) setModel(m);
-    else { f.model = m; f.draft ??= draftPathOf(f); f.edited = true; saveDraftSoon(f); }
+    else { f.model = m; f.edited = true; }
+    // Kept in the diagram's draft whichever diagram is open and whether Ghost mode is on: a link only in
+    // the page was lost at the next reload, and the inner diagram it led to was left with no way in.
+    f.draft ??= draftPathOf(f);
+    saveDraftSoon(f);
     // The block says Kiro is drawing inside it until the inner diagram is there; then it opens it.
     draw();
     return { file: name, path: `drafts/${target}.md`, text: print(skeleton), before: skeleton, block: e.name, parent: draftPathOf(f), code: e.code ?? [], existing };
+  },
+  async declaresOnly(code) {
+    try {
+      const r = await (await fetch('/api/declares-only', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).json() as { only?: boolean };
+      return r.only === true;
+    } catch { return false; } // no server: Kiro is asked, as before
   },
   openInner(path) { openDetail('', path); },
   innerKind(id) {
@@ -295,7 +307,9 @@ const ghost = createGhostMode({
     const first = [...names].sort((a, b) => rank(a) - rank(b))[0]!;
     const m = setDetail(f.model, id, first.replace(/^architecture\//, '').replace(/\.md$/, ''));
     if (f === active()) setModel(m);
-    else { f.model = m; f.draft ??= draftPathOf(f); f.edited = true; saveDraftSoon(f); draw(); }
+    else { f.model = m; f.edited = true; draw(); }
+    f.draft ??= draftPathOf(f); // kept, as the link to an inner diagram is (makeInner)
+    saveDraftSoon(f);
   },
   drawable() {
     const f = active();
@@ -363,7 +377,7 @@ function applyGhost(): void {
   $('#ghostHead').hidden = !ghostOn;
   // The left panel stays docked in Ghost mode (style.css), so its drawer and button are not needed.
   document.body.classList.remove('treeOpen');
-  if (!ghostOn) { $('#tree').classList.remove('showTools'); $('#ghostLeft').hidden = true; }
+  if (!ghostOn && !cliChooser) { $('#tree').classList.remove('showTools'); $('#ghostLeft').hidden = true; }
   if (changed) showGhostNote();
   requestAnimationFrame(() => {
     resetView();
@@ -499,6 +513,133 @@ async function discardDraft(f: OpenFile): Promise<void> {
 }
 
 /**
+ * A confirmation in the page's own words, not the browser's "127.0.0.1:5173 says": what is about to
+ * happen as a short list, and a button that names it. Cancel has the focus, so Enter never deletes.
+ */
+function askConfirm(o: { title: string; sections?: Array<{ head: string; items: string[] }>; note?: string; confirm: string; danger?: boolean }): Promise<boolean> {
+  return new Promise((resolve) => {
+    const back = elt('div', 'dlgBack');
+    const box = elt('div', 'dlg');
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', o.title);
+    box.append(elt('div', 'dlgTitle', o.title));
+    for (const s of o.sections ?? []) {
+      if (!s.items.length) continue;
+      const sec = elt('div', 'dlgSec');
+      sec.append(elt('div', 'dlgHead', s.head));
+      const list = elt('ul', 'dlgList');
+      for (const it of s.items) list.append(elt('li', '', it));
+      sec.append(list);
+      box.append(sec);
+    }
+    if (o.note) box.append(elt('div', 'dlgNote', o.note));
+    const acts = elt('div', 'dlgActs');
+    const cancel = elt('button', 'dlgBtn', 'Cancel');
+    const go = elt('button', `dlgBtn primary${o.danger ? ' danger' : ''}`, o.confirm);
+    cancel.type = 'button';
+    go.type = 'button';
+    const done = (ok: boolean) => { document.removeEventListener('keydown', onKey, true); back.remove(); resolve(ok); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+      // Tab stays inside the two buttons.
+      if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === cancel ? go : cancel).focus(); }
+    };
+    cancel.addEventListener('click', () => done(false));
+    go.addEventListener('click', () => done(true));
+    back.addEventListener('pointerdown', (e) => { if (e.target === back) done(false); });
+    document.addEventListener('keydown', onKey, true);
+    acts.append(cancel, go);
+    box.append(acts);
+    back.append(box);
+    document.body.append(back);
+    cancel.focus();
+  });
+}
+
+/**
+ * Deletes a diagram from the project (Files tree): its approved file, its draft, or its proposal, whichever
+ * it has. Every block that opened into it loses that link at once, so no "open ▸" is left pointing at
+ * nothing, and can be asked for its inner diagram again. The parent is rewritten straight away when it
+ * has no changes of its own waiting; otherwise the link goes from its working copy, with the rest.
+ * What goes is looked at first and said in the confirmation, so a draft is never "deleted" as if it
+ * were an approved file, and nothing is removed that the person was not told about.
+ */
+async function deleteDiagram(f: OpenFile): Promise<void> {
+  const rel = archPath(f.name).rel.replace(/\.md$/i, '');
+  let had = { file: false, draft: false };
+  try {
+    const r = await (await fetch('/api/diagram/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: f.name, dry: true }) })).json() as { ok?: boolean; file?: boolean; draft?: boolean };
+    if (!r.ok) { toast(`${f.label} cannot be deleted from here`); return; }
+    had = { file: !!r.file, draft: !!r.draft };
+  } catch { toast('no project server: the diagram could not be deleted'); return; }
+  const proposal = !!f.proposedBy;
+  if (!had.file && !had.draft && !proposal) { toast(`${f.label} has no file, draft or proposal to delete`); return; }
+
+  const parents = state.files.filter((p) => p !== f && p.dialect === 'static' && p.model.elements.some((e) => e.detail === rel));
+  const opens = f.model.elements.map((e) => e.detail).filter((d): d is string => !!d)
+    .map((d) => state.files.find((x) => archPath(x.name).rel.replace(/\.md$/i, '') === d)).filter((x): x is OpenFile => !!x && x !== f);
+  const pending = pendingCount(f.model);
+  const goes: string[] = [];
+  if (had.file) goes.push(`Its approved file, ${f.name}`);
+  if (had.draft) goes.push(pending ? `Its draft, with ${pending} change${pending === 1 ? '' : 's'} still waiting for review` : 'Its draft');
+  if (proposal) goes.push(`Its proposal in ${f.proposedBy}`);
+  const kept = [...new Set(opens.map((x) => x.label))];
+  const ok = await askConfirm({
+    title: `Delete “${f.label}”?`,
+    sections: [
+      { head: 'This removes', items: goes },
+      { head: 'Blocks that open into it', items: parents.map((p) => `${p.label}: the block stops opening into it, and can be asked for an inner diagram again`) },
+      { head: 'Kept', items: kept.length ? [`${kept.join(', ')} ${kept.length === 1 ? 'stays' : 'stay'}, with no diagram above ${kept.length === 1 ? 'it' : 'them'} any more`] : [] },
+    ],
+    note: f.platform ? 'The platform says what the project is built with. Doppel shows none until one is drawn again. Code is not changed.' : 'Code is not changed.',
+    confirm: had.file ? 'Delete diagram' : had.draft ? 'Delete draft' : 'Delete proposal',
+    danger: true,
+  });
+  if (!ok) return;
+
+  try {
+    const r = await (await fetch('/api/diagram/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: f.name, allowMissing: proposal }) })).json() as { ok?: boolean; error?: string };
+    if (!r.ok) { toast(`Could not delete ${f.label}: ${r.error ?? 'the server refused'}`); return; }
+  } catch { toast('no project server: the diagram could not be deleted'); return; }
+  if (proposal) await clearProposals(f.proposedBy!, f.proposedTitle);
+  draftSaves.delete(f.name);
+  ghost.renamed(f.name, `${f.name}#deleted`); // its ghosts and decisions go with it
+  for (const p of parents) {
+    const m = clearDetail(p.model, rel);
+    if (p === active()) setModel(m); else p.model = m;
+    if (!pendingCount(m) && !p.draft) await writeViaServer(archPath(p.name).rel, print(approvedOnly(m)));
+    else { p.draft ??= draftPathOf(p); p.edited = true; saveDraftSoon(p); }
+  }
+  closeTab(f.name);
+  await reloadProject(false);
+  const what = [had.file ? 'file' : '', had.draft ? 'draft' : '', proposal ? 'proposal' : ''].filter(Boolean).join(', ');
+  toast(`Deleted ${f.label} (${what})${parents.length ? `; ${parents.map((p) => p.label).join(', ')} no longer opens into it` : ''}.`);
+}
+
+/**
+ * The architecture was cleaned (Doppel: Clean the architecture): what the page still holds of it goes
+ * too, unsaved edits and arrangements included, and nothing waiting to be written is written back.
+ * The project is read again, and with code but no design it offers the map from the code.
+ */
+async function startOver(): Promise<void> {
+  for (const t of draftTimers.values()) clearTimeout(t);
+  draftTimers.clear();
+  for (const t of layoutSaveTimers.values()) clearTimeout(t);
+  layoutSaveTimers.clear();
+  for (const f of state.files) { f.edited = false; f.draft = undefined; ghost.renamed(f.name, `${f.name}#cleaned`); }
+  draftSaves.clear();
+  projectLayouts = {};
+  state.openTabs = [];
+  state.activeName = null;
+  mapStart = null;
+  if (ghostOn) { ghostOn = false; applyGhost(); }
+  $('#proposalBanner').hidden = true;
+  await reloadProject(false);
+  toast('The architecture was cleaned. Map it again from the code, or draw a new diagram.');
+}
+
+/**
  * Renames a new diagram's draft, and with it the file: drafts/<name>.md, and architecture/<name>.md
  * once it is approved. An approved diagram keeps its name here. Resolves to what went wrong, or null.
  */
@@ -614,9 +755,18 @@ const lsKey = (fileName: string) => `doppel.layout.${fileName}`;
 /** Layouts the project server supplied for this session, keyed by diagram path. */
 let projectLayouts: Record<string, Layout> = {};
 
+/**
+ * Whether a project server supplied the layouts. Then .doppel/layout is the only place they come
+ * from: this browser's copy is keyed by the diagram's path alone, so every project reviewed at the
+ * same address shares it, and a fresh copy of a project opened its original's arrangement (found
+ * on the drone controller: a backup folder never arranged showed "arranged by hand", overlapping).
+ */
+let layoutsFromServer = false;
+
 function savedLayout(fileName: string): Layout {
   const fromProject = projectLayouts[fileName];
   if (fromProject && Object.keys(fromProject).length) return fromProject;
+  if (layoutsFromServer) return {};
   try { return JSON.parse(localStorage.getItem(lsKey(fileName)) ?? '{}') as Layout; } catch { return {}; }
 }
 
@@ -632,6 +782,8 @@ const postLayout = (fileName: string, layout: Layout) =>
 
 function rememberLayout(fileName: string, layout: Layout) {
   projectLayouts[fileName] = layout;
+  // The browser keeps one only for a page with no project server, where it is all there is.
+  if (layoutsFromServer) return;
   try { localStorage.setItem(lsKey(fileName), JSON.stringify(layout)); } catch { /* private window: fine */ }
 }
 
@@ -989,6 +1141,7 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
         void refreshCodeMap();
         // Must land before toFile runs: that is where a file picks up its arrangement.
         projectLayouts = data.layouts ?? {};
+        layoutsFromServer = true;
         projectAppearance = data.appearance ? normaliseAppearance(data.appearance) : null;
         chooseAppearance();
         const files: OpenFile[] = [];
@@ -1039,10 +1192,18 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
   };
 }
 
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * A short note at the bottom. Long enough to read: four seconds, and a little more for every word past
+ * the first few (Kiro's replies and the reasons something was not done are a sentence or two), up to
+ * twelve. A newer note replaces the one showing and starts its own time, not the older one's.
+ */
 function toast(msg: string) {
   const t = $('#toast');
   t.textContent = msg; t.classList.add('on');
-  setTimeout(() => t.classList.remove('on'), 1800);
+  clearTimeout(toastTimer);
+  const words = msg.trim().split(/\s+/).length;
+  toastTimer = setTimeout(() => t.classList.remove('on'), Math.min(12_000, 4000 + Math.max(0, words - 8) * 350));
 }
 
 /** Replaces the active file's model after an edit, keeping positions already chosen. */
@@ -1203,6 +1364,17 @@ function treeRow(f: OpenFile, depth = 0, kids = 0): HTMLButtonElement {
   b.append(tag);
   if (kids && state.collapsed.has(f.name)) b.append(Object.assign(document.createElement('span'), { className: 'ct', textContent: `+${kids}` }));
 
+  // Delete is on the row of the file it deletes, there when the row is pointed at. The platform too:
+  // the confirmation says what it is.
+  if (f.editable && f.name.startsWith('architecture/')) {
+    const del = document.createElement('span');
+    del.className = 'treeDel';
+    del.textContent = '✕';
+    del.title = f.draft ? `Delete ${f.label}: its draft${f.isNew ? '' : ' and file'}…` : `Delete ${f.name}…`;
+    del.setAttribute('role', 'button');
+    del.addEventListener('click', (ev) => { ev.stopPropagation(); void deleteDiagram(f); });
+    b.append(del);
+  }
   b.addEventListener('click', () => openFile(f.name));
   return b;
 }
@@ -2203,7 +2375,9 @@ function handlersFor(f: OpenFile): RenderHandlers {
   if (f === versionView?.file) return { onSelect, onRename() {}, onDragStart, onFrameDragStart, ...go };
   if (f.platform) return { onSelect, onRename() {}, onDragStart, onFrameDragStart, ...go };
   return f.editable
-    ? { onSelect, onRename: editBlock, onDragStart: pressBlock, onNoteDragStart, onFrameDragStart, ...(f === ghostFile() ? { onLinkStart: (id: string, ev: PointerEvent) => ghost.linkStart(id, ev), onEndDrag: (line, ev) => ghost.endDrag(line, ev), inside: (id: string) => ghost.inside(f.name, id) } : {}), ...go }
+    ? { onSelect, onRename: editBlock, onDragStart: pressBlock, onNoteDragStart, onFrameDragStart, ...(f === ghostFile() ? { onLinkStart: (id: string, ev: PointerEvent) => ghost.linkStart(id, ev), onEndDrag: (line, ev) => ghost.endDrag(line, ev) } : {}),
+      // Kiro drawing inside a block is shown with Ghost mode off too: it is asked from the right-click menu either way.
+      ...(f.dialect === 'static' ? { inside: (id: string) => ghost.inside(f.name, id) } : {}), ...go }
     : { onSelect, onRename() {}, onDragStart: selectOnRelease, ...go };
 }
 
@@ -3210,6 +3384,36 @@ let proposalTexts = new Map<string, string>();
  * for: Kiro proposing something while another diagram was on screen otherwise brought the
  * review to the front still showing the old one.
  */
+/**
+ * A block opens into the inner diagram, or the behaviour views, that Kiro drew for it, even when the
+ * block's own file never said so: a link the page made but lost at a reload (it was only in the page),
+ * a file written by hand, views Kiro put in the block's folder. Found by the name an inner diagram has
+ * (core/inner.ts, innerTarget): `<diagram>/<block id>.md`, else views named for it. A link the file has
+ * is never changed, and the block's status is not: a door that was already there is nothing to review.
+ */
+function relinkInner(files: OpenFile[]): void {
+  const rels = new Map(files.map((f) => [archPath(f.name).rel.replace(/\.md$/i, ''), f] as const));
+  const rank = (r: string) => ['.state', '.activity', '.seq'].findIndex((x) => r.endsWith(x));
+  for (const f of files) {
+    if (f.dialect !== 'static' || f.platform) continue;
+    const parent = archPath(f.name).rel.replace(/\.md$/i, '');
+    let linked = false;
+    const elements = f.model.elements.map((e) => {
+      if (e.detail) return e;
+      const target = innerTarget(parent, e.id);
+      let to: string | undefined = rels.get(target)?.dialect === 'static' ? target : undefined;
+      if (!to) {
+        to = [...rels.keys()].filter((r) => (r.startsWith(`${target}.`) || r.startsWith(`${target}/`)) && rank(r) >= 0)
+          .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))[0];
+      }
+      if (!to) return e;
+      linked = true;
+      return { ...e, detail: to };
+    });
+    if (linked) f.model = { ...f.model, elements };
+  }
+}
+
 async function reloadProject(announce = true, showChanged = false) {
   const { files, proposals: proposalsFile, source, drift } = await loadProject();
   // An emptied proposals file, or one with nothing in it yet, proposes nothing.
@@ -3240,6 +3444,7 @@ async function reloadProject(announce = true, showChanged = false) {
   }
   proposalTexts = texts;
   relaidOut = [];
+  relinkInner(files);
   linkLevels(files, new Map(state.files.map((x) => [x.name, x.model] as const)));
   // A diagram whose content did not change keeps the drawing it already had: a reload (Kiro
   // writing a file, say) must not blank every diagram while it is laid out again to the same result.
@@ -3248,6 +3453,20 @@ async function reloadProject(announce = true, showChanged = false) {
     const old = before.get(f.name);
     if (!old || old.pending || !old.geometry || (f.dialect !== 'static' && f.dialect !== 'platform') || print(old.model) !== print(f.model)) continue;
     Object.assign(f, { layout: old.layout, geometry: old.geometry, laidOutBy: old.laidOutBy, metrics: old.metrics, layoutDirty: old.layoutDirty, pending: false });
+  }
+  // A diagram Kiro just mapped where the page had none (a project with no architecture yet, or one
+  // emptied): there is no earlier drawing whose places matter, so it is laid out afresh, as Arrange
+  // would, whatever arrangement was saved under its name. Mapped over a diagram that was there, the
+  // saved arrangement is the baseline and only the new blocks are placed (linkLevels).
+  if (showChanged) {
+    for (const f of files) {
+      if (f.dialect !== 'static' || !f.layoutDirty || before.get(f.name)?.model.elements.length) continue;
+      f.layoutDirty = false;
+      f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
+      f.geometry = undefined;
+      f.pending = true;
+      saveLayoutFor(f.name, {});
+    }
   }
   state.files = files;
   ghost.reloaded(files);
@@ -3275,6 +3494,9 @@ async function reloadProject(announce = true, showChanged = false) {
   if (show) toast(`Kiro proposed ${files.find((f) => f.name === show)?.label ?? show}: showing it`);
   if (relaidOut.length) toast(`Kiro reworked ${relaidOut.join(', ')}: laid out again (◀ in the header shows earlier versions)`);
   else if (announce) toast(`loaded from ${source}`);
+  // The project may have just become empty (its last diagram deleted, or its files removed): a project
+  // with code but no architecture is offered Kiro's map again, not only when the page first opens.
+  void offerMapStart();
 }
 
 /**
@@ -3300,17 +3522,37 @@ function listenForProposals() {
       else showRun(`Kiro’s spec design changed, but Doppel could not ask Kiro for its proposal: ${a.hint ?? 'no Kiro to send to'}.`, false);
       return;
     }
-    if (data.type === 'cli-received') { gotReceipt(String((data as { prompt?: string }).prompt ?? ''), String((data as { at?: string }).at ?? '')); return; }
+    if (data.type === 'cli-received') {
+      const at = String((data as { at?: string }).at ?? '');
+      ghost.cliTook(at);
+      gotReceipt(String((data as { prompt?: string }).prompt ?? ''), at);
+      return;
+    }
+    if (data.type === 'cleaned') { void startOver(); return; }
+    if (data.type === 'cli-stopped') { ghost.cliStopped(String((data as { at?: string }).at ?? ''), String((data as { reply?: string }).reply ?? '')); return; }
     if (data.type !== 'proposals-changed') return;
 
     // Nothing changed in the page: show the new proposal straight away, on its own diagram.
     // Reloading is only held back when it would throw away the reviewer's unapproved edits.
     const edited = state.files.filter((f) => f.edited);
     if (!edited.length) { void reloadProject(false, true); return; }
-
+    // Edits to a diagram go to its draft first, then the project reloads and reads them back: nothing is
+    // lost, so there is nothing to ask. Only what cannot be a draft (the platform) is held and asked about.
+    if (edited.every((f) => f.editable && !f.platform && f.dialect === 'static')) {
+      void (async () => {
+        const saved = await Promise.all(edited.map((f) => { f.draft ??= draftPathOf(f); return saveDraft(f); }));
+        if (saved.every(Boolean)) { await reloadProject(false, true); return; }
+        askToReload(data.file, edited);
+      })();
+      return;
+    }
+    askToReload(data.file, edited);
+  };
+  /** The banner: Kiro proposed something, and showing it would lose these edits, which could not be saved. */
+  const askToReload = (file: string | undefined, edited: OpenFile[]) => {
     // Built from text nodes: a file name or label is not markup.
     const bold = (text: string) => { const b = document.createElement('b'); b.textContent = text; return b; };
-    const parts: Array<string | Node> = ['Kiro proposed a change in ', bold(data.file ?? 'the proposals file'),
+    const parts: Array<string | Node> = ['Kiro proposed a change in ', bold(file ?? 'the proposals file'),
       '. Showing it reloads the project, and your unapproved edits in '];
     edited.forEach((f, i) => { if (i) parts.push(', '); parts.push(bold(f.label)); });
     parts.push(' would be lost.');
@@ -4084,9 +4326,9 @@ function mainFileOf(code: string[]): string | undefined {
   return modulesOf(mine)[0] ?? mine[0];
 }
 
-async function openSymbol(symbol: string, patterns: string[], fallback?: string, part = false, phrase?: string): Promise<void> {
+async function openSymbol(symbol: string, patterns: string[], fallback?: string, part = false, phrase?: string, at?: string): Promise<void> {
   try {
-    const r = await (await fetch('/api/open-symbol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol, patterns, part, ...(phrase ? { phrase } : {}) }) })).json() as { ok?: boolean; hint?: string; path?: string; line?: number };
+    const r = await (await fetch('/api/open-symbol', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol, patterns, part, ...(phrase ? { phrase } : {}), ...(at ? { at } : {}) }) })).json() as { ok?: boolean; hint?: string; path?: string; line?: number };
     if (r.ok) { toast(`${symbol} → ${r.path}:${r.line}`); return; }
     // Found, with no editor to open it in (the review in a plain browser): said, and copied.
     if (r.path) { await navigator.clipboard?.writeText(`${r.path}:${r.line}`).catch(() => undefined); toast(`${r.hint ?? `${symbol} is at ${r.path}:${r.line}`} · copied`); return; }
@@ -4097,18 +4339,18 @@ async function openSymbol(symbol: string, patterns: string[], fallback?: string,
 
 const fileName = (path: string) => path.split('/').pop() ?? path;
 /** "Go to cell_meas_update() in the IDE": the name a label carries, found in the code when picked. */
-const symbolItem = (label: string, patterns: string[], fallback?: string): CodeItem[] => {
+const symbolItem = (label: string, patterns: string[], fallback?: string, at?: string): CodeItem[] => {
   const symbol = symbolIn(label);
   if (!symbol) return [];
   const call = new RegExp(`\\b${symbol}\\s*\\(`).test(label);
-  return [{ text: `Go to ${symbol}${call ? '()' : ''} in the IDE`, hint: 'IDE ↗', run: () => void openSymbol(symbol, patterns, fallback) }];
+  return [{ text: `Go to ${symbol}${call ? '()' : ''} in the IDE`, hint: 'IDE ↗', run: () => void openSymbol(symbol, patterns, fallback, false, undefined, at) }];
 };
 /**
  * "Go to this step in the IDE": a step said in words ("IMU calibrated?"), found by its words in the
  * block's code (core/codemap.ts, findPhrase). Before, such a step only opened its file at the top.
  */
-const phraseItem = (text: string, what: string, patterns: string[], fallback?: string): CodeItem[] =>
-  text.trim() && patterns.length ? [{ text: `Go to this ${what} in the IDE`, hint: 'IDE ↗', run: () => void openSymbol(text.trim().slice(0, 40), patterns, fallback, false, text) }] : [];
+const phraseItem = (text: string, what: string, patterns: string[], fallback?: string, at?: string): CodeItem[] =>
+  text.trim() && patterns.length ? [{ text: `Go to this ${what} in the IDE`, hint: 'IDE ↗', run: () => void openSymbol(text.trim().slice(0, 40), patterns, fallback, false, text, at) }] : [];
 
 /** "Open CellMeas code in the IDE": a block's main file. */
 const fileItem = (who: string, code: string[]): CodeItem[] => {
@@ -4139,8 +4381,11 @@ function nodeCode(f: OpenFile, id: string): CodeItem[] {
     const view = codeOfView(f);
     return [...phraseItem(p.name, 'participant', view, mainFileOf(view)), ...fileItem('its block’s', view)];
   }
-  const name = f.dialect === 'state' ? parseStateView(f.text).states.find((x) => x.id === id)?.name
-    : f.dialect === 'activity' ? parseActivityView(f.text).nodes.find((x) => x.id === id)?.name : undefined;
+  const node = f.dialect === 'state' ? parseStateView(f.text).states.find((x) => x.id === id)
+    : f.dialect === 'activity' ? parseActivityView(f.text).nodes.find((x) => x.id === id) : undefined;
+  const name = node?.name;
+  // The line the view itself says this is (`%% at:`), when whoever drew it from the code named it.
+  const at = node?.at;
   const code = codeOfView(f);
   // A state is found where the code handles it (`case NORMAL ->`, `Mode::Landing =>`), else where it
   // is declared, and by the end of its constant's name when it has none of its own ("Precharge" of
@@ -4148,10 +4393,10 @@ function nodeCode(f: OpenFile, id: string): CodeItem[] {
   // so: looked up as a plain name, it landed on the enum's line, or on a comment that mentions it.
   if (name && f.dialect === 'state') {
     const word = symbolIn(name) ?? name.trim().replace(/\W+/g, '_');
-    return [{ text: `Go to ${name} in the IDE`, hint: 'IDE \u2197', run: () => void openSymbol(word, code, mainFileOf(code), true) }, ...fileItem('its block\u2019s', code)];
+    return [{ text: `Go to ${name} in the IDE`, hint: 'IDE \u2197', run: () => void openSymbol(word, code, mainFileOf(code), true, undefined, at) }, ...fileItem('its block\u2019s', code)];
   }
-  const named = name ? symbolItem(name, code, mainFileOf(code)) : [];
-  return [...named, ...(name && !named.length ? phraseItem(name, 'step', code, mainFileOf(code)) : []), ...fileItem('its block\u2019s', code)];
+  const named = name ? symbolItem(name, code, mainFileOf(code), at) : [];
+  return [...named, ...(name && !named.length ? phraseItem(name, 'step', code, mainFileOf(code), at) : []), ...fileItem('its block\u2019s', code)];
 }
 
 /** The Shared zone of the Inspector: how the block is used, and the blocks whose code uses it. */
@@ -6106,10 +6351,43 @@ async function ensureCli(): Promise<boolean> {
   if (cliConfirmed !== null && list.some((c) => c.pid === cliConfirmed)) { chosenCli = cliConfirmed; return true; }
   cliWaiting?.(false);
   toast('Choose the Kiro CLI for this request under Kiro, on the left.');
-  const ok = await new Promise<boolean>((resolve) => { cliWaiting = resolve; ghost.cliChanged(); });
-  cliWaiting = null;
-  ghost.cliChanged();
+  let mine: ((ok: boolean) => void) | null = null;
+  const ok = await new Promise<boolean>((resolve) => {
+    mine = resolve;
+    cliWaiting = resolve;
+    if (ghostOn) ghost.cliChanged(); else showCliChooser();
+  });
+  // A newer ask took over while this one waited: its question stays up.
+  if (cliWaiting === mine) {
+    cliWaiting = null;
+    if (ghostOn) ghost.cliChanged(); else hideCliChooser();
+  }
   return ok;
+}
+
+/**
+ * With Ghost mode off there is no Kiro section, so the left panel shows up for the one question,
+ * which Kiro CLI, and goes again once it is answered (or the ask is dropped).
+ */
+let cliChooser: HTMLElement | null = null;
+function showCliChooser(): void {
+  hideCliChooser();
+  const left = $('#ghostLeft');
+  const card = elt('div', 'cliPick');
+  card.append(elt('div', 'gTitle', 'Kiro'), elt('div', 'gNote', 'Which Kiro CLI should take this request?'), destinationRow({ compact: true }));
+  left.append(card);
+  left.classList.add('choosing');
+  cliChooser = card;
+  if (!state.panels) document.body.classList.add('treeOpen');
+  ghost.draw(false); // lays the panel out through showFiles
+}
+function hideCliChooser(): void {
+  if (!cliChooser) return;
+  cliChooser.remove();
+  cliChooser = null;
+  $('#ghostLeft').classList.remove('choosing');
+  if (!state.panels) document.body.classList.remove('treeOpen');
+  ghost.draw(ghostOn);
 }
 
 let receipt: { request: string; where: string; then: string; since: number; timer: number } | null = null;
@@ -6247,6 +6525,22 @@ function topFolders(files: string[]): string[] {
   return [...n].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 }
 
+/**
+ * Offers the map when the project has code and nothing drawn or proposed. True when it does. Asked on
+ * opening and after every reload, so emptying a project in the page brings the offer back as it
+ * would after a reopen.
+ */
+async function offerMapStart(): Promise<boolean> {
+  if (mapStart) return true;
+  if (state.files.length || proposals.length || state.source === 'no project server') return false;
+  const code = await projectCodeFiles();
+  // Something was drawn or proposed while the code was being listed: the offer is not needed any more.
+  if (!code.length || state.files.length || proposals.length) return false;
+  mapStart = { files: code.length, folders: topFolders(code) };
+  draw();
+  return true;
+}
+
 function drawMapStart(): void {
   const old = document.getElementById('mapStart');
   if (!mapStart || state.files.length || proposals.length) { old?.remove(); if (old) mapStart = null; return; }
@@ -6297,8 +6591,7 @@ async function init() {
   // finds it and opens it, rather than starting another.
   if (!state.files.length && !proposals.length && state.source !== 'no project server') {
     // A project that has code is mapped as it is first; only one with nothing in it is drawn new.
-    const code = await projectCodeFiles();
-    if (code.length) { mapStart = { files: code.length, folders: topFolders(code) }; draw(); return; }
+    if (await offerMapStart()) return;
     await pack;
     await newDraft();
     return;

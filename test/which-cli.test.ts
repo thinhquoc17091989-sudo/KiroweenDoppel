@@ -77,4 +77,23 @@ describe('the review server and the CLIs of this project', () => {
     expect(seen).toContain('Generate code for these approved Doppel blocks');
     expect(JSON.parse(readFileSync(join(root, '.doppel', 'cli-ack.json'), 'utf8')).prompt).toMatch(/^Generate code/);
   }, 20_000);
+
+  it('tells the open page when a CLI here finished a turn, with what Kiro said', async () => {
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5613, autoOpen: false });
+    const ac = new AbortController();
+    const reader = (await fetch(`${server!.url}api/events`, { signal: ac.signal })).body!.getReader();
+    // The stop hook, as the Kiro CLI runs it when its turn ends: no draft in the project, and still said.
+    setTimeout(() => spawnSync(process.execPath, ['bin/cli-hook.mjs', 'stop'],
+      { input: JSON.stringify({ cwd: root, assistant_response: 'I wrote no files.' }), encoding: 'utf8' }), 300);
+    let seen = '';
+    const until = Date.now() + 8000;
+    while (!seen.includes('cli-stopped') && Date.now() < until) {
+      const { value, done } = await Promise.race([reader.read(), new Promise<{ value: undefined; done: true }>((r) => setTimeout(() => r({ value: undefined, done: true }), 8000))]);
+      if (done) break;
+      seen += new TextDecoder().decode(value);
+    }
+    ac.abort();
+    expect(seen).toContain('"type":"cli-stopped"');
+    expect(seen).toContain('I wrote no files.');
+  }, 20_000);
 });

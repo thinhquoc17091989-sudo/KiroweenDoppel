@@ -34,9 +34,9 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
     const request = `Doppel: draw the behaviour of ${block}, a block of ${parent} whose code is one module: ${code.join(', ')}. `
       + `Splitting one module into blocks would only draw ${block} again, so do not write a component diagram for it. `
       + 'Read that code and draw the views it really has, at most one of each, every state, message and step taken from the code: '
-      + `a state machine (states with a transition table or a switch) as architecture/${target}.state.md; `
+      + `a state machine (states with a transition table or a switch) as architecture/${target}.state.md, each state preceded by a "%% id:" line and a "%% at:" line holding the line of code that handles it, copied exactly; `
       + `the order it works in with its neighbours in ${parent} (what it calls, the events it sends and receives, a periodic step) as architecture/${target}.seq.md, with those blocks as participants; `
-      + `an algorithm or decision logic as architecture/${target}.activity.md, a mermaid flowchart TD of its steps [Step] and decisions {Question?} from start((start)) to end((end)), each node preceded by a "%% id:" line. `
+      + `an algorithm or decision logic as architecture/${target}.activity.md, a mermaid flowchart TD of its steps [Step] and decisions {Question?} from start((start)) to end((end)), each node preceded by a "%% id:" line and a "%% at:" line holding the line of code it is ("%% at: if self.waypoints.is_empty() {"), copied exactly from the file, so a click on it lands there (a line the file has more than once, with its function first: "%% at: update | if !self.initialised {"). `
       + already
       // A 50-line module that looks a status up and returns it got a three-step flow and a
       // sequence of one call (the hotel's reservation state machine): files nobody needs to review.
@@ -52,7 +52,7 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
     ? [`This file is the inner diagram of ${block}, a block of ${parent} whose code is ${code.join(', ')}. The blocks in it so far are ${block}'s neighbours there, as context: keep them exactly as they are, `
       // Kiro filled in a neighbour's Code (the pump's application, inside Safety): its files were then in two diagrams.
       + 'their Code column "-", since their code belongs to them on the level above. '
-      + `Read that code and draw what is inside ${block} as it is: one block per real module or part, each with a Code row listing its own files, `
+      + `Read that code and draw what is inside ${block} as it is: one block per real part, as few as tell how it works (8 or fewer is best, 12 at most; modules that only serve each other are one block), each with a Code row listing its own files, `
       + 'linked to one another and to the context blocks only where the code really calls or imports them, each new link with a short label. '
       + `Every one of those files belongs to exactly one block. Do not change any code. `
       // The order matters as much as the parts where the code has it: a state machine, or a

@@ -248,16 +248,27 @@ async function sendToKiro(plan, root) {
   // First the Kiro CLI the person is using in this project, in whatever window: a Command
   // Prompt of their own as much as a terminal here (bin/cli-bridge.mjs, Windows).
   if (prefer !== 'chat' && packageDir) {
+    let took = null;
+    let notReadyHint = null;
     try {
-      const { sendToRunningCli } = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
+      const bridge = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
+      notReadyHint = bridge.notReadyHint;
       // A quiet request (Ghost mode's) leaves the CLI's window where it is; Generate brings it forward.
-      const took = sendToRunningCli(root, String(plan.request), plan.cliPid, !plan.quiet);
-      if (took) {
-        say(`send: typed the request into ${took.label} (${what})`);
-        return took.label;
-      }
+      // One still starting, asking whether to trust the folder, at work on an earlier request or
+      // waiting for a step of it to be approved is waited for, not typed into.
+      took = await bridge.sendToRunningCli(root, String(plan.request), plan.cliPid, !plan.quiet);
     } catch (err) {
       say(`send: could not reach a running Kiro CLI (${err && err.message ? err.message : err})`);
+    }
+    if (took && took.notReady) {
+      // Not sent anywhere else either: another Kiro would be a second one on the side.
+      const hint = notReadyHint(took.label, took.notReady);
+      say(`send: ${hint}`);
+      throw new Error(hint);
+    }
+    if (took) {
+      say(`send: typed the request into ${took.label} (${what})`);
+      return took.label;
     }
   }
   const cli = runningCli();
@@ -553,6 +564,61 @@ async function setUpProject(context) {
   );
 }
 
+/**
+ * Doppel: Clean the architecture (start over). Everything Doppel keeps about this project's design
+ * goes (bin/clean-architecture.mjs); the code, the setup in .kiro and the review's settings stay.
+ * What goes is listed in the confirmation, and nothing happens without it. With the review server
+ * running, the server cleans, so an open review drops what it holds instead of saving it back.
+ */
+async function cleanArchitectureCommand() {
+  const root = workspaceRoot();
+  if (!root) { vscode.window.showWarningMessage('Doppel: open a project folder first.'); return; }
+  const mod = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'clean-architecture.mjs')).href);
+  const what = mod.whatCleanRemoves(root);
+  if (what.empty) { vscode.window.showInformationMessage('Doppel: there is no architecture in this project to clean.'); return; }
+  const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const lines = [
+    what.diagrams ? `• ${n(what.diagrams, 'diagram', 'diagrams')} in architecture/` : '',
+    what.views ? `• ${n(what.views, 'behaviour view', 'behaviour views')} (state, flow, sequence)` : '',
+    what.drafts ? `• ${n(what.drafts, 'draft', 'drafts')} in drafts/` : '',
+    what.proposals.length ? `• what ${what.proposals.join(' and ')} proposes (the file is kept, empty)` : '',
+    what.layouts ? `• ${n(what.layouts, 'saved arrangement', 'saved arrangements')}` : '',
+    what.versions ? '• the versions Doppel kept of each diagram' : '',
+    what.records.length ? '• the code baselines and trace taken when diagrams were approved' : '',
+  ].filter(Boolean);
+  // A Kiro CLI still at an earlier request writes its answer after the clean, into the clean folders
+  // (found on the drone controller: a behaviour view written a minute after starting over).
+  const midTask = [];
+  try {
+    const bridge = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
+    const clis = await bridge.findClisAsync(root);
+    for (const c of clis) {
+      const st = bridge.cliState(await bridge.screenOf(c.pid));
+      if (st.waiting === 'busy' || st.waiting === 'approval') midTask.push(`${c.label} ${bridge.notReadyText(st.waiting)}`);
+    }
+  } catch (err) { say(`clean: could not look at the Kiro CLIs (${err && err.message ? err.message : err})`); }
+  const careful = midTask.length
+    ? `\n\nCareful: ${midTask.join('; ')}. What it writes after the clean lands in the cleaned folders. Stop it first with Esc in its window.`
+    : '';
+  const pick = await vscode.window.showWarningMessage('Clean the architecture of this project and start over?', {
+    modal: true,
+    detail: `This removes:\n${lines.join('\n')}\n\nKept: your code, Doppel's setup in .kiro, and how the review looks. Files you committed to git can be restored from it; files you did not cannot.${careful}`,
+  }, 'Clean the architecture');
+  if (pick !== 'Clean the architecture') return;
+  let done = null;
+  if (server) {
+    try {
+      const res = await fetch(new URL('api/clean', server.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });
+      const r = await res.json();
+      if (r.ok) done = r;
+    } catch (err) { say(`clean: the review server did not answer (${err && err.message ? err.message : err}); cleaning directly`); }
+  }
+  done ??= mod.cleanArchitecture(root);
+  say(`clean: removed ${done.removed.length} item(s)${done.reset.length ? `, emptied ${done.reset.join(', ')}` : ''}`);
+  vscode.window.showInformationMessage('Doppel: the architecture was cleaned. Open the review to map it again from the code, or draw a new diagram.', 'Open the review')
+    .then((p) => { if (p) vscode.commands.executeCommand('doppel.open'); });
+}
+
 /** A project set up by an older version: say so once per version, and only ever act on a yes. */
 async function offerUpdate(context) {
   const root = workspaceRoot();
@@ -608,6 +674,11 @@ function activate(context) {
     }),
 
     vscode.commands.registerCommand('doppel.init', () => setUpProject(context)),
+
+    vscode.commands.registerCommand('doppel.cleanArchitecture', () => cleanArchitectureCommand().catch((err) => {
+      say(`clean failed: ${err && err.message ? err.message : err}`);
+      vscode.window.showErrorMessage('Doppel: could not clean the architecture. See Output > Doppel.');
+    })),
 
     vscode.commands.registerCommand('doppel.showInArchitecture', (uri) => showInArchitecture(context, uri).catch((err) => {
       say(`reveal failed: ${err && err.message ? err.message : err}`);

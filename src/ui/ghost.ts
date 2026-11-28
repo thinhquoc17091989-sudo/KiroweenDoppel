@@ -115,7 +115,10 @@ export interface GhostHost {
    * Starts block `id`'s inner diagram: its own draft, beside the diagram (core/inner.ts), and the
    * block pointed at it, so it opens there once Kiro has drawn it. What Kiro is to edit, or why not.
    */
-  makeInner(diagram: string, id: string): InnerStart | string;
+  /** `force`: draw it again although the block already has an inner diagram. */
+  makeInner(diagram: string, id: string, force?: boolean): InnerStart | string;
+  /** Whether the code `code` (a block's Code patterns) only declares modules: nothing to draw inside it. */
+  declaresOnly(code: string[]): Promise<boolean>;
   /** Opens a block's inner diagram, `path` as the block's `%% detail:` names it. */
   openInner(path: string): void;
   /**
@@ -152,8 +155,10 @@ export interface InnerStart {
 type AskKind = 'next' | 'check' | 'review' | 'sketch' | 'inner';
 interface PendingAsk {
   file: string; label: string; before: Model; at: number;
+  /** When a Kiro CLI took this ask (its prompt hook said so): only a turn that ends after it is the answer's. */
+  tookAt?: number;
   /** Drawing a block's inside: the diagram the block is in, and the block. */
-  inner?: { parent: string; block: string; name: string; views?: boolean };
+  inner?: { parent: string; block: string; name: string; views?: boolean; mapped?: boolean };
 }
 /**
  * How long Doppel waits for Kiro's answer before it stops saying Kiro is working. A request handed to
@@ -226,7 +231,7 @@ export function createGhostMode(host: GhostHost) {
   /** The header is asking whether to delete the draft. */
   let confirming = false;
   /** Inner diagrams waiting for Kiro: one CLI answers one request at a time. */
-  const innerQueue: Array<{ parent: string; block: string; name: string }> = [];
+  const innerQueue: Array<{ parent: string; block: string; name: string; force?: boolean }> = [];
   /** New diagrams the reviewer chose to start blank: no start screen for them. */
   const blank = new Set<string>();
   /** The brief is open for editing from the header. */
@@ -442,32 +447,42 @@ export function createGhostMode(host: GhostHost) {
   /**
    * Generate inner diagram: Kiro draws what is inside block `id`, in that block's own draft, while
    * the reviewer keeps drawing here. One at a time: asked while Kiro is busy, it waits its turn.
+   * `force` asks again for a block that has one, which Kiro then redraws as a change to review.
    */
-  function drawInside(id: string) {
-    const f = host.file();
+  function drawInside(id: string, force = false) {
+    // Asked from the right-click menu, which works with Ghost mode off: the diagram on screen, drawn on or not.
+    const f = host.file() ?? host.drawable();
     const e = f?.model.elements.find((x) => x.id === id);
     if (!f || !e) return;
     if (asking?.inner?.parent === f.name && asking.inner.block === id) { say(`Kiro is already drawing inside ${e.name}.`); return; }
     if (innerQueue.some((j) => j.parent === f.name && j.block === id)) { say(`${e.name} is already waiting its turn.`); return; }
     if (asking) {
-      innerQueue.push({ parent: f.name, block: id, name: e.name });
+      innerQueue.push({ parent: f.name, block: id, name: e.name, ...(force ? { force } : {}) });
       say(`Queued: Kiro draws inside ${e.name} once it is done with “${asking.label}”.`);
       host.redraw();
       return;
     }
-    void startInner(f.name, id);
+    void startInner(f.name, id, force);
   }
-  async function startInner(parent: string, id: string) {
-    const r = host.makeInner(parent, id);
+  async function startInner(parent: string, id: string, force = false) {
+    const r = host.makeInner(parent, id, force);
     if (typeof r === 'string') { say(r); host.redraw(); nextInner(); return; }
+    // A block that is only a file of `pub mod` lines has no states, calls or decisions: Kiro would answer
+    // "I wrote no files", after a CLI was found or started and a request paid for. Said here instead.
+    if (r.views && r.code.length && await host.declaresOnly(r.code)) {
+      say(`${r.block}: its code only declares modules (no states, calls or decisions), so there is nothing to draw inside it. The modules it declares have their own blocks.`);
+      host.redraw();
+      nextInner();
+      return;
+    }
     await send(r, 'inner', r.views ? `Behaviour of ${r.block}` : `Inside ${r.block}`, { block: r.block, parent: r.parent, code: r.code, existing: r.existing ?? [], ...(r.views ? { views: true } : {}) },
-      null, { parent, block: id, name: r.file, ...(r.views ? { views: true } : {}) });
+      null, { parent, block: id, name: r.file, ...(r.views ? { views: true } : {}), ...(r.code.length ? { mapped: true } : {}) });
   }
   /** The next inner diagram in line, once Kiro is free. */
   function nextInner() {
     if (asking) return;
     const j = innerQueue.shift();
-    if (j) void startInner(j.parent, j.block);
+    if (j) void startInner(j.parent, j.block, j.force);
   }
 
   /** No longer waiting for Kiro: its answer came, the reviewer stopped waiting, or it took too long. */
@@ -497,7 +512,7 @@ export function createGhostMode(host: GhostHost) {
   let picker: HTMLElement | null = null;
   function closeInnerPicker() { picker?.remove(); picker = null; }
   function openInnerPicker(focus?: string) {
-    const f = host.file();
+    const f = host.file() ?? host.drawable();
     if (!f) return;
     closeInnerPicker();
     const blocks = f.model.elements.filter((e) => !e.detail);
@@ -578,8 +593,9 @@ export function createGhostMode(host: GhostHost) {
       // One ask for what comes next: Kiro adds up to three blocks, with their links.
       items.push(['Propose next blocks', 'K', () => void ask('next')],
         e.detail ? [/\.(state|seq|activity)$/.test(e.detail) ? 'Open behaviour view' : 'Open inner diagram', '▸', () => host.openInner(e.detail!), true]
-          : [host.innerKind(e.id) === 'behaviour' ? 'Generate behaviour views' : 'Generate inner diagram', '✦ Kiro', () => drawInside(e.id)],
-        ['Generate inner diagrams…', 'several', () => openInnerPicker(e.id)],
+          : [host.innerKind(e.id) === 'behaviour' ? 'Generate behaviour views' : 'Generate inner diagram', '✦ Kiro', () => drawInside(e.id), true],
+        ...(e.detail ? [[host.innerKind(e.id) === 'behaviour' ? 'Regenerate behaviour views' : 'Regenerate inner diagram', '✦ Kiro', () => drawInside(e.id, true), true] as [string, string, () => void, boolean]] : []),
+        ['Generate inner diagrams…', 'several', () => openInnerPicker(e.id), true],
         null,
         ['Edit', 'Dbl-click', () => openEditor(e.id)],
         ['Copy', 'Ctrl+C', () => { copy(); }],
@@ -589,7 +605,7 @@ export function createGhostMode(host: GhostHost) {
     } else {
       if (clip) items.push([`Paste ${clip.name}`, 'Ctrl+V', () => { pointer = { x: ev.clientX, y: ev.clientY, at: Date.now() }; paste(); }]);
       items.push(['Ask Kiro for a review', 'R', () => void ask('review')],
-        ['Generate inner diagrams…', 'several', () => openInnerPicker()]);
+        ['Generate inner diagrams…', 'several', () => openInnerPicker(), true]);
     }
     menu.replaceChildren(...items.map((it) => {
       if (!it) return div('gMenuSep');
@@ -1049,10 +1065,13 @@ export function createGhostMode(host: GhostHost) {
   function drawHud() {
     const f = host.file();
     host.hud.replaceChildren();
+    host.hud.classList.remove('gAsk');
     if (!f) return;
     const line = div('gWhyLine');
     const u = focused(f.name);
     if (u) {
+      // A question waits for the reviewer: keep or drop. It flashes, so it is not missed while they draw.
+      host.hud.classList.add('gAsk');
       const open = openUnits(f.name);
       const many = pendingOf(u).length > 1;
       const first = pendingOf(u)[0]!;
@@ -1358,14 +1377,16 @@ export function createGhostMode(host: GhostHost) {
       // Behaviour views are files of their own, not blocks in a draft: any of them there is the answer.
       if (asking.inner?.views) {
         const base = `${asking.file}.`;
-        const got = files.map((x) => x.name).filter((n) => n.startsWith(base) && BEHAVIOUR_VIEW.test(n));
+        // Beside the block's file (`sensors.state.md`), or in the folder named for it (`sensors/gps-feed.seq.md`):
+        // Kiro writes either, and both are where the tree looks for a block's views.
+        const got = files.map((x) => x.name).filter((n) => (n.startsWith(base) || n.startsWith(`${asking!.file}/`)) && BEHAVIOUR_VIEW.test(n));
         if (!got.length) return;
         clearTimeout(askTimer);
         const inner = asking.inner;
         const who = asking.label.replace(/^Behaviour of /, '');
         asking = null;
         host.viewsDrawn(inner.parent, inner.block, got);
-        note = `Kiro drew the behaviour of ${who}: ${got.map((n) => n.slice(base.length).replace(/\.md$/, '')).join(', ')}.`;
+        note = `Kiro drew the behaviour of ${who}: ${got.map((n) => (n.split('/').pop() ?? n).replace(/\.md$/, '')).join(', ')}.`;
         host.toast(note);
         nextInner();
         return;
@@ -1381,10 +1402,16 @@ export function createGhostMode(host: GhostHost) {
       clearTimeout(askTimer);
       const inner = asking.inner;
       asking = null;
-      note = inner ? `Kiro drew ${u.blocks.length} block(s) inside ${u.title.replace(/^Inside /, '')}: open it to keep or drop them.`
+      // What Kiro read from the block's own code is a map of what is there, for the reviewer to check their
+      // understanding of the code against: its blocks are kept as they come (and can be opened for their own
+      // behaviour at once). Only blocks drawn from an idea, with no code behind them, wait for a decision.
+      const mapped = !!inner?.mapped;
+      note = inner ? (mapped ? `Kiro mapped ${u.blocks.length} block(s) inside ${u.title.replace(/^Inside /, '')} from its code: open it to check them.`
+        : `Kiro drew ${u.blocks.length} block(s) inside ${u.title.replace(/^Inside /, '')}: open it to keep or drop them.`)
         : `Kiro proposed ${u.blocks.length} block(s): ${u.title}.`;
       addUnit(f.name, u);
-      focus.set(f.name, u.id);
+      if (mapped) setUnit(f.name, keepBlocks(f.model, u).unit); // kept, in the history
+      else focus.set(f.name, u.id);
       if (inner) host.toast(note);
       nextInner();
     },
@@ -1393,6 +1420,33 @@ export function createGhostMode(host: GhostHost) {
     inside(diagram: string, id: string): 'drawing' | 'queued' | null {
       if (asking?.inner?.parent === diagram && asking.inner.block === id) return 'drawing';
       return innerQueue.some((j) => j.parent === diagram && j.block === id) ? 'queued' : null;
+    },
+
+    /** A Kiro CLI took a prompt at `at` (cli-hook.mjs): if it is the ask being waited on, remember when. */
+    cliTook(at: string) {
+      const t = Date.parse(at);
+      if (asking && !asking.tookAt && Number.isFinite(t) && t >= asking.at - 2000) asking.tookAt = t;
+    },
+
+    /**
+     * A Kiro CLI finished a turn at `at`, saying `reply`. If that turn was the one answering the ask
+     * being waited on, and no answer has come a few seconds on (a file written first is read first),
+     * Kiro is done and drew nothing new: said at once, not after the wait runs out. A turn that ended
+     * before the CLI took this ask is an earlier one's, and means nothing here.
+     */
+    cliStopped(at: string, reply: string) {
+      const t = Date.parse(at);
+      const mine = asking;
+      if (!mine?.tookAt || !Number.isFinite(t) || t < mine.tookAt) return;
+      const said = reply ? ` Kiro said: “${reply.length > 160 ? `${reply.slice(0, 157)}…` : reply}”` : ' Its reply in the CLI window says why.';
+      window.setTimeout(() => {
+        if (asking !== mine) return; // the answer came, or the ask was stopped or replaced
+        const why = mine.inner?.views
+          ? `Kiro finished and drew no new behaviour view of ${mine.label.replace(/^Behaviour of /, '')}.${said}`
+          : `Kiro finished without adding anything to “${mine.label}”.${said}`;
+        stopWaiting(why);
+        host.toast(why);
+      }, 4000);
     },
 
     /** The draft was renamed: its ghosts and decisions go with it. */

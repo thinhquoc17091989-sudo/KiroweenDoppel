@@ -69,6 +69,32 @@ public static class KiroBridge {
     keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
     SetForegroundWindow(w);
   }
+  [StructLayout(LayoutKind.Sequential)] struct COORD { public short X; public short Y; }
+  [StructLayout(LayoutKind.Sequential)] struct CSBI { public COORD Size; public COORD Cursor; public ushort Attr; public short Left; public short Top; public short Right; public short Bottom; public COORD Max; }
+  [DllImport("kernel32.dll")] static extern bool GetConsoleScreenBufferInfo(IntPtr h, out CSBI info);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool ReadConsoleOutputCharacter(IntPtr h, char[] buf, uint len, COORD at, out uint read);
+  // What the console shows right now, one line per row of its window: how to tell a CLI that
+  // waits for a person (a trust question) from one that waits for a request.
+  public static string Screen(int pid) {
+    FreeConsole();
+    if (!AttachConsole(pid)) return null;
+    try {
+      IntPtr h = CreateFile("CONOUT$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+      if (h == (IntPtr)(-1)) return null;
+      try {
+        CSBI info;
+        if (!GetConsoleScreenBufferInfo(h, out info)) return null;
+        int width = info.Right - info.Left + 1;
+        var sb = new System.Text.StringBuilder();
+        for (short y = info.Top; y <= info.Bottom; y++) {
+          var row = new char[width]; uint n;
+          if (!ReadConsoleOutputCharacter(h, row, (uint)width, new COORD { X = info.Left, Y = y }, out n)) break;
+          sb.Append(new string(row, 0, (int)n).TrimEnd()).Append('\n');
+        }
+        return sb.ToString();
+      } finally { CloseHandle(h); }
+    } finally { FreeConsole(); }
+  }
   // The CLI's window in front without typing anything: "which one is it?" before sending.
   public static string Show(int pid) {
     FreeConsole();
@@ -103,6 +129,21 @@ function powershell(script, timeout = 15_000) {
   return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
     { encoding: 'utf8', windowsHide: true, timeout });
 }
+
+/** The same without holding up the caller: `{ status, stdout }`, status 0 on success. */
+function powershellAsync(script, timeout = 15_000) {
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  return new Promise((done) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+      { encoding: 'utf8', windowsHide: true, timeout }, (err, stdout) => done({ status: err ? 1 : 0, stdout: stdout ?? '' }));
+  });
+}
+
+const withBridge = (body) => `
+Add-Type -TypeDefinition @'
+${CSHARP}
+'@
+${body}`;
 
 const norm = (p) => resolve(p).replace(/[\\/]+$/, '').toLowerCase();
 
@@ -193,15 +234,94 @@ $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b6
   return r.status === 0 && /^ok\b/m.test(r.stdout ?? '');
 }
 
+/** The text on the console of process `pid` right now, or null when it could not be read. */
+export async function screenOf(pid) {
+  if (process.platform !== 'win32') return null;
+  const r = await powershellAsync(withBridge("$s = [KiroBridge]::Screen(" + Number(pid) + ")\nif ($s -ne $null) { 'SCREEN'; $s }"));
+  return r.status === 0 && /^SCREEN/.test(r.stdout) ? r.stdout.replace(/^SCREEN\r?\n/, '') : null;
+}
+
+// A trust question the CLI asks before it takes a first message in a folder: a sentence that asks
+// it, or the two answers listed. Typed into, it would swallow the request (or answer for the person).
+const TRUST_ASKED = /\b(?:do you|would you like to|want to|please)\s+trust\b|\btrust (?:this|the|these)\b[^\n]*\b(?:folder|workspace|directory|project|files?|repo(?:sitory)?)\b|\bi trust\b[^\n]*\b(?:folder|workspace|authors?)\b|trust[^\n]*[\[(]y\/n[\])]/i;
+const TRUST_OPTION = /^[\s>❯›*•\-\d.)\]]*(?:yes,?\s*)?(?:i\s+)?trust\b/im;
+const TRUST_REFUSAL = /^[\s>❯›*•\-\d.)\]]*(?:(?:no,?\s*)?(?:don'?t|do not|not)\s+trust\b|(?:no|exit|cancel|quit)\b)/im;
+
+/**
+ * Whether the CLI whose console shows `screen` can take a request now: `{ waiting: false }`, or
+ * `{ waiting: 'trust' | 'starting' }` when it waits for the person to answer a trust question, or
+ * has not drawn anything yet. A console that could not be read (`screen` null) counts as ready, as
+ * does a blank one on a CLI older than `startupMs`: a guess that blocks every request is worse
+ * than one that sometimes types too early.
+ */
+export function cliState(screen, ageMs = Infinity, startupMs = 30_000) {
+  if (screen == null) return { waiting: false };
+  if (TRUST_ASKED.test(screen) || (TRUST_OPTION.test(screen) && TRUST_REFUSAL.test(screen))) return { waiting: 'trust' };
+  if (!screen.trim() && ageMs < startupMs) return { waiting: 'starting' };
+  // Only the bottom of the window says what the CLI is doing now: higher up is the conversation so far.
+  const bottom = screen.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-12).join('\n');
+  if (APPROVAL_ASKED.test(bottom)) return { waiting: 'approval' };
+  if (WORKING.test(bottom) && !IDLE.test(bottom)) return { waiting: 'busy' };
+  return { waiting: false };
+}
+
+// A step Kiro waits to have approved (a command to run, a file to write). Typed into, the request
+// answers that question and is gone: found on the drone controller, where a map request after a
+// clean-up approved a 22-minute-old shell command instead, and the old task wrote into the clean folder.
+const APPROVAL_ASKED = /\[y\/n(?:\/t)?\]|\b(?:allow|approve|run|trust) this (?:action|command|tool|step)\b|\brequires? (?:your )?(?:approval|permission)\b|\bdo you want to (?:run|allow|proceed|continue)\b|\bwaiting for (?:your )?(?:approval|permission)\b/i;
+// Kiro at work on a turn: typed text then steers that turn instead of starting the next one.
+const WORKING = /\bKiro is working\b|\bType to steer\b|\(esc to cancel\)/i;
+// The prompt of a CLI waiting for the next request.
+const IDLE = /\bask a question or describe a task\b/i;
+
+/** Why a CLI took nothing, in words for the reviewer. */
+export function notReadyText(why) {
+  return why === 'trust' ? 'is asking whether to trust this folder'
+    : why === 'approval' ? 'is waiting for you to approve a step of an earlier request (a command or a file write)'
+      : why === 'busy' ? 'is still working on an earlier request'
+        : 'is still starting';
+}
+
+/** The whole sentence: which CLI, why it took nothing, and what to do. Nothing was typed into it. */
+export function notReadyHint(label, why) {
+  const next = why === 'busy' ? 'Let it finish, or stop it with Esc in its window, then ask again.'
+    : why === 'approval' ? 'Answer it in its window (or stop it with Esc), then ask again.'
+      : 'Answer it in its window, then ask again.';
+  return `${label ?? 'The Kiro CLI'} ${notReadyText(why)}, so nothing was typed into it. ${next}`;
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
 /**
  * The request typed into the Kiro CLI running in this project: the one the person picked
  * (`pid`), else their own first. Returns the CLI that took it, or null when none would.
+ *
+ * A CLI only started, or showing its trust question for a folder, is not typed into: the request
+ * would be lost there. It is held, the CLI's window brought forward so the person sees the
+ * question, and typed once the CLI is at its prompt. After `waitMs` it is not typed at all and
+ * the result is that CLI with `notReady` set to why (`'trust'` or `'starting'`).
+ *
+ * `io` is for tests: `find`, `read` (a console's text), `type`, `show`, and the clock.
  */
-export function sendToRunningCli(root, text, pid, raise = true) {
-  const clis = findClis(root);
+export async function sendToRunningCli(root, text, pid, raise = true, { waitMs = 180_000, everyMs = 2000, io = {} } = {}) {
+  const { find = findClisAsync, read = screenOf, type = typeInto, show = showCliAsync, now = Date.now } = io;
+  const clis = await find(root);
   const picked = clis.filter((c) => c.pid === Number(pid));
-  for (const cli of picked.length ? picked : clis) if (typeInto(cli.pid, text, raise)) return cli;
-  return null;
+  const order = picked.length ? picked : clis;
+  const began = now();
+  let shown = false;
+  for (;;) {
+    let blocked = null;
+    for (const cli of order) {
+      const age = now() - new Date(cli.started).getTime();
+      const state = cliState(await read(cli.pid), Number.isFinite(age) ? age : Infinity);
+      if (!state.waiting) { if (type(cli.pid, text, raise)) return cli; } else blocked ??= { cli, why: state.waiting };
+    }
+    if (!blocked) return null;
+    if (now() - began >= waitMs) return { ...blocked.cli, notReady: blocked.why };
+    if (!shown) { shown = true; await show(blocked.cli.pid); }
+    await sleep(everyMs);
+  }
 }
 
 /** Brings the console of CLI `pid` to the front, typing nothing. True when it was found. */
@@ -213,4 +333,11 @@ ${CSHARP}
 '@
 [KiroBridge]::Show(${Number(pid)})`);
   return r.status === 0 && /^ok\b/m.test(r.stdout ?? '');
+}
+
+/** The same without holding up the caller. */
+export async function showCliAsync(pid) {
+  if (process.platform !== 'win32') return false;
+  const r = await powershellAsync(withBridge(`[KiroBridge]::Show(${Number(pid)})`));
+  return r.status === 0 && /^ok/m.test(r.stdout);
 }

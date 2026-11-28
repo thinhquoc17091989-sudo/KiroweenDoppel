@@ -23,6 +23,8 @@ export interface StateNode {
   alias: string;
   req: string[];
   status: Status;
+  /** The line of code this state is handled on (`%% at:`), copied from the code by whoever drew it. */
+  at?: string;
 }
 
 export interface StateTransition {
@@ -92,6 +94,7 @@ export function parse(text: string): StateDiagram {
       alias: key,
       req: meta.req ?? [],
       status: meta.status ?? 'approved',
+      ...(meta.at ? { at: meta.at } : {}),
     };
     if (!stacked.size) pending = {};
     byKey.set(key, s);
@@ -129,7 +132,7 @@ export function print(d: StateDiagram): string {
   const keyById = new Map(d.states.map((s) => [s.id, s.alias] as const));
 
   for (const s of d.states) {
-    printMeta(s.id, s.req, s.status, out);
+    printMeta(s.id, s.req, s.status, out, s.at);
     out.push(`  state "${label(s.name)}" as ${s.alias}`);
   }
   for (const t of d.transitions) {

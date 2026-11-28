@@ -129,6 +129,14 @@ async function main() {
     // A file, not a request: the review server may be on any port, or not running yet, and it
     // watches .doppel/ anyway. Its time against the draft's says the turn ended after the last edit.
     const root = projectRootFrom(typeof event.cwd === 'string' ? event.cwd : process.cwd());
+    // Said back to Doppel whatever the turn did: the page waiting for Kiro's answer then knows Kiro
+    // is done, rather than waiting out a timer. What Kiro said last goes along when the CLI gives it.
+    try {
+      const said = [event.assistant_response, event.response, event.last_assistant_message, event.message].find((x) => typeof x === 'string') ?? '';
+      mkdirSync(join(root, '.doppel'), { recursive: true });
+      writeFileSync(join(root, '.doppel', 'cli-stopped.json'), `${JSON.stringify({ at: new Date().toISOString(), reply: said.trim().slice(0, 400) })}
+`);
+    } catch { /* never hold up the end of the turn */ }
     if (existsSync(join(root, '.doppel', 'draft.md'))) {
       mkdirSync(join(root, '.doppel'), { recursive: true });
       writeFileSync(join(root, '.doppel', 'agent-stopped'), `${new Date().toISOString()}\n`);

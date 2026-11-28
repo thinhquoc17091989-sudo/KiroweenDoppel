@@ -433,6 +433,43 @@ export function findPhrase(text: string, files: ReadonlyArray<{ path: string; te
 }
 
 /**
+ * The line a step or state names outright: its `%% at:` is the line of code, copied by whoever drew the
+ * view from the code (`if self.waypoints.is_empty() {`), so no guessing from words is needed. Found by
+ * its text, not a line number, so it still lands when lines above it move. Blanks are not compared;
+ * a comment's line never counts. Of the block's own files first (`preferred`), then any.
+ *
+ * A line several places share (`if !self.initialised {` is in two functions of the drone's battery
+ * monitor) says which: `update | if !self.initialised {` is the one after `update`'s definition.
+ */
+export function findAnchor(at: string, files: ReadonlyArray<{ path: string; text: string }>,
+  preferred: readonly string[] = []): { path: string; line: number } | null {
+  const squash = (t: string) => t.replace(/\s+/g, ' ').trim();
+  // "scope | line": the scope is a name (a function, a type, `Type::method`), then a bar with spaces round it.
+  const scoped = /^([A-Za-z_][\w:.]*)\s+\|\s+(.+)$/.exec(at.trim());
+  const want = squash(scoped ? scoped[2]! : at);
+  if (want.length < 3) return null;
+  if (scoped) {
+    // Where the scope is defined, indented or not (a method sits inside its type): a keyword form
+    // (`fn update`, `def update`, `function update`), else a C-like signature that does not end in `;`.
+    const name = scoped[1]!.split(/::|\./).pop()!.replace(/[^\w]/g, '');
+    const defines = new RegExp(String.raw`\b(?:fn|def|function|func|fun|sub)\s+${name}\b|^\s*(?!return\b|if\b|while\b|for\b|switch\b|else\b|case\b)[A-Za-z_][\w\s*&:<>,\[\]]*\b${name}\s*\([^;]*$`);
+    for (const f of [...files].sort((a, b) => Number(matches(b.path, preferred)) - Number(matches(a.path, preferred)))) {
+      const lines = f.text.split(/\r?\n/);
+      const home = lines.findIndex((l) => !COMMENT_LINE.test(l) && defines.test(l));
+      if (home < 0) continue;
+      for (let i = home; i < lines.length; i++) if (!COMMENT_LINE.test(lines[i]!) && squash(lines[i]!).includes(want)) return { path: f.path, line: i + 1 };
+    }
+  }
+  const order = [...files].sort((a, b) => Number(matches(b.path, preferred)) - Number(matches(a.path, preferred)));
+  for (const f of order) {
+    if (preferred.length && !matches(f.path, preferred)) continue;
+    const lines = f.text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) if (!COMMENT_LINE.test(lines[i]!) && squash(lines[i]!).includes(want)) return { path: f.path, line: i + 1 };
+  }
+  return null;
+}
+
+/**
  * Where `symbol` is defined, for "go to the code" from a diagram: the files a block owns first
  * (`preferred`), then the rest. A definition beats a declaration (a C prototype ends in `;`),
  * and any definition beats a mere use. Line numbers count from 1.

@@ -11,6 +11,10 @@ nothing is generated until you approve it.
 - **Doppel: Open architecture review** — the review, in a window of its own
 - **Doppel: Set up this project for Doppel** — writes the Kiro steering, hooks and MCP
   registration this needs. It never overwrites anything you already have.
+- **Doppel: Clean the architecture (start over)…** — removes the design Doppel keeps for this
+  project (diagrams and views in `architecture/`, drafts, what `proposals.md` proposes, saved
+  arrangements, versions, approval baselines) after a confirmation that lists it. Your code, the
+  setup in `.kiro` and the review's look are kept.
 - **Doppel: Open architecture review in browser**
 - **Doppel: Stop the review server**
 

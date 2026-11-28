@@ -47,7 +47,7 @@ describe('what Kiro is asked', () => {
     const r = ghostRequest({ path: 'drafts/elevator/car-ctrl/car-door.md', ask });
     expect(r.views).toBeUndefined();
     expect(r.request).toContain('Edit that file directly');
-    expect(r.request).toContain('one block per real module or part');
+    expect(r.request).toContain('one block per real part, as few as tell how it works');
   });
 
   it('has nothing to ask without a block', () => {

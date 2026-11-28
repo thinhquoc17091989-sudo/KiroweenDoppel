@@ -22,12 +22,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
-import { findClisAsync, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
+import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
 import { approverName, markApproved, noteRequest, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
 import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { askForProposal, designPending } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
+import { cleanArchitecture } from '../bin/clean-architecture.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
 import { splitProposals, withoutProposal } from '../dist-node/core/proposals.js';
 import { detectPack, isPackId } from '../dist-node/core/packs.js';
@@ -39,7 +40,8 @@ import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
 import { acceptAll, approvedOnly } from '../dist-node/core/review.js';
 import { approvePlatform, isPlatformText, parsePlatform, printPlatform } from '../dist-node/core/platform.js';
 import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
-import { CODE_FILE, findDefinition, findPhrase, patternTest } from '../dist-node/core/codemap.js';
+import { CODE_FILE, filesOf, findAnchor, findDefinition, findPhrase, patternTest } from '../dist-node/core/codemap.js';
+import { declaresOnly, modulesOf } from '../dist-node/core/inner.js';
 import { normaliseAppearance } from '../dist-node/core/appearance.js';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -103,7 +105,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     if (!plan.ids?.length) noteRequest(root, plan.request);
     if (onGenerate) return { where: (await onGenerate({ ...plan, root })) ?? 'Kiro' };
     // A quiet request (Ghost mode's) is typed in without bringing the CLI's window to the front.
-    const cli = toRunningCli ? toRunningCli(root, plan.request, plan.cliPid, !plan.quiet) : null;
+    const cli = toRunningCli ? await toRunningCli(root, plan.request, plan.cliPid, !plan.quiet) : null;
+    // A CLI still starting, or asking whether to trust the folder, takes nothing typed into it: its
+    // window was brought forward, and the request was held for the person to answer there.
+    if (cli?.notReady) return { hint: notReadyHint(cli.label, cli.notReady) };
     if (cli) return { where: cli.label ?? 'your Kiro CLI for this project', cli: cli.pid };
     return { hint: 'No Kiro CLI is running in this project. Start one here with kiro-cli chat --agent doppel, or copy the command and run it.' };
   }
@@ -525,6 +530,18 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             }, 150);
             return;
           }
+          if (filename === 'cli-stopped.json') {
+            // A Kiro CLI here finished a turn (cli-hook.mjs stop): the page waiting on one may stop waiting.
+            setTimeout(() => {
+              let done = null;
+              try { done = JSON.parse(readFileSync(join(root, '.doppel', 'cli-stopped.json'), 'utf8')); } catch { return; }
+              const payload = `data: ${JSON.stringify({ type: 'cli-stopped', at: done.at, reply: done.reply ?? '' })}
+
+`;
+              for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+            }, 150);
+            return;
+          }
           if (filename !== 'draft.md' && filename !== 'agent-stopped') return;
           clearTimeout(draftSettle);
           draftSettle = setTimeout(() => {
@@ -808,6 +825,55 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             draftWrites.delete(path);
             return sendJson(res, 200, { ok: true });
           }
+          // Whether the code of a block only declares modules (core/inner.ts, declaresOnly): then there
+          // is nothing to draw inside it and Kiro is not asked. Read from the files, never trusted from the page.
+          if (req.url === '/api/declares-only' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const code = (Array.isArray(body.code) ? body.code : []).map((c) => String(c)).slice(0, 50);
+            const paths = filesOf({ code }, listFiles(root).map((f) => f.path)).slice(0, 200);
+            const files = [];
+            for (const p of paths) {
+              try {
+                const abs = join(root, ...p.split('/'));
+                if (statSync(abs).size > 200_000) continue;
+                files.push({ path: p, text: readFileSync(abs, 'utf8') });
+              } catch { /* unreadable: not counted as declaring */ }
+            }
+            return sendJson(res, 200, { ok: true, only: files.length > 0 && files.length === paths.filter((p) => modulesOf([p]).length).length && declaresOnly(files) });
+          }
+          // The architecture started over (bin/clean-architecture.mjs, from the command palette): an open page
+          // is told first, so it drops its unsaved edits rather than saving them back into drafts/.
+          if (req.url === '/api/clean' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            if (body.confirm !== true) return sendJson(res, 400, { ok: false, error: 'cleaning needs confirm: true' });
+            const done = cleanArchitecture(root);
+            draftWrites.clear();
+            const payload = `data: ${JSON.stringify({ type: 'cleaned' })}\n\n`;
+            for (const c of clients) { try { c.write(payload); } catch { clients.delete(c); } }
+            return sendJson(res, 200, { ok: true, ...done });
+          }
+          // An approved diagram removed from the project: its file under architecture/, its working
+          // copy under drafts/ and its saved arrangement. The page then takes the link out of the
+          // block that opened into it. Only a diagram, never the proposals file or anything else.
+          if (req.url === '/api/diagram/delete' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const target = normaliseTarget(String(body.path ?? ''));
+            if (!target) return sendJson(res, 400, { ok: false, error: 'a diagram is architecture/<name>.md' });
+            const abs = join(archDir, ...target.split('/'));
+            const draftAbs = join(root, 'drafts', ...target.split('/'));
+            const had = { file: existsSync(abs), draft: existsSync(draftAbs) };
+            // A look only, for the page to say what deleting would remove.
+            if (body.dry) return sendJson(res, 200, { ok: true, ...had });
+            // A diagram not approved yet is a draft, or only a proposal in proposals.md (`allowMissing`,
+            // which the page clears itself): neither is "does not exist" to the person who sees it listed.
+            if (!had.file && !had.draft && !body.allowMissing) return sendJson(res, 200, { ok: false, error: `there is no file or draft of architecture/${target} to delete` });
+            if (had.file) unlinkSync(abs);
+            if (had.draft) unlinkSync(draftAbs);
+            const layoutAbs = join(layoutDir, ...(layoutPathFor(`architecture/${target}`) ?? '').split('/'));
+            try { if (layoutAbs !== layoutDir) unlinkSync(layoutAbs); } catch { /* none kept */ }
+            draftWrites.delete(`drafts/${target}`);
+            return sendJson(res, 200, { ok: true, path: `architecture/${target}`, removed: had });
+          }
           // The project's pack (core/packs.ts): what the palette and the hints call each kind. Saved
           // once chosen; until then, guessed from the files in the repository.
           if (req.url === '/api/pack' && req.method === 'GET') {
@@ -937,8 +1003,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             // A step in words ("IMU calibrated?") is found by its words; a name, where it is defined.
             // A state the code names the other way round (DefaultSession, UDS_SESSION_DEFAULT) is
             // found by its words when its name is not.
-            const hit = body.phrase ? findPhrase(String(body.phrase), files, patterns)
-              : findDefinition(symbol, files, patterns, !!body.part) ?? (body.part ? findPhrase(symbol, files, patterns) : null);
+            // A line the view itself names (`%% at:`) is found by its text first; the guesses are for views without one.
+            const hit = (body.at ? findAnchor(String(body.at), files, patterns) : null)
+              ?? (body.phrase ? findPhrase(String(body.phrase), files, patterns)
+              : findDefinition(symbol, files, patterns, !!body.part) ?? (body.part ? findPhrase(symbol, files, patterns) : null));
             if (!hit) return sendJson(res, 200, { ok: false, hint: `${body.phrase ? 'That step' : symbol || 'That'} is not found in the code` });
             if (!onOpenFile) return sendJson(res, 200, { ok: false, hint: `It is at ${hit.path}:${hit.line}`, ...hit });
             try {
@@ -993,6 +1061,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const request = 'Map the architecture of this project as it is today, so the team can review it in Doppel. '
               + 'Follow .kiro/steering/architecture.md, "A project that already has code": propose the platform and the top level of the architecture, '
               + 'each block with its responsibility, the requirements found in the README or docs, and its Code files, so that every code file is in a block. '
+              + 'Use as few blocks as tell how the system works: 8 or fewer is best, 12 at most. Prefer fewer, larger blocks, one per part of the system by what it is for, '
+              + 'with all its modules in its Code column, over one block per module: the reviewer opens a block to see inside it. '
               + 'Do not change any code. Write the draft in small steps, then publish it with publish_proposal.';
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
             const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };

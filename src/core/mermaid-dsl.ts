@@ -14,9 +14,11 @@ export interface Pending {
   req?: string[];
   status?: Status;
   desc?: string;
+  /** The line of code a step or state is, copied from the code: where "go to the code" lands. */
+  at?: string;
 }
 
-const RE_META = /^%%\s*(id|req|status|desc)\s*:\s*(.*?)\s*$/;
+const RE_META = /^%%\s*(id|req|status|desc|at)\s*:\s*(.*?)\s*$/;
 
 /** Reads a `%% key: value` line into `pending`. Returns true when the line was metadata. */
 export function readMeta(line: string, pending: Pending): boolean {
@@ -26,12 +28,14 @@ export function readMeta(line: string, pending: Pending): boolean {
   if (m[1] === 'id') pending.id = value;
   else if (m[1] === 'req') pending.req = value.split(/[,\s]+/).filter(Boolean);
   else if (m[1] === 'status') pending.status = value === 'proposed' || value === 'modified' ? value : 'approved';
+  else if (m[1] === 'at') pending.at = value;
   else pending.desc = value;
   return true;
 }
 
-export function printMeta(id: string, req: string[], status: Status, out: string[]): void {
+export function printMeta(id: string, req: string[], status: Status, out: string[], at?: string): void {
   out.push(`  %% id: ${id}`);
+  if (at) out.push(`  %% at: ${at}`);
   if (req.length) out.push(`  %% req: ${req.join(' ')}`);
   // These views are derived from code, so approved is the ordinary case and saying it on
   // every element would be noise. Only a state awaiting a decision is worth marking.

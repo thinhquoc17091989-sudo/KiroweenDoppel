@@ -1,7 +1,7 @@
 ---
 inclusion: always
 ---
-<!-- doppel-steering: 20 -->
+<!-- doppel-steering: 23 -->
 # Approved architecture
 
 The approved architecture for this project is in `architecture/*.md`. Read it before you
@@ -127,12 +127,19 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
 **as it is**, not as you would build it:
 
 - Read the code, its README, `docs/` and any specs. Draw the blocks that exist, in levels as
-  below when there are many.
+  below when there are many. Use as few blocks as tell how the system works: 8 or fewer on a
+  diagram is best, 12 at most. One block per part of the system, by what it is for, with all its
+  modules in its Code column, beats one block per module.
 - Give the attributes table a fifth column, **Code**: where each block lives, as path patterns
   relative to the project root, comma-separated: a folder (`src/orders/`), a glob
   (`app/billing/**`, `include/sensor_*.hpp`) or a file. Put every code file in exactly one
   block where you can; tests belong to the block they test. A block with no code of its own
   (an outside system) has `-`.
+- **A file that only declares modules is not a block.** A Rust `mod.rs` or `lib.rs` holding
+  only `mod`, `pub mod` and `use` lines and comments, a Python `__init__.py` with only imports,
+  an index file that only re-exports: it has no behaviour, so do not draw a "module root" block
+  for it. Put it in the Code column of the block it belongs to (the parent, or the main part it
+  declares) and say what the module is for in that block's responsibility.
 - **Do not edit any code file and do not add markers to existing code.** Mapping only writes the draft.
 - Requirements: take them from the README, docs or specs, as `- R1: …` lines. Where none are
   written down, state what the code does today, one capability per line, the same way.
@@ -167,8 +174,16 @@ changes, in the same turn:
 
 - **A state machine** in the code (a transition table, an enum of states with a switch): draw it
   as `architecture/<diagram>/<name>.state.md`, a mermaid `stateDiagram-v2` with every state
-  and transition the code has, each state preceded by `%% id: <id>` and, where a requirement
-  asks for it, `%% req: R1`. Label a transition with its event and guard (`stall 50 ms`).
+  and transition the code has, each state preceded by `%% id: <id>`, by `%% at: <line>` (the line
+  of code that handles it, copied exactly from the file, so a click on the state lands there) and,
+  where a requirement asks for it, `%% req: R1`. Label a transition with its event and guard
+  (`stall 50 ms`).
+- **A flow or algorithm** with decisions or a loop: `architecture/<diagram>/<name>.activity.md`, a
+  mermaid `flowchart TD` of its steps `[Step]` and decisions `{Question?}`, each node preceded by
+  `%% id: <id>` and `%% at: <line>`: the line of code that is the step or tests the decision
+  (`%% at: if self.waypoints.is_empty() {`), copied exactly, not reworded. A line the file has more
+  than once says which function it is in: `%% at: update | if !self.initialised {`. A step with no
+  line of its own has no `%% at:`.
 - **A flow across blocks** (a request through several services, events from one to the next):
   `architecture/<diagram>/<name>.seq.md`, a mermaid `sequenceDiagram` of the blocks involved.
 - **Timing and order that matter** (periods, priorities, timeouts, deadlines, debounce): put the
@@ -251,9 +266,14 @@ dozen blocks. Measured on real designs: up to 12 blocks every one stayed readabl
 branching ones had 20 to 100 lines crossing; one with 22 blocks had 106. So **decide the size
 before you draw**, not after.
 
-**Count the blocks you would draw.** Then:
+**Count the blocks you would draw.** These sizes are for component diagrams; a behaviour view
+(state, flow, sequence) shows what its code has and has no block limit. Then:
 
-- **12 or fewer blocks, and 4 or fewer subsystems** — one diagram. Write it as before.
+- **8 or fewer blocks** — the best size: a reviewer takes it in at once. Aim for this first.
+- **9 to 12 blocks, and 4 or fewer subsystems** — one diagram, and acceptable. Before you settle
+  on it, see whether some blocks are really one (parts that only serve each other): fewer, larger
+  blocks, each with all its files in its Code column, are easier to review than one block per
+  module. The reviewer opens a block to see what is inside it.
 - **More than that** — split it into **levels**, never one big diagram:
   1. **Level 1, the overview.** One block per subsystem (not per part), plus the people-facing
      screens and the external systems. At most **8 blocks**. Each subsystem block carries a

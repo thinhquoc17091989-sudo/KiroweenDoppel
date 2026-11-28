@@ -158,6 +158,16 @@ export function setDetail(m: Model, id: string, detail: string): Model {
 }
 
 /**
+ * Takes the link out of every block that opens into the diagram `detail`, once that diagram is
+ * deleted: the block has no inner diagram again (and can be asked for one). Nothing else about the
+ * block changes, so it does not come back for review: a link to nothing is not a design decision.
+ */
+export function clearDetail(m: Model, detail: string): Model {
+  if (!m.elements.some((e) => e.detail === detail)) return m;
+  return { ...m, elements: m.elements.map((e) => { if (e.detail !== detail) return e; const { detail: _gone, ...rest } = e; return rest; }) };
+}
+
+/**
  * Changes what a block is: its kind, and the subtype that says which sort of that kind. An
  * approved block becomes `modified`, like any other change to it, so the change is reviewed.
  */

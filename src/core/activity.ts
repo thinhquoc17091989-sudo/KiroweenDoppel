@@ -41,6 +41,8 @@ export interface ActivityNode {
   alias: string;
   req: string[];
   status: Status;
+  /** The line of code this step is (`%% at:`), copied by whoever drew it from the code. */
+  at?: string;
 }
 
 export interface ActivityEdge {
@@ -114,6 +116,7 @@ export function parse(text: string): ActivityDiagram {
       alias: key,
       req: meta.req ?? [],
       status: meta.status ?? 'approved',
+      ...(meta.at ? { at: meta.at } : {}),
     };
     if (!stacked.size) pending = {};
     byKey.set(key, n);
@@ -158,7 +161,7 @@ export function print(d: ActivityDiagram): string {
   const keyFor = (id: string) => (id === START || id === END ? id : keyById.get(id));
 
   for (const n of d.nodes) {
-    printMeta(n.id, n.req, n.status, out);
+    printMeta(n.id, n.req, n.status, out, n.at);
     out.push(n.kind === 'decision' ? `  ${n.alias}{${label(n.name)}}` : `  ${n.alias}[${label(n.name)}]`);
   }
   for (const e of d.edges) {

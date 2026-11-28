@@ -64,9 +64,17 @@ describe('what is small enough', () => {
     const ten: Model = { ...parse('# o\n\n```mermaid\nflowchart TD\n' + Array.from({ length: 10 }, (_, i) => `  %% detail: o/part${i}\n  P${i}[Part ${i}]`).join('\n') + '\n```\n') };
     expect(ten.elements.every((e) => e.detail)).toBe(true);
     expect(codes(ten)).toContain('too-many-blocks');
-    // The same ten blocks without drill-downs are an ordinary diagram and fit.
+    // The same ten blocks without drill-downs are an ordinary diagram: they fit, with a note that
+    // 8 or fewer is easier to follow.
     const plain: Model = { ...ten, elements: ten.elements.map(({ detail, ...e }) => e) };
-    expect(codes(plain)).not.toContain('too-many-blocks');
+    const r = reviewability(plain, 1);
+    expect(needsSplit(r)).toBe(false);
+    expect(r.issues.find((i) => i.code === 'too-many-blocks')?.verdict).toBe('warn');
+  });
+
+  it('says nothing about size at 8 blocks or fewer', () => {
+    const eight: Model = parse('# e\n\n```mermaid\nflowchart TD\n' + Array.from({ length: LIMITS.goodBlocks }, (_, i) => `  P${i}[Part ${i}]`).join('\n') + '\n```\n');
+    expect(codes(eight)).not.toContain('too-many-blocks');
   });
 
   it('refuses a fourth level, and says the feature is what is too big', () => {

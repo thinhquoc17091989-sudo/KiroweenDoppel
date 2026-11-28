@@ -19,7 +19,13 @@
 import { arrangeAll, nodeHeight, nodeWidth } from './layout.ts';
 import type { Model } from './model.ts';
 
+/** Component diagrams only: a behaviour view (state, flow, sequence) shows what its code has, and has no block limit. */
 export const LIMITS = {
+  /**
+   * Blocks a component diagram is best kept to. Up to here a reviewer takes it in at once; past it,
+   * up to `blocks`, it can still be approved, but some of its blocks may really be one.
+   */
+  goodBlocks: 8,
   /** Most blocks an ordinary diagram holds. */
   blocks: 12,
   /** Most blocks in an overview, where every block is a whole subsystem and so carries more. */
@@ -112,6 +118,14 @@ export function reviewability(all: Model, level: number, known?: ReadonlySet<str
         + (level >= LIMITS.levels
           ? 'It is already at the deepest level, so the feature itself is too big for one design.'
           : 'Split it: make each subsystem its own diagram, and keep only the subsystems on this one.'),
+    });
+  }
+  // Between the best size and the most: approvable, and said as a note, not a must. An overview's
+  // cap is the best size already.
+  if (!isOverview && blocks > LIMITS.goodBlocks && blocks <= cap) {
+    issues.push({
+      code: 'too-many-blocks', verdict: 'warn',
+      message: `${blocks} blocks: fine to approve, but ${LIMITS.goodBlocks} or fewer is easier to follow. Parts that only serve each other could be one block, with all their files in its Code.`,
     });
   }
   if (subsystems > LIMITS.subsystems) {

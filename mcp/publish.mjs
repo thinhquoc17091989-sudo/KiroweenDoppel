@@ -82,7 +82,7 @@ export function checkDiagrams(root, proposalText) {
   }
   lines.push('');
   lines.push(
-    `Limits: ${LIMITS.blocks} blocks per diagram (${LIMITS.overviewBlocks} on an overview whose blocks open into ` +
+    `Limits (component diagrams; behaviour views have none): ${LIMITS.goodBlocks} blocks or fewer is best, ${LIMITS.blocks} at most per diagram (${LIMITS.overviewBlocks} on an overview whose blocks open into ` +
     `other diagrams), ${LIMITS.subsystems} framed subsystems, ${LIMITS.crossings} crossings, ${LIMITS.levels} levels at most.`,
   );
   lines.push(mustSplit
