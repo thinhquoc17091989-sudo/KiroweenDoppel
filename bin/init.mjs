@@ -34,7 +34,7 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 25;
+export const STEERING_VERSION = 27;
 
 /** The lines setup adds to a project's .gitignore, once: the files each person keeps to themselves. */
 export const GITIGNORE_MARK = '# Doppel: each person\'s own files';
@@ -196,7 +196,29 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
 - **Do not edit any code file and do not add markers to existing code.** Mapping only writes the draft.
 - Requirements: take them from the README, docs or specs, as \`- R1: …\` lines. Where none are
   written down, state what the code does today, one capability per line, the same way.
-- Add a \`# platform\` section with what the code is built with, Source \`repo\`, Status \`approved\`.
+- Add a \`# platform\` section: what the system runs on and talks to, not only what it is built
+  with (the format is under "The platform" below). A platform of one box tells the reviewer nothing.
+  Draw:
+  - one box per program that runs on its own (each binary, service or app in the build files),
+    with its language and main framework, and a host box when the repository says what runs it
+    (a Dockerfile, a board, a cloud service, a simulator on a PC);
+  - one box per database, queue or file store it reads or writes;
+  - one \`external\` box per outside system or device it talks to, found in its clients, drivers,
+    hardware abstraction (traits, interfaces, HAL), config and protocol code. Group devices that
+    share a bus or protocol into one box, and devices with no bus or protocol in the code that
+    feed the same part (one "Flight sensors" box for an IMU, a barometer and a battery monitor).
+  - **Real or simulated: the drawing must tell.** A device or system the code only meets through a
+    simulator, mock or fake is still \`external\` (it is outside the software, not yours to build),
+    but it does not exist here yet: put it in the Holds of the host that runs the simulator, so it
+    is drawn inside that host's frame, begin its Built with with "simulated by <the block that
+    simulates it>", and say in its Why that the repository has no driver or client for the real
+    one. Only an outside system the code really reaches (a driver, a client, a URL or port in
+    config) stays outside every host.
+
+  Label every link with what flows and its protocol, short: "gyro, accel", "SBUS", "NMEA 0183",
+  "MAVLink 1", "orders · HTTPS". No type, trait or function names in a label; they go in the
+  box's Built with. Where the code names no protocol, the label is only what flows. Aim for 3 to 10
+  boxes. Source \`repo\` and Status \`approved\` for each box the code shows.
 - **Draw what the system does, not how its folders are laid out.** Code organised by layer
   (\`api/\`, \`services/\`, \`repos/\`) runs every feature through every layer: draw the features
   (Orders, Inventory, Billing) as the blocks, each with its files from every layer in its Code
@@ -312,7 +334,8 @@ flowchart TB
 - Kind is one of client, runtime, store, queue, external, host. Holds names the subsystems or
   blocks (by id) that live in the box; a host holds the boxes it runs.
 - A block goes in a box of its own only when it differs from its subsystem, like one Java
-  gateway inside a TypeScript subsystem. Label every link with its protocol.
+  gateway inside a TypeScript subsystem. Label every link with what flows and its protocol,
+  short, with no type or function names.
 
 ## When one diagram is not enough: split it into levels
 

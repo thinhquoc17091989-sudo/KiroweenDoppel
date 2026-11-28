@@ -287,6 +287,16 @@ nav#tree { background: var(--panel); border-right: 1px solid var(--line); displa
 .tab .ic.editing { background: var(--proposed); }
 .tab .x { color: var(--faint); font-size: 14px; line-height: 1; padding: 0 2px; border-radius: 3px; }
 .tab .x:hover { background: var(--hover); color: var(--text); }
+/* A tab Kiro's answer opened: it pulses softly a few times, then keeps a ring on its dot until opened. */
+.tab.arrived { color: var(--text); }
+.tab.arrived .ic { box-shadow: 0 0 0 3px color-mix(in srgb, var(--proposed) 28%, transparent); }
+.tab.pulse { animation: tabArrive 1.6s ease-out 3; }
+@keyframes tabArrive {
+  0% { background: color-mix(in srgb, var(--proposed) 16%, transparent); box-shadow: 0 0 0 0 color-mix(in srgb, var(--proposed) 40%, transparent); }
+  70% { background: transparent; box-shadow: 0 0 0 6px transparent; }
+  100% { background: transparent; box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .tab.pulse { animation: none; background: color-mix(in srgb, var(--proposed) 10%, transparent); } }
 #statusbar { display: flex; gap: 10px; align-items: center; height: 28px; padding: 0 14px; border-top: 1px solid var(--line);
   background: var(--panel); font-size: 11.5px; color: var(--muted); }
 #statusbar .sep { color: var(--faint); }

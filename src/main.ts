@@ -1237,6 +1237,7 @@ function openFile(name: string) {
   const f = state.files.find((x) => x.name === name);
   if (!f) return;
   if (!state.openTabs.includes(name)) state.openTabs.push(name);
+  arrivedTabs.delete(name);
   // A draft is being drawn by hand: going to one goes into Ghost mode, which draws it. Switched off
   // while a draft is open, it stays off until another draft is opened.
   const moving = state.activeName !== name;
@@ -1268,6 +1269,7 @@ function openDetail(_id: string, path: string) {
 
 function closeTab(name: string) {
   state.openTabs = state.openTabs.filter((n) => n !== name);
+  arrivedTabs.delete(name);
   if (state.activeName === name) {
     state.activeName = state.openTabs[state.openTabs.length - 1] ?? null;
     const next = active();
@@ -1593,12 +1595,26 @@ function editTarget() {
 let lastDetailSig: string | null = null;
 let lastTabsSig: string | null = null;
 
+/** Tabs Kiro's answer opened that the reviewer has not looked at yet, with when each arrived. */
+const arrivedTabs = new Map<string, number>();
+/** How long an arrived tab pulses; after that it keeps a quiet marker until it is opened. */
+const PULSE_MS = 4800;
+
+/** Opens a diagram Kiro just proposed in a tab of its own, without going to it, and pulses the tab. */
+function markArrived(name: string): void {
+  if (!state.openTabs.includes(name)) state.openTabs.push(name);
+  arrivedTabs.set(name, Date.now());
+  // The pulse ends on its own; the tab is drawn again then to drop it, keeping the marker.
+  setTimeout(() => { lastTabsSig = null; drawTabs(); }, PULSE_MS + 50);
+}
+
 function drawTabs() {
   if (renamingTab) return; // typing the new name in it
   const g = ghostFile();
   const sig = [state.activeName, g ? `${g.name}|${draftBadge(g).text}|${isNewDraft(g)}` : '', ...state.openTabs.map((n) => {
     const f = state.files.find((x) => x.name === n);
-    return `${n}|${f && pendingCount(f.model) ? 1 : 0}|${f?.label ?? ''}`;
+    const at = arrivedTabs.get(n);
+    return `${n}|${f && pendingCount(f.model) ? 1 : 0}|${f?.label ?? ''}|${at === undefined ? '' : Date.now() - at < PULSE_MS ? 'pulse' : 'new'}`;
   })].join('\n');
   if (sig === lastTabsSig) return;
   lastTabsSig = sig;
@@ -1609,7 +1625,9 @@ function drawTabs() {
     const f = state.files.find((x) => x.name === name);
     if (!f) continue;
     const tab = document.createElement('button');
-    tab.className = `tab${name === state.activeName ? ' on' : ''}`;
+    const at = arrivedTabs.get(name);
+    tab.className = `tab${name === state.activeName ? ' on' : ''}${at === undefined ? '' : Date.now() - at < PULSE_MS ? ' arrived pulse' : ' arrived'}`;
+    if (at !== undefined) tab.title = 'Kiro just proposed this: open it to review';
     tab.innerHTML = `<i class="ic ${pendingCount(f.model) ? 'editing' : 'approved'}"></i><span></span><span class="x">×</span>`;
     (tab.querySelector('span') as HTMLElement).textContent = f.label;
     // Ghost mode: the open draft's tab is where its name is changed and where it says it is saved.
@@ -3499,6 +3517,7 @@ async function reloadProject(announce = true, showChanged = false) {
   // A platform waiting for a decision comes first: for a new app, nothing is built before it.
   const plat = files.find((f) => f.dialect === 'platform' && pendingOf(f) > 0);
   if (plat && !state.openTabs.includes(plat.name)) state.openTabs.unshift(plat.name);
+  const wasOn = state.activeName && files.some((f) => f.name === state.activeName) ? state.activeName : null;
   if (!state.activeName || !files.some((f) => f.name === state.activeName)) {
     // Open where the decisions are, if there are any.
     const first = files.find((f) => f.proposedBy) ?? files[0];
@@ -3509,10 +3528,26 @@ async function reloadProject(announce = true, showChanged = false) {
   versionView = null;
   changesOpen = false;
   $('#proposalBanner').hidden = true;
-  const show = showChanged ? changed.find((n) => files.some((f) => f.name === n)) : undefined;
+  // What Kiro's answer brought: the diagrams it proposed or changed, and those that appeared (an inner
+  // diagram, the platform). Each gets a tab that pulses, and the page stays where the reviewer is: a
+  // map writing five diagrams, each taking the screen in turn, left them no idea what had arrived, and
+  // a platform that only had a file went unseen. It moves only when there is nothing to stay on (an
+  // emptied project being mapped), and then to the architecture, not the platform.
+  const arrived = showChanged
+    ? [...new Set([...changed, ...files.filter((f) => !before.has(f.name)).map((f) => f.name)])].filter((n) => files.some((f) => f.name === n))
+    : [];
+  const here = files.find((f) => f.name === state.activeName);
+  const stay = !!here && (here.dialect === 'platform' ? !!here.platform?.boxes.length : here.model.elements.length > 0);
+  const show = stay ? undefined : arrived.find((n) => files.find((f) => f.name === n)?.dialect !== 'platform') ?? arrived[0];
+  for (const n of arrived) if (n !== show && n !== state.activeName) markArrived(n);
   if (show) openFile(show); // draws
   else draw();
-  if (show) toast(`Kiro proposed ${files.find((f) => f.name === show)?.label ?? show}: showing it`);
+  const named = (ns: string[]) => ns.map((n) => files.find((f) => f.name === n)?.label ?? n).join(', ');
+  const tabbed = arrived.filter((n) => n !== show && n !== state.activeName);
+  // Opened just now, because nothing was open before it (an empty project mapped).
+  const landed = show ?? (!wasOn && state.activeName && arrived.includes(state.activeName) ? state.activeName : undefined);
+  if (landed) toast(`Kiro proposed ${named([landed])}: showing it${tabbed.length ? `; ${named(tabbed)} in new tabs` : ''}`);
+  else if (tabbed.length) toast(`Kiro proposed ${named(tabbed)}: in ${tabbed.length > 1 ? 'new tabs' : 'a new tab'}`);
   if (relaidOut.length) toast(`Kiro reworked ${relaidOut.join(', ')}: laid out again (◀ in the header shows earlier versions)`);
   else if (announce) toast(`loaded from ${source}`);
   // The project may have just become empty (its last diagram deleted, or its files removed): a project

@@ -19,7 +19,7 @@ import { frameTitleBox, labelSize, relationships, LABEL_LINE, type FrameShape, t
 import { labelBox, labelTrouble, placeLabels } from './labels.ts';
 import { elementOfPill, portWidth, PORT_CLEAR, PORT_H, roleOf, withoutPorts } from './ports.ts';
 import { flatten, keepStems, toPath, type Point, type Rect } from './route.ts';
-import { alignFacing, unjog } from './unjog.ts';
+import { alignFacing, slideAlong, unjog } from './unjog.ts';
 
 /** One way of running ELK. The cycle-breaking strategy decides which lines point backwards,
  *  and no one strategy is best on every diagram, so several are tried. */
@@ -96,6 +96,9 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     ? { top: 46, left: Math.max(26, room(true)), bottom: 26, right: Math.max(26, room(false)) }
     : { top: Math.max(46, room(true)), left: 26, bottom: Math.max(26, room(false)), right: 26 };
   const grouped = new Set(inner.groups.flatMap((g) => g.members));
+  // Blocks of a column line up on the edge the flow comes in on, not centred on each other: blocks of
+  // different widths, centred, left the drone's Control with a ragged column.
+  const flush = { 'elk.alignment': s.dir === 'DOWN' ? 'TOP' : 'LEFT' };
   const titled = '[top=40,left=22,bottom=22,right=22]';
   // Spacing, at every level of the graph. ELK reads it from the node whose children it is
   // placing, not from the root: set on the root alone, it never reached the blocks of a
@@ -113,9 +116,9 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
   const innerNodes: ElkNode[] = [
     ...inner.groups.filter((g) => g.members.length).map((g) => ({
       id: `group:${g.id}`, layoutOptions: { ...spacing, 'elk.padding': titled },
-      children: inner.elements.filter((e) => g.members.includes(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H)),
+      children: inner.elements.filter((e) => g.members.includes(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H, flush)),
     })),
-    ...inner.elements.filter((e) => !grouped.has(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H)),
+    ...inner.elements.filter((e) => !grouped.has(e.id)).map((e) => nodeOf(e.id, nodeWidth(e.name), H, flush)),
   ];
   // On the edge, half of each pill inside the frame: room for that half, past the title strip.
   const sideOf = (sendsIn: boolean) => (across ? (sendsIn ? 'WEST' : 'EAST') : (sendsIn ? 'NORTH' : 'SOUTH'));
@@ -243,21 +246,60 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     unjog(lines, all);
     lines.forEach((l, i) => { if (l.points !== before[i]) { l.d = toPath(l.points); delete l.labelAt; } });
   }
-  // A link from a block to itself is not given to ELK; it is drawn as a loop on the block.
-  for (const r of relationships(m, ports, o.merge).filter((x) => x.from === x.to)) {
-    const a = boxes.get(r.from);
-    if (!a) continue;
-    const d = `M${a.x + a.w - 20},${a.y} C${a.x + a.w + 30},${a.y - 40} ${a.x + a.w + 50},${a.y + 20} ${a.x + a.w},${a.y + a.h / 2}`;
-    lines.push({ key: r.key, links: r.links, from: r.from, to: r.to, d, points: [{ x: a.x + a.w + 30, y: a.y - 24 }, { x: a.x + a.w + 50, y: a.y - 24 }],
-      curve: false, both: false, proposed: r.proposed, port: false, labels: r.labels,
-      ...(r.labels.length ? { labelAt: { x: a.x + a.w + 40, y: a.y - 30, anchor: 'middle' as const } } : {}) });
+  // Compaction (unjog.ts slideAlong, squeeze below): a column far back in a wide band slides on along
+  // the flow, and the strips only straight runs cross are squeezed out. It is a trial: the labels are
+  // placed both ways, and the compact drawing is kept only where they are no worse off. On the drone's
+  // flight-app draft four labels had nowhere to go, the drawing lost to one with its context beside it,
+  // and the pills came off the frame.
+  const snapshot = () => ({ boxes: new Map(boxes), layout: { ...layout }, pills: pills.map((p) => p.box), frames: frames.map((f) => f.box),
+    lines: lines.map((l) => ({ points: l.points, d: l.d, labelAt: l.labelAt })) });
+  const restore = (w: ReturnType<typeof snapshot>) => {
+    boxes.clear(); for (const [k, v] of w.boxes) boxes.set(k, v);
+    for (const k of Object.keys(layout)) delete layout[k];
+    Object.assign(layout, w.layout);
+    pills.forEach((p, i) => { p.box = w.pills[i]!; });
+    frames.forEach((f, i) => { f.box = w.frames[i]!; });
+    w.lines.forEach((x, i) => { const l = lines[i]!; l.points = x.points; l.d = x.d; if (x.labelAt) l.labelAt = x.labelAt; else delete l.labelAt; });
+  };
+  let plain: ReturnType<typeof snapshot> | undefined;
+  if (s.edge && !curved) {
+    const ctx = frames.find((f) => f.context);
+    const byLine = new Map(lines.map((l) => [l as object, l]));
+    const labelLength = (j: object) => { const l = byLine.get(j); if (!l?.labels.length) return 0; const z = labelSize(l.labels, l.port); return labelBox(z.text, { x: 0, y: 0, anchor: 'middle' }, z.lines).w; };
+    // Blocks with a loop on them: it is drawn later, and needs its room.
+    const loops = new Set(relationships(m, ports, o.merge).filter((x) => x.from === x.to).map((x) => x.from));
+    const along = s.dir === 'DOWN' ? 'y' : 'x';
+    const worth = () => (ctx ? strips(ctx, frames, pills, boxes, lines, along, loops).reduce((n, c) => n + c.by, 0) : 0);
+    const was = snapshot();
+    let cut = 0;
+    // Twice: a strip squeezed out can leave a column more room to slide on into.
+    for (let pass = 0; pass < 2; pass++) {
+      const slid = slideAlong(lines, boxes, layout, new Map(pills.map((p) => [p.key, p.box] as const)), along, labelLength, worth);
+      const now = squeeze(frames, pills, boxes, layout, lines, 'x', loops) + squeeze(frames, pills, boxes, layout, lines, 'y', loops);
+      cut += now;
+      if (!slid.size && !now) break;
+    }
+    if (cut) { plain = was; for (const l of lines) delete l.labelAt; }
   }
+  // A link from a block to itself is not given to ELK; it is drawn as a loop on the block.
+  const unlooped = lines.length;
+  const addLoops = () => {
+    for (const r of relationships(m, ports, o.merge).filter((x) => x.from === x.to)) {
+      const a = boxes.get(r.from);
+      if (!a) continue;
+      const d = `M${a.x + a.w - 20},${a.y} C${a.x + a.w + 30},${a.y - 40} ${a.x + a.w + 50},${a.y + 20} ${a.x + a.w},${a.y + a.h / 2}`;
+      lines.push({ key: r.key, links: r.links, from: r.from, to: r.to, d, points: [{ x: a.x + a.w + 30, y: a.y - 24 }, { x: a.x + a.w + 50, y: a.y - 24 }],
+        curve: false, both: false, proposed: r.proposed, port: false, labels: r.labels,
+        ...(r.labels.length ? { labelAt: { x: a.x + a.w + 40, y: a.y - 30, anchor: 'middle' as const } } : {}) });
+    }
+  };
   // ELK places each label on its own line well, but not against every other line: a label on a
   // short in-row line ran into the block beside it, and long lines ran through labels. So
   // Doppel's placer, which steers round blocks, labels and lines alike, places them too, and
   // whichever set gets in the way less is kept.
-  const labelled = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labels.length && l.from !== l.to);
-  if (labelled.length) {
+  const placeAll = (): number => {
+    const labelled = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labels.length && l.from !== l.to);
+    if (!labelled.length) return 0;
     const polylines = lines.map((l) => flatten(l.points, l.curve));
     const blocks = [...boxes.values(), ...pills.map((p) => p.box), ...frames.filter((f) => f.title).map(frameTitleBox)];
     const boxFor = (l: LineShape, at: NonNullable<LineShape['labelAt']>) => labelBox(labelSize(l.labels, l.port).text, at, labelSize(l.labels, l.port).lines);
@@ -269,7 +311,18 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     if (!elkPlacedAll || (ourWay.length === labelled.length && labelTrouble(ourWay, blocks, polylines) < labelTrouble(elkWay, blocks, polylines))) {
       for (const { l } of labelled) { const at = spots.get(l.key); if (at) l.labelAt = at; }
     }
-  }
+    const kept = labelled.filter(({ l }) => l.labelAt).map(({ l, i }) => ({ box: boxFor(l, l.labelAt!), line: i }));
+    return labelTrouble(kept, blocks, polylines) + labelled.length - kept.length;
+  };
+  addLoops();
+  if (plain) {
+    const trouble = placeAll();
+    lines.length = unlooped;
+    const compacted = snapshot();
+    restore(plain);
+    addLoops();
+    if (trouble <= placeAll()) { lines.length = unlooped; restore(compacted); addLoops(); placeAll(); }
+  } else placeAll();
   if (s.edge) closeUp(frames, pills, boxes, layout, lines, s.dir === 'DOWN' ? 'y' : 'x');
   if (s.edge) trimFrame(frames, pills, boxes, lines);
   const flow: Flow = s.dir === 'DOWN' ? 'TD' : 'LR';
@@ -378,4 +431,99 @@ function closeUp(frames: FrameShape[], pills: Pill[], boxes: Map<string, Rect>, 
     }
     ctx.box = start ? { ...f, [along === 'x' ? 'w' : 'h']: len(f) - shift } : { ...f, [along === 'x' ? 'w' : 'h']: len(f) - shift };
   }
+}
+
+/** The narrowest a strip of straight runs is squeezed to. */
+const STRIP_KEEP = 40;
+/** Room kept round a label on the run it will sit on. */
+const LABEL_ROOM = 24;
+
+/**
+ * Squeezes out the strips of a subsystem that only straight runs of line cross, before the labels
+ * are placed. A strip right across the frame (top to bottom for `along` x) holding no block, pill,
+ * bend or slanted stretch can be narrowed without changing anything else: everything past it moves
+ * back together, and only the runs across it get shorter, so no line meets anything it did not. ELK
+ * keeps its columns as wide as their widest member and its own compaction fails on these drawings;
+ * on the drone's Flight application this took the band Demo mission and Integration tests left when
+ * they slid on along their row (unjog.ts, slideAlong). Each strip is kept STRIP_KEEP wide, and less
+ * goes where a line would be left with no run long enough for its label: along a run for a label
+ * above it, across one for a label beside it. Widest strips go first. `layout` follows the blocks.
+ * Returns how much went.
+ */
+function squeeze(frames: FrameShape[], pills: Pill[], boxes: Map<string, Rect>, layout: Layout, lines: LineShape[], along: 'x' | 'y', loops: ReadonlySet<string>): number {
+  const ctx = frames.find((f) => f.context);
+  const cuts = ctx ? strips(ctx, frames, pills, boxes, lines, along, loops) : [];
+  if (!ctx || !cuts.length) return 0;
+  const f = ctx.box;
+  const len = (r: Rect) => (along === 'x' ? r.w : r.h);
+  const map = (v: number) => v - cuts.filter((c) => c.at <= v + 0.5).reduce((s, c) => s + c.by, 0);
+  for (const [id, b] of boxes) {
+    const to = map(b[along]), by = to - b[along];
+    if (!by) continue;
+    boxes.set(id, { ...b, [along]: to });
+    if (layout[id]) layout[id] = { ...layout[id]!, [along]: layout[id]![along] + by };
+  }
+  for (const g of frames) if (!g.context) g.box = { ...g.box, [along]: map(g.box[along]) };
+  for (const p of pills) p.box = { ...p.box, [along]: map(p.box[along]) };
+  for (const l of lines) {
+    const pts = l.points.map((q) => { const v = map(q[along]); return v === q[along] ? q : { ...q, [along]: v }; });
+    if (pts.some((q, i) => q !== l.points[i])) { l.points = pts; l.d = l.curve ? curvePath(pts) : toPath(pts); }
+  }
+  const lo = map(f[along]), hi = map(f[along] + len(f));
+  ctx.box = { ...f, [along]: lo, [along === 'x' ? 'w' : 'h']: hi - lo };
+  return cuts.reduce((s, c) => s + c.by, 0);
+}
+
+/** The strips squeeze would take out, and how much of each: where each ends, and by how much. */
+function strips(ctx: FrameShape, frames: FrameShape[], pills: Pill[], boxes: ReadonlyMap<string, Rect>, lines: LineShape[], along: 'x' | 'y', loops: ReadonlySet<string>): { at: number; by: number }[] {
+  const across = along === 'x' ? 'y' : 'x';
+  const len = (r: Rect) => (along === 'x' ? r.w : r.h);
+  const taken: [number, number][] = [];
+  const take = (lo: number, hi: number) => taken.push([Math.min(lo, hi), Math.max(lo, hi)]);
+  const f = ctx.box;
+  take(f[along], f[along]);
+  take(f[along] + len(f), f[along] + len(f));
+  const title = frameTitleBox(ctx);
+  take(title[along], title[along] + len(title));
+  for (const b of boxes.values()) take(b[along], b[along] + len(b));
+  for (const g of frames) if (!g.context) take(g.box[along], g.box[along] + len(g.box));
+  for (const p of pills) take(p.box[along], p.box[along] + len(p.box));
+  for (const l of lines) {
+    if (l.curve) { take(Math.min(...l.points.map((q) => q[along])), Math.max(...l.points.map((q) => q[along]))); continue; }
+    for (const q of l.points) take(q[along], q[along]);
+    l.points.slice(1).forEach((q, i) => { const p = l.points[i]!; if (Math.abs(p[across] - q[across]) > 0.5 && Math.abs(p[along] - q[along]) > 0.5) take(p[along], q[along]); });
+  }
+  // A line to itself is a loop on the right of its block, above it.
+  for (const id of loops) { const a = boxes.get(id); if (a) along === 'x' ? take(a.x, a.x + a.w + 50) : take(a.y - 40, a.y + a.h); }
+  taken.sort((a, b) => a[0] - b[0]);
+  const gaps: { lo: number; hi: number }[] = [];
+  let reach = taken[0]![1];
+  for (const [lo, hi] of taken.slice(1)) {
+    if (lo - reach - STRIP_KEEP >= 8) gaps.push({ lo: reach, hi: lo });
+    reach = Math.max(reach, hi);
+  }
+  if (!gaps.length) return [];
+  // Every labelled line's level runs, and what each needs to carry its label above it. Room beside an
+  // upright run is not counted on: next to Flight controller on the drone's flight-app draft, a two-way
+  // label put beside one hung over the five lines running up alongside it. A line with no level run
+  // long enough for its label to start with is left to the placer.
+  const runs = lines.filter((l) => l.labels.length && !l.curve).map((l) => {
+    const z = labelSize(l.labels, l.port), w = labelBox(z.text, { x: 0, y: 0, anchor: 'middle' }, z.lines).w;
+    return l.points.slice(1).map((q, i) => ({ p: l.points[i]!, q })).filter(({ p, q }) => Math.abs(p.y - q.y) < 0.5)
+      .map(({ p, q }) => ({ on: 'x' as const, lo: Math.min(p.x, q.x), hi: Math.max(p.x, q.x), len: Math.abs(q.x - p.x), need: w + LABEL_ROOM }));
+  }).filter((rs) => rs.some((r) => r.len >= r.need));
+  const cuts: { at: number; by: number }[] = [];
+  for (const g of [...gaps].sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo))) {
+    const crosses = (r: { on: string; lo: number; hi: number }) => r.on === along && r.lo <= g.lo + 0.5 && r.hi >= g.hi - 0.5;
+    let by = g.hi - g.lo - STRIP_KEEP;
+    for (const rs of runs) {
+      const can = Math.max(...rs.map((r) => (crosses(r) ? r.len - r.need : r.len >= r.need ? Infinity : -Infinity)));
+      by = Math.min(by, can);
+    }
+    by = Math.floor(by);
+    if (by < 8) continue;
+    for (const rs of runs) for (const r of rs) if (crosses(r)) r.len -= by;
+    cuts.push({ at: g.hi, by });
+  }
+  return cuts;
 }

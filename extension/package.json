@@ -2,7 +2,7 @@
   "name": "doppel",
   "displayName": "Doppel",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.1.75",
+  "version": "0.1.76",
   "publisher": "doppel",
   "icon": "icon.png",
   "license": "MIT",

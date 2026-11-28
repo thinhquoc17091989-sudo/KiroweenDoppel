@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { parse } from '../src/core/mermaid.ts';
 import { candidates } from '../src/core/auto.ts';
 import { contextIds } from '../src/core/ports.ts';
-import { frameTitleBox } from '../src/core/geometry.ts';
+import { frameTitleBox, labelSize } from '../src/core/geometry.ts';
+import { labelBox } from '../src/core/labels.ts';
 
 describe('the frame round a subsystem with its context on the edge', () => {
   it('comes in to what it holds on the sides without pills, and its title clears every pill', async () => {
@@ -137,9 +138,84 @@ describe('the band past the pills on an edge', () => {
     const frame = g.frames.find((f) => f.context)!.box;
     const left = g.pills.filter((p) => Math.abs(p.box.x + p.box.w / 2 - frame.x) < 3);
     const lip = Math.max(...left.map((p) => p.box.x + p.box.w));
-    const firstLine = Math.min(...g.lines.flatMap((l) => l.points.slice(1).map((q) => q.x)).filter((x) => x > lip + 0.5));
-    expect(firstLine - lip).toBeLessThanOrEqual(40);
+    // The first line or label past them: labels may sit in the band, and lines then start after them.
+    const labels = g.lines.filter((l) => l.labelAt && l.labels.length).map((l) => { const z = labelSize(l.labels, l.port); return labelBox(z.text, l.labelAt!, z.lines).x; });
+    const first = Math.min(...[...g.lines.flatMap((l) => l.points.slice(1).map((q) => q.x)), ...labels].filter((x) => x > lip + 0.5));
+    expect(first - lip).toBeLessThanOrEqual(40);
     expect(c.metrics.labelClash).toBe(0);
     expect(c.metrics.collide ?? 0).toBe(0);
   }, 180_000);
+});
+
+describe('a hub subsystem with blocks far back in a wide column', () => {
+  // The drone's Flight application: Demo mission and Integration tests sat at the far left, in a
+  // column as wide as the six lines into Flight controller needed below them, and the drawing was
+  // 1466 wide. They slide on along their row and the strips of straight runs left are squeezed out.
+  it('slides them on and squeezes the strips out, no label, line or block worse off', async () => {
+    const parent = parse(readFileSync('test/fixtures/quadflight-parent.md', 'utf8'));
+    const inner = parse(readFileSync('test/fixtures/flight-app-inner.md', 'utf8'));
+    const ports = contextIds(inner, parent, parent.elements.find((e) => e.detail === 'quadflight/flight-app')!.id);
+    const all = await candidates(inner, { ports, title: 'Flight application', style: 'square', merge: true } as never, { w: 1550, h: 920, inset: 324 } as never, 'elk');
+    const c = all.find((x) => x.geometry.setting === 'ELK, left to right, context on the edge, 2 as stubs')!;
+    const frame = c.geometry.frames.find((f) => f.context)!.box;
+    expect(frame.w).toBeLessThan(1466 * 0.85);
+    expect(frame.h).toBeLessThanOrEqual(868);
+    expect(c.metrics.labelClash).toBe(0);
+    expect(c.metrics.collide ?? 0).toBe(0);
+    expect(c.metrics.crossings).toBeLessThanOrEqual(3);
+    // Every block and pill still in the frame, apart from each other.
+    const shapes = [...c.geometry.boxes.values()];
+    for (const [i, a] of shapes.entries()) {
+      expect(a.x >= frame.x && a.x + a.w <= frame.x + frame.w).toBe(true);
+      for (const b of shapes.slice(i + 1)) expect(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y).toBe(false);
+    }
+    // Every line still square.
+    for (const l of c.geometry.lines) l.points.slice(1).forEach((q, i) => {
+      const p = l.points[i]!;
+      expect(Math.abs(p.x - q.x) < 0.5 || Math.abs(p.y - q.y) < 0.5).toBe(true);
+    });
+  }, 180_000);
+});
+
+describe('compaction on the drone drafts', () => {
+  const parent = parse(readFileSync('test/fixtures/drone-flight-parent-draft.md', 'utf8'));
+  const drawn = async (file: string, detail: string, title: string) => {
+    const inner = parse(readFileSync(file, 'utf8'));
+    const ports = contextIds(inner, parent, parent.elements.find((e) => e.detail === detail)!.id);
+    return candidates(inner, { ports, title, style: 'square', merge: true } as never, { w: 1550, h: 920, inset: 324 } as never, 'auto');
+  };
+
+  // Estimation: Attitude estimator slid on alone, off the column it shared with Position estimator,
+  // and freed no room for it.
+  it('keeps a column lined up', async () => {
+    const all = await drawn('test/fixtures/drone-estimation.md', 'drone-flight/estimation', 'Estimation');
+    const g = all.find((c) => c.geometry.setting === 'ELK, left to right, context on the edge')!.geometry;
+    const xs = [...g.boxes.values()].map((b) => b.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(1);
+  }, 120_000);
+
+  // Control: Rate controller, Attitude controller and Motor mixer, of different widths, were centred
+  // on each other and their column had a ragged left edge.
+  it('lines a column up on the edge the flow comes in on', async () => {
+    const all = await drawn('test/fixtures/drone-control.md', 'drone-flight/control', 'Control');
+    for (const c of all.filter((x) => x.geometry.engine === 'elk' && /left to right/.test(x.geometry.setting))) {
+      const boxes = [...c.geometry.boxes.values()];
+      for (const a of boxes) for (const b of boxes) {
+        const sameColumn = a.x < b.x + b.w && b.x < a.x + a.w;
+        if (sameColumn) expect(Math.abs(a.x - b.x)).toBeLessThan(1);
+      }
+    }
+  }, 120_000);
+
+  // Flight app: squeezed, four labels had nowhere to go, the drawing lost to one with its context
+  // beside it, and the pills came off the frame. Labels beside an upright run are no longer counted on,
+  // and compaction is kept only where labels are no worse off.
+  it('never trades labels for room, so the context stays on the edge', async () => {
+    const all = await drawn('test/fixtures/drone-flight-app-draft.md', 'drone-flight/flight-app', 'Flight app');
+    const edge = all.find((c) => c.geometry.setting === 'ELK, left to right, context on the edge')!;
+    expect(edge.metrics.labelClash).toBe(0);
+    expect(all[0]!.geometry.setting).toMatch(/context on the edge/);
+    // And still compact: 1521 wide uncompacted, squeezed only where every label keeps a level run.
+    expect(edge.geometry.frames.find((f) => f.context)!.box.w).toBeLessThan(1400);
+  }, 120_000);
 });

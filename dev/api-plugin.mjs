@@ -1060,6 +1060,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const body = JSON.parse((await readBody(req)) || '{}');
             const request = 'Map the architecture of this project as it is today, so the team can review it in Doppel. '
               + 'Follow .kiro/steering/architecture.md, "A project that already has code": propose the platform and the top level of the architecture, '
+              + 'the platform with what the system runs on, what it stores and the outside systems and devices it talks to (through its clients, drivers or hardware traits), not only what it is built with: '
+              + 'a device only simulated in the repository drawn inside the host that runs the simulator and marked "simulated by", each link labelled short with what flows and its protocol; '
               + 'each block with its responsibility, the requirements found in the README or docs, and its Code files, so that every code file is in a block. '
               + 'Use as few blocks as tell how the system works: 8 or fewer is best, 12 at most. Prefer fewer, larger blocks, one per part of the system by what it is for, '
               + 'with all its modules in its Code column, over one block per module: the reviewer opens a block to see inside it. '
