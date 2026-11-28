@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
-import { noteRequest, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
+import { approverName, markApproved, noteRequest, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
 import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { askForProposal, designPending } from '../bin/import-design.mjs';
@@ -631,6 +631,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const abs = join(archDir, ...target.split('/'));
             mkdirSync(dirname(abs), { recursive: true });
             writeFileSync(abs, text, 'utf8');
+            // Who approved it, kept with the version it approved: Compare shows who signed off each.
+            try { markApproved(root, target, approverName(root)); } catch { /* history is a convenience */ }
             sendJson(res, 200, { ok: true, path: `architecture/${target}` });
             return;
           }
@@ -709,6 +711,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               writeFileSync(join(root, waiting.name), withoutProposal(waiting.text, title) ?? PROPOSALS_SCRATCHPAD, 'utf8');
             }
             setCurrent(root, title, version.at);
+            try { markApproved(root, target, approverName(root)); } catch { /* history is a convenience */ }
             if (!platform) {
               const own = parseArch(text).elements.filter((e) => e.code?.length);
               if (own.length) recordBaseline(root, target.replace(/\.md$/, ''), own.flatMap((e) => e.code), undefined, blockHashes(own),

@@ -2320,7 +2320,7 @@ function draw() {
     svg.classList.toggle('readonly', !movable(shown));
     paint(shown);
     // Once its final drawing is in: fitted if that reads, else readable from its top.
-    if (staticFresh && !shown.pending && fitted && ghostFile() !== shown) {
+    if (staticFresh && !shown.pending && fitted && ghostFile() !== shown && paneReady()) {
       staticFresh = false;
       if (openReadable(STATIC_READABLE, 1)) paint(shown);
       autoView = { zoom: state.zoom, panX: state.panX, panY: state.panY };
@@ -2703,6 +2703,30 @@ const untouched = () => !!autoView && state.zoom === autoView.zoom && state.panX
  * its top, centred on where it starts (a state machine's start dot), its middle, or its left edge
  * (a sequence's first participant). The rest is a drag away, and Fit still shows all of it.
  */
+/**
+ * The canvas has its size: opened from the IDE, the page is first laid out in a webview still
+ * opening, a few hundred pixels across. Measured then, a diagram looked too small to read and was
+ * zoomed right in; a moment later the canvas was full size and the zoom far too close.
+ */
+function paneReady(): boolean {
+  const r = svg.getBoundingClientRect();
+  return r.width >= 480 && r.height >= 280;
+}
+
+// The canvas resized before anyone zoomed or moved the view (the IDE's webview settling, the side
+// panels opened): where the diagram opens is decided again, for the size it has now.
+let resizeTimer = 0;
+new ResizeObserver(() => {
+  clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => {
+    if (!untouched() || !paneReady()) return;
+    staticFresh = true;
+    dynFresh = true;
+    resetView();
+    draw();
+  }, 120);
+}).observe(svg);
+
 function openReadable(min: number, target: number, anchor?: number | 'left'): boolean {
   if (!fitted) return false;
   const pane = svg.getBoundingClientRect();
@@ -2748,7 +2772,7 @@ function drawDynamicView(f: OpenFile): void {
   const vb = svg.viewBox.baseVal;
   if (!vb || !vb.width) return;
   fitted = { x: vb.x, y: vb.y, w: vb.width, h: vb.height };
-  if (dynFresh) {
+  if (dynFresh && paneReady()) {
     dynFresh = false;
     // A sequence is read message by message, so it opens a little larger than other views, from
     // its first participant; a state machine or a flow from its start dot.
@@ -4859,6 +4883,9 @@ const versionsAt = (m: Moment): Recorded[] => {
   return m.titles.map((t) => [...(vs[t] ?? [])].reverse().find((v) => v.at <= m.at)).filter((v): v is Recorded => !!v);
 };
 
+/** Who approved a moment's versions: the names recorded with them, each once. */
+const approverOf = (vs: readonly Recorded[]): string => [...new Set(vs.map((v) => v.approved?.by).filter((b): b is string => !!b))].join(', ');
+
 /** A version in a few words: Kiro's reason up to its first colon or bracket ("Adds the GCS command link"). */
 function shortReason(why: string): string {
   const cut = why.search(/[:(;]|\. /);
@@ -5023,7 +5050,8 @@ function drawCompareReport(ms: Moment[]): void {
     const why = m.titles.map((t) => [...(vs[t] ?? [])].reverse().find((v) => v.at <= m.at)?.why).find(Boolean);
     const head = elt('span', 'cmpVerHead');
     head.append(elt('b', '', `v${i + 1}`), elt('span', 'cmpVerTitle', why ? shortReason(why) : 'Version'));
-    const meta = elt('span', 'cmpVerMeta', `${cmpWhen(m.at)} · ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'}${m.at === historyBaseline?.at ? ' · baseline' : ''}`);
+    const by = approverOf(versionsAt(m));
+    const meta = elt('span', 'cmpVerMeta', `${cmpWhen(m.at)} · ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'}${by ? ` · approved by ${by}` : ''}${m.at === historyBaseline?.at ? ' · baseline' : ''}`);
     if (m.at === cmp.from) meta.append(elt('span', 'cmpMark from', 'From'));
     if (m.at === cmp.to) meta.append(elt('span', 'cmpMark to', 'To'));
     const origin = originOf(versionsAt(m));
@@ -5071,6 +5099,8 @@ function drawCompareReport(ms: Moment[]): void {
     if (origin === 'code') line.append(elt('span', 'cmpMuted', req && isUpdateRequest(req)
       ? `Doppel found the code changed and asked Kiro to bring ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} up to date.`
       : `The code changed first; these ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} were then drawn from it.`));
+    const by = approverOf(vs);
+    if (by) line.append(elt('span', 'cmpMuted', `Approved by ${by}.`));
     head.append(line);
   }
   for (const r of cmpReasons()) {
@@ -5259,8 +5289,8 @@ function drawCompareSide(ms: Moment[]): void {
   const sameShape = !!ch && !ch.added.length && !ch.removed.length && !ch.linksAdded.length && !ch.linksRemoved.length;
   const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, `from${sameShape ? ' hidden' : ''}`, 'faded: gone in the other · scroll to zoom, drag to move: both follow');
   const svgTo = sameShape
-    ? pane(`${cmpLabel(ms, cmp.from)} → ${cmpLabel(ms, cmp.to)} · same blocks and links`, 'to', 'only words changed: amber halo, listed below · scroll to zoom, drag to move')
-    : pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', 'halo: amber changed · green new');
+    ? pane(`${cmpLabel(ms, cmp.from)} → ${cmpLabel(ms, cmp.to)} · same blocks and links`, 'to', 'only words changed: amber background, listed below · scroll to zoom, drag to move')
+    : pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', 'amber: changed · green: new');
   body.append(panes);
   if (cmp.tab !== 'req') {
     const gone = new Set(ch?.removed.map((e) => e.id) ?? []);
@@ -5416,6 +5446,9 @@ function paintCmp(d: CmpDrawn): void {
   d.marks();
 }
 
+/** The pointer moved the view since it went down: the click that ends that drag is not a click outside. */
+let cmpDragged = false;
+
 /** Both sides shown at the shared zoom and offset, without drawing them again. */
 function applyCmpView(): void {
   const { zoom, panX, panY } = cmp.view;
@@ -5457,6 +5490,7 @@ function cmpPanZoom(svg: SVGSVGElement): void {
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     drag = { x: e.clientX, y: e.clientY, panX: cmp.view.panX, panY: cmp.view.panY, id: e.pointerId };
+    cmpDragged = false;
     svg.setPointerCapture(e.pointerId);
     svg.classList.add('panning');
   });
@@ -5464,6 +5498,7 @@ function cmpPanZoom(svg: SVGSVGElement): void {
     const f = fittedOf();
     if (!drag || !f || e.pointerId !== drag.id) return;
     const r = svg.getBoundingClientRect();
+    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 3) cmpDragged = true;
     cmp.view.panX = drag.panX - ((e.clientX - drag.x) / r.width) * (f.w / cmp.view.zoom);
     cmp.view.panY = drag.panY - ((e.clientY - drag.y) / r.height) * (f.h / cmp.view.zoom);
     applyCmpView();
@@ -5518,6 +5553,17 @@ $('#cmpCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(text); toast('copied as Markdown'); } catch { toast('the browser refused the clipboard'); }
 });
 window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('#cmpView').hidden) closeCompare(); });
+// A block or requirement lit from its row goes dark again on a click anywhere else in Compare
+// (not on a row that lights one, and not at the end of a drag that moved the view).
+// Every press starts afresh: a drag sets it again as it moves.
+$('#cmpView').addEventListener('pointerdown', () => { cmpDragged = false; }, true);
+$('#cmpView').addEventListener('click', (e) => {
+  if (cmpDragged) { cmpDragged = false; return; }
+  if (!cmp.lit || (e.target as Element).closest('.cmpWhatRow, #cmpView tr')) return;
+  cmp.lit = null;
+  relightCompare();
+  for (const x of document.querySelectorAll('#cmpView .lit')) x.classList.remove('lit');
+});
 
 // ---------------------------------------------------------------- what is left to do
 

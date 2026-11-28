@@ -1079,8 +1079,10 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 .cmpPaneHead { display: flex; justify-content: space-between; gap: 10px; padding: 9px 14px; }
 .cmpSvg { width: 100%; height: 42vh; display: block; }
 .cmpPanes.tall .cmpSvg { height: 72vh; }
-.cmpSvg .node.isNew > .body { filter: drop-shadow(0 0 5px #2f9e5bcc); }
-.cmpSvg .node.isChanged > .body { filter: drop-shadow(0 0 5px #e0a11bcc); }
+/* Changed and new blocks filled, not haloed: a glow did not show at the size two panes are drawn. */
+.cmpSvg .node.isNew > .body { fill: #d9f2e2 !important; stroke: #2f9e5b !important; }
+.cmpSvg .node.isChanged > .body { fill: #fbe9c4 !important; stroke: #c98a12 !important; }
+.cmpSvg .node.isGone > .body { fill: #f6dcd6 !important; }
 .cmpSvg .node.isGone { opacity: .45; }
 .cmpSvg .node.isGone text.label { text-decoration: line-through; }
 .cmpSvg path.link.isNew { stroke: #2f9e5b !important; stroke-width: 2.2; }
@@ -1106,7 +1108,7 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 .cmpWhatRow > b { white-space: nowrap; }
 .cmpWhatDetail { flex: 1 1 420px; min-width: 0; line-height: 1.5; }
 .cmpScope button { height: 26px; padding: 0 10px; font-size: 12px; }
-.cmpSvg .node.isChanged.isGone > .body { filter: none; }
+.cmpSvg .node.isChanged.isGone > .body { fill: #f6dcd6 !important; stroke: inherit; }
 
 /* ---------------------------------------------------------------- Ghost mode (src/ui/ghost.ts)
    Suggestions are drawn as ghosts: faint and dashed in the proposal purple, the one Tab would

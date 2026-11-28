@@ -2,12 +2,16 @@
  * Every version of a proposed diagram Kiro has published, so a reviewer can step back and forth
  * between them and, if an earlier one was better, make it the proposal again.
  *
- * Kept per diagram (the proposal's `#` title) in `.doppel/history/<title>.json`, newest last,
- * the last MAX of them. A version is recorded when the proposals file changes and that diagram's
+ * Kept per diagram (the proposal's `#` title) in `.doppel/history/<title>/`, one file per version
+ * named by its time, the last MAX of them: two people approving on two branches add two files,
+ * which git merges without a conflict (one file of all the versions conflicted on every merge).
+ * A history kept the old way, `<title>.json`, is read too, and moved over when next written. A version is recorded when the proposals file changes and that diagram's
  * text is not the one recorded last, so a file rewritten unchanged adds nothing. Each is the
  * whole diagram as proposed (see wholeDiagram), so it is shown, compared and restored by itself.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { splitProposals } from '../dist-node/core/proposals.js';
 import { parse, print } from '../dist-node/core/mermaid.js';
@@ -17,10 +21,45 @@ import { isPlatformText } from '../dist-node/core/platform.js';
 
 const MAX = 20;
 const dirOf = (root) => join(root, '.doppel', 'history');
-const fileOf = (root, title) => join(dirOf(root), `${encodeURIComponent(title)}.json`);
+const legacyFileOf = (root, title) => join(dirOf(root), `${encodeURIComponent(title)}.json`);
+const versionsDirOf = (root, title) => join(dirOf(root), encodeURIComponent(title));
+/** A version's file: its time, so the names sort oldest first. */
+const versionName = (at) => `${String(at).replace(/[:.]/g, '-')}.json`;
 
 function read(root, title) {
-  try { return JSON.parse(readFileSync(fileOf(root, title), 'utf8')); } catch { return []; }
+  const out = new Map();
+  try { for (const v of JSON.parse(readFileSync(legacyFileOf(root, title), 'utf8'))) if (v?.at) out.set(v.at, v); } catch { /* none kept the old way */ }
+  const dir = versionsDirOf(root, title);
+  if (existsSync(dir)) {
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue;
+      try { const v = JSON.parse(readFileSync(join(dir, name), 'utf8')); if (v?.at) out.set(v.at, v); } catch { /* a broken file is skipped */ }
+    }
+  }
+  return [...out.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
+function writeVersion(root, title, version) {
+  const dir = versionsDirOf(root, title);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, versionName(version.at)), `${JSON.stringify(version, null, 1)}\n`);
+}
+
+/** A history kept the old way, all its versions in one file, moved to a file per version. */
+function migrate(root, title) {
+  const legacy = legacyFileOf(root, title);
+  if (!existsSync(legacy)) return;
+  try {
+    for (const v of JSON.parse(readFileSync(legacy, 'utf8'))) if (v?.at) writeVersion(root, title, v);
+    rmSync(legacy);
+  } catch { /* left as it was: still read */ }
+}
+
+/** The oldest versions past MAX, taken out. */
+function prune(root, title) {
+  const dir = versionsDirOf(root, title);
+  const names = readdirSync(dir).filter((n) => n.endsWith('.json')).sort();
+  for (const name of names.slice(0, Math.max(0, names.length - MAX))) rmSync(join(dir, name), { force: true });
 }
 
 /**
@@ -72,12 +111,12 @@ export function recordVersions(root, proposalsText) {
   const docs = splitProposals(proposalsText ?? '');
   const proposed = new Map(docs.map((d) => [defaultTarget(d.title).replace(/\.md$/, ''), d.text]));
   for (const d of docs) {
+    migrate(root, d.title);
     const versions = read(root, d.title);
     const text = wholeDiagram(root, d.title, d.text, proposed);
     if (versions.length && versions[versions.length - 1].text === text) continue;
-    versions.push({ at: new Date().toISOString(), text, ...reasonsSince(root, versions[versions.length - 1]?.at) });
-    mkdirSync(dirOf(root), { recursive: true });
-    writeFileSync(fileOf(root, d.title), `${JSON.stringify(versions.slice(-MAX), null, 1)}\n`);
+    writeVersion(root, d.title, { at: new Date().toISOString(), text, ...reasonsSince(root, versions[versions.length - 1]?.at) });
+    prune(root, d.title);
     added.push(d.title);
   }
   // A new version moves the diagram on: an earlier one restored is no longer the one in effect.
@@ -129,13 +168,44 @@ export function setBaselineMark(root, at, by = '') {
 export function readHistory(root) {
   const out = {};
   if (!existsSync(dirOf(root))) return out;
-  for (const name of readdirSync(dirOf(root))) {
-    if (!name.endsWith('.json')) continue;
-    const title = decodeURIComponent(name.slice(0, -5));
+  const titles = new Set();
+  for (const entry of readdirSync(dirOf(root), { withFileTypes: true })) {
+    if (entry.isDirectory()) titles.add(decodeURIComponent(entry.name));
+    else if (entry.name.endsWith('.json')) titles.add(decodeURIComponent(entry.name.slice(0, -5)));
+  }
+  for (const title of titles) {
     const versions = read(root, title);
     if (versions.length) out[title] = versions;
   }
   return out;
+}
+
+/** Who is approving: their git name, else the name they signed in with. */
+const approvers = new Map();
+export function approverName(root) {
+  if (!approvers.has(root)) {
+    let name = '';
+    try { name = execFileSync('git', ['config', 'user.name'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no git */ }
+    if (!name) { try { name = userInfo().username; } catch { /* unknown */ } }
+    approvers.set(root, name);
+  }
+  return approvers.get(root);
+}
+
+/**
+ * A diagram approved: the version in effect (the one restored, else the newest) says who approved
+ * it and when, so Compare shows who signed off each version.
+ */
+export function markApproved(root, target, by = approverName(root)) {
+  const want = normaliseTarget(target);
+  const current = readCurrent(root);
+  for (const title of Object.keys(readHistory(root))) {
+    if (normaliseTarget(defaultTarget(title)) !== want) continue;
+    migrate(root, title);
+    const versions = read(root, title);
+    const v = versions.find((x) => x.at === current[title]) ?? versions[versions.length - 1];
+    if (v) writeVersion(root, title, { ...v, approved: { ...(by ? { by } : {}), at: new Date().toISOString() } });
+  }
 }
 
 /**

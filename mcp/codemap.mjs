@@ -2,13 +2,15 @@
  * The file side of a project's code map (src/core/codemap.ts): which files the project has, what
  * each one holds now (a content hash), and a snapshot per diagram of what its blocks' code held
  * when the diagram was approved. No git: a project may not use it, or use something else, so
- * Doppel keeps its own record, in `.doppel/baseline.json`.
+ * Doppel keeps its own record, in `.doppel/baseline/`, one file per diagram, so two people approving
+ * different diagrams on two branches never edit the same file (`.doppel/baseline.json`, the one file
+ * it used to be, is still read, and moved over when next written).
  *
  * Hashing is kept cheap: `.doppel/hashes.json` remembers each file's size and modification time
  * with its hash, and a file is read again only when one of those changed.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { CODE_FILE, filesOf, matches, refsIn, repath, tracked } from '../dist-node/core/codemap.js';
 import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
@@ -69,11 +71,31 @@ export function hashCode(root) {
   return out;
 }
 
-const baselinePath = (root) => join(root, '.doppel', 'baseline.json');
+const legacyBaselinePath = (root) => join(root, '.doppel', 'baseline.json');
+const baselineDir = (root) => join(root, '.doppel', 'baseline');
+const baselineFile = (root, diagram) => join(baselineDir(root), `${encodeURIComponent(diagram)}.json`);
 
 /** Every diagram's snapshot: `{ [diagram]: { at, files, project } }`, the diagram as its path under architecture/. */
 export function readBaselines(root) {
-  try { return JSON.parse(readFileSync(baselinePath(root), 'utf8')).diagrams ?? {}; } catch { return {}; }
+  let all = {};
+  try { all = JSON.parse(readFileSync(legacyBaselinePath(root), 'utf8')).diagrams ?? {}; } catch { /* none kept the old way */ }
+  try {
+    for (const name of readdirSync(baselineDir(root))) {
+      if (!name.endsWith('.json')) continue;
+      try { all[decodeURIComponent(name.slice(0, -5))] = JSON.parse(readFileSync(join(baselineDir(root), name), 'utf8')); } catch { /* a broken file is skipped */ }
+    }
+  } catch { /* none yet */ }
+  return all;
+}
+
+/** Snapshots written, a file per diagram: `only` those named, every one when moving the old single file over. */
+function writeBaselines(root, all, only) {
+  mkdirSync(baselineDir(root), { recursive: true });
+  const legacy = existsSync(legacyBaselinePath(root));
+  for (const [diagram, b] of Object.entries(all)) {
+    if (legacy || !only || only.includes(diagram)) writeFileSync(baselineFile(root, diagram), `${JSON.stringify(b, null, 1)}\n`);
+  }
+  if (legacy) rmSync(legacyBaselinePath(root), { force: true });
 }
 
 /**
@@ -107,8 +129,7 @@ export function recordBaseline(root, diagram, patterns, now = hashCode(root), bl
   const uses = refsOf(root, now);
   const refs = Object.fromEntries(Object.keys(files).filter((f) => uses[f]).map((f) => [f, uses[f]]));
   all[diagram] = { at: new Date().toISOString(), files, project: Object.keys(now), blocks, config: true, refs };
-  mkdirSync(join(root, '.doppel'), { recursive: true });
-  writeFileSync(baselinePath(root), `${JSON.stringify({ diagrams: all }, null, 1)}\n`);
+  writeBaselines(root, all, [diagram]);
   return all[diagram];
 }
 
@@ -144,7 +165,8 @@ export function withMappedCode(entries, elements, root, files = listFiles(root).
 /** Each block's definition now, as a snapshot keeps it. */
 export const blockHashes = (elements) => Object.fromEntries(elements.filter((e) => e.code?.length).map((e) => [e.id, hashElement(e)]));
 
-export const hasCodeMap = (root) => existsSync(baselinePath(root));
+export const hasCodeMap = (root) => existsSync(legacyBaselinePath(root))
+  || (existsSync(baselineDir(root)) && readdirSync(baselineDir(root)).some((n) => n.endsWith('.json')));
 
 /**
  * What every code file refers to now (codemap.ts refsIn): `{ path: [files] }`. Kept in
@@ -217,6 +239,6 @@ export function applyMoves(root, moves) {
       if (b.project) b.project = b.project.map((f) => (f === mv.from ? mv.to : f));
     }
   }
-  writeFileSync(baselinePath(root), `${JSON.stringify({ diagrams: all }, null, 1)}\n`);
+  writeBaselines(root, all);
   return written;
 }

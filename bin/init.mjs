@@ -35,6 +35,19 @@ function scriptPath(projectRoot, packageDir, rel) {
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
 export const STEERING_VERSION = 20;
+
+/** The lines setup adds to a project's .gitignore, once: the files each person keeps to themselves. */
+export const GITIGNORE_MARK = '# Doppel: each person\'s own files';
+export const GITIGNORE_BLOCK = `${GITIGNORE_MARK} (caches, the last request, sketches). The design,
+# its history, the code baselines and the layouts in .doppel/ are shared: commit those.
+.doppel/hashes.json
+.doppel/refs.json
+.doppel/change-note.json
+.doppel/last-request.json
+.doppel/cli-ack.json
+drafts/
+.kiro/**/*.bak
+`;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 
 const STEERING = `---
@@ -435,6 +448,17 @@ export function runInit(projectRoot, packageDir) {
   else skipped.push('architecture/');
 
   write('proposals.md', PROPOSALS_SCRATCHPAD);
+  // What each person keeps to themselves, kept out of git: caches that differ on every machine
+  // (committed, they changed on every run and conflicted on every merge), the last request and
+  // reason (each person's own), Ghost mode's sketches and the steering backups. The design, its
+  // history, the code baselines and the layouts stay shared: the team reviews the same ones.
+  const ignoreRel = '.gitignore';
+  const ignoreAbs = join(projectRoot, ignoreRel);
+  const ignoreText = existsSync(ignoreAbs) ? readFileSync(ignoreAbs, 'utf8') : '';
+  if (!ignoreText.includes(GITIGNORE_MARK)) {
+    writeFileSync(ignoreAbs, `${ignoreText}${ignoreText && !ignoreText.endsWith('\n') ? '\n' : ''}${ignoreText ? '\n' : ''}${GITIGNORE_BLOCK}`);
+    (ignoreText ? merged : created).push(ignoreRel);
+  } else skipped.push(ignoreRel);
   // Steering is Doppel's to keep current, but it is also a file people edit, so it is updated only
   // when it is provably Doppel's own and older, and the old one is always kept beside it.
   const steeringRel = '.kiro/steering/architecture.md';

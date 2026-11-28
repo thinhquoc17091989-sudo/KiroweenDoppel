@@ -7,7 +7,7 @@
 import type { Element, Model } from './model.ts';
 import { describeChange, type VersionChange } from './changes.ts';
 
-export interface Recorded { at: string; text: string; why?: string; request?: string }
+export interface Recorded { at: string; text: string; why?: string; request?: string; /** Who approved it, and when (dev/history.mjs, markApproved). */ approved?: { by?: string; at: string } }
 
 /** Versions recorded together, within ten minutes of each other: one approval, or one update Kiro made diagram by diagram.
  *  A second version of the same diagram always starts another: a map and the update after it are two moments. */
