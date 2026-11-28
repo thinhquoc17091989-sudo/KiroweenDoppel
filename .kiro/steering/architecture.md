@@ -1,7 +1,7 @@
 ---
 inclusion: always
 ---
-<!-- doppel-steering: 17 -->
+<!-- doppel-steering: 20 -->
 # Approved architecture
 
 The approved architecture for this project is in `architecture/*.md`. Read it before you
@@ -148,6 +148,16 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
   infrastructure: one block at most, or only in the platform, never a hub every line passes
   through, which hides who reacts to whom. Name the files that declare topics or routes (a
   `topics.json`, a routing table) in the Code column of the block they configure.
+- **A block nearly every other block uses** (the domain model, the store, configuration,
+  logging): draw its links when only a few blocks use it. When most of them do, draw none of its
+  links: put a `%% shared: <who uses it, and how>` line above the block, naming who reads it,
+  who writes or changes it, and what for (`%% shared: read by every subsystem for its tuning
+  values; written only by Config loader at start-up`, `%% shared: Intake, Screening and Tracking
+  raise and clear alarms; Reporting reads the active list`), never only "every module", and
+  say it in its responsibility too. Doppel draws such blocks together, captioned
+  as used throughout, so they never look forgotten; a block with no links and no such line is
+  shown as not linked to anything. The block that wires the others together (the composition
+  root, `main`, a container) is not shared: draw its links to what it builds.
 
 ## Behaviour: state machines, flows and timing
 
@@ -178,9 +188,12 @@ says where its code will live; keep every block's Code patterns true when files 
 you write is also wrapped in `@doppel` markers, as below.
 
 **Bringing a diagram up to date.** Asked to update a diagram because its code changed, read the
-changed files, start the draft from the approved diagram, and change only what the code changed:
-a new block, a responsibility, a link, a Code pattern, and a block the code no longer has
-(Status `removed`). Publish it like any other proposal.
+changed files, start the draft from the change already proposed for that diagram in
+`proposals.md` when there is one (it is waiting for review), otherwise from the approved diagram,
+and change only what the code changed: a new block, a responsibility, a link, a Code pattern, and a
+block the code no longer has (Status `removed`). Publish it like any other proposal. Publish only
+the diagrams the code changed; when another diagram has to change too, start it the same way, from
+its pending proposal if it has one, so an update made a moment ago is never written over.
 
 ## The platform: what it runs on and is built with
 
