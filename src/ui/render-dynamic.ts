@@ -128,7 +128,7 @@ function arrowDefs(svg: SVGSVGElement): void {
   // Two markers rather than one tinted by CSS: a proposed edge is drawn in the proposal
   // colour, and an arrowhead left grey at the end of a purple dashed line reads as a
   // different line arriving.
-  for (const [id, fill] of [['dyn-arrow', '#4a4f5c'], ['dyn-arrow-proposed', '#7a4bd6']] as const) {
+  for (const [id, fill] of [['dyn-arrow', '#4a4f5c'], ['dyn-arrow-proposed', '#7a4bd6'], ['dyn-arrow-hot', '#f26a1b']] as const) {
     const mk = el('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: 'auto-start-reverse' });
     mk.append(el('path', { d: 'M0,0 L10,5 L0,10 z', fill }));
     defs.append(mk);
@@ -241,9 +241,99 @@ interface FlowDom {
   g: SVGGElement;
   nodes: Map<string, SVGGElement>;
   paths: SVGPathElement[];
+  /** A wide invisible copy of each path, so a thin line can be hovered and clicked. */
+  hits: SVGPathElement[];
   labels: Map<number, SVGTextElement>;
+  /** Each drawn line's two ends, by route: what lighting a step or a line picks out. */
+  ends: [string, string][];
 }
 const flowDom = new WeakMap<SVGSVGElement, FlowDom>();
+
+// ---------------------------------------------------------------- picking out a step's lines
+
+/**
+ * A step or a line picked out: on a flow with loops back, which line goes where could only be
+ * told by following each one by eye (a BMS's temperature scan, its two loops crossing the page).
+ * Hovering a step, after a short pause, lights its lines in and out, their labels and the steps at
+ * their other ends, and steps the rest back; hovering a line lights it and its two ends. A click
+ * keeps it lit until the empty canvas, or the same thing, is clicked. Applied straight to the
+ * drawing, so it costs no redraw, and kept across the redraws a drag makes.
+ */
+type Focus = { node: string } | { line: number };
+interface FocusState { key: string | undefined; pinned: Focus | null; timer: number; wired: boolean }
+const focusOf = new WeakMap<SVGSVGElement, FocusState>();
+const FOCUS_DELAY = 180;
+
+function focusState(svg: SVGSVGElement): FocusState {
+  let s = focusOf.get(svg);
+  if (!s) { s = { key: undefined, pinned: null, timer: 0, wired: false }; focusOf.set(svg, s); }
+  return s;
+}
+
+function lightFlow(svg: SVGSVGElement, f: Focus | null): void {
+  const dom = flowDom.get(svg);
+  svg.classList.toggle('dynFocus', !!f && !!dom);
+  if (!dom) return;
+  const hot = new Set<number>(), peers = new Set<string>();
+  let focal: string | null = null;
+  if (f && 'node' in f) {
+    focal = f.node;
+    dom.ends.forEach(([a, b], i) => { if (a === f.node || b === f.node) { hot.add(i); peers.add(a); peers.add(b); } });
+  } else if (f && f.line < dom.ends.length) {
+    hot.add(f.line);
+    dom.ends[f.line]!.forEach((x) => peers.add(x));
+  }
+  for (const [id, n] of dom.nodes) {
+    n.classList.toggle('focal', id === focal);
+    n.classList.toggle('peer', id !== focal && peers.has(id));
+  }
+  dom.paths.forEach((p, i) => {
+    const on = hot.has(i);
+    p.classList.toggle('hot', on);
+    if (on) { if (!p.dataset['marker']) p.dataset['marker'] = p.getAttribute('marker-end') ?? ''; p.setAttribute('marker-end', 'url(#dyn-arrow-hot)'); }
+    else if (p.dataset['marker'] !== undefined) { p.setAttribute('marker-end', p.dataset['marker']); delete p.dataset['marker']; }
+    dom.labels.get(i)?.classList.toggle('hot', on);
+  });
+}
+
+const sameFocus = (a: Focus | null, b: Focus | null) =>
+  !!a && !!b && ('node' in a ? 'node' in b && a.node === b.node : 'line' in b && a.line === b.line);
+
+/** Hover and click on one step or line. A press that moved (a drag) is not a click. */
+function focusable(svg: SVGSVGElement, target: Element, f: Focus): void {
+  const s = focusState(svg);
+  let down: { x: number; y: number } | null = null;
+  target.addEventListener('pointerenter', () => {
+    if (s.pinned) return;
+    clearTimeout(s.timer);
+    s.timer = window.setTimeout(() => lightFlow(svg, f), FOCUS_DELAY);
+  });
+  target.addEventListener('pointerleave', () => {
+    clearTimeout(s.timer);
+    if (!s.pinned) lightFlow(svg, null);
+  });
+  target.addEventListener('pointerdown', (ev) => { down = { x: (ev as PointerEvent).clientX, y: (ev as PointerEvent).clientY }; });
+  target.addEventListener('click', (ev) => {
+    const e = ev as MouseEvent;
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+    clearTimeout(s.timer);
+    s.pinned = sameFocus(s.pinned, f) ? null : f;
+    lightFlow(svg, s.pinned ?? f);
+  });
+  // A click on the empty canvas lets go; a pan (a press that moved) does not. Wired once per canvas:
+  // the element outlives every redraw.
+  if (!s.wired) {
+    s.wired = true;
+    let pressed = { x: 0, y: 0 };
+    svg.addEventListener('pointerdown', (ev) => { pressed = { x: ev.clientX, y: ev.clientY }; }, true);
+    svg.addEventListener('click', (ev) => {
+      if (!s.pinned || (ev.target as Element).closest('.dynNode, .dynEdgeHit')) return;
+      if (Math.hypot(ev.clientX - pressed.x, ev.clientY - pressed.y) > 4) return;
+      s.pinned = null;
+      lightFlow(svg, null);
+    });
+  }
+}
 
 /** Writes only when the value differs: an unchanged attribute costs no invalidation. */
 function attr(node: Element, name: string, value: string | number): void {
@@ -330,6 +420,7 @@ function drawFlow(
     for (const n of nodes) attr(dom.nodes.get(n.id)!, 'transform', `translate(${boxes.get(n.id)!.x},${boxes.get(n.id)!.y})`);
     routes.forEach((r, i) => {
       attr(dom.paths[i]!, 'd', roundedPath(r.points));
+      attr(dom.hits[i]!, 'd', roundedPath(r.points));
       const text = dom.labels.get(i);
       if (r.label && text) placeLabel(text, r.label);
     });
@@ -349,7 +440,9 @@ function drawFlow(
   }
 
   const paths: SVGPathElement[] = [];
+  const hits: SVGPathElement[] = [];
   const labels = new Map<number, SVGTextElement>();
+  const ends = routes.map((r) => [edges[r.edge]!.from, edges[r.edge]!.to] as [string, string]);
   routes.forEach((r, i) => {
     const proposed = proposedEdge(r.edge);
     const path = el('path', {
@@ -359,6 +452,10 @@ function drawFlow(
     });
     g.append(path);
     paths.push(path);
+    const hit = el('path', { d: roundedPath(r.points), class: 'dynEdgeHit' });
+    focusable(svg, hit, { line: i });
+    g.append(hit);
+    hits.push(hit);
     // A shared exit starts with a dot on the frame's edge: the frame's line, not a state's.
     if (r.fromFrame && r.points[0]) g.append(el('circle', { cx: r.points[0].x, cy: r.points[0].y, r: 4.5, class: 'dynExitStart' }));
     if (r.label) {
@@ -374,11 +471,21 @@ function drawFlow(
   // straight back, which is both cheaper and sturdier than reading them out of the DOM
   // afterwards — there is nothing to re-query and nothing to get out of step with.
   const byId = new Map<string, SVGGElement>();
-  for (const n of nodes) byId.set(n.id, paint(g, n.id, boxes.get(n.id)!));
+  for (const n of nodes) {
+    const node = paint(g, n.id, boxes.get(n.id)!);
+    focusable(svg, node, { node: n.id });
+    byId.set(n.id, node);
+  }
 
   viewBoxOf(svg, bounds);
-  if (key !== undefined) flowDom.set(svg, { key, frames: frames.length, g, nodes: byId, paths, labels });
-  else flowDom.delete(svg);
+  flowDom.set(svg, { key: key ?? '', frames: frames.length, g, nodes: byId, paths, hits, labels, ends });
+  // What was clicked stays lit through a redraw of the same diagram, and goes with another one.
+  const s = focusState(svg);
+  if (s.key !== key) s.pinned = null;
+  s.key = key;
+  if (s.pinned && ('node' in s.pinned ? byId.has(s.pinned.node) : s.pinned.line < paths.length)) lightFlow(svg, s.pinned);
+  else { s.pinned = null; svg.classList.remove('dynFocus'); }
+  if (key === undefined) flowDom.delete(svg);
   return drawn;
 }
 
@@ -478,6 +585,8 @@ const msgLabelWidth = (text: string) => (text ? text.length * 7 + 16 : 0);
  * diagram readable. So a participant drags horizontally and nothing drags vertically.
  */
 export function renderSequence(svg: SVGSVGElement, d: SequenceDiagram, opts: DynamicOptions = {}): DrawnPositions {
+  // A flow picked out before is not part of this drawing.
+  svg.classList.remove('dynFocus');
   svg.replaceChildren();
   arrowDefs(svg);
   const g = el('g');

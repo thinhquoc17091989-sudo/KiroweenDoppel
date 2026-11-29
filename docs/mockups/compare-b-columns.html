@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare mockup B · 2×2</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #fff; --line: #e6e4dd; --line-2: #f0eee8; --text: #1b1c20; --muted: #6c6f78; --soft: #4d5158;
+  --accent: #f26a1b; --accent-ink: #c4520f;
+  --approved: #1f6f4a; --kiro-ink: #24402f;
+  --chg: #c98a12; --chg-bg: #fbf0d6; --chg-ink: #8a5a00;
+  --new: #2f9e5b; --new-bg: #e3f4ea; --new-ink: #1e6b3c;
+  --paper: #f5f3ec; --grid: #e6e2d6;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--sans); }
+button { font: inherit; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header b { font-size: 16px; }
+.pick { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-weight: 600; cursor: pointer; }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.btn { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; font-weight: 500; }
+.kiro { font-size: 10px; font-weight: 700; letter-spacing: .07em; padding: 2px 7px; border-radius: 5px; background: var(--approved); color: #fff; flex: none; }
+.flag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; background: var(--chg-bg); color: var(--chg-ink); }
+
+main { max-width: 1320px; margin: 0 auto; padding: 24px 20px 60px; display: flex; flex-direction: column; gap: 18px; }
+.lead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.lead h1 { margin: 0; font-size: 18px; flex: 1 1 520px; }
+
+/* 2×2, read in order: 1 commits, 2 requirements on top; 3 design, 4 code below */
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.cell { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-width: 0; }
+.ch { display: flex; align-items: baseline; gap: 10px; padding: 14px 18px 0; }
+.num { width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; flex: none; align-self: center; }
+.ch h2 { margin: 0; font-size: 14px; }
+.ch .big { margin-left: auto; font-size: 20px; font-weight: 700; }
+.ch .big small { font-size: 12.5px; font-weight: 500; color: var(--soft); margin-left: 4px; }
+.fig { padding: 14px 18px 16px; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+details { border-top: 1px solid var(--line-2); }
+summary { list-style: none; cursor: pointer; padding: 10px 18px; color: var(--accent-ink); font-weight: 600; font-size: 12.5px; display: flex; align-items: center; gap: 8px; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+details[open] summary::before { transform: rotate(45deg); }
+.more { padding: 0 18px 16px; display: flex; flex-direction: column; gap: 10px; line-height: 1.55; font-size: 12.5px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--soft); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+/* 1 · commits: one tick per commit, then who */
+.ticks { display: flex; align-items: center; }
+.ver { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; flex: none; }
+.track { flex: 1; display: flex; justify-content: space-between; align-items: center; padding: 0 10px; height: 26px; position: relative; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 2px; background: var(--line); }
+.track i { position: relative; width: 3px; height: 14px; border-radius: 2px; }
+.now { flex: 0 0 50px; height: 0; border-top: 2px dashed #d8c08a; }
+.who { display: grid; grid-template-columns: 44px 1fr 24px; gap: 6px 10px; align-items: center; font-size: 12px; }
+.who i { height: 8px; border-radius: 3px; background: #d6d3cb; display: block; }
+.who b { font-weight: 600; text-align: right; color: var(--soft); }
+
+.req { font: 600 11px var(--mono); padding: 1px 7px; border-radius: 999px; background: #e4eefc; color: #2a5bb8; }
+
+/* 2 · 3 · 4: one small square per requirement or block, so the figure stays the same size at 8 or 80 */
+.sq { display: flex; flex-wrap: wrap; gap: 4px; }
+.sq i { width: 18px; height: 18px; border-radius: 4px; background: #e9e7e1; display: block; }
+.sq.ids i { width: 30px; height: 24px; display: grid; place-items: center; font: 600 9.5px var(--mono); font-style: normal; color: var(--muted); }
+.sq i.chg { background: var(--chg); color: #fff; }
+.sq i.new { background: var(--new); color: #fff; }
+.sq i.look { background: #fff; box-shadow: inset 0 0 0 2.5px var(--chg); }
+.sq i.step { background: #9fcfb0; }
+.names { display: flex; flex-wrap: wrap; gap: 6px; }
+.names span { padding: 2px 9px; border-radius: 999px; background: #f4f3ef; font-size: 12px; font-weight: 500; }
+.names span.chg { background: var(--chg-bg); color: var(--chg-ink); }
+.names span.new { background: var(--new-bg); color: var(--new-ink); }
+.names span.more { background: none; color: var(--muted); padding: 2px 0; }
+.kinds { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--soft); }
+.kinds b { color: var(--text); }
+.demo { position: fixed; right: 16px; bottom: 16px; height: 30px; padding: 0 12px; border: 1px dashed #b7b4ab; border-radius: 8px; background: #fffdf7; color: var(--soft); font-size: 12px; cursor: pointer; }
+
+/* 4 · code: design and code side by side per block, with its lines */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) 22px 22px minmax(60px, 140px) 34px; gap: 9px 12px; align-items: center; font-size: 12.5px; }
+.pair .h { font-size: 10px; font-weight: 700; letter-spacing: .06em; color: var(--muted); text-align: center; }
+.pair .h.l { text-align: left; }
+.pair i { width: 12px; height: 12px; border-radius: 50%; display: block; margin: 0 auto; }
+.i-same { background: #fff; border: 2px solid #c9c7c0; }
+.i-chg { background: var(--chg); }
+.i-new { background: var(--new); }
+.pair .warn { color: var(--chg-ink); font-weight: 600; }
+.bar { height: 8px; border-radius: 3px; background: #b9d9c5; }
+.bar.chg { background: var(--chg); }
+.pair .n { color: var(--new-ink); font-weight: 600; text-align: right; font-size: 12px; }
+
+ins { background: var(--new-bg); color: var(--new-ink); text-decoration: none; font-weight: 600; border-radius: 3px; padding: 0 2px; }
+.knote { display: flex; gap: 8px; align-items: baseline; color: var(--kiro-ink); }
+.blk { display: flex; flex-direction: column; gap: 3px; padding-top: 8px; border-top: 1px solid var(--line-2); }
+.blk:first-child { border-top: 0; padding-top: 0; }
+.cl { display: grid; grid-template-columns: 70px 1fr auto; gap: 3px 12px; }
+.cl .mono { color: var(--soft); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <b>Compare</b>
+  <span class="muted">16-ev-bms-c-commits</span>
+  <button class="pick"><span class="dot" style="background:#1f6f4a"></span>v1 · 07:05 <span class="muted">→</span> <span class="dot" style="background:#f26a1b"></span>v2 · 07:15</button>
+  <span style="margin-left:auto; display:flex; gap:8px"><button class="btn">Side by side</button><button class="btn" aria-label="Close">✕</button></span>
+</header>
+
+<main>
+  <div class="lead">
+    <span class="kiro">KIRO</span>
+    <h1>Adds an insulation monitor and records the charge derate, the insulation DTC and the longer precharge.</h1>
+    <span class="flag">1 block needs a look</span>
+  </div>
+
+  <div class="grid">
+
+    <!-- 1 · commits -->
+    <section class="cell">
+      <div class="ch"><span class="num">1</span><h2>Commits</h2><span class="big">29<small>since v1</small></span></div>
+      <div class="fig">
+        <div class="ticks" role="img" aria-label="29 commits: 5 moved with the design, then 24 touched code only; 1 file changed since v2">
+          <span class="ver" style="background:#1f6f4a">v1</span>
+          <div class="track" id="track"></div>
+          <span class="ver" style="background:#f26a1b">v2</span>
+          <div class="now"></div>
+          <span class="ver" style="background:#fff; color:#7a4f0e; border:1.5px dashed #b7791f">now</span>
+        </div>
+        <div class="legend"><span><i style="background:#2f9e5b"></i>5 with the design</span><span><i style="background:#c98a12"></i>24 code only</span><span><i style="background:#d8c08a"></i>1 file since v2</span></div>
+        <div class="who" role="img" aria-label="Commits per person: Gus 24, Erik 3, Dana 2">
+          <span>Gus</span><i style="width:100%"></i><b>24</b>
+          <span>Erik</span><i style="width:13%"></i><b>3</b>
+          <span>Dana</span><i style="width:8%"></i><b>2</b>
+        </div>
+      </div>
+      <details>
+        <summary>Commits</summary>
+        <div class="more">
+          <div class="cl">
+            <span class="mono">d667f60</span><span>Insulation monitor: lowest of HV+ and HV- to chassis</span><span class="muted">Erik</span>
+            <span class="mono">7a152e8</span><span>DTC for an insulation fault</span><span class="muted">Erik</span>
+            <span class="mono">9319596</span><span>Precharge timeout 4.5 s for the 800 V pack</span><span class="muted">Dana</span>
+            <span class="mono">9250e25</span><span>Merge pull request #3 from erik/insulation</span><span class="muted">Erik</span>
+            <span class="mono">b86fcc5</span><span>Derate charge current between 45 and 55 C</span><span class="muted">Dana</span>
+            <span class="mono">ccf2f57…</span><span>Signal DB: DBC 2.1 … 2.24 <span class="muted">(24 commits)</span></span><span class="muted">Gus</span>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 2 · requirements -->
+    <section class="cell">
+      <div class="ch"><span class="num">2</span><h2>Requirements</h2><span class="big"><span id="reqBig">2</span><small id="reqOf">of 8 changed</small></span></div>
+      <div class="fig">
+        <div class="sq ids" id="reqSq" role="img" aria-label="One square per requirement"></div>
+        <div class="names" id="reqNames"></div>
+        <div class="legend"><span><i style="background:#c98a12"></i>reworded</span><span><i style="background:#2f9e5b"></i>new</span><span><i style="background:#e9e7e1"></i>unchanged</span></div>
+      </div>
+      <details>
+        <summary>Wording</summary>
+        <div class="more">
+          <div class="blk"><span><span class="req">R5</span> Control fan and pump with hysteresis<ins>, and derate charge current by cell temperature</ins>.</span></div>
+          <div class="blk"><span><span class="req">R8</span> <ins>Monitor insulation resistance between the HV bus and chassis and flag a fault below 500 ohm/V (ISO 6469-3).</ins></span></div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 3 · design -->
+    <section class="cell">
+      <div class="ch"><span class="num">3</span><h2>Design</h2><span class="big"><span id="dBig">4</span><small id="dOf">of 9 blocks changed</small></span></div>
+      <div class="fig">
+        <div class="sq" id="dSq" role="img" aria-label="One square per block"></div>
+        <div class="kinds" id="dKinds"></div>
+        <div class="names" id="dNames"></div>
+        <div class="legend"><span><i style="background:#2f9e5b"></i>new</span><span><i style="background:#c98a12"></i>changed</span><span><i style="background:#e9e7e1"></i>unchanged</span><a href="#" style="margin-left:auto; color:#c4520f; font-weight:600; text-decoration:none">Diagram in Side by side →</a></div>
+      </div>
+      <details>
+        <summary>Changes and Kiro's notes</summary>
+        <div class="more">
+          <div class="blk"><b>Insulation monitor</b><span><ins>Keeps the lower of the HV+ and HV− insulation resistances to chassis; fault under 500 Ω/V.</ins></span><span class="knote"><span class="kiro">KIRO</span>New (R8); not yet called by any block.</span></div>
+          <div class="blk"><b>Pack actuation</b><span>… with hysteresis<ins>, and a charge-current derate from the hottest cell (45 °C to zero at 55 °C)</ins></span><span class="knote"><span class="kiro">KIRO</span>Thermal control now derates charge current from 45 °C to zero at 55 °C.</span></div>
+          <div class="blk"><b>Diagnostics</b><span><ins>defines the insulation fault DTC 0x1A0B</ins> · <span class="req">+R8</span></span><span class="knote"><span class="kiro">KIRO</span>New DTC 0x1A0B for insulation resistance under 500 Ω/V.</span></div>
+          <div class="blk"><b>Configuration</b><span><ins>precharge timeout is 4.5 s for the 800 V pack</ins></span><span class="knote"><span class="kiro">KIRO</span>Raised from 3 s to 4.5 s because the 800 V pack's larger DC link needs longer.</span></div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 4 · code -->
+    <section class="cell">
+      <div class="ch"><span class="num">4</span><h2>Code</h2><span class="big">6<small>files · +62 −1</small></span></div>
+      <div class="fig">
+        <div class="sq" id="cSq" role="img" aria-label="One square per block: code moved alone, moved with its design, or did not change"></div>
+        <div class="kinds" id="cKinds"></div>
+        <div class="names" id="cNames"></div>
+        <div class="legend"><span><i style="background:#fff; box-shadow: inset 0 0 0 2px #c98a12"></i>code moved, design did not</span><span><i style="background:#9fcfb0"></i>moved together</span><span><i style="background:#e9e7e1"></i>no code change</span></div>
+      </div>
+      <details>
+        <summary>Files and the block that needs a look</summary>
+        <div class="more">
+          <div class="blk"><b style="color:#7a4f0e">Vehicle communication · code changed, design did not</b><span><span class="mono">comm/signals/signal_db.c</span> +24 · 24 commits by Gus</span><span class="knote"><span class="kiro">KIRO</span>Unchanged in design; 20 Signal DB commits only add DBC scaling-check comments.</span>
+            <span style="display:flex; gap:8px; margin-top:4px"><button class="btn" style="color:#17713e; background:#e8f6ee; border-color:#bfe3cc; font-weight:600">Keep the design</button><button class="btn">Ask Kiro to redraw</button></span></div>
+          <div class="blk"><span><span class="mono">isolation/iso_monitor.c</span> +14 · <span class="mono">isolation/iso_monitor.h</span> +12 · <span class="mono">thermal/thermal_ctrl.c</span> +8 · <span class="mono">diag/dtc/dtc.h</span> +3 · <span class="mono">config/bms_config.h</span> ±1</span></div>
+          <div class="blk"><span style="color:#8a5a00"><span class="mono">balancing/balance_strategy.c</span> changed since v2, not committed</span></div>
+        </div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<script>
+// 29 commits, oldest first: 5 that moved with the design, then 24 Signal DB commits.
+const track = document.getElementById('track');
+for (let i = 0; i < 29; i++) {
+  const t = document.createElement('i');
+  t.style.background = i < 5 ? '#2f9e5b' : '#c98a12';
+  track.append(t);
+}
+
+// Requirements and blocks as data, so the figures can be drawn at any size.
+// d: how the design changed (new, chg, or none); k: which parts; c: code look | step | none.
+const real = {
+  reqs: ['R1', 'R2', 'R3', 'R4', ['R5', 'chg'], 'R6', 'R7', ['R8', 'new']].map((r) => Array.isArray(r) ? { id: r[0], s: r[1] } : { id: r }),
+  blocks: [
+    { n: 'Insulation monitor', d: 'new', c: 'step' },
+    { n: 'Pack actuation', d: 'chg', k: ['Responsibility', 'Link'], c: 'step' },
+    { n: 'Diagnostics', d: 'chg', k: ['Responsibility', 'Requirements'], c: 'step' },
+    { n: 'Configuration', d: 'chg', k: ['Responsibility'], c: 'step' },
+    { n: 'Vehicle communication', c: 'look' },
+    { n: 'BMS application' }, { n: 'Measurement' }, { n: 'Estimation' }, { n: 'Platform' },
+  ],
+};
+// A made-up bigger project, only to show the figures keep their size.
+const big = {
+  reqs: Array.from({ length: 42 }, (_, i) => ({ id: 'R' + (i + 1), s: [4, 11, 17, 30].includes(i) ? 'chg' : i >= 38 ? 'new' : undefined })),
+  blocks: Array.from({ length: 24 }, (_, i) => ({
+    n: 'Block ' + (i + 1),
+    d: i < 2 ? 'new' : i < 9 ? 'chg' : undefined,
+    k: i >= 2 && i < 9 ? (i % 3 ? ['Responsibility'] : ['Responsibility', 'Link']) : undefined,
+    c: i === 4 || i === 15 ? 'look' : i < 9 ? 'step' : undefined,
+  })),
+};
+
+const el = (id) => document.getElementById(id);
+function squares(box, items, cls, label, text) {
+  box.replaceChildren(...items.map((x) => {
+    const i = document.createElement('i');
+    if (cls(x)) i.className = cls(x);
+    i.title = label(x);
+    if (text) i.textContent = text(x);
+    return i;
+  }));
+}
+function names(box, items, cls, max = 4) {
+  const shown = items.slice(0, max).map((x) => Object.assign(document.createElement('span'), { className: cls(x) || '', textContent: x.n }));
+  if (items.length > max) shown.push(Object.assign(document.createElement('span'), { className: 'more', textContent: `+${items.length - max} more` }));
+  box.replaceChildren(...shown);
+}
+function draw(data) {
+  // 2 · requirements
+  const rch = data.reqs.filter((r) => r.s);
+  squares(el('reqSq'), data.reqs, (r) => r.s, (r) => r.id + (r.s === 'chg' ? ' reworded' : r.s === 'new' ? ' new' : ''), (r) => r.id);
+  el('reqBig').textContent = rch.length;
+  el('reqOf').textContent = `of ${data.reqs.length} changed`;
+  names(el('reqNames'), rch.map((r) => ({ n: r.id + (r.s === 'new' ? ' new' : ' reworded'), s: r.s })), (x) => x.s);
+
+  // 3 · design: squares, then how many of each kind of change, then the first names
+  const dch = data.blocks.filter((b) => b.d);
+  squares(el('dSq'), [...dch, ...data.blocks.filter((b) => !b.d)], (b) => b.d, (b) => b.n + (b.d === 'new' ? ' · new' : b.d ? ' · ' + b.k.join(', ').toLowerCase() : ''));
+  el('dBig').textContent = dch.length;
+  el('dOf').textContent = `of ${data.blocks.length} blocks changed`;
+  const kinds = { New: dch.filter((b) => b.d === 'new').length };
+  for (const b of dch) for (const k of b.k ?? []) kinds[k] = (kinds[k] ?? 0) + 1;
+  el('dKinds').innerHTML = Object.entries(kinds).filter(([, n]) => n).map(([k, n]) => `<span><b>${n}</b> ${k.toLowerCase()}</span>`).join('');
+  names(el('dNames'), dch, (b) => b.d);
+
+  // 4 · code: blocks that need a look first, always named; the rest only counted
+  const look = data.blocks.filter((b) => b.c === 'look'), step = data.blocks.filter((b) => b.c === 'step');
+  squares(el('cSq'), [...look, ...step, ...data.blocks.filter((b) => !b.c)], (b) => b.c, (b) => b.n + (b.c === 'look' ? ' · code moved, design did not' : b.c === 'step' ? ' · moved together' : ''));
+  el('cKinds').innerHTML = `<span><b style="color:#8a5a00">${look.length}</b> need a look</span><span><b>${step.length}</b> in step</span>`;
+  names(el('cNames'), look, () => 'chg', 6);
+}
+let demo = false;
+const toggle = Object.assign(document.createElement('button'), { className: 'demo', textContent: 'Mockup: preview with 24 blocks' });
+toggle.addEventListener('click', () => {
+  demo = !demo;
+  draw(demo ? big : real);
+  toggle.textContent = demo ? 'Mockup: back to the real 9 blocks' : 'Mockup: preview with 24 blocks';
+});
+document.body.append(toggle);
+draw(real);
+</script>
+</body>
+</html>

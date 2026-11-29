@@ -24,9 +24,9 @@ import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
-import { approverName, markApproved, noteRequest, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
-import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
-import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, fileAt, fileDiff, isCommit, isProjectPath, noteCommits } from './commits.mjs';
+import { approverName, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
+import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
+import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileDiff, isCommit, isProjectPath, noteCommits } from './commits.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { askForProposal, designPending } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
@@ -42,7 +42,7 @@ import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
 import { acceptAll, approvedOnly } from '../dist-node/core/review.js';
 import { approvePlatform, isPlatformText, parsePlatform, printPlatform } from '../dist-node/core/platform.js';
 import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from '../dist-node/core/trace.js';
-import { CODE_FILE, filesOf, findAnchor, findDefinition, findPhrase, patternTest } from '../dist-node/core/codemap.js';
+import { CODE_FILE, filesOf, findAnchor, findDefinition, findPhrase, matches, patternTest } from '../dist-node/core/codemap.js';
 import { declaresOnly, modulesOf } from '../dist-node/core/inner.js';
 import { normaliseAppearance } from '../dist-node/core/appearance.js';
 
@@ -79,6 +79,29 @@ const PROPOSALS_BASENAME = 'proposals.md';
  * The changed blocks the page sends, with their files: each a path inside the project, never one
  * that climbs out or starts like an option, since they go to git.
  */
+/** The approved diagrams holding these blocks: `{ target: { ids, patterns } }`, for settling a build. */
+function buildTargetsOf(root) {
+  return (ids) => {
+    const want = new Set(ids);
+    const out = {};
+    for (const f of readArchitectureFiles(join(root, 'architecture'))) {
+      if (/.(state|seq|activity).md$/i.test(f.name) || isPlatformText(f.text)) continue;
+      const own = parseArch(f.text).elements.filter((e) => want.has(e.id) && e.code?.length);
+      if (own.length) out[f.name] = { ids: own.map((e) => e.id), patterns: own.flatMap((e) => e.code) };
+    }
+    return out;
+  };
+}
+
+/** A settled build adopted into its diagram's drift snapshot (mcp/codemap.mjs adoptBuild). */
+function adoptBuildOf(root) {
+  return (target, ids) => {
+    const text = readFileSync(join(root, 'architecture', ...target.split('/')), 'utf8');
+    const want = new Set(ids);
+    adoptBuild(root, target.replace(/\.md$/, ''),parseArch(text).elements.filter((e) => want.has(e.id) && e.code?.length));
+  };
+}
+
 function changedBlocks(blocks) {
   const ok = (x) => typeof x === 'string' && x.length > 0 && x.length < 400 && !x.includes('..') && !/^[\\/-]|^[a-z]:/i.test(x);
   return (Array.isArray(blocks) ? blocks : []).slice(0, 40).map((b) => ({
@@ -663,7 +686,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             mkdirSync(dirname(abs), { recursive: true });
             writeFileSync(abs, text, 'utf8');
             // Who approved it, kept with the version it approved: Compare shows who signed off each.
-            try { markApproved(root, target, approverName(root)); } catch { /* history is a convenience */ }
+            // What is written from the review is the version itself, hand edits included (a parent
+            // tidied when its detail diagram is deleted too): the same design again only signs it off.
+            try { recordApproved(root, target, text, approverName(root)); } catch { /* history is a convenience */ }
             sendJson(res, 200, { ok: true, path: `architecture/${target}` });
             return;
           }
@@ -725,6 +750,15 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             setBaselineMark(root, at);
             return sendJson(res, 200, { ok: true, at });
           }
+          // An approved diagram changed outside Doppel, approved as it is on file: the next version.
+          if (req.url === '/api/outside/approve' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const edit = outsideEdits(root).find((x) => x.title === String(body.title ?? ''));
+            if (!edit) return sendJson(res, 200, { ok: false, error: 'That diagram says its approved design: nothing to approve.' });
+            const who = edit.commits.map((c) => `${c.hash.slice(0, 7)} ${c.author}`).join(', ');
+            recordApproved(root, edit.target, edit.now, approverName(root), { outside: true, why: `Changed outside Doppel${who ? ` (${who})` : ''}, then approved.` });
+            return sendJson(res, 200, { ok: true, path: `architecture/${edit.target}` });
+          }
           if (req.url === '/api/history/restore' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             const title = String(body.title ?? '');
@@ -734,6 +768,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const target = platform ? 'platform.md' : normaliseTarget(defaultTarget(title));
             if (!target) return sendJson(res, 400, { ok: false, error: 'not a diagram inside architecture/' });
             const text = platform ? printPlatform(approvePlatform(parsePlatform(version.text))) : print(approvedOnly(acceptAll(parseArch(version.text))));
+            // The version already in effect put back over an edit made outside Doppel: its code snapshot
+            // is that version's and stays, so code changed since still shows as drift.
+            const inEffect = (readCurrent(root)[title] ?? [...(readHistory(root)[title] ?? [])].reverse().find((v) => v.approved)?.at) === version.at;
             const abs = join(archDir, ...target.split('/'));
             mkdirSync(dirname(abs), { recursive: true });
             writeFileSync(abs, text, 'utf8');
@@ -743,7 +780,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             }
             setCurrent(root, title, version.at);
             try { markApproved(root, target, approverName(root)); } catch { /* history is a convenience */ }
-            if (!platform) {
+            if (!platform && !inEffect) {
               const own = parseArch(text).elements.filter((e) => e.code?.length);
               if (own.length) recordBaseline(root, target.replace(/\.md$/, ''), own.flatMap((e) => e.code), undefined, blockHashes(own),
                 { keepChanged: true, codeOf: Object.fromEntries(own.map((e) => [e.id, e.code])) });
@@ -760,7 +797,12 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           // approved: the page works out coverage and what changed (src/core/codemap.ts).
           if (req.url === '/api/codemap' && req.method === 'GET') {
             const files = hashCode(root);
-            return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files) });
+            // Code Generate wrote, committed since: its version's code moves to that commit (docs/version-rules.html).
+            try { settleBuilds(root, { onBuilt: adoptBuildOf(root), diagramsOf: buildTargetsOf(root), commitsSince: (s) => commitsSince(root, s), dirty: () => dirtyFiles(root), matches }); } catch { /* the code map answers either way */ }
+            // Approved diagrams changed outside Doppel, said beside their code map (docs/version-rules.html).
+            let outside = [];
+            try { outside = outsideEdits(root); } catch { /* the code map answers either way */ }
+            return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files), outside });
           }
           // Files that moved: blocks' Code and the snapshots follow them, with no one asked to redraw anything.
           if (req.url === '/api/codemap/move' && req.method === 'POST') {
@@ -778,6 +820,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const blocks = body.blocks && typeof body.blocks === 'object' ? Object.fromEntries(Object.entries(body.blocks).map(([k, v]) => [String(k), String(v)])) : {};
             const codeOf = body.codeOf && typeof body.codeOf === 'object' ? Object.fromEntries(Object.entries(body.codeOf).map(([k, v]) => [String(k), (Array.isArray(v) ? v : []).map(String)])) : {};
             const b = recordBaseline(root, String(body.diagram), patterns, undefined, blocks, { keepChanged: body.keepChanged === true, codeOf });
+            // "Looks the same": the design still describes the code as it is now, kept in the version in effect.
+            if (body.confirm === true) { try { markConfirmed(root, `${String(body.diagram)}.md`); } catch { /* history is a convenience */ } }
             return sendJson(res, 200, { ok: true, at: b.at, files: Object.keys(b.files).length });
           }
           // The commits behind each changed block since the diagram was approved (dev/commits.mjs),
@@ -843,7 +887,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               + (blocks ? `Changed blocks: ${blocks}. ` : '') + (outside ? `New code no block covers: ${outside}. ` : '')
               + (uses ? `New uses between blocks that no diagram draws: ${uses}. ` : '')
               + 'Read those files and bring the diagram up to date with what the code does now, following .kiro/steering/architecture.md: '
-              + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.'
+              + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns, and a requirement the changed code no longer does as worded, reworded to what it does now with the commit as its reason), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.'
               + askWithCommits(commits);
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
             const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };
@@ -1031,6 +1075,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (!body.send) { sendJson(res, 200, { ok: true, ...plan, viaTerminal: canSend }); return; }
             try {
               const r = await deliver(plan);
+              // Kept until the code it writes is committed: then that commit is its version's code.
+              if (r.where) noteBuild(root, ids);
               sendJson(res, 200, { ok: !!r.where, ...plan, viaTerminal: canSend, ...r });
             } catch (err) {
               sendJson(res, 200, { ok: false, ...plan, viaTerminal: canSend, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });

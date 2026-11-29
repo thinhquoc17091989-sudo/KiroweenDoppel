@@ -63,11 +63,17 @@ class El {
   attrs = new Map<string, string>();
   children: El[] = [];
   private text: string | null = null;
-  readonly classList = { add: (n: string) => this.attrs.set('class', `${this.attrs.get('class') ?? ''} ${n}`.trim()) };
+  private classes = () => (this.attrs.get('class') ?? '').split(' ').filter(Boolean);
+  readonly classList = {
+    add: (n: string) => this.attrs.set('class', [...this.classes().filter((c) => c !== n), n].join(' ')),
+    remove: (n: string) => this.attrs.set('class', this.classes().filter((c) => c !== n).join(' ')),
+    toggle: (n: string, on = !this.classes().includes(n)) => (on ? this.classList.add(n) : this.classList.remove(n), on),
+    contains: (n: string) => this.classes().includes(n),
+  };
   constructor(readonly tagName: string) {}
   setAttribute(k: string, v: string) { this.attrs.set(k, String(v)); }
   getAttribute(k: string) { return this.attrs.has(k) ? this.attrs.get(k)! : null; }
-  addEventListener() { /* nothing in these views is interactive */ }
+  addEventListener() { /* hover and click are tried in the page, not here */ }
   /** render-dynamic.ts reads this to tell a drawing it can move from one something else
    *  has cleared, so the stand-in has to keep it up to date the way a real node does. */
   parentNode: El | null = null;
@@ -162,7 +168,7 @@ describe('skip-rank.activity.md — a branch that leaves the flow two ranks earl
     const s = svg();
     renderActivity(s, d);
     for (const n of d.nodes) expect(texts(s), `node "${n.name}" missing`).toContain(n.name);
-    expect(tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').includes('dynEdge')).length).toBe(d.edges.length);
+    expect(tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').split(' ').includes('dynEdge')).length).toBe(d.edges.length);
   });
 });
 
@@ -265,7 +271,7 @@ describe('escalating-alarm.state.md — a self-transition and a loop back', () =
     const d = parseState(text);
     const s = svg();
     renderState(s, d);
-    expect(tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').includes('dynEdge')).length).toBe(d.transitions.length);
+    expect(tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').split(' ').includes('dynEdge')).length).toBe(d.transitions.length);
     for (const st of d.states) expect(texts(s)).toContain(st.name);
   });
 });
@@ -313,7 +319,7 @@ describe('retry-with-self-call.seq.md — a self-message and a reply', () => {
     const d = parseSequence(text);
     const s = svg();
     renderSequence(s, d);
-    const loops = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').includes('dynEdge'));
+    const loops = tags(s, 'path').filter((p) => (p.getAttribute('class') ?? '').split(' ').includes('dynEdge'));
     expect(loops).toHaveLength(2);
     // The row after a self-message starts below the loop that hangs off it.
     const ys = tags(s, 'line').filter((l) => !(l.getAttribute('class') ?? '').includes('lifeline')).map((l) => Number(l.getAttribute('y1')));

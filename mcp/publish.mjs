@@ -18,7 +18,7 @@ import { parse as parseArch } from '../dist-node/core/mermaid.js';
 import { readArchitectureFiles } from './arch-files.mjs';
 import { LIMITS, needsSplit, reviewability } from '../dist-node/core/limits.js';
 import { defaultTarget, levelOfTarget } from '../dist-node/core/paths.js';
-import { splitProposals } from '../dist-node/core/proposals.js';
+import { separatePlatform, splitProposals } from '../dist-node/core/proposals.js';
 import { noteRequest, noteWhy, replaceProposal } from '../dev/history.mjs';
 import { contextIds, withoutPorts } from '../dist-node/core/ports.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
@@ -110,7 +110,9 @@ export function checkDiagrams(root, proposalText) {
  */
 export function publishDraft(root, { force = false, why = '', asked = '' } = {}) {
   const raw = readDraft(root);
-  const draft = raw === null ? null : raw.replace(/^\uFEFF/, '');
+  // A platform written inside a diagram's section is given a section of its own in the file, so
+  // everything that finds a proposal by its heading (approve, history, Restore) finds both.
+  const draft = raw === null ? null : separatePlatform(raw.replace(/^\uFEFF/, ''));
   if (draft === null) return { ok: false, error: `There is no draft at ${DRAFT_REL}. Write the proposal there first.` };
   const docs = splitProposals(draft);
   if (!docs.some((d) => isPlatformText(d.text) || parseArch(d.text).elements.length)) {

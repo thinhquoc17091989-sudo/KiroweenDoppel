@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare mockup A · Stacked</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #fff; --line: #e6e4dd; --line-2: #f0eee8; --text: #1b1c20; --muted: #6c6f78; --soft: #4d5158;
+  --accent: #f26a1b; --accent-ink: #c4520f; --accent-soft: #fff1e8;
+  --approved: #1f6f4a; --kiro-bg: #eef6f1; --kiro-ink: #24402f;
+  --chg: #c98a12; --chg-bg: #fbf0d6; --chg-ink: #8a5a00;
+  --new: #2f9e5b; --new-bg: #e3f4ea; --new-ink: #1e6b3c;
+  --same: #c9c7c0; --paper: #f5f3ec; --grid: #e6e2d6;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--sans); }
+button { font: inherit; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header b { font-size: 16px; }
+.pick { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-weight: 600; cursor: pointer; }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.btn { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; font-weight: 500; }
+.btn:hover { background: #fafaf8; }
+
+main { max-width: 900px; margin: 0 auto; padding: 28px 20px 60px; display: flex; flex-direction: column; gap: 14px; }
+.lead { display: flex; flex-direction: column; gap: 8px; padding: 0 4px 6px; }
+.lead h1 { margin: 0; font-size: 20px; line-height: 1.3; }
+.kiro { font-size: 10px; font-weight: 700; letter-spacing: .07em; padding: 2px 7px; border-radius: 5px; background: var(--approved); color: #fff; }
+.flag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; background: var(--chg-bg); color: var(--chg-ink); }
+
+/* one section per layer, numbered in reading order */
+.sec { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sh { display: flex; align-items: center; gap: 12px; padding: 14px 20px 4px; }
+.num { width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; flex: none; }
+.sh h2 { margin: 0; font-size: 14px; }
+.sh .sum { color: var(--soft); }
+.fig { padding: 12px 20px 16px 54px; }
+details { border-top: 1px solid var(--line-2); }
+summary { list-style: none; cursor: pointer; padding: 10px 20px 10px 54px; color: var(--accent-ink); font-weight: 600; font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 4px; }
+details[open] summary::before { transform: rotate(45deg); }
+details[open] summary .closed, details:not([open]) summary .opened { display: none; }
+.more { padding: 0 20px 16px 54px; display: flex; flex-direction: column; gap: 10px; line-height: 1.6; }
+
+/* commits: one tick per commit */
+.ticks { display: flex; align-items: center; gap: 0; }
+.ver { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; flex: none; }
+.track { flex: 1; display: flex; justify-content: space-between; align-items: center; padding: 0 10px; height: 26px; position: relative; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 2px; background: var(--line); }
+.track i { position: relative; width: 3px; height: 14px; border-radius: 2px; }
+.now { flex: 0 0 70px; height: 0; border-top: 2px dashed #d8c08a; position: relative; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; color: var(--soft); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 3px; height: 12px; border-radius: 2px; display: inline-block; }
+.cl { display: grid; grid-template-columns: 70px 1fr auto; gap: 4px 12px; font-size: 12.5px; }
+.cl .mono { color: var(--soft); font-size: 12px; }
+
+/* requirements: one tile per requirement */
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+.tile { width: 54px; height: 44px; border-radius: 8px; border: 1px solid var(--line); background: #faf9f5; display: grid; place-items: center; font: 600 12px var(--mono); color: var(--muted); }
+.tile.chg { background: var(--chg-bg); border-color: #e9cf95; color: var(--chg-ink); }
+.tile.new { background: var(--new-bg); border-color: #a9dcbc; color: var(--new-ink); border-style: dashed; }
+.tile small { display: block; font: 600 9.5px var(--sans); letter-spacing: .04em; text-transform: uppercase; margin-top: -6px; }
+.req { font: 600 11px var(--mono); padding: 1px 7px; border-radius: 999px; background: #e4eefc; color: #2a5bb8; }
+
+/* design: the diagram itself, small */
+.dia { background: var(--paper); border: 1px solid var(--grid); border-radius: 10px; padding: 8px; }
+.dia svg { display: block; width: 100%; height: auto; max-height: 260px; }
+
+/* code: lines changed per file */
+.bars { display: grid; grid-template-columns: 210px 1fr 40px; gap: 7px 12px; align-items: center; font-size: 12px; }
+.bars .f { font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { height: 10px; border-radius: 3px; background: #b9d9c5; }
+.bar.chg { background: var(--chg); }
+.bar.wip { background: repeating-linear-gradient(90deg, #d8c08a 0 4px, transparent 4px 7px); }
+.bars .n { color: var(--new-ink); font-weight: 600; text-align: right; }
+
+ins { background: var(--new-bg); color: var(--new-ink); text-decoration: none; font-weight: 600; border-radius: 3px; padding: 0 2px; }
+.knote { display: flex; gap: 10px; align-items: baseline; color: var(--kiro-ink); }
+.blk { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line-2); }
+.blk:first-child { border-top: 0; padding-top: 0; }
+.blk b { font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <b>Compare</b>
+  <span class="muted">16-ev-bms-c-commits</span>
+  <button class="pick"><span class="dot" style="background:#1f6f4a"></span>v1 · 07:05 <span class="muted">→</span> <span class="dot" style="background:#f26a1b"></span>v2 · 07:15</button>
+  <span style="margin-left:auto; display:flex; gap:8px"><button class="btn">Side by side</button><button class="btn" aria-label="Close">✕</button></span>
+</header>
+
+<main>
+  <div class="lead">
+    <span style="display:flex; align-items:center; gap:10px; flex-wrap:wrap"><span class="kiro">KIRO</span><span class="muted">Found in the code, then drawn · approved by Thinh Lam</span><span class="flag">1 block needs a look</span></span>
+    <h1>Adds an insulation monitor and records the charge derate, the insulation DTC and the longer precharge.</h1>
+  </div>
+
+  <!-- 1 · commits -->
+  <section class="sec">
+    <div class="sh"><span class="num">1</span><h2>Commits</h2><span class="sum">29 commits · Gus, Dana, Erik</span></div>
+    <div class="fig">
+      <div class="ticks" role="img" aria-label="29 commits between v1 and v2: 5 that moved with the design, then 24 Signal DB commits; 1 file changed since v2">
+        <span class="ver" style="background:#1f6f4a">v1</span>
+        <div class="track" id="trackA"></div>
+        <span class="ver" style="background:#f26a1b">v2</span>
+        <div class="now"></div>
+        <span class="ver" style="background:#fff; color:#7a4f0e; border:1.5px dashed #b7791f">now</span>
+      </div>
+      <div class="legend">
+        <span><i style="background:#2f9e5b"></i>5 moved with the design</span>
+        <span><i style="background:#c98a12"></i>24 touched code only</span>
+        <span><i style="background:#d8c08a"></i>1 file since v2, not committed</span>
+      </div>
+    </div>
+    <details>
+      <summary><span class="closed">Show commits</span><span class="opened">Hide commits</span></summary>
+      <div class="more">
+        <div class="cl">
+          <span class="mono">d667f60</span><span>Insulation monitor: lowest of HV+ and HV- to chassis</span><span class="muted">Erik</span>
+          <span class="mono">7a152e8</span><span>DTC for an insulation fault</span><span class="muted">Erik</span>
+          <span class="mono">9319596</span><span>Precharge timeout 4.5 s for the 800 V pack</span><span class="muted">Dana</span>
+          <span class="mono">9250e25</span><span>Merge pull request #3 from erik/insulation</span><span class="muted">Erik</span>
+          <span class="mono">b86fcc5</span><span>Derate charge current between 45 and 55 C</span><span class="muted">Dana</span>
+          <span class="mono">ccf2f57…</span><span>Signal DB: DBC 2.1 … 2.24 <span class="muted">(24 commits)</span></span><span class="muted">Gus</span>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- 2 · requirements -->
+  <section class="sec">
+    <div class="sh"><span class="num">2</span><h2>Requirements</h2><span class="sum">1 reworded · 1 new</span></div>
+    <div class="fig">
+      <div class="tiles" role="img" aria-label="R1 to R8: R5 reworded, R8 new, the rest unchanged">
+        <span class="tile">R1</span><span class="tile">R2</span><span class="tile">R3</span><span class="tile">R4</span>
+        <span class="tile chg"><span>R5<small>edit</small></span></span>
+        <span class="tile">R6</span><span class="tile">R7</span>
+        <span class="tile new"><span>R8<small>new</small></span></span>
+      </div>
+    </div>
+    <details>
+      <summary><span class="closed">Show wording</span><span class="opened">Hide wording</span></summary>
+      <div class="more">
+        <div class="blk"><span><span class="req">R5</span> Control fan and pump with hysteresis<ins>, and derate charge current by cell temperature</ins>.</span></div>
+        <div class="blk"><span><span class="req">R8</span> <ins>Monitor insulation resistance between the HV bus and chassis and flag a fault below 500 ohm/V (ISO 6469-3).</ins></span></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- 3 · design -->
+  <section class="sec">
+    <div class="sh"><span class="num">3</span><h2>Design</h2><span class="sum">1 block new · 3 changed</span></div>
+    <div class="fig">
+      <div class="dia">
+        <svg viewBox="0 0 600 300" role="img" aria-label="ev-bms diagram: Insulation monitor new, Pack actuation, Diagnostics and Configuration changed, Vehicle communication code changed without its design">
+          <g stroke="#a3a6ad" stroke-width="1.5" fill="none">
+            <line x1="300" y1="150" x2="100" y2="50"></line>
+            <line x1="300" y1="150" x2="300" y2="50"></line>
+            <line x1="300" y1="150" x2="100" y2="150"></line>
+            <line x1="300" y1="150" x2="100" y2="250"></line>
+            <line x1="300" y1="150" x2="300" y2="250"></line>
+            <line x1="100" y1="50" x2="100" y2="150"></line>
+            <line x1="100" y1="150" x2="100" y2="250"></line>
+            <line x1="100" y1="250" x2="300" y2="250"></line>
+            <path d="M500 172 C500 205 100 205 100 172"></path>
+          </g>
+          <line x1="300" y1="150" x2="500" y2="150" stroke="#c98a12" stroke-width="2.5"></line>
+          <g font-family="Inter, Segoe UI, sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+            <rect x="40" y="30" width="120" height="40" rx="7" fill="#fff" stroke="#c9c7c0"></rect><text x="100" y="54" fill="#4d5158">Measurement</text>
+            <rect x="240" y="30" width="120" height="40" rx="7" fill="#fff" stroke="#c9c7c0"></rect><text x="300" y="54" fill="#4d5158">Estimation</text>
+            <rect x="440" y="30" width="120" height="40" rx="7" fill="#fbe9c4" stroke="#c98a12" stroke-width="1.5"></rect><text x="500" y="54" fill="#7a4f0e">Configuration</text>
+            <rect x="40" y="130" width="120" height="40" rx="7" fill="#fff" stroke="#c9c7c0"></rect><text x="100" y="154" fill="#4d5158">Platform</text>
+            <rect x="230" y="128" width="140" height="44" rx="7" fill="#fff" stroke="#1f232c" stroke-width="1.5"></rect><text x="300" y="154" fill="#1f232c">BMS application</text>
+            <rect x="440" y="130" width="120" height="40" rx="7" fill="#fbe9c4" stroke="#c98a12" stroke-width="1.5"></rect><text x="500" y="154" fill="#7a4f0e">Pack actuation</text>
+            <rect x="30" y="230" width="140" height="40" rx="7" fill="#fff" stroke="#c98a12" stroke-width="1.5" stroke-dasharray="5 4"></rect><text x="100" y="254" fill="#4d5158">Vehicle comm.</text>
+            <circle cx="166" cy="232" r="9" fill="#c98a12"></circle><text x="166" y="236" fill="#fff" font-size="11">!</text>
+            <rect x="240" y="230" width="120" height="40" rx="7" fill="#fbe9c4" stroke="#c98a12" stroke-width="1.5"></rect><text x="300" y="254" fill="#7a4f0e">Diagnostics</text>
+            <rect x="430" y="230" width="140" height="40" rx="7" fill="#d9f2e2" stroke="#2f9e5b" stroke-width="1.5" stroke-dasharray="6 4"></rect><text x="500" y="254" fill="#1e6b3c">Insulation monitor</text>
+          </g>
+        </svg>
+      </div>
+      <div class="legend">
+        <span><i style="background:#2f9e5b; width:10px; height:10px"></i>new</span>
+        <span><i style="background:#c98a12; width:10px; height:10px"></i>changed</span>
+        <span><i style="background:#c98a12; width:10px; height:10px; border-radius:50%"></i>code moved, design did not</span>
+      </div>
+    </div>
+    <details>
+      <summary><span class="closed">Show what changed and Kiro's notes</span><span class="opened">Hide details</span></summary>
+      <div class="more">
+        <div class="blk"><b>Insulation monitor</b><span><ins>Keeps the lower of the HV+ and HV− insulation resistances to chassis and reports a fault under 500 Ω/V. Nothing calls it yet.</ins></span><span class="knote"><span class="kiro">KIRO</span>New (R8); not yet called by any block.</span></div>
+        <div class="blk"><b>Pack actuation</b><span>… fan and pump control with hysteresis<ins>, and a charge-current derate from the hottest cell (full up to 45 °C, linearly to zero at 55 °C)</ins></span><span class="muted">Link to BMS application: contactor state, weld faults<ins>, charge derate</ins></span><span class="knote"><span class="kiro">KIRO</span>Thermal control now derates charge current from 45 °C to zero at 55 °C.</span></div>
+        <div class="blk"><b>Diagnostics</b><span>Keeps DTCs with debounce and freeze frames<ins>, defines the insulation fault DTC 0x1A0B,</ins> and answers UDS services … <span class="req">+R8</span></span><span class="knote"><span class="kiro">KIRO</span>New DTC 0x1A0B for insulation resistance under 500 Ω/V.</span></div>
+        <div class="blk"><b>Configuration</b><span>… interpolation helpers used throughout<ins>; precharge timeout is 4.5 s for the 800 V pack</ins></span><span class="knote"><span class="kiro">KIRO</span>Raised from 3 s to 4.5 s because the 800 V pack's larger DC link needs longer.</span></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- 4 · code -->
+  <section class="sec">
+    <div class="sh"><span class="num">4</span><h2>Code</h2><span class="sum">6 files · <span style="color:#1e6b3c; font-weight:600">+62</span> <span style="color:#8f2a18; font-weight:600">−1</span></span></div>
+    <div class="fig">
+      <div class="bars" role="img" aria-label="Lines changed per file">
+        <span class="f">comm/signals/signal_db.c</span><span class="bar chg" style="width:100%"></span><span class="n">+24</span>
+        <span class="f">isolation/iso_monitor.c</span><span class="bar" style="width:58%"></span><span class="n">+14</span>
+        <span class="f">isolation/iso_monitor.h</span><span class="bar" style="width:50%"></span><span class="n">+12</span>
+        <span class="f">thermal/thermal_ctrl.c</span><span class="bar" style="width:33%"></span><span class="n">+8</span>
+        <span class="f">diag/dtc/dtc.h</span><span class="bar" style="width:13%"></span><span class="n">+3</span>
+        <span class="f">config/bms_config.h</span><span class="bar" style="width:8%"></span><span class="n">±1</span>
+        <span class="f muted">balancing/balance_strategy.c</span><span class="bar wip" style="width:8%"></span><span class="n" style="color:#8a5a00">since v2</span>
+      </div>
+    </div>
+    <details>
+      <summary><span class="closed">Show the block that needs a look</span><span class="opened">Hide</span></summary>
+      <div class="more">
+        <div class="blk"><b>Vehicle communication · code changed, design did not</b><span><span class="mono">signal_db.c</span> · 24 commits by Gus</span><span class="knote"><span class="kiro">KIRO</span>Unchanged in design; 20 Signal DB commits only add DBC scaling-check comments.</span>
+          <span style="display:flex; gap:8px; margin-top:4px"><button class="btn" style="color:#17713e; background:#e8f6ee; border-color:#bfe3cc; font-weight:600">Keep the design</button><button class="btn">Ask Kiro to redraw</button></span></div>
+        <div class="blk"><span class="muted">The other 4 blocks moved in step with their design.</span></div>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+// 29 commits, oldest first: 5 that moved with the design, then 24 Signal DB commits.
+const track = document.getElementById('trackA');
+for (let i = 0; i < 29; i++) {
+  const t = document.createElement('i');
+  t.style.background = i < 5 ? '#2f9e5b' : '#c98a12';
+  track.append(t);
+}
+</script>
+</body>
+</html>

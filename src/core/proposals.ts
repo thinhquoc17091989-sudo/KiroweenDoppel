@@ -25,10 +25,45 @@ export interface ProposalDoc {
 }
 
 /** Splits on `#` headings, ignoring any that sit inside a code fence. */
+/**
+ * A diagram's section that also holds the platform (its `| Box | Kind |` table, under a drawing of
+ * its own) split in two: the diagram, then the platform under a `# platform` heading of its own.
+ * Found on the BMS: Kiro put the platform under the `# ev-bms` diagram, the section read as the
+ * platform, and approving it wrote the component diagram's text to platform.md while ev-bms.md
+ * stayed as it was. Anything else is returned as it is.
+ */
+export function separatePlatform(text: string): string {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const out: string[] = [];
+  let section: string[] = [];
+  let inFence = false;
+  const flush = () => {
+    const box = section.findIndex((l) => /^\|\s*Box\s*\|\s*Kind\s*\|/i.test(l));
+    const element = section.findIndex((l) => /^\|\s*Element\s*\|/i.test(l));
+    const heading = /^#\s+(.+?)\s*$/.exec(section[0] ?? '')?.[1];
+    // The drawing the platform table belongs to: the last diagram fence above it, after the component table.
+    let fence = -1;
+    for (let i = box - 1; i > element && i >= 0; i--) if (/^\s*```mermaid/.test(section[i]!)) { fence = i; break; }
+    if (heading && !/^platform$/i.test(heading) && box > 0 && element > 0 && fence > element) {
+      const diagram = section.slice(0, fence);
+      while (diagram.length && !diagram[diagram.length - 1]!.trim()) diagram.pop();
+      out.push(...diagram, '', '# platform', '', ...section.slice(fence));
+    } else out.push(...section);
+    section = [];
+  };
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) inFence = !inFence;
+    if (!inFence && /^#\s+/.test(line) && section.length) flush();
+    section.push(line);
+  }
+  flush();
+  return out.join('\n');
+}
+
 export function splitProposals(text: string): ProposalDoc[] {
   // A byte-order mark (Windows tools write one) hid the first `# ` heading, and with it the
   // first diagram: an overview Kiro rewrote was dropped and the old one stayed approved.
-  text = text.replace(/^\uFEFF/, '');
+  text = separatePlatform(text.replace(/^\uFEFF/, ''));
   const docs: ProposalDoc[] = [];
   let current: { title: string; lines: string[] } | null = null;
   let inFence = false;

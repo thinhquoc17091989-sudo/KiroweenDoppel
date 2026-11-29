@@ -6,13 +6,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { codeRange, commitsByBlock, commitsForKiro, fileAt, fileDiff, gitHead, noteCommits, runsOf, titleOf } from '../dev/commits.mjs';
+import { codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileDiff, gitHead, noteCommits, runsOf, titleOf } from '../dev/commits.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { markApproved, readHistory, recordVersions } from '../dev/history.mjs';
+import { markApproved, markConfirmed, noteBuild, outsideEdits, readHistory, recordApproved, recordVersions, settleBuilds } from '../dev/history.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { GITIGNORE_MARK, runInit } from '../bin/init.mjs';
 
@@ -33,6 +33,22 @@ const startRepo = () => {
 };
 
 describe('commits since a diagram was approved', () => {
+  it('leaves out the build of a block built: its drift starts after the commit its code was taken at', () => {
+    startRepo();
+    const snapshot: { head: string; at: string; built?: Record<string, string> } = { head: gitHead(project), at: new Date().toISOString() };
+    commit('Thinh Lam', 'Build obstacle avoidance', { 'src/brake.c': 'built', 'src/cells.c': 'built' });
+    snapshot.built = { brake: gitHead(project) };
+    commit('Mai', 'Braking distance from speed', { 'src/brake.c': 'v3', 'src/cells.c': 'v3' });
+    const found = commitsByBlock(project, snapshot, [
+      { id: 'brake', name: 'Braking', files: ['src/brake.c'] },
+      { id: 'cells', name: 'Cells', files: ['src/cells.c'] },
+    ]);
+    const subjects = (id: string) => found.blocks.find((b: { id: string }) => b.id === id).commits.map((c: { subject: string }) => c.subject);
+    expect(subjects('brake')).toEqual(['Braking distance from speed']);
+    // A block not built keeps every commit since approval.
+    expect(subjects('cells')).toEqual(['Braking distance from speed', 'Build obstacle avoidance']);
+  });
+
   it('finds the commits behind each changed block, newest first, from the commit it was approved at', () => {
     startRepo();
     const snapshot = { head: gitHead(project), at: new Date().toISOString() };
@@ -240,5 +256,89 @@ describe('a project set up before', () => {
     expect(text.split(GITIGNORE_MARK)).toHaveLength(2);
     runInit(project, process.cwd());
     expect(readFileSync(join(project, '.gitignore'), 'utf8')).toBe(text);
+  });
+});
+
+describe('the design is not code', () => {
+  it('leaves the design and Doppel\'s own files out of a code comparison', () => {
+    startRepo();
+    const from = gitHead(project);
+    commit('Anna', 'Approve the design', { 'architecture/shop.md': '# Shop', '.doppel/history/x.json': '{}', '.kiro/steering/a.md': 'x', 'proposals.md': '#', 'src/brake.c': 'v2' });
+    const r = codeRange(project, from, gitHead(project));
+    expect(r.files.map((f: { path: string }) => f.path)).toEqual(['src/brake.c']);
+  });
+});
+
+describe('the code a version stands for (docs/version-rules.html)', () => {
+  const diagram = (title: string, label: string) => [`# ${title}`, '', '```mermaid', 'flowchart TD', `  A[${label}]`, '```', '',
+    '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|', `| A | ${label} | R1 | proposed | src/brake.c |`, ''].join('\n');
+
+  it('keeps one version when the same text is recorded twice within minutes, the approved one', () => {
+    recordVersions(project, diagram('Safety', 'Braking'));
+    // A second recorder writes the same version a moment later under another name.
+    const dir = join(project, '.doppel', 'history', 'Safety');
+    const first = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]!), 'utf8'));
+    const at = new Date(Date.parse(first.at) + 40).toISOString();
+    writeFileSync(join(dir, `${at.replace(/[:.]/g, '-')}.json`), JSON.stringify({ ...first, at, approved: { by: 'Anna', at } }));
+    const h = readHistory(project).Safety;
+    expect(h).toHaveLength(1);
+    expect(h[0].approved.by).toBe('Anna');
+    recordVersions(project, diagram('Safety', 'Braking'));
+    expect(readdirSync(dir)).toHaveLength(2);
+  });
+
+  it('moves the version\'s code to the build once Generate\'s code is committed, and on Looks the same', async () => {
+    startRepo();
+    recordVersions(project, diagram('Safety', 'Braking'));
+    markApproved(project, 'safety.md', 'Anna');
+    const approvedAt = gitHead(project);
+    noteBuild(project, ['A']);
+    await new Promise((r) => setTimeout(r, 1100));
+    const deps = {
+      diagramsOf: () => ({ 'safety.md': { ids: ['A'], patterns: ['src/brake.c'] } }),
+      commitsSince: (s: string) => commitsSince(project, s), dirty: () => dirtyFiles(project),
+      matches: (f: string, ps: string[]) => ps.includes(f),
+    };
+    write('src/brake.c', 'generated, not committed');
+    expect(settleBuilds(project, deps)).toEqual([]);
+    commit('Kiro', 'Generate the braking block', {});
+    expect(settleBuilds(project, deps)).toEqual(['safety.md']);
+    const v = readHistory(project).Safety[0];
+    expect(v.approved.head).toBe(approvedAt);
+    expect(v.built.head).toBe(gitHead(project));
+    expect(existsSync(join(project, '.doppel', 'pending-build.json'))).toBe(false);
+    commit('Ben', 'Tidy', { 'src/log.c': 'v2' });
+    markConfirmed(project, 'safety.md', 'Ben');
+    expect(readHistory(project).Safety[0].confirmed).toMatchObject({ head: gitHead(project), by: 'Ben' });
+  });
+
+  it('says what came after the newer version apart: committed later, and not committed', () => {
+    startRepo();
+    const from = gitHead(project);
+    commit('Anna', 'Stop', { 'src/brake.c': 'v2' });
+    const to = gitHead(project);
+    commit('Ben', 'Balance', { 'src/cells.c': 'v2' });
+    write('src/log.c', 'wip');
+    const r = codeRange(project, from, to, { working: true });
+    expect(r.files.map((f: { path: string }) => f.path)).toEqual(['src/brake.c']);
+    expect(r.later.files.map((f: { path: string }) => f.path)).toEqual(['src/cells.c']);
+    expect(r.later.commits.map((c: { subject: string }) => c.subject)).toEqual(['Balance']);
+    expect(r.uncommitted.map((f: { path: string }) => f.path)).toEqual(['src/log.c']);
+  });
+});
+
+describe('a design changed outside Doppel, from git', () => {
+  it('names the commit that changed the approved file, not the one that committed the approval', () => {
+    startRepo();
+    const doc = (limit: string) => ['# brake', '', '```mermaid', 'flowchart TD', '  Brake[Brake]', '```', '',
+      '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|', `| Brake | stops within ${limit} | R1 | approved |`, ''].join('\n');
+    recordVersions(project, doc('300 ms'));
+    commit('Thinh Lam', 'Design the brake (v1)', { 'architecture/brake.md': doc('300 ms') });
+    recordApproved(project, 'brake.md', doc('300 ms'), 'Thinh Lam');
+    commit('Thinh Lam', 'Doppel: v1 approved', { 'src/brake.c': 'v1 approved' });
+    commit('Mai', 'Brake timeout 500 ms', { 'architecture/brake.md': doc('500 ms'), 'src/brake.c': 'v2' });
+    const [e] = outsideEdits(project);
+    expect(e.commits.map((c: { author: string; subject: string }) => `${c.author}: ${c.subject}`)).toEqual(['Mai: Brake timeout 500 ms']);
+    expect(e.uncommitted).toBe(false);
   });
 });

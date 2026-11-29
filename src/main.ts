@@ -1,7 +1,7 @@
 import { emptyModel, type Element as ArchElement, type Model } from './core/model.ts';
 import { splitProposals } from './core/proposals.ts';
 import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
-import { changesSince, coverageOf, filesOf, movesSince, newDependencies, newOutside, patternTest, symbolIn, type Snapshot } from './core/codemap.ts';
+import { CODE_FILE, changesSince, coverageOf, filesOf, movesSince, newDependencies, newOutside, patternTest, symbolIn, type Snapshot } from './core/codemap.ts';
 import { parse as parseSequenceView } from './core/sequence.ts';
 import { parse as parseStateView } from './core/state.ts';
 import { parse as parseActivityView } from './core/activity.ts';
@@ -1238,6 +1238,7 @@ function openFile(name: string) {
   if (!f) return;
   if (!state.openTabs.includes(name)) state.openTabs.push(name);
   arrivedTabs.delete(name);
+  seenFiles.add(name);
   // A draft is being drawn by hand: going to one goes into Ghost mode, which draws it. Switched off
   // while a draft is open, it stays off until another draft is opened.
   const moving = state.activeName !== name;
@@ -1263,9 +1264,26 @@ function openFile(name: string) {
  */
 function openDetail(_id: string, path: string) {
   const name = `architecture/${path}.md`;
-  if (state.files.some((f) => f.name === name)) { openFile(name); return; }
-  toast(`there is no diagram at ${path} yet`);
+  if (!state.files.some((f) => f.name === name)) { toast(`there is no diagram at ${path} yet`); return; }
+  // A block with several behaviour views (a flow and a sequence of one scan) opened into only the
+  // first: the others are opened beside it, each in a tab, and those not yet looked at pulse.
+  const base = /\.(state|activity|seq)$/i.test(path) ? path.replace(/\.(state|activity|seq)$/i, '') : null;
+  const others = base === null ? [] : state.files.filter((f) => f.name !== name && VIEW_DIALECTS.has(f.dialect)
+    && new RegExp(`^architecture/${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.(state|activity|seq)\\.md$`, 'i').test(f.name));
+  const fresh = others.filter((f) => !state.openTabs.includes(f.name));
+  for (const f of others) {
+    if (!seenFiles.has(f.name)) markArrived(f.name);
+    else if (!state.openTabs.includes(f.name)) state.openTabs.push(f.name);
+  }
+  openFile(name);
+  if (fresh.length) toast(`${fresh.length === 1 ? 'Its other view is' : `Its ${fresh.length} other views are`} in ${fresh.length === 1 ? 'a tab' : 'tabs'} beside it`);
 }
+
+const VIEW_DIALECTS = new Set<Dialect>(['state', 'activity', 'seq']);
+/** What each kind of view is called on a tab, where two tabs would otherwise read the same. */
+const VIEW_WORD: Partial<Record<Dialect, string>> = { state: 'states', activity: 'flow', seq: 'sequence' };
+/** The diagrams opened in this page so far: a view opened beside another pulses only if not yet seen. */
+const seenFiles = new Set<string>();
 
 function closeTab(name: string) {
   state.openTabs = state.openTabs.filter((n) => n !== name);
@@ -1629,7 +1647,9 @@ function drawTabs() {
     tab.className = `tab${name === state.activeName ? ' on' : ''}${at === undefined ? '' : Date.now() - at < PULSE_MS ? ' arrived pulse' : ' arrived'}`;
     if (at !== undefined) tab.title = 'Kiro just proposed this: open it to review';
     tab.innerHTML = `<i class="ic ${pendingCount(f.model) ? 'editing' : 'approved'}"></i><span></span><span class="x">×</span>`;
-    (tab.querySelector('span') as HTMLElement).textContent = f.label;
+    // Two views of one block both read "temp-scan": the kind of view tells them apart.
+    const twin = VIEW_DIALECTS.has(f.dialect) && state.openTabs.some((n) => n !== name && state.files.find((x) => x.name === n)?.label === f.label);
+    (tab.querySelector('span') as HTMLElement).textContent = twin ? `${f.label} · ${VIEW_WORD[f.dialect] ?? f.dialect}` : f.label;
     // Ghost mode: the open draft's tab is where its name is changed and where it says it is saved.
     if (f === g) {
       const b = draftBadge(f);
@@ -2108,6 +2128,7 @@ function drawSizeNote(f: OpenFile | undefined) {
     offer.append(btn);
     note.append(offer);
   }
+  drawOutsideEdit(note, f);
   drawCodeMap(note, f);
   // The key to the lettered connectors on the canvas: which connection each letter is, or
   // which block, where the far end is not on this diagram.
@@ -4174,12 +4195,12 @@ $('#btnAppearance').addEventListener('click', () => {
 /** Asks the project server to write the file. False means there is no server (the page is
  *  statically hosted) or it refused, and the caller should fall back to the browser's own
  *  file access. The server validates the path again before writing. */
-async function writeViaServer(target: string, text: string): Promise<boolean> {
+async function writeViaServer(target: string, text: string, approved = false): Promise<boolean> {
   try {
     const res = await fetch('/api/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, text }),
+      body: JSON.stringify({ target, text, ...(approved ? { approved } : {}) }),
     });
     if (!res.headers.get('content-type')?.includes('application/json')) return false;
     const data = await res.json() as { ok?: boolean; error?: string };
@@ -4219,7 +4240,7 @@ async function approveFile(f: OpenFile): Promise<boolean> {
   if (f.platform) {
     f.platform = approvePlatform(f.platform);
     syncPlatform(f);
-    if (!(await writeViaServer(archPath(f.name).rel, printPlatform(f.platform)))) return false;
+    if (!(await writeViaServer(archPath(f.name).rel, printPlatform(f.platform), true))) return false;
     if (f.proposedBy) await clearProposals(f.proposedBy, f.proposedTitle);
     return true;
   }
@@ -4230,7 +4251,8 @@ async function approveFile(f: OpenFile): Promise<boolean> {
   // The arrangement is saved before the reload reads it back, so the diagram comes back
   // exactly as it was laid out rather than re-arranged from scratch.
   if (f.layoutDirty || f.isNew) await flushLayout(f.name, { ...f.layout, ...stubEntries(f.model, f.geometry) });
-  if (!(await writeViaServer(target, text))) return false;
+  // Approved: the version is this text, hand edits included (docs/version-rules.html).
+  if (!(await writeViaServer(target, text, true))) return false;
   if (f.proposedBy) await clearProposals(f.proposedBy, f.proposedTitle);
   if (f.draft) await deleteDraft(f.draft);
   // A mapped diagram, approved: its code as it is now is what later visits compare with; a block
@@ -4272,7 +4294,9 @@ async function approveWithoutServer(f: OpenFile): Promise<void> {
  * which blocks' code changed since: what someone coming back to the architecture after a while
  * wants to know. From there it is theirs to say "still right" or to have Kiro update the diagram.
  */
-let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]> } | null = null;
+/** An approved diagram whose file no longer says the version in effect (dev/history.mjs, outsideEdits). */
+interface OutsideEdit { title: string; target: string; at: string; by: string; commits: CommitRef[]; uncommitted: boolean; was: string; now: string }
+let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]>; outside?: OutsideEdit[] } | null = null;
 
 // ---------------------------------------------------------------- one block's code, traced
 
@@ -4602,26 +4626,163 @@ async function refreshCodeMap(): Promise<void> {
   try {
     const res = await fetch('/api/codemap');
     if (!res.headers.get('content-type')?.includes('application/json')) return;
-    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; baselines: Record<string, Snapshot>; refs?: Record<string, string[]> };
-    if (r.ok) { codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {} }; draw(); }
+    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[] };
+    if (r.ok) {
+      // Read again (a reload, a commit, an approval): git is asked again for the commits behind drift,
+      // the answers in hand shown meanwhile.
+      commitsAsked.clear();
+      for (const k of commitsDone.keys()) commitsStale.add(k);
+      codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {}, outside: r.outside ?? [] };
+      draw();
+    }
   } catch { /* no server: no map */ }
 }
 
 const ownMapped = (f: OpenFile) => innerOf(f).elements.filter((e) => e.code?.length);
 
-async function snapshotDiagram(f: OpenFile, keepChanged = false): Promise<boolean> {
+async function snapshotDiagram(f: OpenFile, keepChanged = false, confirm = false): Promise<boolean> {
   const own = ownMapped(f);
   if (!own.length) return false;
   try {
     const res = await fetch('/api/codemap/baseline', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ diagram: archPath(f.name).rel.replace(/\.md$/i, ''), patterns: own.flatMap((e) => e.code!),
-        blocks: Object.fromEntries(own.map((e) => [e.id, hashElement(e)])), keepChanged,
+        blocks: Object.fromEntries(own.map((e) => [e.id, hashElement(e)])), keepChanged, confirm,
         codeOf: Object.fromEntries(own.map((e) => [e.id, e.code!])) }) });
     const ok = (await res.json() as { ok: boolean }).ok;
     await refreshCodeMap();
     return ok;
   } catch { return false; }
 }
+
+/**
+ * The approved diagram changed outside Doppel (docs/version-rules.html): its file no longer says the
+ * version in effect. Said here in a line (what changed, whose commit); it is reviewed and decided in
+ * Compare, where it stands as the next version, not approved yet, like any proposal.
+ */
+function drawOutsideEdit(note: HTMLElement, f: OpenFile): void {
+  if (f === versionView?.file) return;
+  const e = codeMap?.outside?.find((x) => x.target === archPath(f.name).rel);
+  if (!e) return;
+  const card = elt('div', 'codeSince changed outsideEdit');
+  const head = elt('div', 'codeSinceHead');
+  head.append(elt('i', 'codeSinceDot'), elt('b', '', 'Design changed outside Doppel'));
+  card.append(head, elt('div', 'codeSinceWhen', outsideSummary(e)));
+  const review = elt('button', 'small codeAsk', 'Review in Compare →');
+  review.type = 'button';
+  review.title = 'The edit beside the approved version: its requirements, blocks and commits; approve it or put the version back there';
+  review.addEventListener('click', () => openCompareOnOutside(e));
+  const acts = elt('div', 'codeActs');
+  acts.append(review);
+  card.append(acts);
+  note.append(card);
+}
+
+/** "R11 reworded · 2 blocks changed · 7e50065 Mai": what an outside edit changed and whose commit. */
+function outsideSummary(e: OutsideEdit): string {
+  let what: string[] = [];
+  try {
+    const c = compareDesign(new Map([[e.title, parse(e.was)]]), new Map([[e.title, parse(e.now)]]));
+    const reqs = c.requirements.filter((x) => x.kind !== 'same');
+    const ch = c.diagrams[0]?.change;
+    const blocks = (ch?.added.length ?? 0) + (ch?.changed.length ?? 0) + (ch?.removed.length ?? 0);
+    what = [reqs.length === 1 ? `${reqs[0]!.id} ${reqs[0]!.kind}` : reqs.length ? `${reqs.length} requirements changed` : '',
+      blocks ? `${blocks} block${blocks === 1 ? '' : 's'} changed` : ''].filter(Boolean);
+  } catch { /* said without the details */ }
+  const who = e.commits.length ? e.commits.slice(0, 2).map((c) => `${c.hash.slice(0, 7)} ${c.author}`).join(', ') : e.uncommitted ? 'not committed yet' : '';
+  return [...(what.length ? what : ['its wording changed']), who].filter(Boolean).join(' · ');
+}
+
+/**
+ * Each approved diagram changed outside Doppel, as Compare reads it: after its versions, a version not
+ * approved yet, at its newest commit's time (the same moment each time Compare draws).
+ */
+const outsideWhen = new Map<string, string>();
+function historyForCompare(): Record<string, Recorded[]> {
+  const out: Record<string, Recorded[]> = { ...projectHistory };
+  for (const e of codeMap?.outside ?? []) {
+    const vs = out[e.title];
+    if (!vs?.length) continue;
+    const key = `${e.title}|${e.at}|${e.now.length}`;
+    if (!outsideWhen.has(key)) {
+      const last = Date.parse(vs[vs.length - 1]!.at);
+      outsideWhen.set(key, new Date(Math.max(Date.parse(e.commits[0]?.date ?? '') || Date.now(), last + 1000)).toISOString());
+    }
+    const who = e.commits.map((c) => `${c.hash.slice(0, 7)} ${c.author}`).join(', ');
+    out[e.title] = [...vs, { at: outsideWhen.get(key)!, text: e.now, outsideEdit: true, outside: true,
+      why: `Changed outside Doppel${who ? ` (${who})` : e.uncommitted ? ' (not committed yet)' : ''}, not approved yet.`,
+      ...(e.commits[0] ? { head: e.commits[0].hash } : {}) }];
+  }
+  return out;
+}
+const outsideOf = (at: string): OutsideEdit | undefined => {
+  const m = moments(cmpHistory()).find((x) => x.at === at);
+  const v = m ? versionsAt(m).find((x) => x.outsideEdit) : undefined;
+  return v ? codeMap?.outside?.find((e) => (cmpHistory()[e.title] ?? []).some((x) => x.at === v.at && x.outsideEdit)) : undefined;
+};
+
+/** Compare opened on an outside edit: from the version it changed to the edit, ready to decide. */
+function openCompareOnOutside(e: OutsideEdit): void {
+  openCompare();
+  const ms = moments(cmpHistory());
+  const from = ms.find((m) => versionsAt(m).some((v) => v.at === e.at));
+  const to = ms.find((m) => versionsAt(m).some((v) => v.outsideEdit));
+  if (from) cmp.from = from.at;
+  if (to) cmp.to = to.at;
+  drawCompare();
+}
+
+/** Over Compare, when it shows an outside edit: what it is, and the two ways on. */
+function outsideBar(e: OutsideEdit, ms: Moment[]): HTMLElement {
+  const n = ms.findIndex((m) => versionsAt(m).some((y) => y.at === e.at)) + 1;
+  const label = n ? `v${n}` : 'the approved version';
+  const next = cmpLabel(ms, cmp.to);
+  const bar = elt('div', 'cmpCard outsideBar');
+  const text = elt('div', 'outsideBarText');
+  text.append(elt('b', '', `${next} was changed outside Doppel and is not approved yet`), elt('span', 'cmpMuted', `${outsideSummary(e)} · compared here with ${label}`));
+  const approve = elt('button', 'primary', `Approve as ${next}`);
+  approve.type = 'button';
+  approve.title = `The design as it is on file becomes ${next}, approved by you`;
+  approve.addEventListener('click', async () => {
+    try {
+      const r = await (await fetch('/api/outside/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: e.title }) })).json() as { ok: boolean; error?: string };
+      if (!r.ok) { toast(r.error ?? 'it could not be approved'); return; }
+      await reloadProject(false);
+      await refreshCodeMap();
+      openCompare();
+      toast(`approved: ${next}`);
+    } catch { toast('no project server: it cannot be approved here'); }
+  });
+  const back = elt('button', 'ghost', `Put ${label} back`);
+  back.type = 'button';
+  back.title = `The file says ${label} again; the code is not changed`;
+  back.addEventListener('click', async () => {
+    const ok = await askConfirm({
+      title: `Put ${label} back?`,
+      sections: [
+        { head: 'This undoes the edit made outside Doppel', items: [outsideSummary(e)] },
+        { head: 'Kept', items: [`${label}${e.by ? `, as ${e.by} approved it` : ''}`, 'Every commit: the edit stays in git’s history'] },
+      ],
+      note: 'Code is not changed. Where it already does what the edit said, it shows as “design out of date”.',
+      confirm: `Put ${label} back`,
+    });
+    if (!ok) return;
+    try {
+      const r = await (await fetch('/api/history/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: e.title, at: e.at }) })).json() as { ok: boolean; error?: string };
+      if (!r.ok) { toast(r.error ?? 'it could not be put back'); return; }
+      await reloadProject(false);
+      await refreshCodeMap();
+      openCompare();
+      toast(`${label} is the architecture again`);
+    } catch { toast('no project server: it cannot be put back here'); }
+  });
+  const acts = elt('div', 'outsideBarActs');
+  acts.append(approve, back);
+  bar.append(text, acts);
+  return bar;
+}
+
+/** The diagrams whose drift card is opened to its details, kept while the panel is drawn again. */
+const driftOpen = new Set<string>();
 
 function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   if (f === versionView?.file) return; // an old design against today's code says nothing true
@@ -4675,21 +4836,31 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   // Uses of one block by another that are new since approved and that no diagram draws.
   const linked = new Set(state.files.filter((x) => x.dialect === 'static').flatMap((x) => x.model.links.map((l) => `${l.from}>${l.to}`)));
   const nameOf = (id: string) => allBlocks.find((e) => e.id === id)?.name ?? id;
-  const uses = newDependencies(own, allBlocks, snap, codeMap.refs, (a, b) => linked.has(`${a}>${b}`));
+  // A shared block's uses are left undrawn on purpose (core/shared-blocks.ts): never "drawn nowhere".
+  const sharedIds = new Set(allBlocks.filter((e) => isShared(e)).map((e) => e.id));
+  const uses = newDependencies(own, allBlocks, snap, codeMap.refs, (a, b) => linked.has(`${a}>${b}`) || sharedIds.has(a) || sharedIds.has(b));
   if (!ch.size && !fresh.length && !moves.length && !uses.length) {
     box.append(elt('div', 'codeSince ok', `✓ Its code is unchanged since approved, ${when}`));
     note.append(box);
     return;
   }
-  // A change is the one thing here that asks something of the reviewer: an amber callout, said
-  // first, with how many things changed, then one tidy row each.
+  // A change is the one thing here that asks something of the reviewer: an amber callout that says
+  // so in a line (how many blocks, since when, whose commits) with what to do; the blocks, their
+  // commits and the Kiro CLI the request goes to are folded, opened when wanted.
   const since = elt('div', 'codeSince changed');
   const touched = ch.size + (fresh.length ? 1 : 0) + uses.length + (moves.length ? 1 : 0);
   const head = elt('div', 'codeSinceHead');
   head.append(elt('i', 'codeSinceDot'), elt('b', '', 'Code changed since approved'), elt('span', 'codeSinceCount', `${touched}`));
-  since.append(head, elt('div', 'codeSinceWhen', `Approved ${when}`));
+  const whoLine = elt('span', 'codeSinceWho');
+  const sum = elt('div', 'codeSinceWhen');
+  sum.append(`${ch.size ? `${ch.size} block${ch.size === 1 ? '' : 's'}` : `${touched} change${touched === 1 ? '' : 's'}`} · approved ${when}`, whoLine);
+  since.append(head, sum);
+  const more = elt('details', 'codeSinceMore');
+  more.open = driftOpen.has(target);
+  more.addEventListener('toggle', () => { if (more.open) driftOpen.add(target); else driftOpen.delete(target); });
+  more.append(elt('summary', '', 'Show details'));
   const list = elt('div', 'codeSinceList');
-  since.append(list);
+  more.append(list);
   const summaries: Array<{ id: string; name: string; summary: string; files: string[] }> = [];
   const rowOf = new Map<string, HTMLElement>();
   for (const [id, c] of ch) {
@@ -4716,7 +4887,7 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   }
   // Who changed it and what they said it was for: the commits behind each row, from git, when there is git.
   void showCommits(target, [...summaries.map(({ id, name, files }) => ({ id, name, files })),
-    ...(fresh.length ? [{ id: NEW_CODE, name: 'New code no block covers', files: fresh }] : [])], rowOf, since);
+    ...(fresh.length ? [{ id: NEW_CODE, name: 'New code no block covers', files: fresh }] : [])], rowOf, since, whoLine);
   const useLines = uses.map((u) => `${nameOf(u.from)} → ${nameOf(u.to)} (${u.file.split('/').pop()} uses ${u.uses.split('/').pop()}${u.reverse ? '; drawn only the other way' : ''})`);
   for (const [i, u] of uses.entries()) {
     const row = elt('div', 'codeBlock codeUse codeNote');
@@ -4750,7 +4921,7 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   const acts = elt('div', 'codeActs');
   const same = elt('button', 'small ghost', 'Looks the same');
   same.title = 'The diagram still says what this code does: remember the code as it is now';
-  same.addEventListener('click', async () => { if (await snapshotDiagram(f)) toast('snapshot updated'); });
+  same.addEventListener('click', async () => { if (await snapshotDiagram(f, false, true)) toast('the design still matches: recorded in this version'); });
   const ask = elt('button', 'small codeAsk', 'Ask Kiro to update the diagram');
   ask.title = 'Kiro reads what changed and proposes the diagram as the code is now, for you to review';
   ask.addEventListener('click', async () => {
@@ -4770,7 +4941,8 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   // comes to the front, so the person watches Kiro take it.
   const dest = destinationRow({ compact: true });
   dest.classList.add('codeDest');
-  since.append(dest, acts);
+  more.append(dest);
+  since.append(acts, more);
   box.append(since);
   note.append(box);
 }
@@ -4855,16 +5027,55 @@ function commitList(b: BlockCommits, shown = 2): HTMLElement {
  * block's code since approval and what they said it was for. From git (dev/commits.mjs); without
  * it, or without a server, the card stays as it was.
  */
-async function showCommits(diagram: string, blocks: Array<{ id: string; name: string; files: string[] }>, rowOf: Map<string, HTMLElement>, card: HTMLElement): Promise<void> {
+type CommitsAnswer = { ok: boolean; git?: boolean; blocks?: BlockCommits[]; uncommitted?: string[] };
+/**
+ * Git's answer per diagram and its changed files, kept until the code map is read again: the panel is
+ * drawn again often, and asking each time drew the card without its commits, then with them. One in
+ * hand is drawn with the card, at once; one on its way is asked for once.
+ */
+const commitsAsked = new Map<string, Promise<CommitsAnswer>>();
+const commitsDone = new Map<string, CommitsAnswer>();
+/** Answers in hand from before the code map was read again: shown, while git is asked again quietly. */
+const commitsStale = new Set<string>();
+async function showCommits(diagram: string, blocks: Array<{ id: string; name: string; files: string[] }>, rowOf: Map<string, HTMLElement>, card: HTMLElement, who?: HTMLElement): Promise<void> {
   if (!blocks.length) return;
+  const key = JSON.stringify([diagram, blocks.map((b) => [b.id, b.files])]);
+  const known = commitsDone.get(key);
+  if (known) {
+    fillCommits(known, rowOf, who);
+    if (commitsStale.delete(key)) {
+      // Drawn again only if git now says something else (a new commit), not to flash the same.
+      void fetch('/api/commits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diagram, blocks }) })
+        .then((res) => res.json() as Promise<CommitsAnswer>)
+        .then((r) => { if (JSON.stringify(r) !== JSON.stringify(known)) { commitsDone.set(key, r); draw(); } })
+        .catch(() => undefined);
+    }
+    return;
+  }
   try {
-    const res = await fetch('/api/commits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diagram, blocks }) });
-    const r = await res.json() as { ok: boolean; git?: boolean; blocks?: BlockCommits[]; uncommitted?: string[] };
-    if (!r.ok || !r.git || !card.isConnected) return;
+    let ask = commitsAsked.get(key);
+    if (!ask) {
+      ask = fetch('/api/commits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diagram, blocks }) })
+        .then((res) => res.json() as Promise<CommitsAnswer>);
+      commitsAsked.set(key, ask);
+      ask.then((r) => { commitsDone.set(key, r); }, () => { commitsAsked.delete(key); });
+    }
+    const r = await ask;
+    if (card.isConnected) fillCommits(r, rowOf, who);
+  } catch { /* no project server: the card says what changed, without who */ }
+}
+function fillCommits(r: CommitsAnswer, rowOf: Map<string, HTMLElement>, who?: HTMLElement): void {
+  {
+    if (!r.ok || !r.git) return;
     for (const b of r.blocks ?? []) {
       const row = rowOf.get(b.id);
-      if (row?.isConnected && b.commits.length) row.after(commitList(b));
+      if (row && b.commits.length) row.after(commitList(b));
     }
+    // In the card's one line: how many commits, by whom.
+    const all = new Map((r.blocks ?? []).flatMap((b) => b.commits).map((c) => [c.hash, c] as const));
+    const authors = [...new Set([...all.values()].map((c) => c.author))];
+    if (who && all.size) who.textContent = ` · ${all.size} commit${all.size === 1 ? '' : 's'} by ${authors.slice(0, 3).join(', ')}${authors.length > 3 ? ` and ${authors.length - 3} more` : ''}`;
+    else if (who && r.uncommitted?.length) who.textContent = ' · not committed yet';
     const list = [...rowOf.values()][0]?.parentElement;
     if (list && r.uncommitted?.length) {
       const row = elt('div', 'codeBlock codeNote');
@@ -4872,7 +5083,7 @@ async function showCommits(diagram: string, blocks: Array<{ id: string; name: st
       row.title = r.uncommitted.join('\n');
       list.append(row);
     }
-  } catch { /* no project server: the card says what changed, without who */ }
+  }
 }
 
 /**
@@ -4922,8 +5133,8 @@ function showCommitIn(scope: ParentNode, h: string): boolean {
 // ---------------------------------------------------------------- compare: the code
 
 /** A file changed between two versions' code (dev/commits.mjs codeRange): its lines, and how (A, M, D, R from `was`). */
-interface CodeFile { path: string; add: number | null; del: number | null; status: string; was?: string }
-interface CodeRange { ok: boolean; reason?: string; from?: string; to?: string; files?: CodeFile[]; moreFiles?: number; commits?: CommitRef[]; uncommitted?: CodeFile[] }
+interface CodeFile { path: string; add: number | null; del: number | null; status: string; was?: string; when?: 'later' | 'working' }
+interface CodeRange { ok: boolean; reason?: string; from?: string; to?: string; files?: CodeFile[]; moreFiles?: number; commits?: CommitRef[]; later?: { files: CodeFile[]; commits: CommitRef[] }; uncommitted?: CodeFile[] }
 /** One block's share of it: the files its Code names, those changed since the newer version, the commits that touched them. */
 interface CodeBlockView { id: string; name: string; diagram: string; files: CodeFile[]; since: CodeFile[]; commits: CommitRef[] }
 interface CodeView { range: CodeRange; blocks: Map<string, CodeBlockView>; outside: CodeFile[]; outsideSince: CodeFile[] }
@@ -4944,13 +5155,31 @@ function loadCodeRange(from: string, to: string, working: boolean): Promise<Code
 
 /** The commit a moment's code was at: its newest version's, as approved, else as recorded. None before Doppel kept it. */
 function codeAt(at: string): string | undefined {
+  const d = draftOf(at);
+  if (d) {
+    const ms = moments(cmpHistory());
+    const before = ms[ms.findIndex((x) => x.at === d.of) - 1];
+    return before ? codeAt(before.at) : undefined;
+  }
   const m = moments(cmpHistory()).find((x) => x.at === at);
   if (!m) return undefined;
   for (const v of [...versionsAt(m)].sort((a, b) => b.at.localeCompare(a.at))) {
-    const h = v.approved?.head ?? v.head;
+    const h = versionCode(v);
     if (h) return h;
   }
   return undefined;
+}
+
+/**
+ * The code a version stands for (docs/version-rules.html): the newest of its approval, its build
+ * (the code Generate wrote, committed) and its confirmations ("Looks the same"). Drift that nobody
+ * confirmed stays out: it is "since" the version, recorded in it, until it is.
+ */
+function versionCode(v: Recorded): string | undefined {
+  const marks = [v.approved?.head ? { head: v.approved.head, at: v.approved.at } : null, v.built ?? null, v.confirmed ?? null]
+    .filter((x): x is { head: string; at: string } => !!x?.head);
+  if (!marks.length) return v.head;
+  return marks.sort((a, b) => b.at.localeCompare(a.at))[0]!.head;
 }
 
 /**
@@ -4978,15 +5207,19 @@ function codeView(range: CodeRange, ...designs: Array<Map<string, Model>>): Code
     if (!v) { v = { id: b.id, name: b.name, diagram: b.diagram, files: [], since: [], commits: [] }; out.blocks.set(b.id, v); }
     return v;
   };
-  for (const f of range.files ?? []) { const b = ownerOf(f.path); if (b) viewOf(b).files.push(f); else out.outside.push(f); }
-  for (const f of range.uncommitted ?? []) {
+  // A file no block names counts only if it is code, as the code map counts it: logs, notes and Doppel's own trace are not.
+  for (const f of range.files ?? []) { const b = ownerOf(f.path); if (b) viewOf(b).files.push(f); else if (CODE_FILE.test(f.path)) out.outside.push(f); }
+  // Since the newer version's code: committed after it (drift recorded in it), then not committed yet.
+  const sinceFiles = [...(range.later?.files ?? []).map((f) => ({ ...f, when: 'later' as const })),
+    ...(range.uncommitted ?? []).map((f) => ({ ...f, when: 'working' as const }))];
+  for (const f of sinceFiles) {
     if (/^(\.doppel|\.kiro|architecture|eval|drafts)\//.test(f.path) || /(^|\/)proposals\.md$/.test(f.path)) continue;
     const b = ownerOf(f.path);
-    if (b) viewOf(b).since.push(f); else if (/\.[a-z]+$/i.test(f.path)) out.outsideSince.push(f);
+    if (b) viewOf(b).since.push(f); else if (CODE_FILE.test(f.path)) out.outsideSince.push(f);
   }
   for (const v of out.blocks.values()) {
-    const mine = new Set(v.files.map((f) => f.path));
-    v.commits = (range.commits ?? []).filter((c) => (c.files ?? []).some((f) => mine.has(f)));
+    const mine = new Set([...v.files, ...v.since.filter((f) => f.when === 'later')].map((f) => f.path));
+    v.commits = [...(range.commits ?? []), ...(range.later?.commits ?? [])].filter((c) => (c.files ?? []).some((f) => mine.has(f)));
   }
   return out;
 }
@@ -5016,9 +5249,8 @@ function kiroLineFor(name: string): string | undefined {
 
 /** What the design said changed about a block between the two moments, for the diff it goes with. */
 type DesignMoves = { added: Set<string>; changed: Map<string, string[]>; gone: Map<string, string> };
-function designMovesOf(c: ReturnType<typeof compareDesign>): DesignMoves {
+function designMovesOf(c: ReturnType<typeof compareDesign>, to = cmpModels(cmp.to)): DesignMoves {
   const added = new Set<string>(), changed = new Map<string, string[]>(), gone = new Map<string, string>();
-  const to = cmpModels(cmp.to);
   for (const d of c.diagrams) {
     if (d.kind === 'new') for (const e of to.get(d.title)?.elements ?? []) added.add(e.id);
     for (const id of d.change?.added ?? []) added.add(id);
@@ -5044,7 +5276,12 @@ function drawCodeTab(main: HTMLElement, c: ReturnType<typeof compareDesign>, ms:
     storedCommits(box);
     return;
   }
-  if (from === to && !latest) { box.append(codeNote(`Both versions stand for the same code (${from.slice(0, 7)}): only the design changed between them.`)); return; }
+  if (from === to && !latest) {
+    box.append(codeNote(isDraft(cmp.from) || isDraft(cmp.to)
+      ? `A draft has no code of its own: nothing is built before its version is approved. Both sides stand for the same code (${from.slice(0, 7)}).`
+      : `Both versions stand for the same code (${from.slice(0, 7)}): only the design changed between them.`));
+    return;
+  }
   box.append(elt('div', 'cmpMuted codeLoading', 'Reading the code from git…'));
   const round = cmp.round;
   void loadCodeRange(from, to, latest).then((range) => {
@@ -5081,8 +5318,10 @@ function codeTabCount(tab: HTMLElement, ms: Moment[]): void {
   const round = cmp.round;
   void loadCodeRange(from, to, latest).then((r) => {
     if (round !== cmp.round || !r.ok || !tab.isConnected) return;
-    const relevant = (r.uncommitted ?? []).filter((f) => !/^(\.doppel|\.kiro|architecture|eval|drafts)\//.test(f.path) && !/(^|\/)proposals\.md$/.test(f.path));
-    show((r.files?.length ?? 0) + relevant.length);
+    // As many as the Code view shows: a block's files, and code no block names.
+    const v = codeView(r, cmpModels(cmp.to), cmpModels(cmp.from));
+    const shown = [...v.blocks.values()].flatMap((b) => [...b.files, ...b.since]).concat(v.outside, v.outsideSince);
+    show(new Set(shown.map((f) => f.path)).size);
   });
 }
 
@@ -5106,7 +5345,8 @@ function storedCommits(box: HTMLElement): void {
 
 function drawCodeView(box: HTMLElement, v: CodeView, moves: DesignMoves, ms: Moment[], latest: boolean, only?: ReadonlySet<string>): void {
   const r = v.range;
-  const all = [...(r.files ?? [])], since = [...v.blocks.values()].flatMap((b) => b.since).concat(v.outsideSince);
+  // The files this view shows: a block's, and code no block names.
+  const all = [...v.blocks.values()].flatMap((b) => b.files).concat(v.outside), since = [...v.blocks.values()].flatMap((b) => b.since).concat(v.outsideSince);
   const authors = [...new Set((r.commits ?? []).map((c) => c.author))];
   const toLabel = cmpLabel(ms, cmp.to);
 
@@ -5117,102 +5357,139 @@ function drawCodeView(box: HTMLElement, v: CodeView, moves: DesignMoves, ms: Mom
   if (add) facts.append(elt('span', 'cmpChip new', `+${add}`));
   if (del) facts.append(elt('span', 'cmpChip gone', `−${del}`));
   facts.append(elt('span', 'cmpChip same', `${r.commits?.length ?? 0} commit${r.commits?.length === 1 ? '' : 's'}${authors.length ? ` · ${authors.slice(0, 4).join(', ')}${authors.length > 4 ? ` and ${authors.length - 4} more` : ''}` : ''}`));
-  if (since.length) facts.append(elt('span', 'cmpChip changed', `${since.length} file${since.length === 1 ? '' : 's'} changed since ${toLabel}, in no version yet`));
+  // Since the newer version: committed after it, and not committed yet, said apart.
+  const later = since.filter((f) => f.when === 'later'), working = since.filter((f) => f.when !== 'later');
+  if (later.length) facts.append(elt('span', 'cmpChip changed', `${later.length} file${later.length === 1 ? '' : 's'} committed since ${toLabel}`));
+  if (working.length) facts.append(elt('span', 'cmpChip changed', `${working.length} file${working.length === 1 ? '' : 's'} not committed`));
   box.append(facts);
 
-  // Design and code: did they move together?
-  // Side by side: one diagram's blocks only, and no code outside any block (it is no diagram's).
+  const rowOf = codeRowBuilder(v, moves, ms);
+  const rows = codeRows(v, moves, only);
+  const needs = rows.filter((x) => x.look), inStep = rows.filter((x) => !x.look);
+  const count = (s: string) => rows.filter((x) => x.look === s).length;
+
+  // The summary first: each kind of mismatch, then what matches.
+  const table = elt('div', 'cmpCard codeTable');
+  const sum = elt('div', 'codeSummary');
+  const part = (n: number, kind: string, text: string) => elt('span', `codeSum ${kind}${n ? '' : ' muted'}`, text);
+  sum.append(
+    part(count(OUT_OF_DATE), 'ood', `⚠ ${count(OUT_OF_DATE)} design out of date`),
+    part(count(NOT_BUILT), 'unbuilt', `✎ ${count(NOT_BUILT)} not built yet`),
+    ...(count(NOT_IN_DESIGN) ? [part(count(NOT_IN_DESIGN), 'outside', `⚠ ${count(NOT_IN_DESIGN)} not in the design`)] : []),
+    part(inStep.length, 'match', `✓ ${inStep.length} match${inStep.length === 1 ? 'es' : ''}`),
+  );
+  sum.title = 'Matches: the block’s design and its code changed together. Design out of date: its code changed, its design did not. Not built yet: its design changed, its code did not.';
+  table.append(sum);
+  const head = elt('div', 'codeRow codeHeadRow');
+  head.append(elt('span', '', 'Block'), elt('span', '', 'Design'), elt('span', '', 'Code'), elt('span', '', 'Files'), elt('span', '', 'Lines'), elt('span', '', 'Commits'));
+  table.append(head);
+  const order = [OUT_OF_DATE, NOT_IN_DESIGN, NOT_BUILT];
+  const group = (title: string, cls: string, list: typeof rows) => {
+    if (!list.length) return;
+    table.append(elt('div', `codeGroup ${cls}`, title));
+    for (const x of [...list].sort((p, q) => order.indexOf(p.look ?? '') - order.indexOf(q.look ?? '') || p.b.name.localeCompare(q.b.name))) {
+      table.append(rowOf(x));
+    }
+  };
+  group(`⚠ Needs your decision · ${needs.length}: the design and the code do not match`, 'look', needs);
+  group(`✓ Matches · ${inStep.length}: the design and the code changed together`, 'step', inStep);
+  if (!rows.length) table.append(elt('div', 'cmpRow cmpMuted', 'No code changed between these two versions.'));
+  box.append(table);
+}
+
+/** A block's row in the Code view, its design and code said in words: for the table and the side panel alike. */
+function codeRowBuilder(v: CodeView, moves: DesignMoves, ms: Moment[]): (x: CodeRowItem) => HTMLElement {
+  const toLabel = cmpLabel(ms, cmp.to);
+  const designWord = (id: string): string => (moves.added.has(id) ? 'new' : moves.gone.has(id) ? 'gone' : moves.changed.has(id) ? 'changed' : 'same');
+  const codeWord = (b: CodeBlockView): string => {
+    if (!b.files.length && !b.since.length) return 'same';
+    if (!b.files.length) return b.since.some((f) => f.when === 'later') ? 'changed since' : 'not committed';
+    return b.files.every((x) => x.status === 'A') ? 'added' : b.files.every((x) => x.status === 'D') ? 'deleted' : 'changed';
+  };
+  return (x) => codeBlockRow(x.b, v.range, moves.changed.get(x.b.id), toLabel, x.b.id ? designWord(x.b.id) : '—', codeWord(x.b), x.look, x.note, x.why);
+}
+
+/**
+ * Design and code, block by block: did they move together? Every block either moved in step (its
+ * design and its code both changed) or needs a look (only one of them did), with why. Side by side
+ * passes `only`, one diagram's blocks, and gets no code outside any block (it is no diagram's).
+ */
+/**
+ * A block's status: does its design still match its code? `look` names a mismatch (null: it
+ * matches), `why` says what happened, in plain words.
+ */
+const NOT_BUILT = 'Not built yet', OUT_OF_DATE = 'Design out of date', NOT_IN_DESIGN = 'Not in the design';
+type CodeRowItem = { b: CodeBlockView; look: string | null; why?: string; note?: string };
+function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): CodeRowItem[] {
+  const r = v.range;
   const mine = (id: string) => !only || only.has(id);
   const touched = [...v.blocks.values()].filter((b) => (b.files.length || b.since.length) && mine(b.id));
   const designIds = new Set([...moves.added, ...moves.changed.keys(), ...moves.gone.keys()].filter(mine));
   const allNames = new Map<string, string>();
   const diagramOf = new Map<string, string>();
+  // An external block (a charger, a cloud service) is not ours to build: never "not built yet".
+  const external = new Set<string>();
   for (const m of [cmpModels(cmp.to), cmpModels(cmp.from)]) for (const [title, d] of m) for (const e of d.elements) {
     if (!allNames.has(e.id)) allNames.set(e.id, e.name);
     if (!diagramOf.has(e.id)) diagramOf.set(e.id, title);
+    if (e.kind === 'external') external.add(e.id);
   }
+  for (const id of external) designIds.delete(id);
   const nm = (id: string) => allNames.get(id) ?? moves.gone.get(id) ?? id;
-  const designWord = (id: string): string => (moves.added.has(id) ? 'new' : moves.gone.has(id) ? 'gone' : moves.changed.has(id) ? 'changed' : 'same');
-  const codeWord = (b: CodeBlockView): string => {
-    if (!b.files.length && !b.since.length) return 'same';
-    if (!b.files.length) return 'not committed';
-    return b.files.every((x) => x.status === 'A') ? 'added' : b.files.every((x) => x.status === 'D') ? 'deleted' : 'changed';
-  };
-  // Every block either moved in step (its design and its code both changed) or needs a look (only one
-  // of them did). Said in words and symbols, and grouped, never by colour alone: a reviewer who
-  // cannot tell amber from green reads the same thing.
-  const rows: Array<{ b: CodeBlockView; look: string | null; note?: string }> = [];
+  // Said in words and symbols, and grouped, never by colour alone: a reviewer who cannot tell amber
+  // from green reads the same thing.
+  const rows: CodeRowItem[] = [];
   for (const b of touched) {
     if (movedInDesign(moves, b.id)) rows.push({ b, look: null });
-    else { const k = kiroLineFor(b.name); rows.push({ b, look: 'code changed, design did not', ...(k ? { note: `Kiro: “${k}”` } : {}) }); }
+    else { const k = kiroLineFor(b.name); rows.push({ b, look: OUT_OF_DATE, why: 'its code changed, its design did not', ...(k ? { note: `Kiro: “${k}”` } : {}) }); }
   }
   for (const id of [...designIds].filter((x) => !touched.some((b) => b.id === x))) {
-    const look = moves.added.has(id) ? 'designed, not built' : moves.gone.has(id) ? 'gone from the design, its code still there' : 'design changed, no code followed';
-    rows.push({ b: { id, name: nm(id), diagram: diagramOf.get(id) ?? '', files: [], since: [], commits: [] }, look });
+    const why = moves.added.has(id) ? 'new in the design, no code yet' : moves.gone.has(id) ? 'gone from the design, its code still there' : 'its design changed, its code did not';
+    rows.push({ b: { id, name: nm(id), diagram: diagramOf.get(id) ?? '', files: [], since: [], commits: [] }, look: NOT_BUILT, why });
   }
   if (!only && (v.outside.length || v.outsideSince.length)) {
     const commits = (r.commits ?? []).filter((c) => (c.files ?? []).some((f) => v.outside.some((o) => o.path === f)));
-    rows.push({ b: { id: '', name: 'Outside any block', diagram: '', files: v.outside, since: v.outsideSince, commits }, look: 'code no block names' });
+    rows.push({ b: { id: '', name: 'Code no block names', diagram: '', files: v.outside, since: v.outsideSince, commits }, look: NOT_IN_DESIGN, why: 'add these files to a block’s Code' });
   }
-  const needs = rows.filter((x) => x.look), inStep = rows.filter((x) => !x.look);
-  const notBuilt = rows.filter((x) => x.look === 'designed, not built').length;
-
-  // The summary first: what needs a look, then what moved in step.
-  const table = elt('div', 'cmpCard codeTable');
-  const sum = elt('div', 'codeSummary');
-  sum.append(
-    elt('span', `codeSum${needs.length ? ' look' : ''}`, needs.length ? `⚠ ${needs.length} need${needs.length === 1 ? 's' : ''} a look` : '✓ Nothing needs a look'),
-    elt('span', 'codeSum', `✓ ${inStep.length} in step`),
-    elt('span', 'codeSum muted', `${notBuilt} designed, not built`),
-  );
-  sum.title = 'In step: the block’s design and its code both changed. Needs a look: only one of them did.';
-  table.append(sum);
-  const head = elt('div', 'codeRow codeHeadRow');
-  head.append(elt('span', '', 'Block'), elt('span', '', 'Design'), elt('span', '', 'Code'), elt('span', '', 'Files'), elt('span', '', 'Lines'), elt('span', '', 'Commits'));
-  table.append(head);
-  const group = (title: string, cls: string, list: typeof rows) => {
-    if (!list.length) return;
-    table.append(elt('div', `codeGroup ${cls}`, title));
-    for (const x of [...list].sort((p, q) => p.b.name.localeCompare(q.b.name))) {
-      table.append(codeBlockRow(x.b, r, moves.changed.get(x.b.id), toLabel, x.b.id ? designWord(x.b.id) : '—', codeWord(x.b), x.look, x.note));
-    }
-  };
-  group(`⚠ Needs a look · ${needs.length}: design and code did not move together`, 'look', needs);
-  group(`✓ In step · ${inStep.length}: design and code moved together`, 'step', inStep);
-  if (!rows.length) table.append(elt('div', 'cmpRow cmpMuted', 'No code changed between these two versions.'));
-  box.append(table);
+  return rows;
 }
 
 /**
  * A block's row: what its design and its code did, in words; its files (each opens its diff below),
  * lines and commits (folded). One that needs a look carries ⚠, a bar down its edge and the reason.
  */
-function codeBlockRow(b: CodeBlockView, r: CodeRange, designWhat: string[] | undefined, toLabel: string, design: string, code: string, look: string | null, note?: string): HTMLElement {
+function codeBlockRow(b: CodeBlockView, r: CodeRange, designWhat: string[] | undefined, toLabel: string, design: string, code: string, look: string | null, note?: string, why?: string): HTMLElement {
   const label = b.name;
-  const wrap = elt('div', `codeBlockWrap${look ? ' look' : ''}`);
+  // Each state marked by its symbol, its word and the shape of the bar down its edge (solid, dashed,
+  // dotted, thin), its tint only on top: read the same by a reviewer who cannot tell the colours apart.
+  const kind = look === OUT_OF_DATE ? 'ood' : look === NOT_BUILT ? 'unbuilt' : look === NOT_IN_DESIGN ? 'outside' : 'match';
+  const wrap = elt('div', `codeBlockWrap ${kind}${look ? ' look' : ''}`);
   if (b.id) wrap.dataset['id'] = b.id;
   const row = elt('div', 'codeRow');
   const who = elt('div', 'codeWho');
-  who.append(elt('b', '', `${look ? '⚠ ' : ''}${label}`));
-  if (look) who.append(elt('span', 'codeWhy', look));
+  who.append(elt('b', 'codeName', label));
+  const state = elt('span', `codeState ${kind}`, `${look === NOT_BUILT ? '✎' : look ? '⚠' : '✓'} ${look ?? 'Matches'}`);
+  who.append(state);
+  if (look && why) who.append(elt('span', 'codeWhy', why));
   if (note) who.append(elt('span', 'codeNoteKiro', note));
-  const word = (w: string, icon: string) => elt('span', `codeWord${w === 'same' || w === '—' ? ' same' : ''}`, w === 'same' || w === '—' ? '— same' : `${icon} ${w}`);
+  const wordKind = (w: string) => (/^(new|added)$/.test(w) ? 'plus' : /^(gone|deleted)$/.test(w) ? 'minus' : w === 'same' || w === '—' ? 'same' : 'moved');
+  const word = (w: string, icon: string) => elt('span', `codeWord ${wordKind(w)}`, w === 'same' || w === '—' ? '— same' : `${icon} ${w}`);
   const files = elt('div', 'codeTabFiles');
   const diffs = elt('div', 'codeDiffs');
   const fileButton = (f: CodeFile, sinceTo: boolean) => {
     const btn = elt('button', `codeTabFile${sinceTo ? ' since' : ''}`);
     btn.type = 'button';
-    btn.append(elt('span', 'codePath', f.path), elt('span', 'codeHow', sinceTo ? `since ${toLabel}` : f.status === 'A' ? 'added' : f.status === 'D' ? 'deleted' : f.status === 'R' ? `renamed from ${f.was}` : ''));
+    btn.append(elt('span', 'codePath', f.path), elt('span', 'codeHow', sinceTo ? (f.when === 'later' ? `committed since ${toLabel}` : 'not committed') : f.status === 'A' ? 'added' : f.status === 'D' ? 'deleted' : f.status === 'R' ? `renamed from ${f.was}` : ''));
     btn.title = 'Show what changed in it';
     btn.addEventListener('click', () => toggleDiff(diffs, f, sinceTo ? r.to! : r.from!, sinceTo ? null : r.to!, b, label, designWhat));
     return btn;
   };
   for (const f of b.files) files.append(fileButton(f, false));
   for (const f of b.since) files.append(fileButton(f, true));
-  if (!b.files.length && !b.since.length) files.append(elt('span', 'cmpMuted', look === 'designed, not built' ? 'no code yet: Generate builds it' : 'no code changed'));
+  if (!b.files.length && !b.since.length) files.append(elt('span', 'cmpMuted', look === NOT_BUILT ? 'no code yet: Generate builds it' : 'no code changed'));
   const lines = elt('div', '');
   if (b.files.length || b.since.length) {
-    lines.append(linesText(b.files));
+    if (b.files.length) lines.append(linesText(b.files));
     if (b.since.length) { const s = linesText(b.since); s.classList.add('since'); lines.append(s); }
   } else lines.append(elt('span', 'cmpMuted', '—'));
   const commits = elt('div', 'codeCommits');
@@ -5225,7 +5502,7 @@ function codeBlockRow(b: CodeBlockView, r: CodeRange, designWhat: string[] | und
     d.append(elt('summary', '', `${say} · ${first[0]!.author}${more ? ` · +${more}` : ''}`));
     d.append(commitList({ id: b.id, name: b.name, commits: b.commits }, 4));
     commits.append(d);
-  } else commits.append(elt('span', 'cmpMuted', b.since.length ? 'not committed' : '—'));
+  } else commits.append(elt('span', 'cmpMuted', b.since.length ? (b.since.some((f) => f.when === 'later') ? 'since the version' : 'not committed') : '—'));
   row.append(who, word(design, '✎'), word(code, '</>'), files, lines, commits);
   wrap.append(row, diffs);
   return wrap;
@@ -5281,29 +5558,85 @@ function toggleDiff(area: HTMLElement, f: CodeFile, from: string, to: string | n
 }
 
 /**
- * Side by side with the code on the blocks: each block whose code changed carries its lines and
- * commits under it; one whose code changed while its design did not is outlined dashed amber.
+ * The Code tab's drawing, kept quiet: only a block that needs a decision is marked, as its row in the
+ * table is (amber: design out of date; purple dashed: not built yet), with its symbol in the corner.
+ * A block whose code changed along with its design is drawn as it is; one whose code did not change is
+ * faded. Its lines, files and commits are in the panel beside the drawing, not under the block.
  */
 function codeOnDiagram(svg: SVGSVGElement, v: CodeView, moves: DesignMoves): void {
-  for (const old of svg.querySelectorAll('.codeBadge')) old.remove();
-  for (const g of svg.querySelectorAll<SVGGElement>('.node[data-id]')) {
+  for (const old of svg.querySelectorAll('.codeMark')) old.remove();
+  const nodes = [...svg.querySelectorAll<SVGGElement>('.node[data-id]')];
+  const rows = codeRows(v, moves, new Set(nodes.map((g) => g.getAttribute('data-id')!)));
+  const lookOf = new Map(rows.filter((x) => x.b.id).map((x) => [x.b.id, x.look]));
+  for (const g of nodes) {
     const id = g.getAttribute('data-id')!;
-    const b = v.blocks.get(id);
-    const touched = !!b && (b.files.length + b.since.length > 0);
-    g.classList.toggle('codeTouched', touched);
-    g.classList.toggle('codeOnly', touched && !movedInDesign(moves, id));
-    if (!touched || !b) continue;
+    const look = lookOf.get(id);
+    g.classList.toggle('codeOod', look === OUT_OF_DATE);
+    g.classList.toggle('codeUnbuilt', look === NOT_BUILT);
+    g.classList.toggle('codeQuiet', !lookOf.has(id));
+    if (!look) continue;
     const body = g.querySelector<SVGGraphicsElement>('.body');
     if (!body) continue;
     const bb = body.getBBox();
-    const { add, del } = linesOf([...b.files, ...b.since]);
-    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    t.setAttribute('class', 'codeBadge');
-    t.setAttribute('x', String(bb.x + 4));
-    t.setAttribute('y', String(bb.y + bb.height + 13));
-    t.textContent = `${add ? `+${add}` : ''}${del ? ` −${del}` : ''}${b.commits.length ? ` · ${b.commits.length} commit${b.commits.length === 1 ? '' : 's'}` : b.since.length ? ' · not committed' : ''}`.trim();
-    g.append(t);
+    const mark = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    mark.setAttribute('class', 'codeMark');
+    mark.setAttribute('x', String(bb.x + bb.width - 4));
+    mark.setAttribute('y', String(bb.y - 4));
+    mark.setAttribute('text-anchor', 'end');
+    mark.textContent = look === NOT_BUILT ? '✎ not built' : '⚠ out of date';
+    g.append(mark);
   }
+}
+
+/**
+ * Beside the Code tab's drawing: this diagram's blocks whose code or design moved, those that need a
+ * decision first; a block picked (here or on the drawing) shows its row, words, files, lines and
+ * commits, its first file's diff open. Returns how to pick one from the drawing.
+ */
+function codePanel(panel: HTMLElement, v: CodeView, moves: DesignMoves, ms: Moment[], here: ReadonlySet<string>, svg: SVGSVGElement): (id: string) => void {
+  const rowOf = codeRowBuilder(v, moves, ms);
+  const order = [OUT_OF_DATE, NOT_BUILT];
+  const rank = (x: CodeRowItem) => (x.look ? order.indexOf(x.look) : 9);
+  const rows = codeRows(v, moves, here).sort((p, q) => rank(p) - rank(q) || p.b.name.localeCompare(q.b.name));
+  const nameOf = (id: string) => svg.querySelector(`.node[data-id="${CSS.escape(id)}"] text.label`)?.textContent ?? id;
+  const light = (id: string | null) => { for (const g of svg.querySelectorAll('.node[data-id]')) g.classList.toggle('codePicked', g.getAttribute('data-id') === id); };
+  const overview = () => {
+    light(null);
+    panel.replaceChildren();
+    const head = elt('div', 'cmpCardHead');
+    head.append(elt('b', '', 'Its code'), elt('span', 'cmpMuted', 'click a block, here or on the drawing'));
+    panel.append(head);
+    if (!rows.length) { panel.append(elt('div', 'cmpRow cmpMuted', 'No code changed in this diagram between these versions.')); return; }
+    const list = elt('div', 'codePickList');
+    for (const x of rows) {
+      const kind = x.look === OUT_OF_DATE ? 'ood' : x.look === NOT_BUILT ? 'unbuilt' : 'match';
+      const btn = elt('button', `codePick ${kind}`);
+      btn.type = 'button';
+      const n = x.b.files.length + x.b.since.length;
+      const { add, del } = linesOf([...x.b.files, ...x.b.since]);
+      const what = x.look ? x.look.toLowerCase() : [add ? `+${add}` : '', del ? `−${del}` : '', `${n} file${n === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+      btn.append(elt('span', `codeState ${kind}`, x.look === NOT_BUILT ? '✎' : x.look ? '⚠' : '✓'), elt('b', '', x.b.name), elt('span', 'cmpMuted', what));
+      btn.addEventListener('click', () => pick(x.b.id));
+      list.append(btn);
+    }
+    panel.append(list);
+  };
+  const pick = (id: string) => {
+    light(id);
+    panel.replaceChildren();
+    const back = elt('button', 'small codeBack', '← All blocks');
+    back.type = 'button';
+    back.addEventListener('click', overview);
+    panel.append(back);
+    const x = rows.find((r) => r.b.id === id);
+    if (!x) { panel.append(elt('div', 'cmpRow cmpMuted', `${nameOf(id)}: its code and its design did not change between these versions.`)); return; }
+    const row = rowOf(x);
+    row.classList.add('inPanel');
+    panel.append(row);
+    row.querySelector<HTMLButtonElement>('.codeTabFile')?.click();
+  };
+  overview();
+  return pick;
 }
 
 /** The commits behind the versions between the two moments compared, per block, newest first. */
@@ -5332,7 +5665,7 @@ function cmpCommits(): VersionCommits {
  * version is shown read-only, laid over the same approved diagram the current one is, and laid
  * out by the same engines.
  */
-interface Version { at: string; text: string; request?: string; why?: string; commits?: VersionCommits; head?: string; approved?: { by?: string; at: string; head?: string } }
+interface Version { at: string; text: string; request?: string; why?: string; commits?: VersionCommits; head?: string; approved?: { by?: string; at: string; head?: string }; built?: { head: string; at: string }; confirmed?: { head: string; at: string; by?: string }; outside?: boolean }
 let projectHistory: Record<string, Version[]> = {};
 /** The version in effect per diagram when Restore went back to an earlier one (dev/history.mjs). */
 let historyCurrent: Record<string, string> = {};
@@ -5497,7 +5830,16 @@ $('#btnVerUse').addEventListener('click', async () => {
   const v = f && versionView ? versions[versionView.index] : undefined;
   if (!f || !v) return;
   const n = versions.indexOf(v) + 1;
-  if (!window.confirm(`Make version ${n} the architecture of ${f.label} again?\n\nIt replaces the diagram on file. The later versions stay in the history, to come back to. Code is not changed: blocks whose design differs from their code will show in Generate.`)) return;
+  const ok = await askConfirm({
+    title: `Go back to version ${n} of ${f.label}?`,
+    sections: [
+      { head: 'This replaces', items: ['The diagram as it is now'] },
+      { head: 'Kept', items: ['The later versions, to come back to'] },
+    ],
+    note: 'Code is not changed. Blocks whose design then differs from their code show in Generate.',
+    confirm: `Use version ${n}`,
+  });
+  if (!ok) return;
   try {
     const res = await fetch('/api/history/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: historyKey(f), at: v.at }) });
     const r = await res.json() as { ok: boolean; error?: string };
@@ -5606,7 +5948,7 @@ function drawChangeCard(f: OpenFile | undefined): void {
 
   if (version.why) {
     const why = mk('div', 'chgWhy');
-    why.append(mk('span', 'chgWho', 'Kiro'), version.why);
+    why.append(mk('span', 'chgWho', version.outside ? 'Doppel' : 'Kiro'), version.why);
     box.append(why);
   }
   if (version.request) {
@@ -5701,12 +6043,15 @@ $('#btnVerChanges').addEventListener('click', () => {
  * (dev/history.mjs), kept in the project.
  */
 let historyBaseline: { at: string } | null = null;
+type CmpPart = 'commits' | 'req' | 'design' | 'code';
 type CmpDrawn = { model: Model; layout: Layout; geometry?: Geometry; ctx: Context | null; svg: SVGSVGElement; marks: () => void; fitted?: { x: number; y: number; w: number; h: number } };
 const cmp = {
   mode: 'report' as 'report' | 'side', from: '', to: '', diagram: '', tab: 'both' as 'arch' | 'both' | 'req' | 'code',
   onlyChanged: true, showSame: false, reqScope: 'diagram' as 'diagram' | 'all', lit: null as string | null, round: 0, drawn: [] as CmpDrawn[],
-  /** The report's view of the two moments: their diagrams, their requirements, or their code. */
-  reportTab: 'design' as 'design' | 'req' | 'code',
+  /** The report's four parts, each a summary in the grid; the one opened full width under it, or none. */
+  reportTab: null as CmpPart | null,
+  /** The part just opened: it and what it opened pulse once, so the eye goes from one to the other. */
+  pulse: null as CmpPart | null,
   /** A commit a link in Kiro's reason asked for, opened once the Code tab has drawn it. */
   focusCommit: null as string | null,
   /** One zoom and one offset for both sides, in diagram units: both are drawn on the same layout, so
@@ -5719,15 +6064,17 @@ const cmp = {
  * first and then built, or found in the code and then drawn (Doppel saw the code change and asked Kiro
  * to update the diagrams). Doppel's own requests say which; failing one, Kiro's reason does.
  */
-type Origin = 'mapped' | 'designed' | 'code';
+type Origin = 'mapped' | 'designed' | 'code' | 'outside';
 const ORIGIN: Record<Origin, { words: string; icon: string }> = {
   mapped: { words: 'mapped from the code', icon: '<path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/>' },
   designed: { words: 'designed first, then built', icon: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>' },
   code: { words: 'found in the code, then drawn', icon: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>' },
+  outside: { words: 'changed outside Doppel', icon: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>' },
 };
 const isUpdateRequest = (r: string) => /^The code has changed since/i.test(r);
 const isMapRequest = (r: string) => /^Map the architecture of this project/i.test(r);
 function originOf(vs: readonly Recorded[]): Origin {
+  if (vs.some((v) => v.outside)) return 'outside';
   const req = vs.map((v) => v.request).find(Boolean) ?? '', why = vs.map((v) => v.why).find(Boolean) ?? '';
   if (isUpdateRequest(req) || /\bup to date with\b[^.]*\bcode\b/i.test(why)) return 'code';
   if (isMapRequest(req) || /^Maps?\b/.test(why)) return 'mapped';
@@ -5761,10 +6108,79 @@ function shortReason(reason: string): string {
 
 /** The recorded versions of the component diagrams (the platform has no requirements to compare). */
 const cmpHistory = (): Record<string, Recorded[]> =>
-  Object.fromEntries(Object.entries(projectHistory).filter(([t, vs]) => t !== 'platform' && vs.length > 0 && !isPlatformText(vs[0]!.text)));
+  Object.fromEntries(Object.entries(historyForCompare()).filter(([t, vs]) => t !== 'platform' && vs.length > 0 && !isPlatformText(vs[0]!.text))
+    .map(([t, vs]) => [t, approvedVersions(vs)] as const).filter(([, vs]) => vs.length > 0));
+
+/** Every recording of the component diagrams, drafts included: the design at a draft is read from here. */
+const cmpAll = (): Record<string, Recorded[]> =>
+  Object.fromEntries(Object.entries(historyForCompare()).filter(([t, vs]) => t !== 'platform' && vs.length > 0 && !isPlatformText(vs[0]!.text)));
+
+/**
+ * The drafts of each version (docs/version-rules.html): while a design is brainstormed, each
+ * proposal Kiro publishes is a draft of the next version, numbered in order; the one approved is
+ * that version (the last draft). Keyed by the moment of the version they lead to, the proposal
+ * shown included. A history from before approvals were kept has none.
+ */
+interface Draft { at: string; titles: string[]; n: number; of: string; why?: string }
+let cmpDrafts = new Map<string, Draft[]>();
+const draftLabels = new Map<string, string>();
+const draftOf = (at: string): Draft | undefined => [...cmpDrafts.values()].flat().find((d) => d.at === at);
+const isDraft = (at: string) => !!draftOf(at);
+/** Recorded this close together, diagrams are one proposal (one publish), before each was stamped at once. */
+const ONE_PUBLISH_MS = 5_000;
+function indexDrafts(ms: Moment[]): void {
+  const pendingOf = new Map<string, { at: string; title: string; why?: string }[]>();
+  const shown = cmpHistory();
+  for (const [title, vs] of Object.entries(cmpAll())) {
+    if (!vs.some((v) => v.approved)) continue;
+    let pending: Recorded[] = [];
+    for (const v of vs) {
+      if (!(shown[title] ?? []).some((x) => x.at === v.at)) { pending.push(v); continue; }
+      const m = ms.find((x) => x.titles.includes(title) && versionsAt(x).some((y) => y.at === v.at));
+      if (m && pending.length) pendingOf.set(m.at, [...(pendingOf.get(m.at) ?? []), ...pending.map((d) => ({ at: d.at, title, ...(d.why ? { why: d.why } : {}) }))]);
+      pending = [];
+    }
+  }
+  // One proposal is one draft of the whole design, however many of its diagrams it changed: the
+  // others are carried as they were (designAt), so every diagram moves up with each prompt.
+  const out = new Map<string, Draft[]>();
+  draftLabels.clear();
+  for (const [at, list] of pendingOf) {
+    list.sort((a, b) => a.at.localeCompare(b.at));
+    const drafts: Draft[] = [];
+    for (const p of list) {
+      const last = drafts[drafts.length - 1];
+      if (last && Date.parse(p.at) - Date.parse(last.at) < ONE_PUBLISH_MS) {
+        last.at = p.at; // the draft's moment is its last diagram's, so designAt finds them all
+        if (!last.titles.includes(p.title)) last.titles.push(p.title);
+        last.why ??= p.why;
+        continue;
+      }
+      drafts.push({ at: p.at, titles: [p.title], n: drafts.length + 1, of: at, ...(p.why ? { why: p.why } : {}) });
+    }
+    const v = ms.findIndex((m) => m.at === at) + 1;
+    for (const d of drafts) draftLabels.set(d.at, `v${v} · draft ${d.n}`);
+    out.set(at, drafts);
+  }
+  cmpDrafts = out;
+}
+
+/**
+ * A version is an approved design (docs/version-rules.html): Kiro's drafts before approval are not
+ * versions. The approved ones, then the newest draft after the last approval, once, marked
+ * proposed. A history from before approvals were kept (none marked) is shown as it is.
+ */
+function approvedVersions(vs: readonly Recorded[]): Recorded[] {
+  if (!vs.some((v) => v.approved)) return [...vs];
+  const approved = vs.filter((v) => v.approved);
+  const last = approved[approved.length - 1]!.at;
+  const pending = [...vs].reverse().find((v) => !v.approved && v.at > last);
+  return pending ? [...approved, { ...pending, proposed: true }] : approved;
+}
 const cmpWhen = (at: string) => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const cmpModels = (at: string): Map<string, Model> => new Map([...designAt(cmpHistory(), at)].map(([t, v]) => [t, parse(v.text)] as const));
-const cmpLabel = (ms: Moment[], at: string) => `v${ms.findIndex((m) => m.at === at) + 1}`;
+// At a draft, the design is that draft (and every other diagram as it was then); at a version, the versions.
+const cmpModels = (at: string): Map<string, Model> => new Map([...designAt(isDraft(at) ? cmpAll() : cmpHistory(), at)].map(([t, v]) => [t, parse(v.text)] as const));
+const cmpLabel = (ms: Moment[], at: string) => { const i = ms.findIndex((m) => m.at === at); return i >= 0 ? `v${i + 1}` : draftLabels.get(at) ?? 'v?'; };
 
 function openCompare(): void {
   const ms = moments(cmpHistory());
@@ -5847,13 +6263,22 @@ function closeCompare(): void {
 
 function drawCompare(): void {
   const ms = moments(cmpHistory());
+  indexDrafts(ms);
   for (const [sel, at] of [['#cmpFrom', cmp.from], ['#cmpTo', cmp.to]] as const) {
     const s = $(sel) as HTMLSelectElement;
-    s.replaceChildren(...ms.map((m, i) => {
-      const o = elt('option', '', `v${i + 1} · ${cmpWhen(m.at)}${m.at === historyBaseline?.at ? ' · baseline' : ''}${i === ms.length - 1 ? ' · latest' : ''}`);
+    s.replaceChildren(...ms.flatMap((m, i) => {
+      // A version's drafts come before it, indented: compare any two, or a draft with a version.
+      const drafts = (cmpDrafts.get(m.at) ?? []).map((d) => {
+        const o = elt('option', '', `   ${draftLabels.get(d.at)} · ${cmpWhen(d.at)}`);
+        o.value = d.at;
+        o.selected = d.at === at;
+        return o;
+      });
+      const proposed = versionsAt(m).every((v) => v.proposed);
+      const o = elt('option', '', `v${i + 1}${proposed ? ' · proposed' : ''} · ${cmpWhen(m.at)}${m.at === historyBaseline?.at ? ' · baseline' : ''}${i === ms.length - 1 ? ' · latest' : ''}`);
       o.value = m.at;
       o.selected = m.at === at;
-      return o;
+      return [...drafts, o];
     }));
   }
   $('#cmpWhere').textContent = `project ${state.source}${cmp.mode === 'side' && cmp.diagram ? ` / ${cmp.diagram}` : ' · whole design'}`;
@@ -5865,6 +6290,8 @@ function drawCompare(): void {
   cmp.drawn = [];
   if (cmp.mode === 'report') drawCompareReport(ms);
   else drawCompareSide(ms);
+  const edit = outsideOf(cmp.to);
+  if (edit) $('#cmpBody').prepend(outsideBar(edit, ms));
 }
 
 /** A statement with the words that changed marked: struck out (`del`), put in (`ins`), or both. */
@@ -5886,60 +6313,387 @@ const cmpKindTag: Record<RequirementRow['kind'], [string, string]> = { reworded:
 function cmpReasons(): Array<{ who: string; text: string }> {
   const out: Array<{ who: string; text: string }> = [];
   const seen = new Set<string>();
-  for (const vs of Object.values(cmpHistory())) for (const v of vs) {
+  for (const vs of Object.values(isDraft(cmp.from) || isDraft(cmp.to) ? cmpAll() : cmpHistory())) for (const v of vs) {
     if (v.at <= cmp.from || v.at > cmp.to) continue;
     const asked = v.request && !isUpdateRequest(v.request) && !isMapRequest(v.request) ? v.request : undefined;
-    for (const [who, text] of [['Asked', asked], ['Kiro', v.why]] as const) {
+    // A version changed outside Doppel carries Doppel's note of it, not a reason Kiro gave.
+    for (const [who, text] of [['Asked', asked], [v.outside ? 'Doppel' : 'Kiro', v.why]] as const) {
       if (text && !seen.has(text)) { seen.add(text); out.push({ who, text }); }
     }
   }
   return out.slice(0, 4);
 }
 
+/**
+ * The report: the versions down the left, then what changed in four parts read in order (the commits,
+ * the requirements, the design, the code), each a figure that keeps its size at nine blocks or ninety.
+ * A part opens full width under the four, with every row, word and diff.
+ */
 function drawCompareReport(ms: Moment[]): void {
   const body = $('#cmpBody');
   body.replaceChildren();
   const from = cmpModels(cmp.from), to = cmpModels(cmp.to);
   const c = compareDesign(from, to, codeOfBlock);
   const name = (id: string) => c.names.get(id) ?? id;
+  const moves = designMovesOf(c, to);
+  // Every block of either version, by id: the squares of the design and the code.
+  const blocks = new Map<string, string>();
+  for (const m of [to, from]) for (const d of m.values()) for (const e of d.elements) if (!blocks.has(e.id)) blocks.set(e.id, e.name);
 
-  // The versions, oldest first: click one to compare to it, or, before the one compared, from it.
+  const main = elt('div', 'cmpMain');
+  body.append(cmpRail(ms), main);
+  main.append(cmpLead(ms, main));
+
+  const grid = elt('div', 'cmpGrid');
+  const com = cmpCell('commits', 1, 'Commits', 'the commits');
+  const req = cmpCell('req', 2, 'Requirements', 'the wording');
+  const des = cmpCell('design', 3, 'Design', 'what changed');
+  const code = cmpCell('code', 4, 'Code', 'the files and diffs');
+  grid.append(com.box, req.box, des.box, code.box);
+  main.append(grid);
+
+  // 2 · requirements: a square each, its id on it.
+  const reqCls: Record<RequirementRow['kind'], string> = { reworded: 'chg', new: 'new', dropped: 'gone', same: '' };
+  const reqWord: Record<RequirementRow['kind'], string> = { reworded: 'reworded', new: 'new', dropped: 'dropped', same: 'unchanged' };
+  const rch = c.requirements.filter((r) => r.kind !== 'same');
+  cmpBig(req.big, rch.length, `of ${c.requirements.length} changed`);
+  if (c.requirements.length) {
+    req.fig.append(cmpSquares(c.requirements.map((r) => ({ cls: reqCls[r.kind], text: r.id, title: `${r.id} ${reqWord[r.kind]}${r.now ?? r.was ? `: ${r.now ?? r.was}` : ''}` })), true));
+    if (rch.length) req.fig.append(cmpNames(rch.map((r) => ({ text: `${r.id} ${reqWord[r.kind]}`, cls: reqCls[r.kind] }))));
+    req.fig.append(cmpLegend([['chg', 'reworded'], ['new', 'new'], ...(c.requirements.some((r) => r.kind === 'dropped') ? [['gone', 'dropped'] as [string, string]] : []), ['', 'unchanged']]));
+  } else req.fig.append(elt('span', 'cmpMuted', 'These diagrams state no requirements.'));
+
+  // 3 · design: a square per block, then how many of each kind of change, then the first names.
+  const status = (id: string) => (moves.added.has(id) ? 'new' : moves.gone.has(id) ? 'gone' : moves.changed.has(id) ? 'chg' : '');
+  const rank: Record<string, number> = { new: 0, chg: 1, gone: 2, '': 3 };
+  const ids = [...blocks.keys()].sort((a, b) => rank[status(a)]! - rank[status(b)]!);
+  const moved = ids.filter(status);
+  cmpBig(des.big, moved.length, `of ${ids.length} block${ids.length === 1 ? '' : 's'} changed`);
+  if (ids.length) {
+    des.fig.append(cmpSquares(ids.map((id) => ({ cls: status(id), title: `${blocks.get(id)}${moves.added.has(id) ? ' · new' : moves.gone.has(id) ? ' · gone' : moves.changed.has(id) ? ` · ${moves.changed.get(id)!.join(', ')}` : ''}` }))));
+    const kinds = new Map<string, number>();
+    const tally = (k: string, n = 1) => { if (n) kinds.set(k, (kinds.get(k) ?? 0) + n); };
+    tally('new', moves.added.size);
+    for (const what of moves.changed.values()) for (const k of new Set(what.map(changeKind))) tally(k);
+    tally('gone', moves.gone.size);
+    tally('link', c.diagrams.reduce((n, d) => n + (d.change ? d.change.linksAdded.length + d.change.linksRemoved.length + d.change.linksReworded.length : 0), 0));
+    if (kinds.size) {
+      const k = elt('div', 'cmpKinds');
+      for (const [word, n] of kinds) { const s = elt('span'); s.append(elt('b', '', String(n)), ` ${word === 'link' && n > 1 ? 'links' : word}`); k.append(s); }
+      des.fig.append(k);
+    }
+    if (moved.length) des.fig.append(cmpNames(moved.map((id) => ({ text: blocks.get(id) ?? id, cls: status(id) }))));
+    const legend = cmpLegend([['new', 'new'], ['chg', 'changed'], ...(moves.gone.size ? [['gone', 'gone'] as [string, string]] : []), ['', 'unchanged']]);
+    const changedDia = c.diagrams.find((d) => d.kind === 'changed');
+    if (changedDia) {
+      const side = elt('button', 'cmpLink', 'Diagrams side by side →');
+      side.type = 'button';
+      side.addEventListener('click', () => { cmp.mode = 'side'; cmp.diagram = changedDia.title; cmp.lit = null; drawCompare(); });
+      legend.append(side);
+    }
+    des.fig.append(legend);
+  } else des.fig.append(elt('span', 'cmpMuted', 'No blocks in these versions.'));
+
+  // 1 · commits and 4 · code: from git, both from the one reading of it.
+  const fromHead = codeAt(cmp.from), toHead = codeAt(cmp.to);
+  const latest = cmp.to === ms[ms.length - 1]?.at;
+  const note = (cell: ReturnType<typeof cmpCell>, text: string) => cell.fig.replaceChildren(elt('span', 'cmpMuted', text));
+  if (!fromHead || !toHead) {
+    const kept = [...new Map(cmpCommits().blocks.flatMap((b) => b.commits).map((x) => [x.hash, x] as const)).values()];
+    cmpBig(com.big, kept.length, 'kept with the versions');
+    note(com, kept.length ? `${[...new Set(kept.map((x) => x.author))].join(', ')}` : 'No commits were kept with these versions.');
+    const why = `${!fromHead ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppel kept its code’s commit.`;
+    note(code, why);
+  } else if (fromHead === toHead && !latest) {
+    cmpBig(com.big, 0, 'commits');
+    cmpBig(code.big, 0, 'files');
+    note(com, 'Both versions stand for the same code.');
+    note(code, 'Only the design changed between them.');
+  } else {
+    note(com, 'Reading git…');
+    note(code, 'Reading git…');
+    const round = cmp.round;
+    void loadCodeRange(fromHead, toHead, latest).then((range) => {
+      if (round !== cmp.round || !com.box.isConnected) return;
+      if (!range.ok) { note(com, `git did not answer: ${range.reason ?? 'unknown'}`); note(code, 'The code cannot be compared.'); return; }
+      const v = codeView(range, to, from);
+      fillCommitsCell(com, range, v, moves, ms);
+      fillCodeCell(code, range, v, moves, blocks);
+    });
+  }
+
+  // The part opened, full width under the four, headed as its card is and marked the same.
+  if (!cmp.reportTab) return;
+  const part = cmp.reportTab;
+  const detail = elt('div', `cmpDetail${cmp.pulse === part ? ' pulse' : ''}`);
+  const [n, title, what] = CMP_PARTS[part];
+  const dh = elt('div', 'cmpDetailHead');
+  const hide = elt('button', 'small ghost', 'Hide');
+  hide.type = 'button';
+  hide.addEventListener('click', () => { cmp.reportTab = null; drawCompare(); });
+  dh.append(elt('span', 'cmpNum', String(n)), elt('b', '', title), elt('span', 'cmpMuted', what), hide);
+  detail.append(dh);
+  main.append(detail);
+  cmp.pulse = null;
+  if (cmp.reportTab === 'commits') drawCommitsDetail(detail, ms);
+  else if (cmp.reportTab === 'req') drawReqDetail(detail, c, name);
+  else if (cmp.reportTab === 'design') drawDesignDetail(detail, c, name);
+  else drawCodeTab(detail, c, ms);
+}
+
+/** One of the four parts: its number and name, one number large, a figure, and the link that opens it. */
+const CMP_PARTS: Record<CmpPart, [number, string, string]> = { commits: [1, 'Commits', 'the commits'], req: [2, 'Requirements', 'the wording'], design: [3, 'Design', 'what changed'], code: [4, 'Code', 'the files and diffs'] };
+function cmpCell(part: CmpPart, n: number, title: string, what: string): { box: HTMLElement; big: HTMLElement; fig: HTMLElement } {
+  const open = cmp.reportTab === part;
+  const box = elt('section', `cmpCell${open ? ' on' : ''}${open && cmp.pulse === part ? ' pulse' : ''}`);
+  const head = elt('div', 'cmpCellHead');
+  const big = elt('span', 'cmpBig');
+  head.append(elt('span', 'cmpNum', String(n)), elt('h3', '', title), big);
+  const fig = elt('div', 'cmpCellFig');
+  const more = elt('button', 'cmpCellMore', open ? `Hide ${what}` : `Show ${what}`);
+  more.type = 'button';
+  more.setAttribute('aria-expanded', String(open));
+  more.addEventListener('click', () => {
+    cmp.reportTab = open ? null : part;
+    cmp.pulse = open ? null : part;
+    drawCompare();
+    if (!open) requestAnimationFrame(() => document.querySelector('#cmpBody .cmpDetail')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  });
+  box.append(head, fig, more);
+  return { box, big, fig };
+}
+const cmpBig = (el: HTMLElement, n: number | string, rest: string) => el.replaceChildren(String(n), elt('small', '', rest));
+
+/** A square per item, coloured by what happened to it, its name on hover: the same size at 8 items or 80. */
+function cmpSquares(items: Array<{ cls: string; title: string; text?: string }>, withText = false): HTMLElement {
+  const box = elt('div', `cmpSq${withText ? ' ids' : ''}`);
+  box.setAttribute('role', 'list');
+  for (const x of items) {
+    const i = elt('i', x.cls, withText ? x.text ?? '' : '');
+    i.title = x.title;
+    i.setAttribute('role', 'listitem');
+    i.setAttribute('aria-label', x.title);
+    box.append(i);
+  }
+  return box;
+}
+/** The first few names, then how many more. */
+function cmpNames(items: Array<{ text: string; cls: string }>, max = 4): HTMLElement {
+  const box = elt('div', 'cmpNames');
+  for (const x of items.slice(0, max)) box.append(elt('span', x.cls, x.text));
+  if (items.length > max) box.append(elt('span', 'more', `+${items.length - max} more`));
+  return box;
+}
+function cmpLegend(items: Array<[string, string]>): HTMLElement {
+  const box = elt('div', 'cmpLegend');
+  for (const [cls, text] of items) { const s = elt('span'); s.append(elt('i', cls), text); box.append(s); }
+  return box;
+}
+/** A block's change (describeChange's words) by kind, for counting: "responsibility", "+R8", "renamed from…". */
+function changeKind(w: string): string {
+  if (w === 'responsibility') return 'responsibility';
+  if (w.startsWith('renamed')) return 'renamed';
+  if (/^[+−]/.test(w)) return 'requirements';
+  if (w.startsWith('now a')) return 'kind';
+  if (w === 'code') return 'code mapping';
+  return 'sub-diagram';
+}
+
+/** 1 · commits: a tick each, oldest first, green when it touched a block whose design moved too; then who. */
+function fillCommitsCell(cell: ReturnType<typeof cmpCell>, range: CodeRange, v: CodeView, moves: DesignMoves, ms: Moment[]): void {
+  const commits = [...(range.commits ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+  const owner = new Map<string, string>();
+  for (const b of v.blocks.values()) for (const f of b.files) owner.set(f.path, b.id);
+  const withDesign = (x: CommitRef) => (x.files ?? []).some((f) => { const id = owner.get(f); return !!id && movedInDesign(moves, id); });
+  const since = [...v.blocks.values()].flatMap((b) => b.since).concat(v.outsideSince);
+  cmpBig(cell.big, commits.length, `commit${commits.length === 1 ? '' : 's'} since ${cmpLabel(ms, cmp.from)}`);
+  cell.fig.replaceChildren();
+  if (!commits.length && !since.length) { cell.fig.append(elt('span', 'cmpMuted', 'No commits between these versions.')); return; }
+  const line = elt('div', 'cmpTicks');
+  line.setAttribute('role', 'img');
+  const track = elt('div', 'cmpTrack');
+  let together = 0;
+  for (const x of commits) {
+    const w = withDesign(x);
+    if (w) together++;
+    const t = elt('i', w ? 'new' : 'chg');
+    t.title = `${x.hash.slice(0, 7)} ${x.subject} · ${x.author}`;
+    track.append(t);
+  }
+  line.append(elt('span', 'cmpVerPin from', cmpLabel(ms, cmp.from)), track, elt('span', 'cmpVerPin to', cmpLabel(ms, cmp.to)));
+  if (since.length) {
+    const now = elt('span', 'cmpVerPin now', 'now');
+    now.title = `${since.length} file${since.length === 1 ? '' : 's'} changed since ${cmpLabel(ms, cmp.to)}, not committed: ${since.map((f) => f.path).join(', ')}`;
+    line.append(elt('span', 'cmpNowLine'), now);
+  }
+  line.setAttribute('aria-label', `${commits.length} commits: ${together} with a design change, ${commits.length - together} without one${since.length ? `; ${since.length} file(s) since ${cmpLabel(ms, cmp.to)}` : ''}`);
+  cell.fig.append(line, cmpLegend([['new', `${together} with a design change`], ['chg', `${commits.length - together} without one`], ...(since.length ? [['now', `${since.length} file${since.length === 1 ? '' : 's'} since ${cmpLabel(ms, cmp.to)}`] as [string, string]] : [])]));
+  // Who: the three with the most commits, a bar each.
+  const by = new Map<string, number>();
+  for (const x of commits) by.set(x.author, (by.get(x.author) ?? 0) + 1);
+  const who = [...by].sort((a, b) => b[1] - a[1]);
+  if (who.length) {
+    const box = elt('div', 'cmpWho2');
+    const top = who[0]![1];
+    for (const [a, n] of who.slice(0, 3)) {
+      const bar = elt('i');
+      bar.style.width = `${Math.max(4, Math.round((n / top) * 100))}%`;
+      box.append(elt('span', '', a), bar, elt('b', '', String(n)));
+    }
+    cell.fig.append(box);
+    if (who.length > 3) cell.fig.append(elt('span', 'cmpMuted', `and ${who.length - 3} more`));
+  }
+}
+
+/** 4 · code: a square per block, by whether its code moved with its design; the ones that need a look named. */
+function fillCodeCell(cell: ReturnType<typeof cmpCell>, range: CodeRange, v: CodeView, moves: DesignMoves, blocks: Map<string, string>): void {
+  // The files the Code view shows (a block's, and code no block names), so the two say one number.
+  const files = [...v.blocks.values()].flatMap((b) => b.files).concat(v.outside);
+  const { add, del } = linesOf(files);
+  cmpBig(cell.big, `${files.length}${range.moreFiles ? '+' : ''}`, `file${files.length === 1 ? '' : 's'}${add ? ` · +${add}` : ''}${del ? ` −${del}` : ''}`);
+  cell.fig.replaceChildren();
+  const rows = codeRows(v, moves);
+  const look = rows.filter((x) => x.look), step = rows.filter((x) => !x.look);
+  const said = new Map(rows.filter((x) => x.b.id).map((x) => [x.b.id, x] as const));
+  const cls = (id: string) => { const x = said.get(id); return !x ? '' : x.look ? 'look' : 'step'; };
+  const rank: Record<string, number> = { look: 0, step: 1, '': 2 };
+  const ids = [...blocks.keys()].sort((a, b) => rank[cls(a)]! - rank[cls(b)]!);
+  cell.fig.append(cmpSquares(ids.map((id) => {
+    const x = said.get(id);
+    return { cls: cls(id), title: `${blocks.get(id)}${!x ? ' · no change' : x.look ? ` · ${x.look}` : ' · matches'}` };
+  })));
+  const k = elt('div', 'cmpKinds');
+  const kind = (n: number, text: string) => { const s = elt('span', n ? 'look' : ''); s.append(elt('b', '', String(n)), ` ${text}`); return s; };
+  const n = (s: string) => rows.filter((x) => x.look === s).length;
+  const s2 = elt('span'); s2.append(elt('b', '', String(step.length)), ` match${step.length === 1 ? 'es' : ''}`);
+  k.append(kind(n(OUT_OF_DATE), 'design out of date'), kind(n(NOT_BUILT), 'not built yet'), ...(n(NOT_IN_DESIGN) ? [kind(n(NOT_IN_DESIGN), 'not in the design')] : []), s2);
+  cell.fig.append(k);
+  if (look.length) cell.fig.append(cmpNames(look.map((x) => ({ text: x.b.name, cls: 'chg' })), 6));
+  cell.fig.append(cmpLegend([['look', 'needs your decision'], ['step', 'matches'], ['', 'no change']]));
+}
+
+/** The top of the report: the two moments, how the versions between came about, what was asked, and Kiro's reason in a line. */
+function cmpLead(ms: Moment[], scope: HTMLElement): HTMLElement {
+  const head = elt('div', 'cmpCard cmpHeader');
+  const top = elt('div', 'cmpLeadTop');
+  top.append(elt('h2', '', `From ${cmpLabel(ms, cmp.from)} to ${cmpLabel(ms, cmp.to)}`), elt('span', 'cmpMuted', `${cmpWhen(cmp.from)} → ${cmpWhen(cmp.to)}`));
+  head.append(top);
+  // How each version compared came about, a line each: designed first, or found in the code.
+  for (const m of ms.filter((x) => x.at > cmp.from && x.at <= cmp.to).slice(-4)) {
+    const vs = versionsAt(m), origin = originOf(vs);
+    const line = elt('div', `cmpOrigin ${origin}`);
+    const words = ORIGIN[origin].words;
+    line.append(originIcon(origin), elt('b', '', `${cmpLabel(ms, m.at)}: ${words[0]!.toUpperCase()}${words.slice(1)}.`));
+    const req = vs.map((x) => x.request).find(Boolean);
+    if (origin === 'code') line.append(elt('span', 'cmpMuted', req && isUpdateRequest(req)
+      ? `Doppel found the code changed and asked Kiro to bring ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} up to date.`
+      : `The code changed first; these ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} were then drawn from it.`));
+    const by = approverOf(vs);
+    if (by) line.append(elt('span', 'cmpMuted', `Approved by ${by}.`));
+    head.append(line);
+  }
+  // Kiro's reason in its first line; its line per block folded under it.
+  const known = cmpCommits().blocks.flatMap((b) => b.commits.map((x) => x.hash));
+  for (const r of cmpReasons()) {
+    const p = elt('div', `cmpReason ${r.who === 'Kiro' ? 'kiro' : 'asked'}`);
+    const lines = r.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    p.append(elt('span', 'cmpWho', r.who), ...(r.who === 'Kiro' || r.who === 'Doppel' ? withCommitLinks(lines[0] ?? '', scope, known) : [lines[0] ?? '']));
+    if (lines.length > 1) {
+      const more = elt('details', 'cmpKiroMore');
+      more.append(elt('summary', '', `${r.who === 'Kiro' ? 'Kiro’s notes' : 'The rest'} · ${lines.length - 1}`));
+      for (const l of lines.slice(1)) { const d = elt('div', 'cmpKiroLine'); d.append(...(r.who === 'Kiro' ? withCommitLinks(l, scope, known) : [l])); more.append(d); }
+      p.append(more);
+    }
+    head.append(p);
+  }
+  return head;
+}
+
+/**
+ * The versions, oldest first, down a line: a dot each (how it came about), the stretch compared drawn
+ * on the line, a few squares for what each version did to the blocks. Click one to compare to it, or,
+ * before the one compared, from it.
+ */
+const versionMoves = new Map<string, DesignMoves>();
+function cmpRail(ms: Moment[]): HTMLElement {
   const rail = elt('div', 'cmpRail');
-  rail.append(elt('div', 'cmpLabel', 'Versions'));
-  // A timeline: a dot per version on one line, the stretch compared drawn on it; each version said
-  // in a few words (the start of Kiro's reason), its full reason on hover.
   const list = elt('div', 'cmpCard cmpVersions cmpTimeline');
+  list.append(elt('div', 'cmpLabel', 'Versions'));
+  const vs = cmpHistory();
   ms.forEach((m, i) => {
     const inRange = m.at > cmp.from && m.at <= cmp.to;
     const b = elt('button', `cmpVersion${m.at === cmp.from ? ' from' : ''}${m.at === cmp.to ? ' to' : ''}${inRange ? ' inRange' : ''}`);
     b.type = 'button';
-    const vs = cmpHistory();
     // Its own reason: the version each of its diagrams got at that moment, not an older one.
     const why = m.titles.map((t) => [...(vs[t] ?? [])].reverse().find((v) => v.at <= m.at)?.why).find(Boolean);
     const head = elt('span', 'cmpVerHead');
-    head.append(elt('b', '', `v${i + 1}`), elt('span', 'cmpVerTitle', why ? shortReason(why) : 'Version'));
-    const by = approverOf(versionsAt(m));
-    const meta = elt('span', 'cmpVerMeta', `${cmpWhen(m.at)} · ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'}${by ? ` · approved by ${by}` : ''}${m.at === historyBaseline?.at ? ' · baseline' : ''}`);
-    if (m.at === cmp.from) meta.append(elt('span', 'cmpMark from', 'From'));
-    if (m.at === cmp.to) meta.append(elt('span', 'cmpMark to', 'To'));
+    head.append(elt('b', '', `v${i + 1}`));
+    if (m.at === cmp.from) head.append(elt('span', 'cmpMark from', 'From'));
+    if (m.at === cmp.to) head.append(elt('span', 'cmpMark to', 'To'));
+    if (m.at === historyBaseline?.at) head.append(elt('span', 'cmpMark base', 'Baseline'));
     const origin = originOf(versionsAt(m));
-    meta.prepend(`${ORIGIN[origin].words} · `);
-    const dot = elt('i', `cmpDot origin`);
+    const dot = elt('i', 'cmpDot origin');
     dot.append(originIcon(origin, 'cmpDotIcon'));
-    b.append(dot, head, meta);
-    b.title = `${why ? `${why}\n\n` : ''}Click: compare to this version, or from it when it is earlier than the one compared`;
+    const title = elt('span', 'cmpVerTitle', why ? shortReason(why) : 'Version');
+    const by = approverOf(versionsAt(m));
+    // A draft after the last approval: shown once, to compare before approving; not a version yet.
+    const proposed = versionsAt(m).every((v) => v.proposed);
+    if (proposed) { head.append(elt('span', 'cmpMark proposed', 'Proposed')); b.classList.add('proposed'); }
+    const meta = elt('span', 'cmpVerMeta', `${cmpWhen(m.at)}${proposed ? ' · not approved yet' : by ? ` · ${by}` : ''}`);
+    b.append(dot, head, title, meta);
+    // What this version did to the blocks, against the one before it.
+    const prev = ms[i - 1];
+    if (prev) {
+      const key = `${prev.at}>${m.at}`;
+      let mv = versionMoves.get(key);
+      if (!mv) { const now = cmpModels(m.at); mv = designMovesOf(compareDesign(cmpModels(prev.at), now, codeOfBlock), now); versionMoves.set(key, mv); }
+      const marks = [...[...mv.added].map(() => 'new'), ...[...mv.changed.keys()].map(() => 'chg'), ...[...mv.gone.keys()].map(() => 'gone')];
+      const fig = elt('span', 'cmpVerFig');
+      for (const k of marks.slice(0, 12)) fig.append(elt('i', k));
+      if (marks.length > 12) fig.append(elt('small', '', `+${marks.length - 12}`));
+      if (!marks.length) fig.append(elt('small', '', 'no block changed'));
+      fig.title = `${mv.added.size} new · ${mv.changed.size} changed · ${mv.gone.size} gone, against v${i}`;
+      b.append(fig);
+    } else {
+      const fig = elt('span', 'cmpVerFig');
+      fig.append(elt('small', '', 'first version'));
+      b.append(fig);
+    }
+    b.title = `${why ? `${why}\n\n` : ''}${ORIGIN[origin].words} · ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'}\nClick: compare to this version, or from it when it is earlier than the one compared`;
     b.addEventListener('click', () => {
       if (m.at > cmp.from) cmp.to = m.at; else cmp.from = m.at;
       drawCompare();
     });
     list.append(b);
+    // Its drafts, folded: what was brainstormed before it was approved (or before the proposal now).
+    const drafts = cmpDrafts.get(m.at) ?? [];
+    if (drafts.length) {
+      const fold = elt('details', 'cmpDrafts');
+      if (drafts.some((d) => d.at === cmp.from || d.at === cmp.to)) fold.open = true;
+      const proposedNow = versionsAt(m).every((v) => v.proposed);
+      fold.append(elt('summary', '', `${drafts.length + 1} draft${drafts.length ? 's' : ''} of v${i + 1}${proposedNow ? ' so far' : ''}: the last one is v${i + 1}`));
+      for (const d of drafts) {
+        const db = elt('button', `cmpDraft${d.at === cmp.from ? ' from' : ''}${d.at === cmp.to ? ' to' : ''}`);
+        db.type = 'button';
+        db.append(elt('b', '', `draft ${d.n}`), elt('span', 'cmpMuted', ` · ${cmpWhen(d.at)}${d.why ? ` · ${shortReason(d.why)}` : ''}`));
+        if (d.at === cmp.from) db.append(elt('span', 'cmpMark from', 'From'));
+        if (d.at === cmp.to) db.append(elt('span', 'cmpMark to', 'To'));
+        db.title = `${d.why ? `${d.why}
+
+` : ''}Click: compare to this draft, or from it when it is earlier than the one compared`;
+        db.addEventListener('click', () => { if (d.at > cmp.from) cmp.to = d.at; else cmp.from = d.at; drawCompare(); });
+        fold.append(db);
+      }
+      list.append(fold);
+    }
   });
-  rail.append(list);
-  const baseCard = elt('div', 'cmpCard cmpBaseline');
-  baseCard.append(elt('b', '', 'Baseline'), elt('span', 'cmpMuted',
-    historyBaseline ? `${cmpLabel(ms, historyBaseline.at)}, ${cmpWhen(historyBaseline.at)}: every comparison starts from it.` : 'None yet. Mark the version you released or signed off: every comparison then starts from it.'));
-  const setBase = elt('button', 'small', `Set ${cmpLabel(ms, cmp.to)} as baseline`);
+  // The baseline, one line under them.
+  const base = elt('div', 'cmpBaseRow');
+  base.append(elt('span', 'cmpMuted', historyBaseline ? `Baseline: ${cmpLabel(ms, historyBaseline.at)}` : 'No baseline yet'));
+  base.title = 'The version you released or signed off: every comparison then starts from it.';
+  const setBase = elt('button', 'small', `Set ${cmpLabel(ms, cmp.to)}`);
   setBase.type = 'button';
+  setBase.title = `Make ${cmpLabel(ms, cmp.to)} the baseline`;
   setBase.disabled = historyBaseline?.at === cmp.to;
   setBase.addEventListener('click', async () => {
     try {
@@ -5950,129 +6704,91 @@ function drawCompareReport(ms: Moment[]): void {
       drawCompare();
     } catch { toast('no project server: the baseline cannot be kept here'); }
   });
-  baseCard.append(setBase);
-  rail.append(baseCard);
+  base.append(setBase);
+  list.append(base);
+  rail.append(list);
+  return rail;
+}
 
-  const main = elt('div', 'cmpMain');
-  // What changed, in one line each.
-  const head = elt('div', 'cmpCard cmpHeader');
-  head.append(elt('h2', '', `From ${cmpLabel(ms, cmp.from)} to ${cmpLabel(ms, cmp.to)}`), elt('span', 'cmpMuted', `${cmpWhen(cmp.from)} → ${cmpWhen(cmp.to)}`));
-  // How each version compared came about, a line each: designed first, or found in the code.
-  for (const m of ms.filter((x) => x.at > cmp.from && x.at <= cmp.to).slice(-4)) {
-    const vs = versionsAt(m), origin = originOf(vs);
-    const line = elt('div', `cmpOrigin ${origin}`);
-    const words = ORIGIN[origin].words;
-    line.append(originIcon(origin), elt('b', '', `${cmpLabel(ms, m.at)}: ${words[0]!.toUpperCase()}${words.slice(1)}.`));
-    const req = vs.map((v) => v.request).find(Boolean);
-    if (origin === 'code') line.append(elt('span', 'cmpMuted', req && isUpdateRequest(req)
-      ? `Doppel found the code changed and asked Kiro to bring ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} up to date.`
-      : `The code changed first; these ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} were then drawn from it.`));
-    const by = approverOf(vs);
-    if (by) line.append(elt('span', 'cmpMuted', `Approved by ${by}.`));
-    head.append(line);
-  }
-  const behind = cmpCommits();
-  const known = behind.blocks.flatMap((b) => b.commits.map((c) => c.hash));
-  for (const r of cmpReasons()) {
-    const p = elt('div', `cmpReason ${r.who === 'Kiro' ? 'kiro' : 'asked'}`);
-    p.append(elt('span', 'cmpWho', r.who), ...(r.who === 'Kiro' ? withCommitLinks(r.text, main, known) : [r.text]));
-    head.append(p);
-  }
-  const count = (k: RequirementRow['kind']) => c.requirements.filter((r) => r.kind === k).length;
-  const blocks = c.diagrams.reduce((s, d) => ({ changed: s.changed + (d.change?.changed.length ?? 0), added: s.added + (d.change?.added.length ?? 0),
-    removed: s.removed + (d.change?.removed.length ?? 0), links: s.links + (d.change?.linksAdded.length ?? 0) }), { changed: 0, added: 0, removed: 0, links: 0 });
-  const chips = elt('div', 'cmpChips');
-  const chip = (n: number, text: string, kind: string) => { if (n) chips.append(elt('span', `cmpChip ${kind}`, `${n} ${text}`)); };
-  chip(count('reworded'), `requirement${count('reworded') === 1 ? '' : 's'} reworded`, 'changed');
-  chip(count('new'), `requirement${count('new') === 1 ? '' : 's'} new`, 'new');
-  chip(count('dropped'), `requirement${count('dropped') === 1 ? '' : 's'} dropped`, 'gone');
-  chip(blocks.changed, `block${blocks.changed === 1 ? '' : 's'} changed`, 'changed');
-  chip(blocks.added, `block${blocks.added === 1 ? '' : 's'} new`, 'new');
-  chip(blocks.removed, `block${blocks.removed === 1 ? '' : 's'} gone`, 'gone');
-  chip(blocks.links, `link${blocks.links === 1 ? '' : 's'} new`, 'new');
-  chip(c.diagrams.filter((d) => d.kind === 'new').length, 'diagram(s) new', 'new');
-  if (!chips.childElementCount) chips.append(elt('span', 'cmpChip same', cmp.from === cmp.to ? 'the same version on both sides' : 'nothing changed between these two'));
-  head.append(chips);
-  // Three views of the same two moments: the diagrams, the requirements, the code.
-  const tabs = elt('div', 'cmpReportTabs');
-  tabs.setAttribute('role', 'tablist');
-  const changedReqs = c.requirements.filter((r) => r.kind !== 'same').length;
-  const changedDias = c.diagrams.filter((d) => d.kind !== 'same').length;
-  for (const [key, label, n] of [['design', 'Design', changedDias], ['req', 'Requirements', changedReqs], ['code', 'Code', -1]] as const) {
-    const t = elt('button', `cmpReportTab${cmp.reportTab === key ? ' on' : ''}`);
-    t.type = 'button';
-    t.setAttribute('role', 'tab');
-    t.setAttribute('aria-selected', String(cmp.reportTab === key));
-    t.append(label);
-    if (n > 0) t.append(elt('span', 'cmpTabCount', String(n)));
-    t.addEventListener('click', () => { cmp.reportTab = key; drawCompare(); });
-    tabs.append(t);
-    if (key === 'code') codeTabCount(t, ms);
-  }
-  head.append(tabs);
-  main.append(head);
-  body.append(rail, main);
-  if (cmp.reportTab === 'code') { drawCodeTab(main, c, ms); return; }
+/** 1 · commits, opened: every commit between the two versions' code, newest first, alike ones one line. */
+function drawCommitsDetail(main: HTMLElement, ms: Moment[]): void {
+  const from = codeAt(cmp.from), to = codeAt(cmp.to);
+  if (!from || !to) { storedCommits(main); if (!main.childElementCount) main.append(codeNote('No commits were kept with these versions.')); return; }
+  const card = elt('div', 'cmpCard cmpCommitsAll');
+  const head = elt('div', 'cmpCardHead');
+  head.append(elt('b', '', 'Commits'), elt('span', 'cmpMuted', `${from.slice(0, 7)} → ${to.slice(0, 7)} · newest first; alike ones are one line`));
+  const list = elt('div', 'cmpRow cmpMuted', 'Reading git…');
+  card.append(head, list);
+  main.append(card);
+  const latest = cmp.to === ms[ms.length - 1]?.at;
+  const round = cmp.round;
+  void loadCodeRange(from, to, latest).then((r) => {
+    if (round !== cmp.round || !card.isConnected) return;
+    if (!r.ok) { list.textContent = `git did not answer: ${r.reason ?? 'unknown'}`; return; }
+    const commits = [...(r.commits ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+    if (!commits.length) { list.textContent = 'No commits between these versions.'; return; }
+    list.replaceWith(commitList({ id: '', name: '', commits }, 12));
+  });
+}
 
-  // The requirements: one text, the changes marked in it.
+/** 2 · requirements, opened: one text, the words that changed marked in it; then who serves each. */
+function drawReqDetail(main: HTMLElement, c: ReturnType<typeof compareDesign>, name: (id: string) => string): void {
   const changed = c.requirements.filter((r) => r.kind !== 'same');
-  if (cmp.reportTab === 'req') {
-    const same = c.requirements.filter((r) => r.kind === 'same');
-    const reqs = elt('div', 'cmpCard cmpReqCard');
-    const rh = elt('div', 'cmpCardHead');
-    rh.append(elt('b', '', 'Requirements'), elt('span', 'cmpMuted', 'one text, the words that changed marked in it'));
-    reqs.append(rh);
-    for (const r of cmp.showSame ? c.requirements : changed) {
-      const row = elt('div', 'cmpReqRow');
-      const [cls, word] = cmpKindTag[r.kind];
-      row.append(cmpReqChip(r.id), wording(r.was, r.now, 'both'), elt('span', `cmpTag ${cls}`, word));
-      reqs.append(row);
-    }
-    if (same.length) {
-      const more = elt('button', 'cmpMore', cmp.showSame ? '▾ Hide the unchanged' : `▸ ${same.length} unchanged: ${same.map((r) => r.id).join(', ')}`);
-      more.type = 'button';
-      more.addEventListener('click', () => { cmp.showSame = !cmp.showSame; drawCompare(); });
-      reqs.append(more);
-    }
-    if (!c.requirements.length) reqs.append(elt('div', 'cmpRow cmpMuted', 'These diagrams state no requirements.'));
-    main.append(reqs);
-
-    // Who serves each changed requirement, before and after.
-    if (changed.length) {
-      const cols = [...new Set(changed.flatMap((r) => [...r.servedWas, ...r.servedNow]))];
-      const grid = elt('div', 'cmpCard');
-      const gh = elt('div', 'cmpCardHead');
-      gh.append(elt('b', '', 'Who serves what'), elt('span', 'cmpMuted', '● in both · + serves it now · − no longer · ~ the block changed'));
-      grid.append(gh);
-      if (cols.length) {
-        const wrap = elt('div', 'cmpScroll');
-        const table = elt('table', 'cmpMatrix');
-        const tr = elt('tr');
-        tr.append(elt('th', '', ''), ...cols.map((id) => elt('th', '', name(id))));
-        table.append(tr);
-        for (const r of changed) {
-          const row = elt('tr');
-          const idCell = elt('th');
-          idCell.append(cmpReqChip(r.id));
-          row.append(idCell);
-          for (const id of cols) {
-            const was = r.servedWas.includes(id), now = r.servedNow.includes(id);
-            const mark = was && now ? `●${c.changedBlocks.has(id) ? ' ~' : ''}` : now ? '+' : was ? '−' : '·';
-            row.append(elt('td', was && now ? (c.changedBlocks.has(id) ? 'changed' : 'both') : now ? 'new' : was ? 'gone' : 'none', mark));
-          }
-          table.append(row);
-        }
-        wrap.append(table);
-        grid.append(wrap);
-      } else {
-        grid.append(elt('div', 'cmpRow cmpMuted', 'No block serves these requirements in either version.'));
-      }
-      main.append(grid);
-    }
-    return;
+  const same = c.requirements.filter((r) => r.kind === 'same');
+  const reqs = elt('div', 'cmpCard cmpReqCard');
+  const rh = elt('div', 'cmpCardHead');
+  rh.append(elt('b', '', 'Requirements'), elt('span', 'cmpMuted', 'one text, the words that changed marked in it'));
+  reqs.append(rh);
+  for (const r of cmp.showSame ? c.requirements : changed) {
+    const row = elt('div', 'cmpReqRow');
+    const [cls, word] = cmpKindTag[r.kind];
+    row.append(cmpReqChip(r.id), wording(r.was, r.now, 'both'), elt('span', `cmpTag ${cls}`, word));
+    reqs.append(row);
   }
+  if (same.length) {
+    const more = elt('button', 'cmpMore', cmp.showSame ? '▾ Hide the unchanged' : `▸ ${same.length} unchanged: ${same.map((r) => r.id).join(', ')}`);
+    more.type = 'button';
+    more.addEventListener('click', () => { cmp.showSame = !cmp.showSame; drawCompare(); });
+    reqs.append(more);
+  }
+  if (!c.requirements.length) reqs.append(elt('div', 'cmpRow cmpMuted', 'These diagrams state no requirements.'));
+  main.append(reqs);
 
-  // What each diagram changed; each opens side by side.
+  // Who serves each changed requirement, before and after.
+  if (!changed.length) return;
+  const cols = [...new Set(changed.flatMap((r) => [...r.servedWas, ...r.servedNow]))];
+  const grid = elt('div', 'cmpCard');
+  const gh = elt('div', 'cmpCardHead');
+  gh.append(elt('b', '', 'Who serves what'), elt('span', 'cmpMuted', '● in both · + serves it now · − no longer · ~ the block changed'));
+  grid.append(gh);
+  if (cols.length) {
+    const wrap = elt('div', 'cmpScroll');
+    const table = elt('table', 'cmpMatrix');
+    const tr = elt('tr');
+    tr.append(elt('th', '', ''), ...cols.map((id) => elt('th', '', name(id))));
+    table.append(tr);
+    for (const r of changed) {
+      const row = elt('tr');
+      const idCell = elt('th');
+      idCell.append(cmpReqChip(r.id));
+      row.append(idCell);
+      for (const id of cols) {
+        const was = r.servedWas.includes(id), now = r.servedNow.includes(id);
+        const mark = was && now ? `●${c.changedBlocks.has(id) ? ' ~' : ''}` : now ? '+' : was ? '−' : '·';
+        row.append(elt('td', was && now ? (c.changedBlocks.has(id) ? 'changed' : 'both') : now ? 'new' : was ? 'gone' : 'none', mark));
+      }
+      table.append(row);
+    }
+    wrap.append(table);
+    grid.append(wrap);
+  } else {
+    grid.append(elt('div', 'cmpRow cmpMuted', 'No block serves these requirements in either version.'));
+  }
+  main.append(grid);
+}
+
+/** 3 · design, opened: what each diagram changed, each opening side by side. */
+function drawDesignDetail(main: HTMLElement, c: ReturnType<typeof compareDesign>, name: (id: string) => string): void {
   const dia = elt('div', 'cmpCard');
   const dh = elt('div', 'cmpCardHead');
   dh.append(elt('b', '', 'Diagrams'), elt('span', 'cmpMuted', 'open one to see it at both versions, side by side'));
@@ -6158,8 +6874,9 @@ function drawCompareSide(ms: Moment[]): void {
   chip(ch?.linksAdded.length ?? 0, 'link(s) new', 'new');
   chip(ch?.linksRemoved.length ?? 0, 'link(s) gone', 'gone');
   chip(ch?.linksReworded.length ?? 0, 'link(s) reworded', 'changed');
-  const why = cmpHistory()[cmp.diagram]?.filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop()?.why;
-  if (why) { const k = elt('span', 'cmpStripWhy'); k.append(elt('span', 'cmpWho', 'Kiro'), why); strip.append(k); }
+  const whyV = cmpHistory()[cmp.diagram]?.filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop();
+  const why = whyV?.why;
+  if (why) { const k = elt('span', 'cmpStripWhy'); k.append(elt('span', 'cmpWho', whyV?.outside ? 'Doppel' : 'Kiro'), why); strip.append(k); }
   body.append(strip);
   // The Code tab: each changed block's lines and commits on it, from the report's reading of git,
   // and this diagram's blocks' code under the drawings, each file opening its diff.
@@ -6171,7 +6888,7 @@ function drawCompareSide(ms: Moment[]): void {
   const codeMoves = designMovesOf(whole);
 
   // The diagram at both moments, the blocks where they are in the newer one on both sides.
-  const panes = elt('div', `cmpPanes${cmp.tab === 'req' ? ' hidden' : ''}${cmp.tab === 'arch' ? ' tall' : ''}`);
+  const panes = elt('div', `cmpPanes${cmp.tab === 'req' ? ' hidden' : ''}${cmp.tab === 'arch' ? ' tall' : ''}${cmp.tab === 'code' ? ' code' : ''}`);
   const pane = (label: string, cls: string, legend: string) => {
     const p = elt('div', `cmpPane ${cls}`);
     const h = elt('div', 'cmpPaneHead');
@@ -6185,12 +6902,15 @@ function drawCompareSide(ms: Moment[]): void {
   // The same blocks and links at both moments (only words changed): two drawings would be the same
   // picture twice, so the newer one is drawn alone, the words that changed listed under it.
   const sameShape = !!ch && !ch.added.length && !ch.removed.length && !ch.linksAdded.length && !ch.linksRemoved.length;
-  const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, `from${sameShape ? ' hidden' : ''}`, 'faded: gone in the other · scroll to zoom, drag to move: both follow');
-  const svgTo = sameShape
+  // The Code tab asks whether the code matches the newer design: that one alone, large, its code beside it.
+  const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, `from${sameShape || cmp.tab === 'code' ? ' hidden' : ''}`, 'faded: gone in the other · scroll to zoom, drag to move: both follow');
+  const svgTo = sameShape && cmp.tab !== 'code'
     ? pane(`${cmpLabel(ms, cmp.from)} → ${cmpLabel(ms, cmp.to)} · same blocks and links`, 'to', 'only words changed: amber background, listed below · scroll to zoom, drag to move')
     : pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', cmp.tab === 'code'
-      ? 'amber: changed · green: new · dashed: only its code changed · under a block: its lines and commits · click one for its code'
+      ? `its code since ${cmpLabel(ms, cmp.from)} · amber: design out of date · purple dashed: not built yet · faded: no code change · click a block`
       : 'amber: changed · green: new');
+  const codePanelBox = cmp.tab === 'code' ? elt('div', 'cmpCard codePanel') : null;
+  if (codePanelBox) { codePanelBox.append(elt('div', 'cmpMuted codeLoading', 'Reading the code from git…')); panes.append(codePanelBox); }
   body.append(panes);
   if (cmp.tab !== 'req') {
     const gone = new Set(ch?.removed.map((e) => e.id) ?? []);
@@ -6203,6 +6923,11 @@ function drawCompareSide(ms: Moment[]): void {
         g.classList.toggle('isChanged', changedIds.has(id));
       }
     }, svgTo, b, () => {
+      // The Code tab marks what the code did instead: the design's own marks would be a second code of colours.
+      if (cmp.tab === 'code') {
+        if (codeLater) void codeLater.then(({ v }) => { if (v && svgTo.isConnected) codeOnDiagram(svgTo, v, codeMoves); });
+        return;
+      }
       for (const g of svgTo.querySelectorAll<SVGGElement>('.node[data-id]')) {
         const id = g.getAttribute('data-id')!;
         g.classList.toggle('isNew', added.has(id));
@@ -6220,32 +6945,29 @@ function drawCompareSide(ms: Moment[]): void {
       body.append(box);
       if (!codeFrom || !codeTo) {
         box.append(codeNote(`${!codeFrom ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppel kept the commit its code was at, so its code cannot be compared. Versions from now on keep it.`));
+        codePanelBox?.replaceChildren(codeNote('No code to compare for these versions.'));
       } else {
         box.append(elt('div', 'cmpMuted codeLoading', 'Reading the code from git…'));
         const round = cmp.round;
         void codeLater!.then(({ r, v }) => {
           if (round !== cmp.round || !box.isConnected) return;
           box.replaceChildren();
-          if (!v) { box.append(codeNote(`The code cannot be compared: ${r.reason ?? 'git did not answer'}.`)); return; }
+          if (!v) { box.append(codeNote(`The code cannot be compared: ${r.reason ?? 'git did not answer'}.`)); codePanelBox?.replaceChildren(codeNote('The code cannot be compared.')); return; }
           drawCodeView(box, v, codeMoves, ms, latest, here);
-          // A block clicked in the drawing: its row, its first file's diff open (not at the end of a drag).
+          // A block clicked in the drawing (not at the end of a drag): its code in the panel beside it.
+          const pick = codePanelBox ? codePanel(codePanelBox, v, codeMoves, ms, here, svgTo) : null;
           svgTo.addEventListener('click', (e) => {
-            if (cmpDragged) return;
+            if (cmpDragged || !pick) return;
             const id = (e.target as Element).closest('.node[data-id]')?.getAttribute('data-id');
-            const wrap = id ? [...box.querySelectorAll<HTMLElement>('.codeBlockWrap')].find((x) => x.dataset['id'] === id) : undefined;
-            if (!wrap) { if (id) toast('its code did not change between these two versions'); return; }
-            if (!wrap.querySelector('.codeDiff')) wrap.querySelector<HTMLButtonElement>('.codeTabFile')?.click();
-            wrap.scrollIntoView({ block: 'start', behavior: 'smooth' });
-            wrap.classList.remove('flash');
-            void wrap.offsetWidth;
-            wrap.classList.add('flash');
+            if (id) pick(id);
           });
         });
       }
     }
 
     // What changed, in words: a responsibility rewritten does not show on a drawing that cuts it short.
-    const what = elt('div', `cmpCard cmpWhat${cmp.tab === 'code' ? ' hidden' : ''}`);
+    // Only on Architecture: on Both the drawings and the requirements say it, and on Code the code does.
+    const what = elt('div', `cmpCard cmpWhat${cmp.tab === 'arch' ? '' : ' hidden'}`);
     const wh = elt('div', 'cmpCardHead');
     wh.append(elt('b', '', 'What changed'), elt('span', 'cmpMuted', 'click one to light the block on both sides'));
     what.append(wh);

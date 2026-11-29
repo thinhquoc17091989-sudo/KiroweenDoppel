@@ -18,11 +18,17 @@ class El {
   attrs = new Map<string, string>();
   children: El[] = [];
   private text: string | null = null;
-  readonly classList = { add: (n: string) => this.attrs.set('class', `${this.attrs.get('class') ?? ''} ${n}`.trim()) };
+  private classes = () => (this.attrs.get('class') ?? '').split(' ').filter(Boolean);
+  readonly classList = {
+    add: (n: string) => this.attrs.set('class', [...this.classes().filter((c) => c !== n), n].join(' ')),
+    remove: (n: string) => this.attrs.set('class', this.classes().filter((c) => c !== n).join(' ')),
+    toggle: (n: string, on = !this.classes().includes(n)) => (on ? this.classList.add(n) : this.classList.remove(n), on),
+    contains: (n: string) => this.classes().includes(n),
+  };
   constructor(readonly tagName: string) {}
   setAttribute(k: string, v: string) { this.attrs.set(k, String(v)); }
   getAttribute(k: string) { return this.attrs.has(k) ? this.attrs.get(k)! : null; }
-  addEventListener() { /* nothing in these views is interactive */ }
+  addEventListener() { /* hover and click are tried in the page, not here */ }
   /** render-dynamic.ts reads this to tell a drawing it can move from one something else
    *  has cleared, so the stand-in has to keep it up to date the way a real node does. */
   parentNode: El | null = null;
@@ -94,7 +100,7 @@ describe('sequences', () => {
     const d = parseSequence(['```mermaid', 'sequenceDiagram', '  participant A as A', '  A ->> A: retry', '```'].join('\n'));
     const s = svg();
     renderSequence(s, d);
-    const loop = tags(s, 'path').find((p) => (p.getAttribute('class') ?? '').includes('dynEdge'));
+    const loop = tags(s, 'path').find((p) => (p.getAttribute('class') ?? '').split(' ').includes('dynEdge'));
     expect(loop, 'a self-message needs a path, not a line').toBeTruthy();
     expect(texts(s)).toContain('retry');
   });

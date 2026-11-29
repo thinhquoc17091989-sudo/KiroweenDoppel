@@ -560,6 +560,19 @@ body.ghostOn #toast { bottom: 112px; z-index: 20; }
 .dynReq { font: 10px var(--mono); fill: var(--iface); pointer-events: none; }
 .dynEdge { fill: none; stroke: #4a4f5c; stroke-width: 1.6; stroke-linejoin: round; }
 .dynEdge.proposed { stroke: var(--proposed); stroke-dasharray: 6 5; }
+/* A thin line made easy to point at: a wide invisible copy on top of it. */
+.dynEdgeHit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+/* A step or line picked out (hover, or click to keep it): its lines in the accent, the steps at
+   their other ends outlined, the rest stepped back. */
+.dynEdge.hot { stroke: var(--accent); stroke-width: 2.4; }
+.dynLabel.hot { fill: var(--accent); }
+.dynNode.focal .dynBody { stroke: var(--accent); stroke-width: 2.8; }
+.dynNode.peer .dynBody { stroke-width: 2.8; }
+svg.dynFocus .dynEdge:not(.hot) { opacity: .18; }
+svg.dynFocus .dynLabel:not(.hot) { opacity: .25; }
+svg.dynFocus .dynNode:not(.focal):not(.peer) { opacity: .35; }
+svg.dynFocus .dynExitStart { opacity: .3; }
+.dynEdge, .dynLabel, .dynNode { transition: opacity .12s; }
 /* The halo is what lets a guard sit on the line it names without either becoming
    unreadable — paint-order puts the stroke behind the glyphs, not over them. */
 .dynLabel { font: 600 11px var(--sans); fill: #343a48; paint-order: stroke;
@@ -1062,7 +1075,7 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 .cmpCardHead b { font-size: 14px; }
 .cmpRow { padding: 10px 16px; }
 .cmpLabel { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.cmpRail { flex: 1 1 230px; max-width: 290px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.cmpRail { flex: 0 1 216px; min-width: 180px; display: flex; flex-direction: column; gap: 10px; }
 .cmpMain { flex: 999 1 620px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .cmpVersions { padding: 6px; display: flex; flex-direction: column; gap: 4px; }
 .cmpVersion { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; height: auto; width: 100%; min-width: 0; white-space: normal; padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; background: none; font: inherit; }
@@ -1482,13 +1495,13 @@ body.ghostOn #paneProposal:has(#navCard:not([hidden])) #reqCard { left: 270px; }
 .cmpTimeline .cmpVersion.inRange::before, .cmpTimeline .cmpVersion.to::before { background: var(--accent); }
 .cmpTimeline .cmpVersion.from, .cmpTimeline .cmpVersion.to { background: none; }
 .cmpTimeline .cmpVersion:hover { background: var(--hover); }
-.cmpTimeline .cmpDot { grid-row: 1 / span 2; justify-self: center; margin-top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--panel); border: 2px solid var(--faint); position: relative; z-index: 1; }
+.cmpTimeline .cmpDot { grid-row: 1 / span 4; justify-self: center; margin-top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--panel); border: 2px solid var(--faint); position: relative; z-index: 1; }
 .cmpTimeline .cmpVersion.from .cmpDot { border-color: #2f7d4f; background: #2f7d4f; }
 .cmpTimeline .cmpVersion.to .cmpDot { border-color: var(--accent); background: var(--accent); }
 .cmpTimeline .cmpVersion.inRange:not(.to) .cmpDot { border-color: var(--accent); }
 .cmpVerHead { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .cmpVerHead b { flex: none; font-size: 12.5px; }
-.cmpVerTitle { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cmpVerTitle { grid-column: 2; min-width: 0; font-size: 12px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmpVerMeta { grid-column: 2; color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cmpVerMeta .cmpMark { flex: none; font-size: 10px; padding: 0 6px; border-radius: 999px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .cmpVerMeta .cmpMark.from { background: #e3f1e8; color: #2f7d4f; }
@@ -1513,7 +1526,7 @@ body.ghostOn #paneProposal:has(#navCard:not([hidden])) #reqCard { left: 270px; }
 .cmpTimeline .cmpVersion.from .cmpDotIcon, .cmpTimeline .cmpVersion.to .cmpDotIcon { stroke: #fff; }
 .cmpOrigin { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-top: 4px; flex-wrap: wrap; }
 .cmpOrigin b { color: #2f7d4f; font-weight: 600; }
-.cmpOrigin.code b { color: #b4500f; }
+.cmpOrigin.code b, .cmpOrigin.outside b { color: #b4500f; }
 .cmpOrigin.mapped b { color: var(--muted); }
 .cmpOriginIcon { width: 14px; height: 14px; fill: none; stroke: #2f7d4f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .cmpOrigin.code .cmpOriginIcon { stroke: #b4500f; }
@@ -1562,7 +1575,7 @@ button.cmpReportTab.on .cmpTabCount { color: var(--accent-ink); background: var(
 .codeRange { font: 600 12px var(--mono); padding: 3px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 .cmpChip.same { background: var(--panel); border: 1px solid var(--line); color: var(--text); }
 .codeTable { display: grid; grid-template-columns: minmax(0, 1fr); }
-.codeRow { display: grid; grid-template-columns: minmax(160px, 230px) 96px 104px minmax(0, 1fr) 80px minmax(140px, 220px); gap: 12px; padding: 9px 14px; align-items: start; }
+.codeRow { display: grid; grid-template-columns: minmax(190px, 1.1fr) 112px 128px minmax(0, 2fr) 96px minmax(200px, 1.3fr); gap: 16px; padding: 10px 16px 10px 13px; align-items: start; }
 .codeHeadRow { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 10px; padding-bottom: 8px; }
 .codeBlockWrap { border-top: 1px solid var(--line-2); min-width: 0; }
 .codeWho { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
@@ -1601,28 +1614,200 @@ button.codeTabFile.since .codePath { color: #8a5a00; }
 .codeDiffSaid { margin-left: auto; font-size: 12px; color: var(--muted); }
 @media (max-width: 900px) { .codeRow { grid-template-columns: minmax(0, 1fr); gap: 4px; } .codeHeadRow { display: none; } }
 
-/* Side by side with the code on the blocks. */
-.cmpSvg .node.codeOnly > .body { stroke: #c98a12 !important; stroke-dasharray: 6 4 !important; stroke-width: 2px; }
-.cmpSvg .codeBadge { font: 600 10.5px var(--mono); fill: #1e6b3c; }
-.cmpSvg .node.codeOnly .codeBadge { fill: #7a4f0e; }
+/* Side by side's Code tab: the newer design alone, large, and its code in a panel beside it. Only a
+   block that needs a decision is marked, as its row in the table is; one whose code did not change fades. */
+.cmpPanes.code { flex-wrap: nowrap; align-items: stretch; }
+.cmpPanes.code .cmpPane.to { flex: 1 1 62%; }
+.cmpPanes.code .cmpSvg { height: 68vh; }
+.codePanel { flex: 0 0 36%; min-width: 0; max-height: calc(68vh + 44px); overflow: auto; display: flex; flex-direction: column; }
+.codePanel .cmpCardHead { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.codePickList { display: grid; padding: 4px 8px 10px; }
+button.codePick { height: auto; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 8px 8px 6px; border: 0; border-left: 4px solid transparent; border-radius: 0; background: none; text-align: left; font-size: 13px; color: var(--text); }
+button.codePick + button.codePick { border-top: 1px solid var(--line-2); }
+button.codePick:hover { background: var(--hover); }
+button.codePick.ood { border-left: 4px solid var(--modified); }
+button.codePick.unbuilt { border-left: 4px dashed var(--proposed); }
+button.codePick .codeState { margin: 0; padding: 0; width: 22px; height: 22px; display: grid; place-items: center; }
+button.codePick .cmpMuted { font-size: 12px; white-space: nowrap; }
+button.codeBack { align-self: flex-start; margin: 10px 12px 2px; }
+.codeBlockWrap.inPanel { border-top: 0; }
+.inPanel .codeRow { grid-template-columns: 74px minmax(0, 1fr); gap: 8px 10px; padding: 10px 14px 12px 12px; }
+.inPanel .codeRow > .codeWho { grid-column: 1 / -1; }
+.inPanel .codeRow > :not(.codeWho) { grid-column: 2; }
+.inPanel .codeRow > :nth-child(2)::before, .inPanel .codeRow > :nth-child(3)::before, .inPanel .codeRow > :nth-child(4)::before,
+.inPanel .codeRow > :nth-child(5)::before, .inPanel .codeRow > :nth-child(6)::before { position: absolute; margin-left: -84px; width: 74px; font: 700 10.5px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-decoration: none; padding-top: 2px; }
+.inPanel .codeRow > * { position: relative; }
+.inPanel .codeRow > :nth-child(2)::before { content: 'Design'; }
+.inPanel .codeRow > :nth-child(3)::before { content: 'Code'; }
+.inPanel .codeRow > :nth-child(4)::before { content: 'Files'; }
+.inPanel .codeRow > :nth-child(5)::before { content: 'Lines'; }
+.inPanel .codeRow > :nth-child(6)::before { content: 'Commits'; }
+.inPanel .codeCommitFold > summary { white-space: normal; }
+.inPanel .codeDiffs { padding: 0 12px; }
+.cmpSvg .node.codeQuiet { opacity: .35; }
+.cmpSvg .node.codeOod > .body { fill: #fbe9c4 !important; stroke: var(--modified) !important; stroke-width: 2.2px; }
+.cmpSvg .node.codeUnbuilt > .body { fill: var(--proposed-soft) !important; stroke: var(--proposed) !important; stroke-dasharray: 6 4 !important; stroke-width: 2px; }
+.cmpSvg .codeMark { font: 700 11px var(--sans); }
+.cmpSvg .node.codeOod .codeMark { fill: #7a4f0e; }
+.cmpSvg .node.codeUnbuilt .codeMark { fill: #5a33b0; }
+.cmpSvg .node.codePicked { opacity: 1; }
+.cmpSvg .node.codePicked > .body { stroke: var(--text) !important; stroke-width: 3px; }
+@media (max-width: 1100px) { .cmpPanes.code { flex-wrap: wrap; } .codePanel { flex-basis: 100%; max-height: none; } }
 .codeBlockWrap.flash { animation: commitFlash 1.6s ease-out; }
 .cmpWhat.hidden { display: none; }
-.cmpSideCode { margin-top: 2px; }
+.cmpSideCode { margin-top: 2px; flex-basis: 100%; }
 /* The Code tab with no code changed between the two versions (a spec moved only the design): faded, "0". */
 button.cmpReportTab.empty { opacity: .45; }
 button.cmpReportTab.empty.on { opacity: .75; }
 
 /* Design and code, said without colour alone: a summary, two groups, words in the Design and Code
    columns, and a row that needs a look marked by ⚠, a thick bar down its edge and its reason. */
-.codeSummary { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 11px 14px; background: #fafaf8; border-bottom: 1px solid var(--line-2); font-size: 13px; }
-.codeSum { font-weight: 600; }
-.codeSum.look { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.codeSum.muted { font-weight: 400; color: var(--muted); }
-.codeGroup { padding: 10px 14px 6px; font-size: 12px; font-weight: 700; letter-spacing: .02em; border-top: 1px solid var(--line-2); }
-.codeGroup.look { background: #fafaf8; }
-.codeBlockWrap.look { border-left: 5px solid #3d4048; background: #fbfaf7; }
-.codeBlockWrap.look .codeRow { padding-left: 9px; }
-.codeWhy { font-size: 12px; font-weight: 600; font-style: italic; }
+.codeSummary { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; background: var(--paper); border-bottom: 1px solid var(--line); font-size: 13px; }
+/* One mark per state, in the canvas's own colours (amber changed, purple dashed proposed, green
+   approved), the same in the summary (its legend) and down each row's edge, with its symbol and word.
+   Every bar is as wide, so the columns line up whatever the state. */
+.codeBlockWrap, .codeSum { --st: var(--line); --st-soft: var(--panel); --st-ink: var(--text); --st-bar: 5px solid; }
+.ood { --st: var(--modified); --st-soft: #fdf5e6; --st-ink: #7a4f0e; --st-bar: 5px solid; }
+.unbuilt { --st: var(--proposed); --st-soft: var(--proposed-soft); --st-ink: #5a33b0; --st-bar: 5px dashed; }
+.outside { --st: #8f2a18; --st-soft: #fbefec; --st-ink: #8f2a18; --st-bar: 5px dotted; }
+.match { --st: #9fd3b4; --st-soft: var(--panel); --st-ink: var(--approved); --st-bar: 5px solid; }
+.codeHeadRow, .codeGroup { border-left: 5px solid transparent; }
+.codeSum { display: inline-flex; align-items: center; padding: 3px 11px; border-radius: 999px; border: 1.5px solid var(--st); background: var(--st-soft); color: var(--st-ink); font-weight: 700; }
+.codeSum.unbuilt { border-style: dashed; }
+.codeSum.match { border-color: #9fd3b4; }
+.codeSum.muted { font-weight: 400; color: var(--muted); background: var(--panel); border: 1px solid var(--line); }
+.codeGroup { padding: 9px 16px 7px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-top: 1px solid var(--line); background: var(--paper); }
+.codeBlockWrap { border-left: var(--st-bar) var(--st); }
+.codeBlockWrap.look { background: var(--st-soft); }
+.codeBlockWrap.look .codeRow { padding-left: 13px; }
+.codeName { font-size: 13.5px; }
+.codeState { justify-self: start; margin: 2px 0 1px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--st-ink); background: var(--panel); border: 1.5px solid var(--st); }
+.unbuilt .codeState { border-style: dashed; }
+.outside .codeState { border-style: dotted; border-width: 2px; }
+.match .codeState { border-color: var(--line); }
+.codeWhy { font-size: 12px; color: var(--muted); }
 .codeNoteKiro { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
-.codeWord { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.codeWord.same { font-weight: 400; color: var(--muted); }
+.codeWord { justify-self: start; font-size: 12px; font-weight: 600; white-space: nowrap; padding: 1px 7px; border-radius: 6px; border: 1px solid transparent; }
+.codeWord.plus { background: #e9f6ee; color: #1e6b3c; border-color: #cfe7d8; }
+.codeWord.moved { background: #fdf5e6; color: #7a4f0e; border-color: #f0dfbd; }
+.codeWord.minus { background: #fbefec; color: #8f2a18; border-color: #f1d3cc; text-decoration: line-through; text-decoration-thickness: 1px; }
+.codeWord.same { font-weight: 400; color: var(--muted); padding-left: 0; }
+
+/* Compare report: the versions rail, thin (main.ts, cmpRail). Each version: its dot on the line, "v2"
+   with From / To / Baseline, its reason in one line, when and who, and a square per block it changed. */
+.cmpTimeline > .cmpLabel { padding: 2px 8px 6px; }
+.cmpVerHead .cmpMark { flex: none; font-size: 9.5px; padding: 0 6px; border-radius: 999px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.cmpVerHead .cmpMark.from { background: #e3f1e8; color: #2f7d4f; }
+.cmpVerHead .cmpMark.to { background: var(--accent-soft); color: #b44c0c; }
+.cmpVerHead .cmpMark.base { background: var(--hover); color: var(--muted); }
+.cmpVerMeta { font-size: 10.5px; }
+.cmpVerFig { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 3px; min-height: 8px; }
+.cmpVerFig i { width: 7px; height: 7px; border-radius: 2px; background: #e9e7e1; }
+.cmpVerFig i.new { background: #2f9e5b; }
+.cmpVerFig i.chg { background: #c98a12; }
+.cmpVerFig i.gone { background: #c9573f; }
+.cmpVerFig small { font-size: 10px; color: var(--muted); margin-left: 2px; }
+.cmpBaseRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 4px 2px; padding-top: 8px; border-top: 1px solid var(--line-2); font-size: 11.5px; }
+.cmpBaseRow button.small { height: 24px; padding: 0 8px; font-size: 11px; }
+
+/* Compare report: the lead, Kiro's reason in a line, its notes folded. */
+.cmpLeadTop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.cmpKiroMore { margin-top: 4px; white-space: normal; }
+.cmpKiroMore summary { cursor: pointer; font-size: 12px; font-weight: 600; color: #1f6f4a; width: max-content; }
+.cmpKiroLine { padding: 5px 0 0; border-top: 1px solid #d6e9dd; margin-top: 5px; font-size: 12.5px; }
+
+/* Compare report: four parts in a 2×2 grid (main.ts, cmpCell); the one opened full width under it. */
+.cmpGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .cmpGrid { grid-template-columns: minmax(0, 1fr); } }
+.cmpCell { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; min-width: 0; }
+.cmpCell.on { border-color: #f5c3a2; box-shadow: 0 0 0 2px #f26a1b22; }
+.cmpCellHead { display: flex; align-items: center; gap: 10px; padding: 13px 16px 0; }
+.cmpCellHead h3 { margin: 0; font-size: 14px; }
+.cmpNum { width: 21px; height: 21px; border-radius: 50%; background: var(--text); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; flex: none; }
+.cmpBig { margin-left: auto; font-size: 19px; font-weight: 700; white-space: nowrap; }
+.cmpBig small { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 5px; }
+.cmpCellFig { flex: 1; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+button.cmpCellMore { height: auto; justify-content: flex-start; padding: 9px 16px; border: 0; border-top: 1px solid var(--line-2); border-radius: 0 0 12px 12px; background: none; color: #c4520f; font-weight: 600; font-size: 12.5px; }
+button.cmpCellMore:hover { background: #fbfaf7; border-color: var(--line-2); }
+button.cmpCellMore::before { content: ''; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); margin-right: 4px; transition: transform .15s; }
+.cmpCell.on button.cmpCellMore::before { transform: rotate(45deg); }
+.cmpDetail { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 12px; }
+
+/* A square per requirement or block, the same size at 8 or 80. */
+.cmpSq { display: flex; flex-wrap: wrap; gap: 4px; }
+.cmpSq i { width: 16px; height: 16px; border-radius: 4px; background: #e9e7e1; display: block; }
+.cmpSq.ids i { width: auto; min-width: 30px; height: 22px; padding: 0 4px; display: grid; place-items: center; font: 600 9.5px var(--mono); font-style: normal; color: var(--muted); }
+.cmpSq i.chg, .cmpLegend i.chg { background: #c98a12; color: #fff; }
+.cmpSq i.new, .cmpLegend i.new { background: #2f9e5b; color: #fff; }
+.cmpSq i.gone, .cmpLegend i.gone { background: #c9573f; color: #fff; }
+.cmpSq i.look, .cmpLegend i.look { background: #fff; box-shadow: inset 0 0 0 2.5px #c98a12; }
+.cmpSq i.step, .cmpLegend i.step { background: #9fcfb0; }
+.cmpLegend i.now { background: repeating-linear-gradient(90deg, #d8c08a 0 3px, transparent 3px 5px); }
+.cmpNames { display: flex; flex-wrap: wrap; gap: 5px; }
+.cmpNames span { padding: 1px 9px; border-radius: 999px; background: var(--hover); font-size: 12px; font-weight: 500; }
+.cmpNames span.chg { background: #fbf0d6; color: #8a5a00; }
+.cmpNames span.new { background: #e3f4ea; color: #1e6b3c; }
+.cmpNames span.gone { background: #fbe3de; color: #8f2a18; }
+.cmpNames span.more { background: none; color: var(--muted); padding: 1px 0; }
+.cmpKinds { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--muted); }
+.cmpKinds b { color: var(--text); }
+.cmpKinds .look b { color: #8a5a00; }
+.cmpLegend { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px; margin-top: auto; font-size: 11.5px; color: var(--muted); }
+.cmpLegend span { display: inline-flex; align-items: center; gap: 5px; }
+.cmpLegend i { width: 9px; height: 9px; border-radius: 2px; background: #e9e7e1; display: inline-block; }
+button.cmpLink { height: auto; padding: 0; border: 0; background: none; margin-left: auto; color: #c4520f; font-weight: 600; font-size: 12px; }
+button.cmpLink:hover { background: none; text-decoration: underline; }
+
+/* 1 · commits: a tick per commit between the two versions, then who. */
+.cmpTicks { display: flex; align-items: center; }
+.cmpVerPin { flex: none; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; color: #fff; }
+.cmpVerPin.from { background: #1f6f4a; }
+.cmpVerPin.to { background: var(--accent); }
+.cmpVerPin.now { background: #fff; color: #7a4f0e; border: 1.5px dashed #b7791f; }
+.cmpTrack { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 1px; padding: 0 8px; height: 24px; position: relative; }
+.cmpTrack::before { content: ''; position: absolute; left: 0; right: 0; top: 11px; height: 2px; background: var(--line); }
+.cmpTrack i { position: relative; flex: 0 1 3px; min-width: 1px; height: 14px; border-radius: 2px; }
+.cmpTrack i.new { background: #2f9e5b; }
+.cmpTrack i.chg { background: #c98a12; }
+.cmpNowLine { flex: 0 0 36px; height: 0; border-top: 2px dashed #d8c08a; }
+.cmpWho2 { display: grid; grid-template-columns: max-content minmax(0, 1fr) 28px; gap: 5px 10px; align-items: center; font-size: 12px; }
+.cmpWho2 i { height: 7px; border-radius: 3px; background: #d6d3cb; }
+.cmpWho2 b { text-align: right; color: var(--muted); font-weight: 600; }
+/* A pending proposal in Compare's timeline: dashed, and said "Proposed", not a version yet. */
+.cmpVersion.proposed { border-style: dashed; border-color: var(--line); }
+.cmpMark.proposed { color: var(--muted); border: 1px dashed currentColor; border-radius: 4px; padding: 0 4px; }
+/* A version's drafts, folded under it in Compare's timeline: what was brainstormed before approval. */
+.cmpDrafts { margin: -2px 0 4px 26px; font-size: 12px; }
+.cmpDrafts > summary { cursor: pointer; color: var(--muted); padding: 2px 0; }
+button.cmpDraft { display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; width: 100%; height: auto; text-align: left; padding: 4px 8px; margin: 2px 0; border: 1px dashed var(--line); border-radius: 6px; background: none; font: 12px var(--sans); color: var(--text); }
+button.cmpDraft:hover { background: var(--hover); }
+button.cmpDraft.from, button.cmpDraft.to { border-style: solid; border-color: var(--text); }
+button.cmpDraft { box-sizing: border-box; min-width: 0; }
+button.cmpDraft > .cmpMuted { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Design changed outside Doppel: a line beside the code map; the review and the decision in Compare, in a bar over it. */
+.outsideBar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; background: #fdf7ea; border: 1px solid #f0dcae; border-left: 4px solid var(--modified); }
+.outsideBarText { display: grid; gap: 2px; flex: 1 1 360px; min-width: 0; }
+.outsideBarText b { color: #7a4f0e; font-size: 13.5px; }
+.outsideBarActs { display: flex; gap: 8px; flex: none; }
+
+
+/* The drift card, short: a line and what to do; the blocks, their commits and the Kiro CLI folded. */
+.codeSinceMore { margin-top: 8px; }
+.codeSinceMore > summary { cursor: pointer; font-size: 11.5px; color: #7a4f0e; padding: 2px 0; list-style: none; }
+.codeSinceMore > summary::-webkit-details-marker { display: none; }
+.codeSinceMore > summary::before { content: '▸ '; }
+.codeSinceMore[open] > summary::before { content: '▾ '; }
+.codeSinceMore[open] > summary { margin-bottom: 6px; }
+.codeSinceMore .codeDest { margin-top: 8px; }
+.codeSince.changed .codeSinceWhen { margin-bottom: 2px; }
+
+/* Compare: the part opened. Its card and what it opened share one look (orange edge, soft tint, the
+   same number), and both pulse once when it opens, so the eye goes from the card to its detail. */
+.cmpCell.on { border-color: var(--accent); background: linear-gradient(var(--accent-soft), var(--panel) 60%); box-shadow: 0 0 0 2px #f26a1b22; }
+.cmpDetailHead { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--accent-soft); border: 1px solid #f5c3a2; border-left: 4px solid var(--accent); border-radius: 10px; }
+.cmpDetailHead b { font-size: 14px; }
+.cmpDetailHead button { margin-left: auto; }
+.cmpCell.pulse, .cmpDetail.pulse > .cmpDetailHead { animation: cmpPulse 1.1s ease-out 2; }
+@keyframes cmpPulse { 0% { box-shadow: 0 0 0 0 #f26a1b55; } 100% { box-shadow: 0 0 0 10px #f26a1b00; } }
+@media (prefers-reduced-motion: reduce) { .cmpCell.pulse, .cmpDetail.pulse > .cmpDetailHead { animation: none; } }

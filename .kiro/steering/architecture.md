@@ -1,7 +1,7 @@
 ---
 inclusion: always
 ---
-<!-- doppel-steering: 27 -->
+<!-- doppel-steering: 28 -->
 # Approved architecture
 
 The approved architecture for this project is in `architecture/*.md`. Read it before you
@@ -230,7 +230,11 @@ you write is also wrapped in `@doppel` markers, as below.
 changed files, start the draft from the change already proposed for that diagram in
 `proposals.md` when there is one (it is waiting for review), otherwise from the approved diagram,
 and change only what the code changed: a new block, a responsibility, a link, a Code pattern, and a
-block the code no longer has (Status `removed`). Publish it like any other proposal. Publish only
+block the code no longer has (Status `removed`). Check the requirements the changed blocks serve
+(their R ids) against what the code does now: where it no longer does what one says (a number, a
+limit, a timing, a behaviour), reword that requirement to what the code does and say why in your
+reason, naming the commit when you were told it; never drop one in silence. Publish it like any
+other proposal. Publish only
 the diagrams the code changed; when another diagram has to change too, start it the same way, from
 its pending proposal if it has one, so an update made a moment ago is never written over.
 

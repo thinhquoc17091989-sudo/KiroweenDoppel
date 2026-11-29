@@ -78,6 +78,12 @@ export const isCommit = (x) => typeof x === 'string' && /^[0-9a-f]{7,40}$/i.test
 /** A path inside the project, as git prints it: never one that climbs out or starts like an option. */
 export const isProjectPath = (x) => typeof x === 'string' && x.length > 0 && x.length < 400 && !x.includes('..') && !/^[\\/-]|^[a-z]:/i.test(x);
 
+/**
+ * The design and Doppel's own files, which a team commits with an approval: not code, so a code
+ * comparison leaves them out. Committing an approved design read as "code no block names".
+ */
+export const notCode = (path) => /^(\.doppel|\.kiro|architecture|drafts)\//.test(path) || /(^|\/)proposals\.md$/.test(path);
+
 /** Most files and commits a code comparison lists; past these it says how many more. */
 const RANGE_FILES = 1000, RANGE_COMMITS = 300;
 
@@ -112,23 +118,53 @@ export function codeRange(root, from, to, { working = false } = {}) {
     const [add, del, path] = head.split('\t');
     // A rename prints "add\tdel\t" then the old and new paths as their own fields.
     const now = path || (i++, ns[i++]);
-    files.push({ path: now, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), ...(how.get(now) ?? { status: 'M' }) });
+    if (!notCode(now)) files.push({ path: now, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), ...(how.get(now) ?? { status: 'M' }) });
   }
   const shown = files.slice(0, RANGE_FILES);
   const commits = commitsTouching(root, { head: from, to, files: shown.map((f) => f.path) }).slice(0, RANGE_COMMITS);
   return {
     ok: true, from, to, files: shown, moreFiles: Math.max(0, files.length - shown.length), commits,
-    ...(working ? { uncommitted: workingStat(root, to) } : {}),
+    // The newer version's code is `to`: what came after it is "since", committed (with its commits)
+    // apart from what is not committed yet. Both were called "not committed" before.
+    ...(working ? { later: laterThan(root, to), uncommitted: workingStat(root, 'HEAD') } : {}),
   };
+}
+
+/** What was committed after `to`, up to the commit checked out: its files with their lines, and its commits. */
+function laterThan(root, to) {
+  const head = gitHead(root);
+  if (!head || head.startsWith(to) || git(root, ['merge-base', '--is-ancestor', to, head]) === null) return { files: [], commits: [] };
+  const files = [];
+  for (const line of (git(root, ['diff', '-M', '--relative', '--numstat', '-z', to, head]) ?? '').split('\0')) {
+    const [add, del, path] = line.split('\t');
+    if (path && !notCode(path)) files.push({ path, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), status: 'M' });
+  }
+  return { files, commits: commitsTouching(root, { head: to, to: head, files: files.map((f) => f.path) }) };
+}
+
+/** The main line's commits since a time, newest first, with every file each touched (settling a build). */
+export function commitsSince(root, since) {
+  const out = git(root, ['log', '--first-parent', '-m', '--relative', '--name-only', `--format=${RS}%H`, `--since=${since}`]) ?? '';
+  return out.split(RS).filter((c) => c.trim()).map((c) => {
+    const [hash, ...rest] = c.split(/\r?\n/);
+    return { hash: hash.trim(), files: rest.map((l) => l.trim()).filter(Boolean) };
+  });
+}
+
+/** Every file with changes not committed: edited, or new and not ignored. */
+export function dirtyFiles(root) {
+  const edited = git(root, ['diff', '--name-only', '--relative', 'HEAD']) ?? '';
+  const added = git(root, ['ls-files', '--others', '--exclude-standard']) ?? '';
+  return `${edited}\n${added}`.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !notCode(l));
 }
 
 /** Edits not committed since `to`, file by file with their lines: the code as it is now, past the last commit. */
 function workingStat(root, to) {
   const out = [];
   const ns = (git(root, ['diff', '--relative', '--numstat', '-z', to]) ?? '').split('\0');
-  for (const line of ns) { const [add, del, path] = line.split('\t'); if (path) out.push({ path, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), status: 'M' }); }
+  for (const line of ns) { const [add, del, path] = line.split('\t'); if (path && !notCode(path)) out.push({ path, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), status: 'M' }); }
   for (const path of (git(root, ['ls-files', '--others', '--exclude-standard', '-z']) ?? '').split('\0')) {
-    if (path && !out.some((f) => f.path === path)) out.push({ path, add: null, del: null, status: 'A' });
+    if (path && !notCode(path) && !out.some((f) => f.path === path)) out.push({ path, add: null, del: null, status: 'A' });
   }
   return out.slice(0, RANGE_FILES);
 }
@@ -175,9 +211,18 @@ export function commitsByBlock(root, snapshot, blocks) {
     .filter((b) => b.id && b.files.length);
   const files = [...new Set(wanted.flatMap((b) => b.files))];
   const all = commitsTouching(root, { head: snapshot?.head, since: snapshot?.at, files });
+  // A block built for the version (adoptBuild): the build and what came before it are the version's code.
+  const before = new Map();
+  const builtBefore = (id) => {
+    const h = snapshot?.built?.[id];
+    if (!h || !isCommit(h)) return null;
+    if (!before.has(h)) before.set(h, new Set((git(root, ['rev-list', '--first-parent', ...(snapshot?.head ? [`${snapshot.head}..${h}`] : [h])]) ?? '').split(/\r?\n/).filter(Boolean)));
+    return before.get(h);
+  };
   const out = wanted.map((b) => {
     const mine = new Set(b.files);
-    const commits = all.filter((c) => c.files.some((f) => mine.has(f))).map((c) => ({ ...c, files: c.files.filter((f) => mine.has(f)) }));
+    const skip = builtBefore(b.id);
+    const commits = all.filter((c) => c.files.some((f) => mine.has(f)) && !skip?.has(c.hash)).map((c) => ({ ...c, files: c.files.filter((f) => mine.has(f)) }));
     return { id: b.id, name: b.name, commits: commits.slice(0, PER_BLOCK), more: Math.max(0, commits.length - PER_BLOCK) };
   });
   return { git: true, blocks: out, uncommitted: uncommitted(root, files) };

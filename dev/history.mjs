@@ -11,14 +11,13 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { splitProposals } from '../dist-node/core/proposals.js';
 import { parse, print } from '../dist-node/core/mermaid.js';
-import { movedOut, overlay } from '../dist-node/core/review.js';
+import { acceptAll, approvedOnly, movedOut, overlay } from '../dist-node/core/review.js';
 import { defaultTarget, normaliseTarget } from '../dist-node/core/paths.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
-import { gitHead, readCommitsNotes } from './commits.mjs';
+import { commitsTouching, fileAt, gitHead, readCommitsNotes, uncommitted } from './commits.mjs';
 
 const MAX = 20;
 const dirOf = (root) => join(root, '.doppel', 'history');
@@ -37,7 +36,27 @@ function read(root, title) {
       try { const v = JSON.parse(readFileSync(join(dir, name), 'utf8')); if (v?.at) out.set(v.at, v); } catch { /* a broken file is skipped */ }
     }
   }
-  return [...out.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  return withoutTwins([...out.values()].sort((a, b) => String(a.at).localeCompare(String(b.at))));
+}
+
+/** How close two recordings of the same text must be to be one version written twice. */
+const TWIN_MS = 10 * 60_000;
+/**
+ * One version, not two, when the same text was recorded twice within minutes: the review server and
+ * another recorder (the CLI's harness, a second window) saw the same proposal at once. The one
+ * approved is kept. Found on the BMS: v3 and v4, the same design a second apart.
+ */
+function withoutTwins(versions) {
+  const out = [];
+  for (const v of versions) {
+    const prev = out[out.length - 1];
+    if (prev && prev.text === v.text && Date.parse(v.at) - Date.parse(prev.at) < TWIN_MS) {
+      if (v.approved && !prev.approved) out[out.length - 1] = v;
+      continue;
+    }
+    out.push(v);
+  }
+  return out;
 }
 
 function writeVersion(root, title, version) {
@@ -138,14 +157,19 @@ export function recordVersions(root, proposalsText) {
   const added = [];
   const docs = splitProposals(proposalsText ?? '');
   const proposed = new Map(docs.map((d) => [defaultTarget(d.title).replace(/\.md$/, ''), d.text]));
+  // One proposal is one draft of the whole design (docs/version-rules.html): every diagram it
+  // changed is recorded at the same moment, and the ones it left are carried as they were.
+  const at = new Date().toISOString();
   for (const d of docs) {
     migrate(root, d.title);
     const versions = read(root, d.title);
     const text = wholeDiagram(root, d.title, d.text, proposed);
     if (versions.length && versions[versions.length - 1].text === text) continue;
+    // The same text recorded moments ago, under another name or by another recorder: not a new version.
+    if (versions.some((v) => v.text === text && Date.now() - Date.parse(v.at) < TWIN_MS)) continue;
     // The commit the code was at, where there is git: Compare's Code tab diffs two versions' code by it.
     const head = gitHead(root);
-    writeVersion(root, d.title, { at: new Date().toISOString(), text, ...(head ? { head } : {}), ...reasonsSince(root, versions[versions.length - 1]?.at, d.title) });
+    writeVersion(root, d.title, { at, text,...(head ? { head } : {}), ...reasonsSince(root, versions[versions.length - 1]?.at, d.title) });
     prune(root, d.title);
     added.push(d.title);
   }
@@ -210,13 +234,12 @@ export function readHistory(root) {
   return out;
 }
 
-/** Who is approving: their git name, else the name they signed in with. */
+/** Who is approving: their git name, or none (never the computer's login, which can be a corporate id). */
 const approvers = new Map();
 export function approverName(root) {
   if (!approvers.has(root)) {
     let name = '';
     try { name = execFileSync('git', ['config', 'user.name'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no git */ }
-    if (!name) { try { name = userInfo().username; } catch { /* unknown */ } }
     approvers.set(root, name);
   }
   return approvers.get(root);
@@ -236,8 +259,142 @@ export function markApproved(root, target, by = approverName(root)) {
     const v = versions.find((x) => x.at === current[title]) ?? versions[versions.length - 1];
     // With the commit the code was at when it was signed off: the code that version stands for.
     const head = gitHead(root);
-    if (v) writeVersion(root, title, { ...v, approved: { ...(by ? { by } : {}), at: new Date().toISOString(), ...(head ? { head } : {}) } });
+    if (v) writeVersion(root, title, { ...v, approved: { ...(by ? { by } : {}), at: new Date().toISOString(), ...(head ? { head } : {}), exact: true } });
   }
+}
+
+/** Two texts of a diagram that say the same design, change marks and spacing aside. */
+function sameDesign(a, b) {
+  if (isPlatformText(a) || isPlatformText(b)) return String(a).trim() === String(b).trim();
+  const clean = (t) => print(approvedOnly(acceptAll(parse(t))));
+  try { return clean(a) === clean(b); } catch { return String(a).trim() === String(b).trim(); }
+}
+
+/**
+ * A diagram approved from the review (docs/version-rules.html): the version is the text approved,
+ * whoever drew it. Drafts are what Kiro proposes; a hand edit belongs to the draft it was made on,
+ * so the draft waiting takes the approved text. With none waiting (an approved diagram edited by
+ * hand, or one drawn new in Doppel) the approved text is the next version, unless it is the same
+ * design as the version in effect, which is then only signed off again.
+ */
+export function recordApproved(root, target, text, by = approverName(root), extra = {}) {
+  const want = normaliseTarget(target);
+  if (!want || !String(text ?? '').trim()) return;
+  const history = readHistory(root);
+  const titles = Object.keys(history).filter((t) => normaliseTarget(defaultTarget(t)) === want);
+  // Kept under the title its proposals had; a diagram never proposed, under its heading or its path.
+  const heading = /^#\s+(.+?)\s*$/m.exec(String(text))?.[1];
+  const title = titles.sort((a, b) => String(history[b].at(-1)?.at).localeCompare(String(history[a].at(-1)?.at)))[0]
+    ?? (heading && normaliseTarget(defaultTarget(heading)) === want ? heading : want.replace(/\.md$/, ''));
+  migrate(root, title);
+  const versions = read(root, title);
+  const current = readCurrent(root);
+  const v = versions.find((x) => x.at === current[title]) ?? versions[versions.length - 1];
+  const head = gitHead(root);
+  const now = new Date().toISOString();
+  // `exact`: the version's text is the one written under architecture/, so the two can be compared.
+  const approved = { ...(by ? { by } : {}), at: now, ...(head ? { head } : {}), exact: true };
+  if (v && !v.approved) writeVersion(root, title, { ...v, text, approved });
+  else if (v && sameDesign(v.text, text)) writeVersion(root, title, { ...v, approved });
+  else {
+    writeVersion(root, title, { at: now, text, ...(head ? { head } : {}), ...extra, approved });
+    prune(root, title);
+    if (title in current) { delete current[title]; writeCurrent(root, current); }
+  }
+}
+
+/**
+ * Approved diagrams changed outside Doppel (docs/version-rules.html): the file under architecture/ no
+ * longer says the design of the version in effect, which Doppel wrote together with it when it was
+ * approved. Such an edit is no version until it is approved in Doppel. With the commits that moved the
+ * file away from it (a commit that only wrote the approved design, as the approval's own does, is not
+ * one), and whether the edit is committed yet. Versions approved before their text was kept exactly
+ * are not compared: their text was Kiro's proposal, and a hand edit then would look like one now.
+ */
+export function outsideEdits(root) {
+  const out = [];
+  const current = readCurrent(root);
+  for (const [title, versions] of Object.entries(readHistory(root))) {
+    const v = versions.find((x) => x.at === current[title]) ?? [...versions].reverse().find((x) => x.approved);
+    if (!v?.approved?.exact) continue;
+    const target = isPlatformText(v.text) ? 'platform.md' : normaliseTarget(defaultTarget(title));
+    if (!target) continue;
+    const rel = `architecture/${target}`;
+    let text;
+    try { text = readFileSync(join(root, 'architecture', ...target.split('/')), 'utf8'); } catch { continue; }
+    if (sameDesign(v.text, text)) continue;
+    const commits = commitsTouching(root, { head: v.approved.head ?? v.head, since: v.approved.at, files: [rel] })
+      .filter((c) => { const was = fileAt(root, c.hash, rel); return !was || !sameDesign(v.text, was); })
+      .slice(0, 6).map(({ hash, author, date, subject }) => ({ hash, author, date, subject }));
+    out.push({ title, target, at: v.at, by: v.approved.by ?? '', commits, uncommitted: uncommitted(root, [rel]).length > 0, was: v.text, now: text });
+  }
+  return out;
+}
+
+/**
+ * The code a version stands for, moved forward inside it (docs/version-rules.html): `built` when the
+ * code Generate wrote for it is committed, `confirmed` when "Looks the same" says its design still
+ * describes the code as it is now. Neither makes a version; both are kept with the version in
+ * effect, with the commit and the time.
+ */
+function markCode(root, target, field, extra) {
+  const head = gitHead(root);
+  if (!head && !extra.head) return;
+  const want = normaliseTarget(target);
+  const current = readCurrent(root);
+  for (const title of Object.keys(readHistory(root))) {
+    if (normaliseTarget(defaultTarget(title)) !== want) continue;
+    migrate(root, title);
+    const versions = read(root, title).filter((x) => x.approved);
+    const v = versions.find((x) => x.at === current[title]) ?? versions[versions.length - 1];
+    if (v) writeVersion(root, title, { ...v, [field]: { head, at: new Date().toISOString(), ...extra } });
+  }
+}
+export const markConfirmed = (root, target, by = approverName(root)) => markCode(root, target, 'confirmed', by ? { by } : {});
+export const markBuilt = (root, target, head) => markCode(root, target, 'built', { head });
+
+/**
+ * Generate asked for these blocks: kept until their code is committed, then that commit is the
+ * code of the version they belong to (settleBuilds). Each person's own, like the last request.
+ */
+export const BUILD_REL = '.doppel/pending-build.json';
+export function noteBuild(root, ids) {
+  try {
+    const was = readNote(root, BUILD_REL);
+    const all = [...new Set([...(was?.ids ?? []), ...ids])];
+    writeNote(root, BUILD_REL, { ids: all, since: was?.since ?? new Date().toISOString() });
+  } catch { /* a convenience */ }
+}
+
+/**
+ * The code Generate wrote, once it is committed: the newest commit since Generate that touched the
+ * blocks' files becomes their diagram's version's code, provided nothing of theirs is left
+ * uncommitted. `diagramsOf(ids)` gives `{ target: patterns }` for the approved diagrams that hold
+ * those blocks; `changed(since)` the commits since then with their files; `dirty` the files not
+ * committed. Returns the targets settled.
+ */
+export function settleBuilds(root, deps) {
+  const { diagramsOf, commitsSince, dirty, matches } = deps;
+  const note = readNote(root, BUILD_REL);
+  if (!note?.ids?.length) return [];
+  const settled = [];
+  const left = new Set(note.ids);
+  for (const [target, { ids, patterns }] of Object.entries(diagramsOf(note.ids))) {
+    if (!patterns.length) continue;
+    if (dirty().some((f) => matches(f, patterns))) continue;
+    const hit = commitsSince(note.since).find((c) => c.files.some((f) => matches(f, patterns)));
+    if (!hit) continue;
+    markBuilt(root, target, hit.hash);
+    // The drift snapshot of the blocks built follows the build: their code is the version's now.
+    try { deps.onBuilt?.(target, ids); } catch { /* the version is marked built either way */ }
+    for (const id of ids) left.delete(id);
+    settled.push(target);
+  }
+  try {
+    if (!left.size) rmSync(join(root, BUILD_REL), { force: true });
+    else if (settled.length) writeNote(root, BUILD_REL, { ids: [...left], since: note.since });
+  } catch { /* a convenience */ }
+  return settled;
 }
 
 /**

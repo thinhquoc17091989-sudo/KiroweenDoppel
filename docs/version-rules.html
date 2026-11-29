@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppel Version Rules</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; the version is the unit, the code is a state inside it. Status said in words and symbols, never colour alone. */
+:root {
+  --bg: #f7f7f4;
+  --panel: #ffffff;
+  --fg: #1d1f23;
+  --muted: #5b5f68;
+  --line: #e2e1db;
+  --head: #efeee8;
+  --accent: #b8470f;
+  --sans: 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif;
+  --mono: 'IBM Plex Mono', Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #17181b; --panel: #1f2125; --fg: #e8e8e4; --muted: #a3a7af; --line: #34363c; --head: #26282d; --accent: #f08a4b; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #17181b; --panel: #1f2125; --fg: #e8e8e4; --muted: #a3a7af; --line: #34363c; --head: #26282d; --accent: #f08a4b; color-scheme: dark; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+.page { max-width: 980px; margin: 0 auto; padding-inline: 20px; padding-block: 36px 64px; display: grid; gap: 34px; }
+header { display: grid; gap: 8px; }
+.eyebrow { font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; text-wrap: balance; }
+h2 { font-size: 19px; margin: 0 0 12px; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; }
+.lead { color: var(--muted); }
+section { display: grid; gap: 10px; min-width: 0; }
+ul.idea { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 74ch; }
+ul.idea b { font-weight: 600; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--head); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.yes { font-weight: 600; }
+.today { color: var(--muted); }
+.note { font-size: 13.5px; color: var(--muted); }
+.decision { border: 1px solid var(--line); border-left: 4px solid var(--fg); border-radius: 6px; background: var(--panel); padding: 12px 14px; display: grid; gap: 4px; }
+.decision b { font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 520px) { h1 { font-size: 23px; } .page { padding-inline: 16px; } }
+figure { margin: 0; display: grid; gap: 8px; min-width: 0; }
+figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
+.figbox { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 12px; }
+.fig { display: block; width: 100%; min-width: 760px; height: auto; }
+.fig.small { min-width: 480px; max-width: 620px; }
+.fig .band { fill: var(--bg); stroke: var(--fg); stroke-width: 2.5; }
+.fig .chip { fill: var(--panel); stroke: var(--fg); stroke-width: 1.5; }
+.fig .chip.ok { stroke-width: 2.5; }
+.fig .chip.todo { stroke-dasharray: 6 4; }
+.fig .cell { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+.fig .cell.look { stroke: var(--fg); stroke-width: 2.5; }
+.fig text { fill: var(--fg); font-family: var(--sans); font-size: 13px; }
+.fig .t { font-weight: 600; }
+.fig .v { font-weight: 700; font-size: 15px; }
+.fig .sub { fill: var(--muted); font-size: 12px; }
+.fig .lab { fill: var(--muted); font-size: 12px; }
+.fig .ln { stroke: var(--fg); stroke-width: 1.5; fill: none; }
+.fig .dash { stroke-dasharray: 5 4; }
+.fig .head { fill: var(--fg); }
+</style>
+</head>
+<body>
+
+<div class="page">
+<header>
+<p class="eyebrow">Doppel · strategy for review</p>
+<h1>A version is a design and its requirements</h1>
+<p class="lead">The code is not a version. It is a state inside the version it was built for: not built yet, matching, or ahead of the design. Statuses are said in words and symbols, so nothing depends on colour.</p>
+</header>
+
+<section aria-labelledby="idea">
+<h2 id="idea">The idea</h2>
+<ul class="idea">
+<li><b>A new version starts only when the design or the requirements change</b> and the change is approved. Before approval, each proposal Kiro publishes (IDE, CLI) is a <b>draft of the next version</b> for the whole design: numbered, comparable, and kept with it. Your hand edits belong to the draft you made them on.</li>
+<li><b>Inside a version, the code moves between three states:</b> ✎ Not built yet, ✓ Matches, ⚠ Design out of date. Building it, drifting from it and confirming it never make a new version; they are recorded in the version they happen under.</li>
+<li><b>Compare</b> compares two versions: their designs, their requirements, and the code each one ended with.</li>
+</ul>
+</section>
+
+<section aria-labelledby="flow">
+<h2 id="flow">One design, its code, and the next design</h2>
+<figure>
+<div class="figbox">
+<svg class="fig" viewBox="0 0 960 400" role="img" aria-label="Version 1 is Design 1 and its requirements. Its code starts not built yet; Generate and commit makes it match. If the code then changes outside Doppel, it becomes design out of date. Looks the same confirms the design and it matches again, still version 1. Updating the design starts version 2. Version 2 is Design 2 with the old code: not built yet, still version 2. Generate and commit makes it match, still version 2.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<!-- V1 band -->
+<rect class="band" x="10" y="14" width="940" height="168" rx="12"/>
+<text class="v" x="28" y="42">V1</text>
+<text class="sub" x="56" y="42">Design 1 + requirements · approved once</text>
+<rect class="chip todo" x="28" y="64" width="140" height="58" rx="8"/>
+<text class="t" x="98" y="89" text-anchor="middle">✎ Not built yet</text>
+<text class="sub" x="98" y="108" text-anchor="middle">design, no code</text>
+<path class="ln" d="M168 93 H276" marker-end="url(#ah)"/>
+<text class="lab" x="222" y="84" text-anchor="middle">Generate</text>
+<text class="lab" x="222" y="110" text-anchor="middle">+ commit</text>
+<rect class="chip ok" x="280" y="64" width="140" height="58" rx="8"/>
+<text class="t" x="350" y="89" text-anchor="middle">✓ Matches</text>
+<text class="sub" x="350" y="108" text-anchor="middle">design + code</text>
+<path class="ln" d="M420 93 H526" marker-end="url(#ah)"/>
+<text class="lab" x="473" y="84" text-anchor="middle">code changed</text>
+<text class="lab" x="473" y="110" text-anchor="middle">outside Doppel</text>
+<rect class="chip" x="530" y="64" width="170" height="58" rx="8"/>
+<text class="t" x="615" y="89" text-anchor="middle">⚠ Design out of date</text>
+<text class="sub" x="615" y="108" text-anchor="middle">drift, recorded in V1</text>
+<path class="ln" d="M700 93 H800" marker-end="url(#ah)"/>
+<text class="lab" x="750" y="84" text-anchor="middle">Looks the same</text>
+<rect class="chip ok" x="804" y="64" width="136" height="58" rx="8"/>
+<text class="t" x="872" y="89" text-anchor="middle">✓ Matches</text>
+<text class="sub" x="872" y="108" text-anchor="middle">still V1, confirmed</text>
+<text class="lab" x="872" y="158" text-anchor="middle">every state above stays V1</text>
+<!-- drift to V2 -->
+<path class="ln" d="M615 122 V236" marker-end="url(#ah)"/>
+<text class="lab" x="625" y="200">Update the design</text>
+<text class="lab" x="625" y="215">(approved)</text>
+<!-- new feature into V2 -->
+<path class="ln dash" d="M120 200 V236" marker-end="url(#ah)"/>
+<text class="lab" x="130" y="214">New feature designed (approved)</text>
+<!-- V2 band -->
+<rect class="band" x="10" y="240" width="940" height="148" rx="12"/>
+<text class="v" x="28" y="268">V2</text>
+<text class="sub" x="56" y="268">Design 2 + requirements · approved once</text>
+<rect class="chip todo" x="28" y="290" width="190" height="58" rx="8"/>
+<text class="t" x="123" y="315" text-anchor="middle">✎ Not built yet</text>
+<text class="sub" x="123" y="334" text-anchor="middle">Design 2 + old code · still V2</text>
+<path class="ln" d="M218 319 H326" marker-end="url(#ah)"/>
+<text class="lab" x="272" y="310" text-anchor="middle">Generate</text>
+<text class="lab" x="272" y="336" text-anchor="middle">+ commit</text>
+<rect class="chip ok" x="330" y="290" width="170" height="58" rx="8"/>
+<text class="t" x="415" y="315" text-anchor="middle">✓ Matches</text>
+<text class="sub" x="415" y="334" text-anchor="middle">now match · still V2</text>
+<text class="sub" x="720" y="315" text-anchor="middle">From a drift update, V2 starts at ✓ Matches:</text>
+<text class="sub" x="720" y="332" text-anchor="middle">the code is already there.</text>
+</svg>
+</div>
+<figcaption>Thick band: a version. Inside it, the code’s states. Dashed chip: not built yet. Only an approved change of the design or requirements opens the next band.</figcaption>
+</figure>
+</section>
+
+<section aria-labelledby="drafts">
+<h2 id="drafts">While brainstorming: drafts of the next version</h2>
+<figure>
+<div class="figbox">
+<svg class="fig" viewBox="0 0 960 230" role="img" aria-label="Version 2 is approved. Brainstorming V3: draft 1, draft 2 and draft 3 are published one after another, each a change of the design, the requirements or both. Any two can be compared, and each can be compared with V2. Approving draft 3 makes it version 3, with its drafts kept under it.">
+<defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="band" x="10" y="70" width="120" height="70" rx="12"/>
+<text class="v" x="70" y="102" text-anchor="middle">V2</text>
+<text class="sub" x="70" y="122" text-anchor="middle">approved</text>
+<path class="ln" d="M130 105 H176" marker-end="url(#ah3)"/>
+<rect class="chip todo" x="180" y="20" width="560" height="170" rx="12"/>
+<text class="t" x="198" y="44">V3 · being brainstormed</text>
+<text class="sub" x="380" y="44">each Kiro prompt is a draft of the whole design</text>
+<rect class="chip" x="200" y="72" width="140" height="62" rx="8"/>
+<text class="t" x="270" y="98" text-anchor="middle">draft 1</text>
+<text class="sub" x="270" y="117" text-anchor="middle">first idea · R9–R11</text>
+<path class="ln" d="M340 103 H386" marker-end="url(#ah3)"/>
+<rect class="chip" x="390" y="72" width="140" height="62" rx="8"/>
+<text class="t" x="460" y="98" text-anchor="middle">draft 2</text>
+<text class="sub" x="460" y="117" text-anchor="middle">R10 reworded</text>
+<path class="ln" d="M530 103 H576" marker-end="url(#ah3)"/>
+<rect class="chip" x="580" y="72" width="140" height="62" rx="8"/>
+<text class="t" x="650" y="98" text-anchor="middle">draft 3</text>
+<text class="sub" x="650" y="117" text-anchor="middle">block split, R12 new</text>
+<path class="ln dash" d="M270 140 Q460 178 650 140" marker-end="url(#ah3)"/>
+<text class="lab" x="460" y="176" text-anchor="middle">compare any two drafts, or a draft with V2</text>
+<path class="ln" d="M740 105 H806" marker-end="url(#ah3)"/>
+<text class="lab" x="773" y="95" text-anchor="middle">approve</text>
+<rect class="band" x="810" y="62" width="140" height="86" rx="12"/>
+<text class="v" x="880" y="94" text-anchor="middle">V3</text>
+<text class="sub" x="880" y="113" text-anchor="middle">= draft 3</text>
+<text class="sub" x="880" y="130" text-anchor="middle">3 drafts kept</text>
+</svg>
+</div>
+<figcaption>Dashed: not approved yet. A draft has no code state: nothing is built until the design is approved. Every diagram moves up with each draft, the ones the prompt did not change carried as they were.</figcaption>
+</figure>
+<div class="scroll">
+<table>
+<thead><tr><th>While brainstorming</th><th>What Doppel does</th></tr></thead>
+<tbody>
+<tr><td>Kiro publishes a proposal (IDE or CLI)</td><td>Draft 1 of the next version (V3 · draft 1): the whole design, however many diagrams the prompt changed</td></tr>
+<tr><td>A new prompt revises the design or the requirements</td><td>The next draft (V3 · draft 2, 3…) of the whole design; the same text again is no new draft</td></tr>
+<tr><td>You edit by hand (draw, rename, reword)</td><td>No new draft: the edit belongs to the current draft</td></tr>
+<tr><td>You want to see what changed</td><td>Compare draft 2 → draft 3 (the last round), or V2 → draft 3 (the whole idea), requirements word by word</td></tr>
+<tr><td>You approve</td><td>The last draft, with your hand edits, becomes V3: exactly what was approved. Its drafts stay folded under V3</td></tr>
+<tr><td>You change your mind</td><td>No dropping: draw it again or ask Kiro again; that is the next draft</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="states">
+<h2 id="states">The code’s states inside a version</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>State</th><th>Means</th><th>Ends when</th></tr></thead>
+<tbody>
+<tr><td>✎ Not built yet</td><td>The design is ahead of the code</td><td>Generate, and the code is committed → ✓ Matches</td></tr>
+<tr><td>✓ Matches</td><td>The design describes the code</td><td>The code changes outside Doppel → ⚠ Design out of date</td></tr>
+<tr><td>⚠ Design out of date</td><td>The code is ahead of the design (drift)</td><td>“Looks the same” → ✓ Matches, same version; or the design is updated → the next version</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="events">
+<h2 id="events">What happens when</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Event</th><th>New version?</th><th>Code state after</th></tr></thead>
+<tbody>
+<tr><td>Map an existing project</td><td class="yes">Yes, V1</td><td>✓ Matches</td></tr>
+<tr><td>New feature designed and approved (Doppel, IDE Spec mode, CLI)</td><td class="yes">Yes</td><td>✎ Not built yet (design + old code)</td></tr>
+<tr><td>Kiro drafts or revises a proposal</td><td>No: a draft of the next version</td><td>unchanged</td></tr>
+<tr><td>An approved diagram edited by hand, then approved</td><td class="yes">Yes, the hand-edited design</td><td>✎ Not built yet where the design moved</td></tr>
+<tr><td>Generate, code committed</td><td>No</td><td>✓ Matches</td></tr>
+<tr><td>Generate, code not committed yet</td><td>No</td><td>✎ Not built yet, edits shown as “not committed”</td></tr>
+<tr><td>Code changed outside Doppel (teammate, plain CLI)</td><td>No</td><td>⚠ Design out of date, with its commits</td></tr>
+<tr><td>Drift → “Looks the same”</td><td>No</td><td>✓ Matches, recorded in the same version</td></tr>
+<tr><td>Drift → design updated and approved</td><td class="yes">Yes</td><td>✓ Matches</td></tr>
+<tr><td>Drift changed what a requirement says (a number, a limit, a timing)</td><td>No: Kiro’s update rewords it, citing the commit; a draft of the next version</td><td>unchanged until approved</td></tr>
+<tr><td>Design file edited outside Doppel (a plain CLI, a teammate)</td><td>No: “Design changed outside Doppel”, what changed and its commits</td><td>Approve → the next version; or put the version back</td></tr>
+<tr><td>Restore an earlier version</td><td>No, it becomes current</td><td>✎ Not built yet where the code differs</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="compare">
+<h2 id="compare">What Compare shows for V1 → V2</h2>
+<ul class="idea">
+<li><b>Design and requirements:</b> V1’s against V2’s.</li>
+<li><b>Code:</b> the code V1 ended with against the code V2 has now (its last build or confirmation).</li>
+<li><b>After V2’s last code:</b> “since V2”, split into committed (with its commits) and not committed.</li>
+</ul>
+</section>
+
+<section aria-labelledby="status">
+<h2 id="status">A block’s status in that comparison</h2>
+<figure>
+<div class="figbox">
+<svg class="fig small" viewBox="0 0 560 300" role="img" aria-label="Two by two grid. Design changed and code changed: matches. Design changed, code the same: not built yet, next Generate. Design the same, code changed: design out of date, next Ask Kiro to update or Looks the same. Both the same: no change.">
+<text class="lab" x="270" y="24" text-anchor="middle">code changed</text>
+<text class="lab" x="460" y="24" text-anchor="middle">code the same</text>
+<text class="lab" x="80" y="104" text-anchor="middle">design</text>
+<text class="lab" x="80" y="119" text-anchor="middle">changed</text>
+<text class="lab" x="80" y="219" text-anchor="middle">design</text>
+<text class="lab" x="80" y="234" text-anchor="middle">the same</text>
+<rect class="cell" x="180" y="40" width="180" height="110" rx="8"/>
+<text class="t" x="270" y="92" text-anchor="middle">✓ Matches</text>
+<text class="sub" x="270" y="112" text-anchor="middle">nothing to do</text>
+<rect class="cell look" x="370" y="40" width="180" height="110" rx="8"/>
+<text class="t" x="460" y="92" text-anchor="middle">✎ Not built yet</text>
+<text class="sub" x="460" y="112" text-anchor="middle">next: Generate</text>
+<rect class="cell look" x="180" y="160" width="180" height="110" rx="8"/>
+<text class="t" x="270" y="204" text-anchor="middle">⚠ Design out of date</text>
+<text class="sub" x="270" y="224" text-anchor="middle">next: Ask Kiro to update,</text>
+<text class="sub" x="270" y="240" text-anchor="middle">or Looks the same</text>
+<rect class="cell" x="370" y="160" width="180" height="110" rx="8"/>
+<text class="t" x="460" y="212" text-anchor="middle">— No change</text>
+</svg>
+</div>
+<figcaption>Thick border: needs your decision. An <b>external</b> block (a charger, a cloud service) never expects code. Code that no block names is <b>⚠ Not in the design</b>: add it to a block’s Code.</figcaption>
+</figure>
+</section>
+
+<section aria-labelledby="gaps">
+<h2 id="gaps">What Doppel changes</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Rule</th><th>Was</th><th>Now</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>Only approved design changes are versions</td><td class="today">Each proposal publish was a version (how v3 and v4 appeared)</td><td>Timeline lists approved versions, then the newest draft once as “Proposed”</td><td>✓ Done</td></tr>
+<tr><td>Building the code stays in the version</td><td class="today">The version’s code stayed at approval</td><td>Generate’s code committed → the version’s code moves to that commit</td><td>✓ Done</td></tr>
+<tr><td>“Looks the same” stays in the version</td><td class="today">Updated the drift snapshot only</td><td>Also records the confirmed code in the version in effect</td><td>✓ Done</td></tr>
+<tr><td>Since V2: committed and not committed apart</td><td class="today">Both called “not committed”</td><td>“Committed since V2” with its commits, apart from “not committed”</td><td>✓ Done</td></tr>
+<tr><td>External blocks</td><td class="today">Counted as not built yet</td><td>Left out</td><td>✓ Done</td></tr>
+<tr><td>No duplicate versions</td><td class="today">Two recorders at once wrote the same one twice</td><td>The same text within minutes is one version, the approved one kept</td><td>✓ Done</td></tr>
+<tr><td>Drafts of the next version</td><td class="today">Only the newest draft was shown</td><td>Every draft numbered under the version it led to (“v3 · draft 2”), folded in the timeline and in both pickers; any two comparable, or a draft with a version</td><td>✓ Done</td></tr>
+<tr><td>One prompt, one draft</td><td class="today">A proposal changing two diagrams made two drafts</td><td>Every diagram one proposal changed is recorded at one moment: one draft of the whole design</td><td>✓ Done</td></tr>
+<tr><td>The version is what was approved</td><td class="today">Approval signed Kiro’s last proposal, hand edits lost; a diagram drawn only in Doppel got no version</td><td>The approved text is the version: the waiting draft takes it, or it is the next version</td><td>✓ Done</td></tr>
+<tr><td>A dropped proposal</td><td class="today">—</td><td>Not needed: people redraw or ask Kiro again, which is the next draft</td><td>Not needed</td></tr>
+<tr><td>Requirements follow the code</td><td class="today">An update from code changed blocks only; a requirement the code no longer kept stayed as it was</td><td>The update rewords it to what the code does, citing the commit, for review</td><td>✓ Done</td></tr>
+<tr><td>Design changed outside Doppel</td><td class="today">The file was read as approved: no version, no sign-off, nothing said</td><td>Compared with the version in effect; a card says what changed and who; approve as the next version, or put it back</td><td>✓ Done</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="confirm">
+<h2 id="confirm">To confirm</h2>
+<div class="decision"><b>Drift is recorded in the version it happened under.</b><span class="note">If “Looks the same” confirms it, the version stays (V1). If the design has to change, that new design is the next version (V2), which starts at ✓ Matches because the code is already there.</span></div>
+</section>
+</div>
+</body>
+</html>

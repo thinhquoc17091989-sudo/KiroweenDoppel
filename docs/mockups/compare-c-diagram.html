@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare mockup C · Diagram first</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #fff; --line: #e6e4dd; --line-2: #f0eee8; --text: #1b1c20; --muted: #6c6f78; --soft: #4d5158;
+  --accent: #f26a1b; --accent-ink: #c4520f; --accent-soft: #fff1e8;
+  --approved: #1f6f4a; --kiro-bg: #eef6f1; --kiro-ink: #24402f;
+  --chg: #c98a12; --chg-bg: #fbf0d6; --chg-ink: #8a5a00;
+  --new: #2f9e5b; --new-bg: #e3f4ea; --new-ink: #1e6b3c;
+  --paper: #f5f3ec; --grid: #e6e2d6;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--sans); }
+button { font: inherit; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header b { font-size: 16px; }
+.pick { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-weight: 600; cursor: pointer; }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.btn { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; font-weight: 500; }
+.kiro { font-size: 10px; font-weight: 700; letter-spacing: .07em; padding: 2px 7px; border-radius: 5px; background: var(--approved); color: #fff; flex: none; }
+
+main { max-width: 1320px; margin: 0 auto; padding: 22px 20px 60px; display: flex; flex-direction: column; gap: 16px; }
+.lead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.lead h1 { margin: 0; font-size: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.ch { display: flex; align-items: center; gap: 10px; padding: 12px 16px 0; }
+.num { width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; flex: none; }
+.ch h2 { margin: 0; font-size: 13.5px; }
+.ch .sum { color: var(--soft); margin-left: auto; font-size: 12.5px; }
+
+/* 1 · commits, full width */
+.tl { display: flex; align-items: center; gap: 0; padding: 12px 16px 14px; }
+.ver { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; flex: none; }
+.track { flex: 1; display: flex; justify-content: space-between; align-items: center; padding: 0 10px; height: 26px; position: relative; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 2px; background: var(--line); }
+.track i { position: relative; width: 3px; height: 14px; border-radius: 2px; transition: height .15s, opacity .15s; }
+.track i.dim { opacity: .25; }
+.track i.hit { height: 20px; }
+.now { flex: 0 0 60px; height: 0; border-top: 2px dashed #d8c08a; }
+
+/* 2 · requirements · 3 · design · 4 · code */
+.mid { display: grid; grid-template-columns: minmax(200px, 230px) minmax(0, 1fr) minmax(240px, 290px); gap: 16px; align-items: stretch; }
+@media (max-width: 980px) { .mid { grid-template-columns: 1fr; } }
+.reqs { display: flex; flex-direction: column; gap: 5px; padding: 12px 16px 16px; }
+.r { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 7px; background: #faf9f5; border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; }
+.r b { font: 600 11.5px var(--mono); color: var(--soft); width: 22px; }
+.r.chg { background: var(--chg-bg); border-color: #ecd6a4; color: var(--chg-ink); }
+.r.new { background: var(--new-bg); border-color: #b9e0c6; color: var(--new-ink); border-style: dashed; }
+.r.chg b, .r.new b { color: inherit; }
+.r.lit { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.dia { margin: 12px 16px 16px; background: var(--paper); border: 1px solid var(--grid); border-radius: 10px; padding: 8px; }
+.dia svg { display: block; width: 100%; height: auto; }
+.node { cursor: pointer; }
+.node:focus { outline: none; }
+.node.sel rect.b { stroke: var(--accent) !important; stroke-width: 3 !important; }
+.node:hover rect.b { filter: brightness(.97); }
+.hint { margin: -6px 16px 12px; color: var(--muted); font-size: 12px; }
+
+.bars { display: grid; grid-template-columns: minmax(0, 1fr) 70px 30px; gap: 8px 10px; align-items: center; padding: 12px 16px 16px; font-size: 12px; }
+.bars .f { font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { height: 9px; border-radius: 3px; background: #b9d9c5; }
+.bar.chg { background: var(--chg); }
+.bar.wip { background: repeating-linear-gradient(90deg, #d8c08a 0 4px, transparent 4px 7px); }
+.bars .n { color: var(--new-ink); font-weight: 600; text-align: right; }
+.bars .lit { color: var(--accent-ink); font-weight: 700; }
+
+/* the selected block, across all four */
+.slice { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+.slice .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.slice .top b { font-size: 15px; }
+.st { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; }
+.st.chg { background: var(--chg-bg); color: var(--chg-ink); }
+.st.new { background: var(--new-bg); color: var(--new-ink); }
+.st.same { background: #ececea; color: #5f646b; }
+.cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.cell { border: 1px solid var(--line-2); border-radius: 9px; padding: 9px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cell .k { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.cell .k .num { width: 16px; height: 16px; font-size: 9px; }
+.knote { display: flex; gap: 10px; align-items: baseline; color: var(--kiro-ink); background: var(--kiro-bg); border-radius: 8px; padding: 9px 12px; }
+ins { background: var(--new-bg); color: var(--new-ink); text-decoration: none; font-weight: 600; border-radius: 3px; padding: 0 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <b>Compare</b>
+  <span class="muted">16-ev-bms-c-commits</span>
+  <button class="pick"><span class="dot" style="background:#1f6f4a"></span>v1 · 07:05 <span class="muted">→</span> <span class="dot" style="background:#f26a1b"></span>v2 · 07:15</button>
+  <span style="margin-left:auto; display:flex; gap:8px"><button class="btn">Copy as Markdown</button><button class="btn" aria-label="Close">✕</button></span>
+</header>
+
+<main>
+  <div class="lead">
+    <span class="kiro">KIRO</span>
+    <h1>Adds an insulation monitor and records the charge derate, the insulation DTC and the longer precharge.</h1>
+  </div>
+
+  <!-- 1 · commits -->
+  <section class="card">
+    <div class="ch"><span class="num">1</span><h2>Commits</h2><span class="sum">29 commits · Gus, Dana, Erik · 1 file since v2</span></div>
+    <div class="tl" role="img" aria-label="29 commits between v1 and v2">
+      <span class="ver" style="background:#1f6f4a">v1</span>
+      <div class="track" id="track"></div>
+      <span class="ver" style="background:#f26a1b">v2</span>
+      <div class="now"></div>
+      <span class="ver" style="background:#fff; color:#7a4f0e; border:1.5px dashed #b7791f">now</span>
+    </div>
+  </section>
+
+  <div class="mid">
+    <!-- 2 · requirements -->
+    <section class="card">
+      <div class="ch"><span class="num">2</span><h2>Requirements</h2></div>
+      <div class="reqs" id="reqs">
+        <div class="r" data-r="R1"><b>R1</b>Cell monitoring</div>
+        <div class="r" data-r="R2"><b>R2</b>SOC, SOH, limits</div>
+        <div class="r" data-r="R3"><b>R3</b>Balancing</div>
+        <div class="r" data-r="R4"><b>R4</b>Contactors</div>
+        <div class="r chg" data-r="R5"><b>R5</b>Thermal · reworded</div>
+        <div class="r" data-r="R6"><b>R6</b>CAN and UDS</div>
+        <div class="r" data-r="R7"><b>R7</b>Scheduler, simulation</div>
+        <div class="r new" data-r="R8"><b>R8</b>Insulation · new</div>
+      </div>
+    </section>
+
+    <!-- 3 · design -->
+    <section class="card">
+      <div class="ch"><span class="num">3</span><h2>Design</h2><span class="sum">1 new · 3 changed</span></div>
+      <div class="dia">
+        <svg viewBox="0 0 600 300" aria-label="ev-bms diagram; select a block">
+          <g stroke="#a3a6ad" stroke-width="1.5" fill="none">
+            <line x1="300" y1="150" x2="100" y2="50"></line><line x1="300" y1="150" x2="300" y2="50"></line>
+            <line x1="300" y1="150" x2="100" y2="150"></line><line x1="300" y1="150" x2="100" y2="250"></line>
+            <line x1="300" y1="150" x2="300" y2="250"></line><line x1="100" y1="50" x2="100" y2="150"></line>
+            <line x1="100" y1="150" x2="100" y2="250"></line><line x1="100" y1="250" x2="300" y2="250"></line>
+            <path d="M500 172 C500 205 100 205 100 172"></path>
+          </g>
+          <line x1="300" y1="150" x2="500" y2="150" stroke="#c98a12" stroke-width="2.5"></line>
+          <g font-family="Inter, Segoe UI, sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+            <g class="node" data-id="meas" tabindex="0" role="button" aria-label="Measurement"><rect class="b" x="40" y="30" width="120" height="40" rx="7" fill="#fff" stroke="#c9c7c0"></rect><text x="100" y="54" fill="#4d5158">Measurement</text></g>
+            <g class="node" data-id="est" tabindex="0" role="button" aria-label="Estimation"><rect class="b" x="240" y="30" width="120" height="40" rx="7" fill="#fff" stroke="#c9c7c0"></rect><text x="300" y="54" fill="#4d5158">Estimation</text></g>
+            <g class="node" data-id="cfg" tabindex="0" role="button" aria-label="Configuration, changed"><rect class="b" x="440" y="30" width="120" height="40" rx="7" fill="#fbe9c4" stroke="#c98a12" stroke-width="1.5"></rect><text x="500" y="54" fill="#7a4f0e">Configuration</text></g>
+            <g class="node" data-id="plat" tabindex="0" role="button" aria-label="Platform"><rect class="b" x="40" y="130" width="120" height="40" rx="7" fill="#fff" stroke="#c9c7c0"></rect><text x="100" y="154" fill="#4d5158">Platform</text></g>
+            <g class="node" data-id="app" tabindex="0" role="button" aria-label="BMS application"><rect class="b" x="230" y="128" width="140" height="44" rx="7" fill="#fff" stroke="#1f232c" stroke-width="1.5"></rect><text x="300" y="154" fill="#1f232c">BMS application</text></g>
+            <g class="node" data-id="act" tabindex="0" role="button" aria-label="Pack actuation, changed"><rect class="b" x="440" y="130" width="120" height="40" rx="7" fill="#fbe9c4" stroke="#c98a12" stroke-width="1.5"></rect><text x="500" y="154" fill="#7a4f0e">Pack actuation</text></g>
+            <g class="node" data-id="comms" tabindex="0" role="button" aria-label="Vehicle communication, needs a look"><rect class="b" x="30" y="230" width="140" height="40" rx="7" fill="#fff" stroke="#c98a12" stroke-width="1.5" stroke-dasharray="5 4"></rect><text x="100" y="254" fill="#4d5158">Vehicle comm.</text><circle cx="166" cy="232" r="9" fill="#c98a12"></circle><text x="166" y="236" fill="#fff" font-size="11">!</text></g>
+            <g class="node" data-id="diag" tabindex="0" role="button" aria-label="Diagnostics, changed"><rect class="b" x="240" y="230" width="120" height="40" rx="7" fill="#fbe9c4" stroke="#c98a12" stroke-width="1.5"></rect><text x="300" y="254" fill="#7a4f0e">Diagnostics</text></g>
+            <g class="node" data-id="iso" tabindex="0" role="button" aria-label="Insulation monitor, new"><rect class="b" x="430" y="230" width="140" height="40" rx="7" fill="#d9f2e2" stroke="#2f9e5b" stroke-width="1.5" stroke-dasharray="6 4"></rect><text x="500" y="254" fill="#1e6b3c">Insulation monitor</text></g>
+          </g>
+        </svg>
+      </div>
+      <div class="hint">Click a block to see its commits, requirements, design and code together.</div>
+    </section>
+
+    <!-- 4 · code -->
+    <section class="card">
+      <div class="ch"><span class="num">4</span><h2>Code</h2><span class="sum">+62 −1</span></div>
+      <div class="bars" id="bars">
+        <span class="f" data-b="comms">signal_db.c</span><span class="bar chg" style="width:100%"></span><span class="n">+24</span>
+        <span class="f" data-b="iso">iso_monitor.c</span><span class="bar" style="width:58%"></span><span class="n">+14</span>
+        <span class="f" data-b="iso">iso_monitor.h</span><span class="bar" style="width:50%"></span><span class="n">+12</span>
+        <span class="f" data-b="act">thermal_ctrl.c</span><span class="bar" style="width:33%"></span><span class="n">+8</span>
+        <span class="f" data-b="diag">dtc.h</span><span class="bar" style="width:13%"></span><span class="n">+3</span>
+        <span class="f" data-b="cfg">bms_config.h</span><span class="bar" style="width:8%"></span><span class="n">±1</span>
+        <span class="f muted" data-b="act">balance_strategy.c</span><span class="bar wip" style="width:8%"></span><span class="n" style="color:#8a5a00">wip</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- the selected block, read across 1 → 4 -->
+  <section class="card slice" id="slice" aria-live="polite"></section>
+</main>
+
+<script>
+// Oldest first: the 5 commits that moved with the design, then Gus's 24 Signal DB commits.
+const commits = [
+  { b: 'iso' }, { b: 'diag' }, { b: 'cfg' }, { b: 'iso' }, { b: 'act' },
+  ...Array.from({ length: 24 }, () => ({ b: 'comms' })),
+];
+const track = document.getElementById('track');
+const ticks = commits.map((c) => {
+  const t = document.createElement('i');
+  t.style.background = c.b === 'comms' ? '#c98a12' : '#2f9e5b';
+  track.append(t);
+  return t;
+});
+
+const blocks = {
+  comms: { name: 'Vehicle communication', st: ['chg', 'Code changed, design did not'], reqs: ['R6'],
+    commits: '24 commits by Gus · <span class="mono">Signal DB: DBC 2.1 … 2.24</span>', req: 'R6 · unchanged', design: 'Same as v1', code: '<span class="mono">signal_db.c</span> +24',
+    kiro: 'Unchanged in design; 20 Signal DB commits only add DBC scaling-check comments.', act: true },
+  iso: { name: 'Insulation monitor', st: ['new', 'New block'], reqs: ['R8'],
+    commits: '<span class="mono">d667f60</span>, <span class="mono">9250e25</span> · Erik', req: 'R8 · new', design: '<ins>Keeps the lower of HV+ and HV− resistance to chassis; fault under 500 Ω/V.</ins> Nothing calls it yet.', code: '<span class="mono">iso_monitor.c</span> +14 · <span class="mono">.h</span> +12',
+    kiro: 'New (R8); not yet called by any block.' },
+  act: { name: 'Pack actuation', st: ['chg', 'Changed in step'], reqs: ['R3', 'R4', 'R5'],
+    commits: '<span class="mono">b86fcc5</span> · Dana', req: 'R5 reworded', design: '<ins>+ charge-current derate, 45 °C to zero at 55 °C</ins>', code: '<span class="mono">thermal_ctrl.c</span> +8 · <span class="mono">balance_strategy.c</span> since v2',
+    kiro: 'Thermal control now derates charge current from 45 °C to zero at 55 °C; the balancing edits are comments only.' },
+  diag: { name: 'Diagnostics', st: ['chg', 'Changed in step'], reqs: ['R6', 'R8'],
+    commits: '<span class="mono">7a152e8</span> · Erik', req: '<ins>+R8</ins>', design: '<ins>+ defines the insulation fault DTC 0x1A0B</ins>', code: '<span class="mono">dtc.h</span> +3',
+    kiro: 'New DTC 0x1A0B for insulation resistance under 500 Ω/V.' },
+  cfg: { name: 'Configuration', st: ['chg', 'Changed in step'], reqs: ['R5'],
+    commits: '<span class="mono">9319596</span> · Dana', req: 'R5 reworded', design: '<ins>+ precharge timeout is 4.5 s for the 800 V pack</ins>', code: '<span class="mono">bms_config.h</span> ±1',
+    kiro: 'Precharge timeout raised from 3 s to 4.5 s because the 800 V pack\'s larger DC link needs longer.' },
+};
+const quiet = { meas: 'Measurement', est: 'Estimation', plat: 'Platform', app: 'BMS application' };
+
+function select(id) {
+  document.querySelectorAll('.node').forEach((n) => n.classList.toggle('sel', n.dataset.id === id));
+  const b = blocks[id];
+  ticks.forEach((t, i) => { const hit = b && commits[i].b === id; t.classList.toggle('hit', hit); t.classList.toggle('dim', !!b && !hit); });
+  document.querySelectorAll('#reqs .r').forEach((r) => r.classList.toggle('lit', !!b && b.reqs.includes(r.dataset.r)));
+  document.querySelectorAll('#bars .f').forEach((f) => f.classList.toggle('lit', f.dataset.b === id));
+  const slice = document.getElementById('slice');
+  if (!b) {
+    slice.innerHTML = `<div class="top"><b>${quiet[id]}</b><span class="st same">No change</span></div><span class="muted">Nothing changed in this block between v1 and v2.</span>`;
+    return;
+  }
+  slice.innerHTML = `
+    <div class="top"><b>${b.name}</b><span class="st ${b.st[0]}">${b.st[1]}</span></div>
+    <div class="cells">
+      <div class="cell"><span class="k"><span class="num">1</span>Commits</span><span>${b.commits}</span></div>
+      <div class="cell"><span class="k"><span class="num">2</span>Requirement</span><span>${b.req}</span></div>
+      <div class="cell"><span class="k"><span class="num">3</span>Design</span><span>${b.design}</span></div>
+      <div class="cell"><span class="k"><span class="num">4</span>Code</span><span>${b.code}</span></div>
+    </div>
+    <div class="knote"><span class="kiro">KIRO</span><span>${b.kiro}</span></div>
+    ${b.act ? '<div style="display:flex; gap:8px"><button class="btn" style="color:#17713e; background:#e8f6ee; border-color:#bfe3cc; font-weight:600">Keep the design</button><button class="btn">Ask Kiro to redraw</button></div>' : ''}`;
+}
+document.querySelectorAll('.node').forEach((n) => {
+  n.addEventListener('click', () => select(n.dataset.id));
+  n.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.dataset.id); } });
+});
+select('comms');
+</script>
+</body>
+</html>

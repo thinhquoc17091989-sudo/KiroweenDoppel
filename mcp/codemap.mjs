@@ -245,3 +245,29 @@ export function applyMoves(root, moves) {
   writeBaselines(root, all);
   return written;
 }
+
+/**
+ * A build adopted into a diagram's snapshot: the files of the blocks Generate built, and their
+ * definitions, as they are now, so the code Kiro wrote for an approved design is not read as code
+ * changed since approval. The rest of the snapshot (other blocks' drift) is left as it was.
+ */
+export function adoptBuild(root, diagram, elements) {
+  const all = readBaselines(root);
+  const b = all[diagram];
+  if (!b) return false;
+  const now = hashCode(root);
+  const patterns = elements.flatMap((e) => e.code ?? []);
+  for (const f of Object.keys(b.files)) if (matches(f, patterns) && now[f] === undefined) delete b.files[f];
+  for (const [f, h] of Object.entries(now)) if (matches(f, patterns)) b.files[f] = h;
+  b.project = [...new Set([...(b.project ?? []), ...Object.keys(now).filter((f) => matches(f, patterns))])];
+  b.blocks = { ...(b.blocks ?? {}), ...blockHashes(elements) };
+  const uses = refsOf(root, now);
+  b.refs = { ...(b.refs ?? {}) };
+  for (const f of Object.keys(b.files)) if (matches(f, patterns) && uses[f]) b.refs[f] = uses[f];
+  // The commit their code was taken at: the commits behind a built block's drift start after it, the
+  // build itself (and what came before it) being the version's own code, not drift.
+  const head = gitHead(root);
+  if (head) b.built = { ...(b.built ?? {}), ...Object.fromEntries(elements.map((e) => [e.id, head])) };
+  writeBaselines(root, all, [diagram]);
+  return true;
+}

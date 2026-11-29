@@ -3,11 +3,11 @@
  * and forth between them and make an earlier one the proposal again.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { noteRequest, noteWhy, readHistory, recordVersions, replaceProposal } from '../dev/history.mjs';
+import { noteRequest, noteWhy, outsideEdits, readHistory, recordApproved, recordVersions, replaceProposal } from '../dev/history.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { startDoppel } from '../bin/serve.mjs';
 
@@ -100,5 +100,111 @@ describe('putting an earlier version back', () => {
     const moved = await state();
     expect(moved.history['shop']).toHaveLength(3);
     expect(moved.historyCurrent['shop']).toBeUndefined();
+  });
+});
+
+describe('what a version is (docs/version-rules.html)', () => {
+  const approvedText = (title: string, blocks: string[]) => diagram(title, blocks).replace(/\| proposed \|/g, '| approved |');
+
+  it('records one proposal at one moment, every diagram it changed together', () => {
+    recordVersions(root, `${diagram('shop', ['Cart'])}\n${diagram('shop/pay', ['Card'])}`);
+    const h = readHistory(root);
+    expect(h['shop'][0].at).toBe(h['shop/pay'][0].at);
+  });
+
+  it('keeps hand edits in the draft they were made on: the version is the text approved', () => {
+    recordVersions(root, diagram('shop', ['Cart', 'Pay']));
+    recordApproved(root, 'shop.md', approvedText('shop', ['Cart', 'Checkout']), 'Thinh Lam');
+    const vs = readHistory(root)['shop'];
+    expect(vs).toHaveLength(1);
+    expect(vs[0].text).toContain('Checkout[Checkout]');
+    expect(vs[0].text).not.toContain('Pay[Pay]');
+    expect(vs[0].approved.by).toBe('Thinh Lam');
+  });
+
+  it('makes an approved diagram edited by hand the next version, and the same design only signed again', () => {
+    recordVersions(root, diagram('shop', ['Cart']));
+    recordApproved(root, 'shop.md', approvedText('shop', ['Cart']), 'Thinh Lam');
+    recordApproved(root, 'shop.md', approvedText('shop', ['Cart']), 'Thinh Lam');
+    expect(readHistory(root)['shop']).toHaveLength(1);
+    recordApproved(root, 'shop.md', approvedText('shop', ['Cart', 'Ship']), 'Thinh Lam');
+    const vs = readHistory(root)['shop'];
+    expect(vs).toHaveLength(2);
+    expect(vs[1].approved).toBeTruthy();
+    expect(vs[1].text).toContain('Ship[Ship]');
+  });
+
+  it('gives a diagram drawn in Doppel, never proposed by Kiro, its first version', () => {
+    recordApproved(root, 'shop/stock.md', approvedText('Stock', ['Shelf']), 'Thinh Lam');
+    const h = readHistory(root);
+    expect(Object.keys(h)).toEqual(['shop/stock']);
+    expect(h['shop/stock'][0].approved).toBeTruthy();
+  });
+});
+
+describe('an approved diagram changed outside Doppel (docs/version-rules.html)', () => {
+  const approvedText = (title: string, blocks: string[]) => diagram(title, blocks).replace(/\| proposed \|/g, '| approved |');
+  const onFile = (text: string) => writeFileSync(join(root, 'architecture', 'shop.md'), text);
+
+  it('is found when the file no longer says the version in effect, and is the next version once approved', () => {
+    recordVersions(root, diagram('shop', ['Cart']));
+    const v1 = approvedText('shop', ['Cart']);
+    onFile(v1);
+    recordApproved(root, 'shop.md', v1, 'Thinh Lam');
+    expect(outsideEdits(root)).toEqual([]);
+    const edited = v1.replace('does Cart', 'does Cart within 500 ms');
+    onFile(edited);
+    const [e] = outsideEdits(root);
+    expect(e).toMatchObject({ title: 'shop', target: 'shop.md', by: 'Thinh Lam' });
+    expect(e.now).toContain('within 500 ms');
+    expect(e.was).not.toContain('within 500 ms');
+    recordApproved(root, 'shop.md', e.now, 'Thinh Lam');
+    expect(outsideEdits(root)).toEqual([]);
+    expect(readHistory(root)['shop']).toHaveLength(2);
+  });
+
+  it('ignores spacing and a version whose text was not kept exactly', () => {
+    recordVersions(root, diagram('shop', ['Cart']));
+    const v1 = approvedText('shop', ['Cart']);
+    onFile(v1);
+    recordApproved(root, 'shop.md', v1, 'Thinh Lam');
+    onFile(v1.replace(/\n/g, '\r\n'));
+    expect(outsideEdits(root)).toEqual([]);
+    // A version approved before its text was kept exactly is not compared.
+    const dir = join(root, '.doppel', 'history', 'shop');
+    const name = readdirSync(dir)[0]!;
+    const v = JSON.parse(readFileSync(join(dir, name), 'utf8'));
+    delete v.approved.exact;
+    writeFileSync(join(dir, name), JSON.stringify(v));
+    onFile(v1.replace('does Cart', 'does something else'));
+    expect(outsideEdits(root)).toEqual([]);
+  });
+});
+
+describe('putting the version in effect back over an edit made outside Doppel', () => {
+  it('keeps its code snapshot, so code changed since still shows as drift', async () => {
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { recordBaseline, readBaselines } = await import('../mcp/codemap.mjs');
+    const doc = (limit: string) => ['# shop', '', '```mermaid', 'flowchart TD', '  Cart[Cart]', '```', '',
+      '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|', `| Cart | holds items for ${limit} | R1 | approved | src/cart.ts |`, ''].join('\n');
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src', 'cart.ts'), 'export const cart = 1;\n');
+    recordVersions(root, doc('1 h'));
+    writeFileSync(join(root, 'architecture', 'shop.md'), doc('1 h'));
+    recordApproved(root, 'shop.md', doc('1 h'), 'Thinh Lam');
+    recordBaseline(root, 'shop', ['src/cart.ts']);
+    const before = readBaselines(root)['shop'];
+    // Code changed by a teammate, and the design file edited outside Doppel.
+    writeFileSync(join(root, 'src', 'cart.ts'), 'export const cart = 2;\n');
+    writeFileSync(join(root, 'architecture', 'shop.md'), doc('2 h'));
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5497, autoOpen: false });
+    const at = readHistory(root)['shop'].find((v: { approved?: unknown }) => v.approved).at;
+    await new Promise((r) => setTimeout(r, 20));
+    const r = await (await fetch(`${server!.url}api/history/restore`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'shop', at }),
+    })).json() as { ok: boolean };
+    expect(r.ok).toBe(true);
+    expect(readFileSync(join(root, 'architecture', 'shop.md'), 'utf8')).toContain('1 h');
+    expect(readBaselines(root)['shop']).toEqual(before);
   });
 });
