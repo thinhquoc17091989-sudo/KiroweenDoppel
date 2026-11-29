@@ -49,7 +49,8 @@ describe('print (activity)', () => {
 
 // ---------- property-based round trip ----------
 
-const word = fc.stringMatching(/^[A-Za-z][A-Za-z0-9]{0,10}$/);
+// `start` and `end`, in any case, are the keys of the flow's two circles: never a step's.
+const word = fc.stringMatching(/^[A-Za-z][A-Za-z0-9]{0,10}$/).filter((w) => !/^(start|end)$/i.test(w));
 const kebab = fc.stringMatching(/^[a-z][a-z0-9]{0,6}(-[a-z0-9]{1,5}){0,2}$/);
 const req = fc.array(fc.stringMatching(/^R[1-9][0-9]?$/), { maxLength: 3 }).map((a) => [...new Set(a)]);
 const label = fc.stringMatching(/^[A-Za-z][A-Za-z0-9 ]{0,18}[A-Za-z0-9]$/).map((s) => s.trim());
@@ -116,5 +117,15 @@ describe('parse (activity, as Kiro writes it)', () => {
 
   it('reads a circle that says end as the end, not a step', () => {
     expect(d.nodes.map((n) => n.name)).toEqual(['Load reservation', 'Status allows check-in?', 'Reject', 'Check in']);
+  });
+});
+
+// A random key once came out as `graph`, and the step was read as the header and lost: only the
+// header line itself is skipped, so a step keyed `graphics` or `flowchartView` stays a step.
+describe('a step whose key starts like the header', () => {
+  it('stays a step', () => {
+    const d = parse(['```mermaid', 'flowchart TD', '  graphics[Render the map]', '  flowchartView[Show the flow]', '  graphics --> flowchartView', '```'].join('\n'));
+    expect(d.nodes.map((n) => n.alias)).toEqual(['graphics', 'flowchartView']);
+    expect(d.edges).toHaveLength(1);
   });
 });

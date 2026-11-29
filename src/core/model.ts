@@ -1,4 +1,4 @@
-/** Doppel architecture model. One file = one diagram = one Model. */
+/** Doppelgeist architecture model. One file = one diagram = one Model. */
 
 /**
  * What a block IS, which is most of what an architecture view has to communicate.
@@ -8,7 +8,7 @@
  * what persisted and what was outside their control without reading every label.
  *
  * Each maps to a real Mermaid shape, so an approved file still renders in any Mermaid
- * tool rather than only in Doppel.
+ * tool rather than only in Doppelgeist.
  */
 export type ElementKind = 'component' | 'interface' | 'ui' | 'store' | 'external' | 'queue';
 /** 'modified': an already-approved element whose block changed and awaits re-approval.
@@ -68,7 +68,7 @@ export interface Element {
   /**
    * Where the block lives in the code, as path patterns (`src/orders/**`, `app/billing.py`):
    * the map of a project that existed before its architecture was drawn. Its files are traced
-   * by these, without a marker in any of them; code Doppel generates is traced by its markers.
+   * by these, without a marker in any of them; code Doppelgeist generates is traced by its markers.
    */
   code?: string[];
 }

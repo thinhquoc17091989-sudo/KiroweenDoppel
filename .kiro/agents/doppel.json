@@ -1,6 +1,6 @@
 {
   "name": "doppel",
-  "description": "Kiro's default agent plus Doppel: a drift report before every prompt, and the architecture review opens when Kiro writes a proposal or a spec design.",
+  "description": "Kiro's default agent plus Doppelgeist: a drift report before every prompt, and the architecture review opens when Kiro writes a proposal or a spec design.",
   "tools": [
     "*"
   ],
@@ -12,51 +12,22 @@
     "skill://~/.kiro/skills/*/SKILL.md"
   ],
   "includeMcpJson": true,
-  "hooks": [
-    {
-      "name": "postToolUse-0",
-      "trigger": "postToolUse",
-      "matcher": "*",
-      "action": {
-        "type": "command",
-        "command": "node \"bin/cli-hook.mjs\" after-tool"
-      },
-      "timeout": 10
-    },
-    {
-      "name": "stop-0",
-      "trigger": "stop",
-      "action": {
-        "type": "command",
-        "command": "node \"bin/cli-hook.mjs\" stop"
-      },
-      "timeout": 10
-    },
-    {
-      "name": "userPromptSubmit-0",
-      "trigger": "userPromptSubmit",
-      "action": {
-        "type": "command",
-        "command": "node \"bin/cli-hook.mjs\" prompt"
-      },
-      "timeout": 10
-    }
-  ],
-  "allowedTools": [],
-  "permissions": {
-    "rules": [
+  "hooks": {
+    "userPromptSubmit": [
       {
-        "capability": "fs_read",
-        "match": [
-          "./**"
-        ],
-        "effect": "allow"
+        "command": "node \"bin/cli-hook.mjs\" prompt"
+      }
+    ],
+    "postToolUse": [
+      {
+        "matcher": "*",
+        "command": "node \"bin/cli-hook.mjs\" after-tool"
+      }
+    ],
+    "stop": [
+      {
+        "command": "node \"bin/cli-hook.mjs\" stop"
       }
     ]
-  },
-  "kiroUpgrade": {
-    "revision": 3,
-    "fingerprint": "sha256:8024af1f6e6b427b0b4a53ce66b6525492b96bc1f8eae79b77f59072ac766458",
-    "source": "sha256:fd8d0472e9963816314c8dad51a6e8349e22ec082c73f71295b1eabe9371ea11"
   }
 }

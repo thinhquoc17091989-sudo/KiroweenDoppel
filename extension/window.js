@@ -10,7 +10,7 @@
  * turning off every sign-in feature it names did not stop that.
  *
  * So the window is opened in the person's own profile, and then asked to resize through
- * Windows. A window is found by its title — the page's title is exactly "Doppel", while an
+ * Windows. A window is found by its title — the page's title is exactly "Doppelgeist", while an
  * ordinary browser window always carries a " - Microsoft Edge" suffix — which keeps this from
  * ever touching the person's other windows.
  *
@@ -21,7 +21,7 @@
 const { spawn } = require('child_process');
 
 /** The page's own title; app-mode windows show exactly this and nothing more. */
-const TITLE = 'Doppel';
+const TITLE = 'Doppelgeist';
 
 /** 'maximized' is safe to repeat. 'fullscreen' is guarded, because F11 is a toggle. */
 const MODES = ['maximized', 'fullscreen', 'normal'];
@@ -44,7 +44,7 @@ using System;
 using System.Text;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-public class Doppel {
+public class Doppelgeist {
   public delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
   [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
@@ -89,7 +89,7 @@ $stable = 0
 $f11 = 0
 while ((Get-Date) -lt $deadline -and $stable -lt 3) {
   $pids = [uint32[]]@(Get-Process msedge -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-  $wins = [Doppel]::Find($title, $pids)
+  $wins = [Doppelgeist]::Find($title, $pids)
   if (-not $wins.Count) { $stable = 0; Start-Sleep -Milliseconds 300; continue }
 
   # Edge applies the window state it saved last time a moment AFTER the window appears, and
@@ -99,19 +99,19 @@ while ((Get-Date) -lt $deadline -and $stable -lt 3) {
   # that one is rationed.
   $settled = $true
   foreach ($h in $wins) {
-    if ($mode -eq 'maximized' -and -not [Doppel]::FillsWorkArea($h)) {
+    if ($mode -eq 'maximized' -and -not [Doppelgeist]::FillsWorkArea($h)) {
       # WM_SYSCOMMAND / SC_MAXIMIZE
-      [void][Doppel]::PostMessage($h, 0x112, [IntPtr]0xF030, [IntPtr]::Zero)
+      [void][Doppelgeist]::PostMessage($h, 0x112, [IntPtr]0xF030, [IntPtr]::Zero)
       $settled = $false
     }
-    elseif ($mode -eq 'fullscreen' -and -not [Doppel]::CoversScreen($h)) {
+    elseif ($mode -eq 'fullscreen' -and -not [Doppelgeist]::CoversScreen($h)) {
       $settled = $false
       if ($f11 -lt 3) {
-        [void][Doppel]::SetForegroundWindow($h)
-        for ($i = 0; $i -lt 10 -and [Doppel]::GetForegroundWindow() -ne $h; $i++) { Start-Sleep -Milliseconds 150 }
+        [void][Doppelgeist]::SetForegroundWindow($h)
+        for ($i = 0; $i -lt 10 -and [Doppelgeist]::GetForegroundWindow() -ne $h; $i++) { Start-Sleep -Milliseconds 150 }
         # Only press F11 if this really is the window in front; otherwise it would go to
         # whatever is, and the IDE has an F11 of its own.
-        if ([Doppel]::GetForegroundWindow() -eq $h) {
+        if ([Doppelgeist]::GetForegroundWindow() -eq $h) {
           Add-Type -AssemblyName System.Windows.Forms
           [System.Windows.Forms.SendKeys]::SendWait('{F11}')
           $f11++
@@ -156,7 +156,7 @@ function fitWindow(mode, log) {
  *
  * Same exact-title rule as the resize: a person's other browser windows are never touched.
  *
- * With a `target`, the IDE's own window instead, after Doppel hands Kiro a request: one whose
+ * With a `target`, the IDE's own window instead, after Doppelgeist hands Kiro a request: one whose
  * title ends with `suffix` (" - Kiro") and names the workspace, owned by one of `processes`.
  */
 function buildRaiseScript(target) {

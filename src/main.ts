@@ -89,7 +89,7 @@ interface OpenFile {
   metrics?: Metrics;
   /**
    * True from loading until the chosen engine's drawing is ready. Until then the diagram is not
-   * shown: drawing Doppel's quick arrangement first and swapping in the final one a moment later
+   * shown: drawing Doppelgeist's quick arrangement first and swapping in the final one a moment later
    * made every diagram flash an intermediate picture on opening.
    */
   pending?: boolean;
@@ -113,7 +113,7 @@ interface State {
   routeStyle: RouteStyle;
   /** Merge fans of plain links into bus lines. A view setting; the file is never affected. */
   showBuses: boolean;
-  /** Doppel's own arrangement, or the file drawn by stock Mermaid exactly as any viewer would. */
+  /** Doppelgeist's own arrangement, or the file drawn by stock Mermaid exactly as any viewer would. */
   view: 'doppel' | 'mermaid';
   /** 1 fits the whole diagram in the pane; above that, part of it is off screen. */
   zoom: number;
@@ -592,7 +592,7 @@ async function deleteDiagram(f: OpenFile): Promise<void> {
       { head: 'Blocks that open into it', items: parents.map((p) => `${p.label}: the block stops opening into it, and can be asked for an inner diagram again`) },
       { head: 'Kept', items: kept.length ? [`${kept.join(', ')} ${kept.length === 1 ? 'stays' : 'stay'}, with no diagram above ${kept.length === 1 ? 'it' : 'them'} any more`] : [] },
     ],
-    note: f.platform ? 'The platform says what the project is built with. Doppel shows none until one is drawn again. Code is not changed.' : 'Code is not changed.',
+    note: f.platform ? 'The platform says what the project is built with. Doppelgeist shows none until one is drawn again. Code is not changed.' : 'Code is not changed.',
     confirm: had.file ? 'Delete diagram' : had.draft ? 'Delete draft' : 'Delete proposal',
     danger: true,
   });
@@ -618,7 +618,7 @@ async function deleteDiagram(f: OpenFile): Promise<void> {
 }
 
 /**
- * The architecture was cleaned (Doppel: Clean the architecture): what the page still holds of it goes
+ * The architecture was cleaned (Doppelgeist: Clean the architecture): what the page still holds of it goes
  * too, unsaved edits and arrangements included, and nothing waiting to be written is written back.
  * The project is read again, and with code but no design it offers the map from the code.
  */
@@ -1004,7 +1004,7 @@ function clearerBy(own: Metrics, other: Metrics): string[] {
 
 /**
  * Lays one diagram out with every engine allowed, measures each drawing and keeps the best
- * (core/auto.ts). Runs in the background: the diagram is already on screen, drawn by Doppel's
+ * (core/auto.ts). Runs in the background: the diagram is already on screen, drawn by Doppelgeist's
  * own engine, and is redrawn when something better is ready.
  *
  * A layout someone arranged by hand is not replaced. If it is one an engine produced (they
@@ -1050,7 +1050,7 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       f.better = undefined;
     }
   } catch (err) {
-    // An engine that fails leaves the diagram exactly as Doppel's own engine drew it.
+    // An engine that fails leaves the diagram exactly as Doppelgeist's own engine drew it.
     console.warn(`layout of ${f.name} failed`, err);
   }
   f.pending = false;
@@ -1109,7 +1109,7 @@ function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
 
 /**
  * The page's data comes from the local tool (`npx doppel`, or the extension): /api/state
- * returns the HOST project's own files, so Doppel dropped into someone else's repo shows THEIR
+ * returns the HOST project's own files, so Doppelgeist dropped into someone else's repo shows THEIR
  * architecture. With no server the page opens empty and says so; it carries no sample of its own.
  */
 async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: string; text: string } | null; source: string; drift: State['drift'] }> {
@@ -2545,7 +2545,7 @@ function draw() {
   }
   if (!f || (f.dialect !== 'static' && f.dialect !== 'platform')) svg.classList.remove('pending');
 
-  $('#doppelSummary').textContent = `· ${state.engine === 'auto' ? 'Auto' : state.engine === 'elk' ? 'ELK' : 'Doppel'}`;
+  $('#doppelSummary').textContent = `· ${state.engine === 'auto' ? 'Auto' : state.engine === 'elk' ? 'ELK' : 'Doppelgeist'}`;
   $('#readonlyNote').hidden = !f || f.editable || f.dialect !== 'static';
   // The hint has to describe the file actually open, or it offers gestures that do nothing.
   $('#legendRemoved').hidden = !m.elements.some((e) => e.status === 'removed');
@@ -2655,7 +2655,7 @@ let mermaidLib: Promise<typeof import('mermaid').default> | null = null;
 let mermaidSeq = 0;
 let lastMermaidSrc: string | null | undefined;
 
-/** The diagram as Mermaid itself would read it: the fenced block, not Doppel's model of it.
+/** The diagram as Mermaid itself would read it: the fenced block, not Doppelgeist's model of it.
  *  A static file is reprinted first so renames made here show up in this view too. */
 function mermaidSource(f: OpenFile): string | null {
   const md = f.dialect === 'static' ? print(f.model) : f.text;
@@ -2679,9 +2679,33 @@ async function drawMermaid(): Promise<void> {
     const { svg: drawn } = await (await mermaidLib).render(`doppelMermaid${seq}`, src);
     if (seq === mermaidSeq) { out.innerHTML = drawn; mermaidFit(); }
   } catch (err) {
+    if (isStaleBuild(err)) { mermaidLib = null; sayUpdated(); if (seq === mermaidSeq) out.textContent = 'Doppelgeist was updated while this page was open: reload it to draw this file.'; return; }
     if (seq === mermaidSeq) out.textContent = `Mermaid could not draw this file: ${(err as Error).message}`;
   }
 }
+
+/**
+ * Doppelgeist updated while this page was open (a new version installed): the page still names the old
+ * build's files, which are gone, so the part it loads late (Stock Mermaid, ELK) fails to load. Said
+ * once, in words, with a reload; not reloaded for the person, who may have an edit in hand.
+ */
+let updatedSaid = false;
+const isStaleBuild = (err: unknown): boolean =>
+  /dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(String((err as Error)?.message ?? err));
+function sayUpdated(): void {
+  if (updatedSaid) return;
+  updatedSaid = true;
+  const bar = elt('div', 'updatedBar');
+  bar.setAttribute('role', 'status');
+  const reload = elt('button', 'small', 'Reload');
+  reload.type = 'button';
+  reload.addEventListener('click', () => location.reload());
+  bar.append(elt('span', '', 'Doppelgeist was updated while this page was open. Reload to use the new version.'), reload);
+  document.body.append(bar);
+}
+// Not prevented: the import still fails, so the part that asked for it says what happened in its place.
+window.addEventListener('vite:preloadError', () => sayUpdated());
+window.addEventListener('unhandledrejection', (e) => { if (isStaleBuild(e.reason)) { e.preventDefault(); sayUpdated(); } });
 
 /** Zoom and pan for the Mermaid picture. It is Mermaid's finished drawing, so this moves the
  *  picture as a whole rather than laying anything out again. 1 is fitted to the pane. */
@@ -2715,7 +2739,7 @@ function mermaidFit(): void {
   showMermaidView();
 }
 
-/** Layout controls only mean something in Doppel's view, so they stand down in Mermaid's. */
+/** Layout controls only mean something in Doppelgeist's view, so they stand down in Mermaid's. */
 function applyView(): void {
   const mm = state.view === 'mermaid';
   document.body.classList.toggle('mermaidView', mm);
@@ -3458,7 +3482,7 @@ function relinkInner(files: OpenFile[]): void {
  * links and their labels. Not where a block opens to, its status or its responsibility, which the
  * renderer draws on the block as it is. A reload that changed only those keeps the drawing it had:
  * asking for one block's inner diagram adds its "opens into" link to the overview, and that redrew
- * every line of an overview arranged by hand with Doppel's own router (the drone, after
+ * every line of an overview arranged by hand with Doppelgeist's own router (the drone, after
  * "Inside Simulator").
  */
 function shapeOf(m: Model): string {
@@ -3506,7 +3530,7 @@ async function reloadProject(announce = true, showChanged = false) {
   // writing a file, say) must not blank every diagram while it is laid out again to the same result.
   const before = new Map(state.files.map((x) => [x.name, x] as const));
   // The ones that keep their drawing are not laid out again after the reload either: arranged by hand,
-  // that would route every line afresh with Doppel's own router, for a change that moved nothing.
+  // that would route every line afresh with Doppelgeist's own router, for a change that moved nothing.
   const kept = new Set<OpenFile>();
   for (const f of files) {
     const old = before.get(f.name);
@@ -3530,7 +3554,7 @@ async function reloadProject(announce = true, showChanged = false) {
   }
   state.files = files;
   ghost.reloaded(files);
-  // Doppel's engine has drawn everything already; the best drawing replaces it as it lands.
+  // Doppelgeist's engine has drawn everything already; the best drawing replaces it as it lands.
   queueMicrotask(() => void layOutAll(undefined, kept));
   state.source = source;
   state.drift = drift;
@@ -3593,10 +3617,10 @@ function listenForProposals() {
     if (data.type === 'draft') { showDraft({ exists: !!data.exists, waiting: !!data.waiting }); return; }
     if (data.type === 'reveal') { revealFile(String((data as { path?: string }).path ?? '')); return; }
     if (data.type === 'asked') {
-      // Kiro's turn ended with a spec design changed, and Doppel asked Kiro for its proposal.
+      // Kiro's turn ended with a spec design changed, and Doppelgeist asked Kiro for its proposal.
       const a = data as { where?: string | null; hint?: string | null; request?: string };
       if (a.where) awaitReceipt(String(a.request ?? ''), a.where, 'Asked for the architecture of Kiro’s spec design; it comes back here as a proposal to review.');
-      else showRun(`Kiro’s spec design changed, but Doppel could not ask Kiro for its proposal: ${a.hint ?? 'no Kiro to send to'}.`, false);
+      else showRun(`Kiro’s spec design changed, but Doppelgeist could not ask Kiro for its proposal: ${a.hint ?? 'no Kiro to send to'}.`, false);
       return;
     }
     if (data.type === 'cli-received') {
@@ -3892,7 +3916,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('#engineMode butt
 }
 
 /**
- * The Doppel layout button and its menu. Everything that only changes how Doppel draws —
+ * The Doppelgeist layout button and its menu. Everything that only changes how Doppelgeist draws —
  * engine, line style, fewer lines, Arrange — opens from the button it belongs to. Pressing the
  * button while its view is already showing opens the menu; the arrow always does.
  */
@@ -3926,7 +3950,7 @@ $('#btnAdd').addEventListener('click', () => {
   toast('added as proposed — Approve saves it to the file');
 });
 
-// The Mermaid view moves the same way the Doppel canvas does: wheel to zoom, drag to pan.
+// The Mermaid view moves the same way the Doppelgeist canvas does: wheel to zoom, drag to pan.
 const mmOut = $('#mermaidOut');
 mmOut.addEventListener('wheel', (e: WheelEvent) => {
   e.preventDefault();
@@ -3982,7 +4006,7 @@ function arrangeActive(): void {
     f.layoutDirty = true; // an explicit arrange is a choice worth keeping
     persistLayout(f);
     if (f === ghostFile()) { paperRefit = true; redrawCanvasOnly(); } // Ghost mode's sheet fits the new arrangement
-    toast(`arranged: ${f.laidOutBy ?? 'Doppel'} · Ctrl+Z to undo`);
+    toast(`arranged: ${f.laidOutBy ?? 'Doppelgeist'} · Ctrl+Z to undo`);
   });
 }
 
@@ -4082,7 +4106,7 @@ function drawAppearancePanel(): void {
   const tools = document.createElement('span');
   const reset = document.createElement('button');
   reset.type = 'button'; reset.className = 'small'; reset.textContent = 'Reset';
-  reset.title = 'Back to Doppel’s own look';
+  reset.title = 'Back to Doppelgeist’s own look';
   reset.addEventListener('click', () => changeAppearance((a) => Object.assign(a, structuredClone(DEFAULT_APPEARANCE), { savedFor: a.savedFor })));
   const close = document.createElement('button');
   close.type = 'button'; close.className = 'small'; close.textContent = '×';
@@ -4655,7 +4679,7 @@ async function snapshotDiagram(f: OpenFile, keepChanged = false, confirm = false
 }
 
 /**
- * The approved diagram changed outside Doppel (docs/version-rules.html): its file no longer says the
+ * The approved diagram changed outside Doppelgeist (docs/version-rules.html): its file no longer says the
  * version in effect. Said here in a line (what changed, whose commit); it is reviewed and decided in
  * Compare, where it stands as the next version, not approved yet, like any proposal.
  */
@@ -4665,7 +4689,7 @@ function drawOutsideEdit(note: HTMLElement, f: OpenFile): void {
   if (!e) return;
   const card = elt('div', 'codeSince changed outsideEdit');
   const head = elt('div', 'codeSinceHead');
-  head.append(elt('i', 'codeSinceDot'), elt('b', '', 'Design changed outside Doppel'));
+  head.append(elt('i', 'codeSinceDot'), elt('b', '', 'Design changed outside Doppelgeist'));
   card.append(head, elt('div', 'codeSinceWhen', outsideSummary(e)));
   const review = elt('button', 'small codeAsk', 'Review in Compare →');
   review.type = 'button';
@@ -4693,7 +4717,7 @@ function outsideSummary(e: OutsideEdit): string {
 }
 
 /**
- * Each approved diagram changed outside Doppel, as Compare reads it: after its versions, a version not
+ * Each approved diagram changed outside Doppelgeist, as Compare reads it: after its versions, a version not
  * approved yet, at its newest commit's time (the same moment each time Compare draws).
  */
 const outsideWhen = new Map<string, string>();
@@ -4709,7 +4733,7 @@ function historyForCompare(): Record<string, Recorded[]> {
     }
     const who = e.commits.map((c) => `${c.hash.slice(0, 7)} ${c.author}`).join(', ');
     out[e.title] = [...vs, { at: outsideWhen.get(key)!, text: e.now, outsideEdit: true, outside: true,
-      why: `Changed outside Doppel${who ? ` (${who})` : e.uncommitted ? ' (not committed yet)' : ''}, not approved yet.`,
+      why: `Changed outside Doppelgeist${who ? ` (${who})` : e.uncommitted ? ' (not committed yet)' : ''}, not approved yet.`,
       ...(e.commits[0] ? { head: e.commits[0].hash } : {}) }];
   }
   return out;
@@ -4738,7 +4762,7 @@ function outsideBar(e: OutsideEdit, ms: Moment[]): HTMLElement {
   const next = cmpLabel(ms, cmp.to);
   const bar = elt('div', 'cmpCard outsideBar');
   const text = elt('div', 'outsideBarText');
-  text.append(elt('b', '', `${next} was changed outside Doppel and is not approved yet`), elt('span', 'cmpMuted', `${outsideSummary(e)} · compared here with ${label}`));
+  text.append(elt('b', '', `${next} was changed outside Doppelgeist and is not approved yet`), elt('span', 'cmpMuted', `${outsideSummary(e)} · compared here with ${label}`));
   const approve = elt('button', 'primary', `Approve as ${next}`);
   approve.type = 'button';
   approve.title = `The design as it is on file becomes ${next}, approved by you`;
@@ -4759,7 +4783,7 @@ function outsideBar(e: OutsideEdit, ms: Moment[]): HTMLElement {
     const ok = await askConfirm({
       title: `Put ${label} back?`,
       sections: [
-        { head: 'This undoes the edit made outside Doppel', items: [outsideSummary(e)] },
+        { head: 'This undoes the edit made outside Doppelgeist', items: [outsideSummary(e)] },
         { head: 'Kept', items: [`${label}${e.by ? `, as ${e.by} approved it` : ''}`, 'Every commit: the edit stays in git’s history'] },
       ],
       note: 'Code is not changed. Where it already does what the edit said, it shows as “design out of date”.',
@@ -5153,7 +5177,7 @@ function loadCodeRange(from: string, to: string, working: boolean): Promise<Code
   return p;
 }
 
-/** The commit a moment's code was at: its newest version's, as approved, else as recorded. None before Doppel kept it. */
+/** The commit a moment's code was at: its newest version's, as approved, else as recorded. None before Doppelgeist kept it. */
 function codeAt(at: string): string | undefined {
   const d = draftOf(at);
   if (d) {
@@ -5207,7 +5231,7 @@ function codeView(range: CodeRange, ...designs: Array<Map<string, Model>>): Code
     if (!v) { v = { id: b.id, name: b.name, diagram: b.diagram, files: [], since: [], commits: [] }; out.blocks.set(b.id, v); }
     return v;
   };
-  // A file no block names counts only if it is code, as the code map counts it: logs, notes and Doppel's own trace are not.
+  // A file no block names counts only if it is code, as the code map counts it: logs, notes and Doppelgeist's own trace are not.
   for (const f of range.files ?? []) { const b = ownerOf(f.path); if (b) viewOf(b).files.push(f); else if (CODE_FILE.test(f.path)) out.outside.push(f); }
   // Since the newer version's code: committed after it (drift recorded in it), then not committed yet.
   const sinceFiles = [...(range.later?.files ?? []).map((f) => ({ ...f, when: 'later' as const })),
@@ -5264,7 +5288,7 @@ const movedInDesign = (m: DesignMoves, id: string) => m.added.has(id) || m.chang
 /**
  * The Code tab: what the code did between the two moments, block by block, beside what the design
  * did. Read from git when both versions kept their code's commit; the commits alone, from the
- * versions found in the code, when they did not (versions from before Doppel kept it).
+ * versions found in the code, when they did not (versions from before Doppelgeist kept it).
  */
 function drawCodeTab(main: HTMLElement, c: ReturnType<typeof compareDesign>, ms: Moment[]): void {
   const box = elt('div', 'cmpCode');
@@ -5272,7 +5296,7 @@ function drawCodeTab(main: HTMLElement, c: ReturnType<typeof compareDesign>, ms:
   const from = codeAt(cmp.from), to = codeAt(cmp.to);
   const latest = cmp.to === ms[ms.length - 1]?.at;
   if (!from || !to) {
-    box.append(codeNote(`${!from ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppel kept the commit its code was at, so its code cannot be compared. Versions from now on keep it.`));
+    box.append(codeNote(`${!from ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppelgeist kept the commit its code was at, so its code cannot be compared. Versions from now on keep it.`));
     storedCommits(box);
     return;
   }
@@ -5306,7 +5330,7 @@ const codeNote = (text: string) => elt('div', 'cmpCard cmpRow cmpMuted', text);
  */
 function codeTabCount(tab: HTMLElement, ms: Moment[]): void {
   const from = codeAt(cmp.from), to = codeAt(cmp.to);
-  if (!from || !to) { tab.title = 'One of these versions was recorded before Doppel kept its code’s commit'; return; }
+  if (!from || !to) { tab.title = 'One of these versions was recorded before Doppelgeist kept its code’s commit'; return; }
   const latest = cmp.to === ms[ms.length - 1]?.at;
   const show = (n: number) => {
     tab.querySelector('.cmpTabCount')?.remove();
@@ -5948,7 +5972,7 @@ function drawChangeCard(f: OpenFile | undefined): void {
 
   if (version.why) {
     const why = mk('div', 'chgWhy');
-    why.append(mk('span', 'chgWho', version.outside ? 'Doppel' : 'Kiro'), version.why);
+    why.append(mk('span', 'chgWho', version.outside ? 'Doppelgeist' : 'Kiro'), version.why);
     box.append(why);
   }
   if (version.request) {
@@ -6061,15 +6085,15 @@ const cmp = {
 
 /**
  * How a version came about, from what was recorded with it: mapped from the code as it was, designed
- * first and then built, or found in the code and then drawn (Doppel saw the code change and asked Kiro
- * to update the diagrams). Doppel's own requests say which; failing one, Kiro's reason does.
+ * first and then built, or found in the code and then drawn (Doppelgeist saw the code change and asked Kiro
+ * to update the diagrams). Doppelgeist's own requests say which; failing one, Kiro's reason does.
  */
 type Origin = 'mapped' | 'designed' | 'code' | 'outside';
 const ORIGIN: Record<Origin, { words: string; icon: string }> = {
   mapped: { words: 'mapped from the code', icon: '<path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/>' },
   designed: { words: 'designed first, then built', icon: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>' },
   code: { words: 'found in the code, then drawn', icon: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>' },
-  outside: { words: 'changed outside Doppel', icon: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>' },
+  outside: { words: 'changed outside Doppelgeist', icon: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>' },
 };
 const isUpdateRequest = (r: string) => /^The code has changed since/i.test(r);
 const isMapRequest = (r: string) => /^Map the architecture of this project/i.test(r);
@@ -6316,8 +6340,8 @@ function cmpReasons(): Array<{ who: string; text: string }> {
   for (const vs of Object.values(isDraft(cmp.from) || isDraft(cmp.to) ? cmpAll() : cmpHistory())) for (const v of vs) {
     if (v.at <= cmp.from || v.at > cmp.to) continue;
     const asked = v.request && !isUpdateRequest(v.request) && !isMapRequest(v.request) ? v.request : undefined;
-    // A version changed outside Doppel carries Doppel's note of it, not a reason Kiro gave.
-    for (const [who, text] of [['Asked', asked], [v.outside ? 'Doppel' : 'Kiro', v.why]] as const) {
+    // A version changed outside Doppelgeist carries Doppelgeist's note of it, not a reason Kiro gave.
+    for (const [who, text] of [['Asked', asked], [v.outside ? 'Doppelgeist' : 'Kiro', v.why]] as const) {
       if (text && !seen.has(text)) { seen.add(text); out.push({ who, text }); }
     }
   }
@@ -6402,7 +6426,7 @@ function drawCompareReport(ms: Moment[]): void {
     const kept = [...new Map(cmpCommits().blocks.flatMap((b) => b.commits).map((x) => [x.hash, x] as const)).values()];
     cmpBig(com.big, kept.length, 'kept with the versions');
     note(com, kept.length ? `${[...new Set(kept.map((x) => x.author))].join(', ')}` : 'No commits were kept with these versions.');
-    const why = `${!fromHead ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppel kept its code’s commit.`;
+    const why = `${!fromHead ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppelgeist kept its code’s commit.`;
     note(code, why);
   } else if (fromHead === toHead && !latest) {
     cmpBig(com.big, 0, 'commits');
@@ -6586,7 +6610,7 @@ function cmpLead(ms: Moment[], scope: HTMLElement): HTMLElement {
     line.append(originIcon(origin), elt('b', '', `${cmpLabel(ms, m.at)}: ${words[0]!.toUpperCase()}${words.slice(1)}.`));
     const req = vs.map((x) => x.request).find(Boolean);
     if (origin === 'code') line.append(elt('span', 'cmpMuted', req && isUpdateRequest(req)
-      ? `Doppel found the code changed and asked Kiro to bring ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} up to date.`
+      ? `Doppelgeist found the code changed and asked Kiro to bring ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} up to date.`
       : `The code changed first; these ${m.titles.length} diagram${m.titles.length === 1 ? '' : 's'} were then drawn from it.`));
     const by = approverOf(vs);
     if (by) line.append(elt('span', 'cmpMuted', `Approved by ${by}.`));
@@ -6597,7 +6621,7 @@ function cmpLead(ms: Moment[], scope: HTMLElement): HTMLElement {
   for (const r of cmpReasons()) {
     const p = elt('div', `cmpReason ${r.who === 'Kiro' ? 'kiro' : 'asked'}`);
     const lines = r.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    p.append(elt('span', 'cmpWho', r.who), ...(r.who === 'Kiro' || r.who === 'Doppel' ? withCommitLinks(lines[0] ?? '', scope, known) : [lines[0] ?? '']));
+    p.append(elt('span', 'cmpWho', r.who), ...(r.who === 'Kiro' || r.who === 'Doppelgeist' ? withCommitLinks(lines[0] ?? '', scope, known) : [lines[0] ?? '']));
     if (lines.length > 1) {
       const more = elt('details', 'cmpKiroMore');
       more.append(elt('summary', '', `${r.who === 'Kiro' ? 'Kiro’s notes' : 'The rest'} · ${lines.length - 1}`));
@@ -6876,7 +6900,7 @@ function drawCompareSide(ms: Moment[]): void {
   chip(ch?.linksReworded.length ?? 0, 'link(s) reworded', 'changed');
   const whyV = cmpHistory()[cmp.diagram]?.filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop();
   const why = whyV?.why;
-  if (why) { const k = elt('span', 'cmpStripWhy'); k.append(elt('span', 'cmpWho', whyV?.outside ? 'Doppel' : 'Kiro'), why); strip.append(k); }
+  if (why) { const k = elt('span', 'cmpStripWhy'); k.append(elt('span', 'cmpWho', whyV?.outside ? 'Doppelgeist' : 'Kiro'), why); strip.append(k); }
   body.append(strip);
   // The Code tab: each changed block's lines and commits on it, from the report's reading of git,
   // and this diagram's blocks' code under the drawings, each file opening its diff.
@@ -6944,7 +6968,7 @@ function drawCompareSide(ms: Moment[]): void {
       const box = elt('div', 'cmpCode cmpSideCode');
       body.append(box);
       if (!codeFrom || !codeTo) {
-        box.append(codeNote(`${!codeFrom ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppel kept the commit its code was at, so its code cannot be compared. Versions from now on keep it.`));
+        box.append(codeNote(`${!codeFrom ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppelgeist kept the commit its code was at, so its code cannot be compared. Versions from now on keep it.`));
         codePanelBox?.replaceChildren(codeNote('No code to compare for these versions.'));
       } else {
         box.append(elt('div', 'cmpMuted codeLoading', 'Reading the code from git…'));
@@ -7102,7 +7126,7 @@ async function drawCmpPair(svgFrom: SVGSVGElement, from: Model, marksFrom: () =>
       const [best] = await candidates(to, { ports, title: ctx?.title, style: state.routeStyle, merge: state.showBuses },
         { w: r.width > 200 ? r.width : 700, h: r.height > 200 ? r.height : 420 }, state.engine, state.direction);
       if (best) layout = best.layout;
-    } catch { /* Doppel's own arrangement */ }
+    } catch { /* Doppelgeist's own arrangement */ }
   }
   if (round !== cmp.round) return;
   const shape = (m: Model) => `${m.elements.map((e) => e.id).sort().join(',')}|${m.links.map((l) => `${l.from}>${l.to}:${l.label ?? ''}`).sort().join(';')}`;
@@ -7366,7 +7390,11 @@ async function drawWorkSheet(): Promise<void> {
     sheet.append(head);
     const sec = elt('div', 'wsSec');
     sec.append(elt('div', 'wsLbl', 'Tick the diagrams to approve. Each is written where it lives.'));
-    let newCode = 0;
+    let newCode = 0, mapped = 0;
+    // A block whose Code already names files of the project (Kiro mapped it from that code) has its
+    // code: approving it gives Generate nothing to do.
+    const codeFiles = codeMap ? Object.keys(codeMap.files) : [];
+    const hasCode = (e: ArchElement) => !!e.code?.length && filesOf(e, codeFiles).length > 0;
     for (const f of files) {
       const row = elt('label', 'wsFile');
       const cb = elt('input');
@@ -7388,7 +7416,7 @@ async function drawWorkSheet(): Promise<void> {
         const mark = e.status === 'proposed' ? '+' : e.status === 'removed' ? '−' : '~';
         li.append(elt('span', `wsMark ${e.status}`, mark), elt('span', '', e.name), elt('span', `wsState ${e.status}`, e.status === 'proposed' ? 'new' : e.status === 'removed' ? 'taken out' : 'changed'), reqChips(e.req));
         what.append(li);
-        if (cb.checked && e.kind !== 'external' && !e.detail && e.status !== 'removed') newCode++;
+        if (cb.checked && e.kind !== 'external' && !e.detail && e.status !== 'removed') { if (hasCode(e)) mapped++; else newCode++; }
       }
       row.append(cb, what);
       sec.append(row);
@@ -7396,9 +7424,11 @@ async function drawWorkSheet(): Promise<void> {
     sheet.append(sec);
     const ticked = files.filter((f) => approveTicks.has(f.name));
     const platformTicked = ticked.some((x) => x.platform);
+    const afterwards = needsCode() + newCode;
     sheet.append(elt('div', 'wsNote', !ticked.length ? 'Tick at least one diagram.'
       : platformTicked && newCode === 0 ? `Approving the platform lets Generate start: ${needsCode()} block(s) are built on it.`
-      : `Afterwards ${newCode} more block(s) need code, so Generate goes from ${needsCode()} to ${needsCode() + newCode}.`));
+      : afterwards === 0 ? `${mapped ? `Its ${mapped} block(s) already have their code, mapped from it` : 'No block needs code'}: nothing to generate afterwards.`
+      : `Afterwards ${newCode} more block(s) need code${mapped ? ` (${mapped} already have theirs)` : ''}, so Generate goes from ${needsCode()} to ${afterwards}.`));
     const foot = elt('div', 'wsFoot');
     const cancel = elt('button', 'ghost', 'Cancel');
     cancel.addEventListener('click', closeWorkSheet);
@@ -7407,7 +7437,9 @@ async function drawWorkSheet(): Promise<void> {
     only.disabled = both.disabled = !ticked.length;
     only.addEventListener('click', () => void approveTicked(false));
     both.addEventListener('click', () => void approveTicked(true));
-    foot.append(cancel, only, both);
+    // Nothing would need code afterwards (a map of code that is there): Approve alone, as the main action.
+    if (afterwards === 0 && !platformTicked && ticked.length) { only.className = 'workBtn approve'; foot.append(cancel, only); }
+    else foot.append(cancel, only, both);
     sheet.append(foot);
     return;
   }
@@ -7587,7 +7619,7 @@ function drawPlatformPanel(): void {
   if (b.kind === 'external' || b.source === 'repo') {
     built.append(elt('div', 'ppNote', b.source === 'repo'
       ? `${b.tech} · read from the repository. To change it, change the code, or ask Kiro below.`
-      : `${b.tech || '—'} · someone else's system: Doppel does not build it.`));
+      : `${b.tech || '—'} · someone else's system: Doppelgeist does not build it.`));
   } else {
     let pick = b.tech;
     const options = [...new Set([b.tech, ...suggestionsFor(b.kind)].filter(Boolean))];
@@ -7688,7 +7720,7 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
       // Nothing found to send to: start one from here, or by hand with the command shown, and look
       // again. There is always a button, so it is never a guess which CLI gets the request.
       where.textContent = opts.compact ? 'No Kiro CLI running' : 'no Kiro CLI is running in this project yet.';
-      where.title = 'Requests from Doppel are typed into a Kiro CLI running in this project folder.';
+      where.title = 'Requests from Doppelgeist are typed into a Kiro CLI running in this project folder.';
       const cmd = elt('code', 'wsDestCmd', startCommand ?? 'kiro-cli chat');
       cmd.title = 'The command, to start it yourself in a terminal in the project folder';
       const again = elt('button', 'ghost wsDestShow', 'Look again');
@@ -7829,7 +7861,7 @@ let receipt: { request: string; where: string; then: string; since: number; time
 
 function awaitReceipt(request: string, where: string, then: string): void {
   if (receipt) clearTimeout(receipt.timer);
-  // Only a Kiro CLI with Doppel's agent says it took a request (bin/cli-hook.mjs). Kiro's chat
+  // Only a Kiro CLI with Doppelgeist's agent says it took a request (bin/cli-hook.mjs). Kiro's chat
   // never does, so waiting for it would end in a warning about a CLI nobody used.
   if (/chat/i.test(where) && !/cli/i.test(where)) {
     receipt = null;

@@ -1,12 +1,12 @@
 /**
- * Doppel without Vite.
+ * Doppelgeist without Vite.
  *
  * The review page has always been served by the Vite dev server, which transpiles
- * `src/main.ts` on every request. That is the right tool while writing Doppel and the wrong
+ * `src/main.ts` on every request. That is the right tool while writing Doppelgeist and the wrong
  * one for shipping it: it makes Vite a RUNTIME dependency, so handing the tool to someone
  * means handing them `node_modules` too. This serves the already-built page out of `dist/`
  * over plain `node:http` instead, which needs no npm packages at all — the step every way
- * of packaging Doppel (an IDE extension, an npx command, a single binary) depends on.
+ * of packaging Doppelgeist (an IDE extension, an npx command, a single binary) depends on.
  *
  * The API is not reimplemented. `dev/api-plugin.mjs` touches exactly three things on the
  * Vite server — the port, the http server, and `middlewares.use` — so a small shim with
@@ -44,7 +44,7 @@ function middlewareShim(httpServer, port) {
   const stack = [];
   const shim = {
     // The address it listens on, said in full: `localhost` can reach a different server on the same
-    // port's IPv6 address (any Vite app, another Doppel), and the review then shows another project.
+    // port's IPv6 address (any Vite app, another Doppelgeist), and the review then shows another project.
     config: { server: { port, host: '127.0.0.1' } },
     httpServer,
     middlewares: {
@@ -85,7 +85,7 @@ function serveStatic(distDir, req, res) {
 
   if (!existsSync(file)) {
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Doppel was not built. Run `npm run build` in the Doppel package, then start it again.');
+    res.end('Doppelgeist was not built. Run `npm run build` in the Doppelgeist package, then start it again.');
     return;
   }
   res.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream' });

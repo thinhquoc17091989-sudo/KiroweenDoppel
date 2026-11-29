@@ -161,7 +161,7 @@ interface PendingAsk {
   inner?: { parent: string; block: string; name: string; views?: boolean; mapped?: boolean };
 }
 /**
- * How long Doppel waits for Kiro's answer before it stops saying Kiro is working. A request handed to
+ * How long Doppelgeist waits for Kiro's answer before it stops saying Kiro is working. A request handed to
  * a window where no Kiro is running, or one Kiro answered by changing nothing, would otherwise wait
  * for ever, and hold back every ask after it.
  */

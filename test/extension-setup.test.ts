@@ -75,7 +75,7 @@ describe('refreshPaths', () => {
     expect(get('.kiro/hooks/a.json')).not.toContain('0.1.2');
   });
 
-  it('leaves everything that is not Doppel exactly as it was', () => {
+  it('leaves everything that is not Doppelgeist exactly as it was', () => {
     seed();
     refreshPaths(root, NEW);
     // another MCP server in the same file, and the file still parses

@@ -1,8 +1,8 @@
 /**
- * Doppel's architecture format: a markdown file holding a Mermaid flowchart and a table.
+ * Doppelgeist's architecture format: a markdown file holding a Mermaid flowchart and a table.
  *
  * This replaced a Mermaid subset, and the reason is worth keeping: an architecture file
- * should be readable by someone who does not have Doppel. Markdown with a Mermaid fence
+ * should be readable by someone who does not have Doppelgeist. Markdown with a Mermaid fence
  * renders as a picture on GitHub, in the IDE and in any ordinary markdown viewer, while a
  * .md file renders nowhere without an extension or a server. It is also the shape Kiro
  * already writes in a spec's design.md, so importing a design stopped being a conversion.
@@ -86,7 +86,7 @@ interface Row { req: string[]; desc: string; status: Status; code?: string[] }
  * The requirement statements, in either of the two shapes a design is written in.
  *
  * Kiro writes a prose list in a proposal — `- R1: A person pastes a long URL...` — because
- * that is how anyone writes requirements. Doppel writes a table, because that is how it
+ * that is how anyone writes requirements. Doppelgeist writes a table, because that is how it
  * writes everything else and it survives a round trip unambiguously. Both are read, so the
  * sentences a proposal arrives with are not lost the moment it is approved.
  *
@@ -104,8 +104,8 @@ export function parseRequirementStatements(markdown: string): Requirement[] {
     if (!found.has(id)) found.set(id, clean(m[2] ?? ''));
   }
 
-  // A table led by the id. Doppel writes `| Requirement | Statement |`; Kiro writes
-  // `| Id | Requirement |` as often as not, and reading only Doppel's own header dropped every
+  // A table led by the id. Doppelgeist writes `| Requirement | Statement |`; Kiro writes
+  // `| Id | Requirement |` as often as not, and reading only Doppelgeist's own header dropped every
   // statement of two evaluated apps on approval. So the first column is the id under any of
   // the usual names, and the text is the next column named like text. The element table also
   // has a Requirements column, but it is led by Element, never by an id.
@@ -186,7 +186,7 @@ export function parse(markdown: string): Model {
   const links: Link[] = [];
   const notes: Note[] = [];
   const groups: Group[] = [];
-  // Subgraphs can nest in mermaid; Doppel keeps one level, so an inner one is read as a
+  // Subgraphs can nest in mermaid; Doppelgeist keeps one level, so an inner one is read as a
   // group of its own rather than silently merged into its parent.
   const openGroups: Group[] = [];
   const byKey = new Map<string, Element>();
@@ -255,7 +255,8 @@ export function parse(markdown: string): Model {
       continue;
     }
     if (/^end$/i.test(line)) { openGroups.pop(); continue; }
-    if (/^(flowchart|graph|classDef|class |style |%%)/.test(line)) continue;
+    // The header and styling lines only: a block keyed `graphQL[GraphQL API]` is a block.
+    if (/^(flowchart|graph|classDef|class|style)(\s|$)|^%%/.test(line)) continue;
 
     const chain = readEdgeChain(line);
     if (chain) {

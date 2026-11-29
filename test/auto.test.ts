@@ -2,7 +2,7 @@
  * Several layout engines, measured, and the best drawing kept.
  *
  * What is pinned here is what makes that safe to rely on: every engine draws every link,
- * Doppel's own layout is always a candidate (so Auto is never worse than before), a saved
+ * Doppelgeist's own layout is always a candidate (so Auto is never worse than before), a saved
  * Arrange finds its drawing again, and a drawing that no longer matches the diagram is dropped
  * rather than drawn over blocks that have moved.
  */
@@ -97,7 +97,7 @@ describe('the ELK engine', () => {
 });
 
 describe('Auto', () => {
-  it('scores Doppel’s own layout too, and never keeps anything that scores worse', async () => {
+  it('scores Doppelgeist’s own layout too, and never keeps anything that scores worse', async () => {
     const all = await candidates(trips, opts, pane);
     expect(all.some((c) => c.geometry.engine === 'doppel')).toBe(true);
     expect(all.some((c) => c.geometry.engine === 'elk')).toBe(true);
@@ -109,7 +109,7 @@ describe('Auto', () => {
     expect((await candidates(trips, opts, pane, 'elk')).every((c) => c.geometry.engine === 'elk')).toBe(true);
   });
 
-  it('beats Doppel’s own engine on Kiro’s trips diagram', async () => {
+  it('beats Doppelgeist’s own engine on Kiro’s trips diagram', async () => {
     const [best] = await candidates(trips, opts, pane);
     const own = doppelGeometry(trips, arrangeAll(trips), opts);
     expect(best!.metrics.crossings).toBeLessThanOrEqual(measure(trips, own, pane).crossings);

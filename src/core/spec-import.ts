@@ -1,9 +1,9 @@
 /**
- * Turning a Kiro spec's design document into a Doppel proposal.
+ * Turning a Kiro spec's design document into a Doppelgeist proposal.
  *
  * Kiro's spec workflow already decides the architecture: `design.md` carries a Mermaid
  * flowchart of the components and a Components table giving each one a responsibility and
- * the requirements it serves. That is the same content Doppel asks a reviewer to approve,
+ * the requirements it serves. That is the same content Doppelgeist asks a reviewer to approve,
  * so asking them to redraw it by hand would be busywork, and competing with Kiro over who
  * proposes the design would be the wrong fight entirely.
  *
@@ -13,7 +13,7 @@
  * Every spec has a design document.
  *
  * What this does NOT do is decide anything. Everything it emits is `proposed`, because the
- * point of Doppel is that a person looks at the design before code exists.
+ * point of Doppelgeist is that a person looks at the design before code exists.
  */
 import type { Element, ElementKind, Model, Link } from './model.ts';
 import { aliasOf } from './mermaid-dsl.ts';
@@ -96,7 +96,7 @@ export function parseMermaid(markdown: string): { nodes: FlowNode[]; edges: Link
     for (const raw of body.split('\n')) {
       const line = raw.trim();
       // A subgraph is the design's own statement of which parts form one subsystem, and so
-      // the one piece of grouping Doppel never has to guess at.
+      // the one piece of grouping Doppelgeist never has to guess at.
       const sub = RE_SUBGRAPH.exec(line);
       if (sub) {
         const g: FlowGroup = { key: sub[1]!, name: clean(sub[2] ?? sub[1]!), members: [] };
@@ -105,11 +105,8 @@ export function parseMermaid(markdown: string): { nodes: FlowNode[]; edges: Link
         continue;
       }
       if (/^end$/i.test(line)) { open.pop(); continue; }
-      if (!line || /^(flowchart|graph|classDef|class |style |%%)/.test(line)) {
-        // the direction header and styling carry no components
-        if (!/^(flowchart|graph)/.test(line)) continue;
-        continue;
-      }
+      // The direction header and styling carry no components; a block keyed `graphQL[...]` does.
+      if (!line || /^(flowchart|graph|classDef|class|style)(\s|$)|^%%/.test(line)) continue;
       // Declarations first: an edge line usually declares both of its ends.
       for (const n of line.matchAll(RE_NODE)) {
         const key = n[1]!;

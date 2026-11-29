@@ -1,6 +1,6 @@
-# Doppel: product steering
+# Doppelgeist: product steering
 
-Doppel lets people review an AI-proposed architecture as a diagram, approve it, and keep it as
+Doppelgeist lets people review an AI-proposed architecture as a diagram, approve it, and keep it as
 text in git. Code and tests are then generated per approved block, traced to the requirements
 they serve, and the diagram is kept true to the code afterwards.
 
@@ -22,9 +22,9 @@ they serve, and the diagram is kept true to the code afterwards.
 - All sample data is invented and generic. No employer or real system data, ever.
 - Never claim SysML support. Say "SysML-style" unless real SysML is implemented.
 - The review must work offline, with no paid service.
-- How Kiro proposes, publishes and generates is in `architecture.md` (written by Doppel's
+- How Kiro proposes, publishes and generates is in `architecture.md` (written by Doppelgeist's
   setup). Follow it; this file only says what the product is.
 
 ## Origin rule
-Doppel is a clean implementation. No code is copied from any other tool, employer or private.
+Doppelgeist is a clean implementation. No code is copied from any other tool, employer or private.
 Ideas may be borrowed and are credited in the design document as ideas only.

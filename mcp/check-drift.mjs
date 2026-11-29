@@ -28,7 +28,7 @@ import { codeElements, computeStatus, emptyTrace, orphanRows, parseTrace } from 
 import { readArchitectureFiles } from './arch-files.mjs';
 import { withMappedCode } from './codemap.mjs';
 
-// Which project to check. Doppel's own repo is the tool, not a project with architecture
+// Which project to check. Doppelgeist's own repo is the tool, not a project with architecture
 // in it, so the demo under example/ is checked by pointing this at its folder.
 const rootArg = process.argv.indexOf('--root');
 const root = rootArg >= 0 && process.argv[rootArg + 1] ? resolve(process.argv[rootArg + 1]) : process.cwd();

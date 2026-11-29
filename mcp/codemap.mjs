@@ -2,7 +2,7 @@
  * The file side of a project's code map (src/core/codemap.ts): which files the project has, what
  * each one holds now (a content hash), and a snapshot per diagram of what its blocks' code held
  * when the diagram was approved. No git: a project may not use it, or use something else, so
- * Doppel keeps its own record, in `.doppel/baseline/`, one file per diagram, so two people approving
+ * Doppelgeist keeps its own record, in `.doppel/baseline/`, one file per diagram, so two people approving
  * different diagrams on two branches never edit the same file (`.doppel/baseline.json`, the one file
  * it used to be, is still read, and moved over when next written).
  *

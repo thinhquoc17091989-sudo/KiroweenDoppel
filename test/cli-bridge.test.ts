@@ -1,6 +1,6 @@
 /**
  * Reaching the Kiro CLI a person already has open, in whatever window (bin/cli-bridge.mjs).
- * Windows only: that is where the console API it uses exists, and where Doppel is used.
+ * Windows only: that is where the console API it uses exists, and where Doppelgeist is used.
  */
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -22,7 +22,7 @@ describe.skipIf(!onWindows)('the bridge to a running Kiro CLI', () => {
       `createInterface({ input: process.stdin }).on('line', (l) => { writeFileSync(${JSON.stringify(got)}, l); process.exit(0); });`,
       'setTimeout(() => process.exit(1), 20000);',
     ].join('\n'));
-    // A console of its own, hidden: what a Command Prompt running the CLI is to Doppel.
+    // A console of its own, hidden: what a Command Prompt running the CLI is to Doppelgeist.
     const started = spawnSync('powershell.exe', ['-NoProfile', '-Command',
       `(Start-Process -FilePath '${process.execPath}' -ArgumentList '"${join(dir, 'reader.mjs')}"' -WindowStyle Hidden -PassThru).Id`], { encoding: 'utf8' });
     const pid = Number(started.stdout.trim());

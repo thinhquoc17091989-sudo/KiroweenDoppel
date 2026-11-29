@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The review server on its own, for a hook to start when nothing else is running Doppel.
+ * The review server on its own, for a hook to start when nothing else is running Doppelgeist.
  *
  * Someone who works only in the Kiro CLI may have no IDE open, so there is no extension to
  * notice a proposal. `bin/doppel.mjs` can serve the page but needs Vite, which the extension
@@ -19,7 +19,7 @@ const root = resolve(process.argv[2] ?? process.cwd());
 const port = Number(process.env.DOPPEL_PORT || 5173);
 
 const server = await startDoppel({ root, packageDir: PACKAGE_DIR, port, autoOpen: true });
-console.log(`Doppel is running: ${server.url} (for ${root})`);
+console.log(`Doppelgeist is running: ${server.url} (for ${root})`);
 
 const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
 const args = process.platform === 'win32' ? ['/c', 'start', '', server.url] : [server.url];

@@ -1,5 +1,5 @@
 /**
- * Generation runs where the person can watch it. Doppel no longer runs the Kiro CLI in the
+ * Generation runs where the person can watch it. Doppelgeist no longer runs the Kiro CLI in the
  * background: it builds one request, shows it in a preview, and hands it to the IDE extension,
  * which types it into a visible terminal. And the code Kiro writes is marked with the block and
  * requirements it belongs to, which the trace recorder checks.
@@ -47,9 +47,9 @@ describe('asking for code', () => {
   it('hands the request to the IDE to type into its terminal, and runs nothing itself', async () => {
     const handed: Array<{ ids: string[]; request: string }> = [];
     server = await startDoppel({ root, packageDir: process.cwd(), port: 5482, autoOpen: false,
-      onGenerate: async (plan: { ids: string[]; request: string }) => { handed.push(plan); return 'the "Kiro CLI · Doppel" terminal'; } });
+      onGenerate: async (plan: { ids: string[]; request: string }) => { handed.push(plan); return 'the "Kiro CLI · Doppelgeist" terminal'; } });
     const r = await post({ ids: ['slot-store'], send: true });
-    expect(r).toMatchObject({ ok: true, where: 'the "Kiro CLI · Doppel" terminal' });
+    expect(r).toMatchObject({ ok: true, where: 'the "Kiro CLI · Doppelgeist" terminal' });
     expect(handed).toHaveLength(1);
     expect(handed[0]!.ids).toEqual(['slot-store']);
   });
@@ -68,7 +68,7 @@ describe('asking for code', () => {
       toRunningCli: (where: string, text: string) => { typed.push([where, text]); return { pid: 42 }; } });
     const r = await post({ ids: ['slot-store'], send: true });
     expect(r).toMatchObject({ ok: true, where: 'your Kiro CLI for this project' });
-    expect(typed[0]![1]).toMatch(/Generate code for these approved Doppel blocks: slot-store/);
+    expect(typed[0]![1]).toMatch(/Generate code for these approved Doppelgeist blocks: slot-store/);
   });
 
   it('asks for the platform technology once a platform is approved, TypeScript before', async () => {

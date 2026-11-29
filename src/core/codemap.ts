@@ -1,9 +1,9 @@
 /**
  * The map of a project that existed before its architecture was drawn.
  *
- * Code written before Doppel carries no `@doppel` markers, and nobody should have to edit every
+ * Code written before Doppelgeist carries no `@doppel` markers, and nobody should have to edit every
  * file to get them. So a block of such a project says where it lives instead: path patterns in
- * the Code column of its diagram (`src/orders/**`, `app/billing.py`). From those, Doppel can tell
+ * the Code column of its diagram (`src/orders/**`, `app/billing.py`). From those, Doppelgeist can tell
  * how much of the code the architecture covers, and, against a snapshot taken when a diagram was
  * approved, which blocks' code has changed since: the question a person coming back to the
  * architecture after a while actually has.

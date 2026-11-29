@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Doppel</title>
+  <title>Doppelgeist</title>
   <!-- The SVG for anything that can draw one; the .ico is what Windows and older shells ask
        for by name. A Chromium "app" window takes its title-bar and taskbar icon from here. -->
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -12,7 +12,7 @@
 </head>
 <body>
   <header>
-    <div class="brand" title="You draw the architecture, Kiro writes the code and keeps it honest"><span class="logo">D</span><b>Doppel</b></div>
+    <div class="brand" title="You draw the architecture, Kiro writes the code and keeps it honest"><span class="logo">D</span><b>Doppelgeist</b></div>
     <!-- Where you are: the project, then the file on the canvas, then how much of it waits on you. -->
     <div class="crumbs">
       <span class="srcTag" title="Which project this page is reading. A bundled sample is never silently passed off as your project.">project <b id="source">…</b></span>
@@ -27,21 +27,21 @@
       <span id="draftNote" class="chip" hidden title="Kiro is writing a proposal. It shows here once, when Kiro publishes it.">Kiro is drafting…</span>
     </div>
     <div class="spacer"></div>
-    <!-- Two ways to look at the same file: Doppel's own layout, or Mermaid's, which is exactly
+    <!-- Two ways to look at the same file: Doppelgeist's own layout, or Mermaid's, which is exactly
          what GitHub or any other Mermaid viewer will show. Everything that only changes how
-         Doppel draws it lives in the Doppel layout button's own menu, under it. -->
+         Doppelgeist draws it lives in the Doppelgeist layout button's own menu, under it. -->
     <span class="viewWrap">
       <span class="seg" id="viewMode">
-        <button type="button" class="on" data-view="doppel" title="Doppel's layout: drag to reposition. The arrow opens how it is drawn.">✥ Doppel layout <span id="doppelSummary" class="sum"></span><span id="doppelCaret" class="caret" title="How Doppel draws the diagram">▾</span></button>
+        <button type="button" class="on" data-view="doppel" title="Doppelgeist's layout: drag to reposition. The arrow opens how it is drawn.">✥ Doppelgeist layout <span id="doppelSummary" class="sum"></span><span id="doppelCaret" class="caret" title="How Doppelgeist draws the diagram">▾</span></button>
         <button type="button" data-view="mermaid" title="Exactly what GitHub or any Mermaid viewer draws from this file.">≋ Stock Mermaid</button>
       </span>
       <div id="doppelMenu" class="menu" hidden>
-        <div class="menuRow" title="Auto lays the diagram out with Doppel's engine and with ELK, measures each drawing and keeps the clearest. Pick one to use only that engine.">
+        <div class="menuRow" title="Auto lays the diagram out with Doppelgeist's engine and with ELK, measures each drawing and keeps the clearest. Pick one to use only that engine.">
           <span class="menuLabel">Layout</span>
           <span class="seg" id="engineMode">
             <button type="button" class="on" data-engine="auto">Auto</button>
             <button type="button" data-engine="elk">ELK</button>
-            <button type="button" data-engine="doppel">Doppel</button>
+            <button type="button" data-engine="doppel">Doppelgeist</button>
           </span>
         </div>
         <div class="menuRow" title="Which way the diagram reads. Auto keeps whichever way draws it clearest on this screen; Across reads left to right, Down top to bottom.">
@@ -194,7 +194,7 @@
           <div id="reqCard" hidden></div>
         </div>
         <div class="diagramPane" id="paneMermaid" hidden>
-          <div class="mmNote">Stock Mermaid render: what GitHub or any Mermaid viewer shows. Scroll to zoom, drag to pan; switch to Doppel layout to reposition blocks.</div>
+          <div class="mmNote">Stock Mermaid render: what GitHub or any Mermaid viewer shows. Scroll to zoom, drag to pan; switch to Doppelgeist layout to reposition blocks.</div>
           <div id="mermaidOut"></div>
           <div class="zoomBar">
             <button id="mmZoomOut" type="button" title="Smaller">−</button>

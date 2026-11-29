@@ -3,11 +3,11 @@
  *
  * No engine wins everywhere. On Kiro's diagrams ELK cut crossings from 44 to 4 but drew
  * everything smaller, and on meeting-room-booking it sent two lines round the outside where
- * Doppel's own engine sent none. So both engines, in both directions, are candidates, and the
+ * Doppelgeist's own engine sent none. So both engines, in both directions, are candidates, and the
  * choice is made by measuring the actual drawings — the same way the mockups were judged —
  * rather than by deciding in advance which engine is better.
  *
- * Doppel's own layout is always a candidate, so Auto can never draw a diagram worse than it
+ * Doppelgeist's own layout is always a candidate, so Auto can never draw a diagram worse than it
  * was drawn before Auto existed.
  */
 import type { Model } from './model.ts';
@@ -174,7 +174,7 @@ export function measure(m: Model, g: Geometry, pane: FitPane): Metrics {
  * and not beyond. After that, every way a reader can lose a line costs something, weighted by
  * how badly it misleads: a line round the outside worst, then a line through a block.
  *
- * Two weights come from a clinic overview Kiro drew, where Doppel's drawing won on size alone
+ * Two weights come from a clinic overview Kiro drew, where Doppelgeist's drawing won on size alone
  * over an ELK one with fewer crossings and nothing overlapping. Lines running along each other
  * for a whole column read as one line, so overlap costs four times what it did; and a slanted
  * stretch on a square-cornered line, which nothing used to count, costs as much as a line
@@ -207,7 +207,7 @@ export function scoreOf(t: Metrics): number {
     - 0.02 * (t.lanes ?? 0) - 0.2 * (t.collide ?? 0) - ASPECT * (t.aspect ?? 0);
 }
 
-/** Doppel's own engine, both ways round. */
+/** Doppelgeist's own engine, both ways round. */
 function doppelCandidates(m: Model, o: GeometryOptions): Raw[] {
   const draw = (mm: Model, oo: GeometryOptions, down: boolean) => {
     const inner = withoutPorts(mm, oo.ports);
@@ -221,14 +221,14 @@ function doppelCandidates(m: Model, o: GeometryOptions): Raw[] {
   // their frames need the bands the layered layout keeps.
   const spreadOut = (mm: Model, oo: GeometryOptions) => {
     const layout = spread(withoutPorts(mm, oo.ports));
-    return { layout, geometry: { ...doppelGeometry(mm, layout, { ...oo, selected: null }), setting: 'Doppel, spread' } };
+    return { layout, geometry: { ...doppelGeometry(mm, layout, { ...oo, selected: null }), setting: 'Doppelgeist, spread' } };
   };
   if (!m.groups.length && withoutPorts(m, o.ports).links.length) out.push({ ...spreadOut(m, o), redo: async (mm, oo) => spreadOut(mm, oo) });
   return out;
 }
 
 async function elkCandidates(m: Model, o: GeometryOptions): Promise<Raw[]> {
-  // Loaded only when wanted: it is the largest thing Doppel ships after Mermaid.
+  // Loaded only when wanted: it is the largest thing Doppelgeist ships after Mermaid.
   const { elkGeometry, ELK_SETTINGS } = await import('./elk.ts');
   const out: Raw[] = [];
   // With context, each setting again with the pills as ports on the frame's edge (elk.ts `edge`).
@@ -331,7 +331,7 @@ async function allCandidates(m: Model, o: GeometryOptions, pane: FitPane, engine
     // A label is part of the drawing like a block: one on another label or on a block cannot be
     // read, so a drawing where every label is clear comes before any where one is not, whatever
     // else it scores (a door-control diagram drew a label under a block for a smaller share of
-    // lines running together). Then the score; a tie keeps the earlier: Doppel's own, then ELK.
+    // lines running together). Then the score; a tie keeps the earlier: Doppelgeist's own, then ELK.
     .map((c, i) => ({ c, i }))
     // Among clear ones, context on the frame's edge before context hung beside it: a reviewer
     // reads a pill on the edge as the subsystem's way in or out; one floating at the end of a long
@@ -342,7 +342,7 @@ async function allCandidates(m: Model, o: GeometryOptions, pane: FitPane, engine
 }
 
 /**
- * Doppel's own drawing at these positions, with the same connectors as before when `keep` is
+ * Doppelgeist's own drawing at these positions, with the same connectors as before when `keep` is
  * given (a drag must not make the letters vanish and every long line come back), or with
  * connectors chosen afresh on a dense diagram. Used for layouts someone arranged by hand.
  */
@@ -370,8 +370,8 @@ export function sameLayout(m: Model, ports: ReadonlySet<string>, a: Layout, b: L
 /**
  * The candidate a saved layout came from, if any. Pressing Arrange saves the winning layout's
  * positions; on the next visit this finds the same drawing again, lines and all, instead of
- * drawing ELK's positions with Doppel's lines. A layout someone dragged matches nothing, and
- * is drawn by Doppel's engine exactly where they left it.
+ * drawing ELK's positions with Doppelgeist's lines. A layout someone dragged matches nothing, and
+ * is drawn by Doppelgeist's engine exactly where they left it.
  */
 export async function matchSaved(m: Model, saved: Layout, o: GeometryOptions, pane: FitPane): Promise<Candidate | null> {
   const all = await candidates(m, o, pane, 'elk');

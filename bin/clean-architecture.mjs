@@ -1,10 +1,10 @@
 /**
- * Starting a project's architecture over: `Doppel: Clean the architecture` in the command palette.
+ * Starting a project's architecture over: `Doppelgeist: Clean the architecture` in the command palette.
  *
- * Deleting architecture/ by hand left Doppel's other records of it behind: drafts, saved arrangements,
+ * Deleting architecture/ by hand left Doppelgeist's other records of it behind: drafts, saved arrangements,
  * the versions it keeps, the code baselines approval took, the trace of generated code. A map drawn
- * after that met all of them again. This removes everything Doppel keeps about the design, and only
- * that: the code, Doppel's setup in .kiro, and how the review looks (.doppel/appearance.json,
+ * after that met all of them again. This removes everything Doppelgeist keeps about the design, and only
+ * that: the code, Doppelgeist's setup in .kiro, and how the review looks (.doppel/appearance.json,
  * .doppel/pack.json) stay. The proposals file is not deleted but put back to its empty form, since
  * the steering and hooks name it.
  *

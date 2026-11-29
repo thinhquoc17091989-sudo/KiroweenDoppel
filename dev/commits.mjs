@@ -1,13 +1,13 @@
 /**
  * Why the code moved, from git: the commits since a diagram was approved that touched each block's
  * changed files. A chat with Kiro stays on the machine it happened on; a commit message reaches the
- * whole team, whatever tool wrote the code. So when Doppel finds a diagram's code changed, the
+ * whole team, whatever tool wrote the code. So when Doppelgeist finds a diagram's code changed, the
  * commits behind it go with the request to Kiro, which says per block what changed and why, citing
  * them, and they are kept with the version that comes back (dev/history.mjs), for Compare to show.
  *
  * Read at the level a team summarises at: the main line's own commits (`--first-parent`), so a
  * merged pull request is one entry, its title, not every commit on its branch. No git, or a project
- * outside one: nothing, and Doppel works as before.
+ * outside one: nothing, and Doppelgeist works as before.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -79,7 +79,7 @@ export const isCommit = (x) => typeof x === 'string' && /^[0-9a-f]{7,40}$/i.test
 export const isProjectPath = (x) => typeof x === 'string' && x.length > 0 && x.length < 400 && !x.includes('..') && !/^[\\/-]|^[a-z]:/i.test(x);
 
 /**
- * The design and Doppel's own files, which a team commits with an approval: not code, so a code
+ * The design and Doppelgeist's own files, which a team commits with an approval: not code, so a code
  * comparison leaves them out. Committing an approved design read as "code no block names".
  */
 export const notCode = (path) => /^(\.doppel|\.kiro|architecture|drafts)\//.test(path) || /(^|\/)proposals\.md$/.test(path);

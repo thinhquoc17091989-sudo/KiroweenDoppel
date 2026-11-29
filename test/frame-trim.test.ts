@@ -43,7 +43,7 @@ describe('a small subsystem with one pill feeding two blocks', () => {
     const inner = parse('# Estimation\n\n```mermaid\nflowchart LR\n  FlightApp[Flight application]\n  %% id: att\n  Att[Attitude estimator]\n  %% id: pos\n  Pos[Position estimator]\n  FlightApp -->|gyro, accel| Att\n  FlightApp -->|accel, fixes| Pos\n  Att -->|attitude| FlightApp\n  Pos -->|position| FlightApp\n```\n');
     const ports = contextIds(inner, parent, parent.elements.find((e) => e.detail === 'q/estimation')!.id);
     const all = await candidates(inner, { ports, title: 'Estimation', style: 'square', merge: true } as never, { w: 1500, h: 900, inset: 324 } as never, 'auto');
-    const g = all.find((c) => c.geometry.setting === 'Doppel, left to right')!.geometry;
+    const g = all.find((c) => c.geometry.setting === 'Doppelgeist, left to right')!.geometry;
     const blocks = [...g.boxes.values()];
     const x0 = Math.min(...blocks.map((b) => b.x)), x1 = Math.max(...blocks.map((b) => b.x + b.w));
     for (const p of g.pills) {
@@ -113,7 +113,7 @@ describe('the room between a pill and the blocks', () => {
   it('fits the widest label on that side, and is the least there is on a side without labels', async () => {
     const ports = contextIds(inner, parent, parent.elements.find((e) => e.detail === 'q/sensors')!.id);
     const all = await candidates(inner, { ports, title: 'Sensors', style: 'square', merge: true } as never, { w: 1500, h: 900, inset: 324 } as never, 'auto');
-    const g = all.find((c) => c.geometry.setting === 'Doppel, left to right')!.geometry;
+    const g = all.find((c) => c.geometry.setting === 'Doppelgeist, left to right')!.geometry;
     const blocks = [...g.boxes.values()];
     const x0 = Math.min(...blocks.map((b) => b.x)), x1 = Math.max(...blocks.map((b) => b.x + b.w));
     const widest = Math.max(...['NMEA sentence to parse, checksum', 'parsed sentence, checksummed line', 'raw IMU sample']

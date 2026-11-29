@@ -6,14 +6,14 @@
  * The distinction that makes this work: Vite's root is the DOPPEL PACKAGE (where index.html
  * and src/ live), while the API plugin reads the HOST PROJECT (wherever the command was run).
  * Conflating the two is the obvious bug here — Vite would look for index.html in the user's
- * repo and fail, or the API would serve Doppel's own files instead of their architecture.
+ * repo and fail, or the API would serve Doppelgeist's own files instead of their architecture.
  *
  * Commands:
  *   doppel          serve the review page for this project
- *   doppel init     scaffold this project so Kiro knows about Doppel here (steering, hook,
+ *   doppel init     scaffold this project so Kiro knows about Doppelgeist here (steering, hook,
  *                   MCP registration). Run this once in a new project before serving.
  *   doppel cli-hooks <agent.json> [--remove]
- *                   add (or remove) Doppel's hooks in a Kiro CLI agent you already use.
+ *                   add (or remove) Doppelgeist's hooks in a Kiro CLI agent you already use.
  *
  * Flags:
  *   --port <n>   port to listen on (default 5173, falls forward if taken)
@@ -64,7 +64,7 @@ if (process.argv[2] === 'import') {
   const model = modelFromDesign(readFileSync(designPath, 'utf8'), feature);
   if (!model.elements.length) {
     console.log(`Read ${designPath} but found no architecture in it.`);
-    console.log('Doppel looks for a mermaid flowchart and a components table. Neither was there.');
+    console.log('Doppelgeist looks for a mermaid flowchart and a components table. Neither was there.');
     process.exit(1);
   }
 
@@ -97,19 +97,19 @@ if (process.argv[2] === 'import') {
 }
 
 if (process.argv[2] === 'cli-hooks') {
-  // Doppel's hooks into a Kiro CLI agent someone already uses, leaving the rest of it alone.
+  // Doppelgeist's hooks into a Kiro CLI agent someone already uses, leaving the rest of it alone.
   const { mergeDoppelHooks } = await import('./cli-agent.mjs');
   const file = process.argv[3] && !process.argv[3].startsWith('--') ? resolve(process.argv[3]) : null;
   if (!file) {
     console.log('Usage: doppel cli-hooks <path-to-agent.json> [--remove]');
-    console.log('       adds (or removes) Doppel\'s two hooks in a Kiro CLI agent; nothing else in it changes');
+    console.log('       adds (or removes) Doppelgeist\'s two hooks in a Kiro CLI agent; nothing else in it changes');
     process.exit(1);
   }
   const remove = process.argv.includes('--remove');
   const result = mergeDoppelHooks(file, PACKAGE_DIR, { remove });
   if (!result.ok) { console.log(`Nothing changed: ${result.why}.`); process.exit(1); }
-  if (!result.changed) console.log(`${file} already ${remove ? 'has no' : 'has'} Doppel's hooks. Nothing changed.`);
-  else console.log(`${remove ? 'Removed Doppel\'s hooks from' : 'Added Doppel\'s hooks to'} ${file}${result.backup ? ` (original kept as ${basename(result.backup)})` : ''}.`);
+  if (!result.changed) console.log(`${file} already ${remove ? 'has no' : 'has'} Doppelgeist's hooks. Nothing changed.`);
+  else console.log(`${remove ? 'Removed Doppelgeist\'s hooks from' : 'Added Doppelgeist\'s hooks to'} ${file}${result.backup ? ` (original kept as ${basename(result.backup)})` : ''}.`);
   process.exit(0);
 }
 
@@ -119,18 +119,18 @@ if (process.argv[2] === 'init') {
 }
 
 if (projectRoot === PACKAGE_DIR) {
-  console.log('Doppel: running against its own repository.');
+  console.log('Doppelgeist: running against its own repository.');
 } else {
-  console.log(`Doppel: serving the review page for ${projectRoot}`);
+  console.log(`Doppelgeist: serving the review page for ${projectRoot}`);
 }
 
 // Say plainly what is and is not there, rather than opening a page that looks broken.
 const hasArch = existsSync(resolve(projectRoot, 'architecture'));
 const hasKiro = existsSync(resolve(projectRoot, '.kiro'));
-if (!hasArch) console.log('  note: no architecture/ folder here yet — approve something and Doppel will create it.');
+if (!hasArch) console.log('  note: no architecture/ folder here yet — approve something and Doppelgeist will create it.');
 if (!hasKiro) console.log('  note: no .kiro/ folder here yet — Kiro will not have steering or hooks for this project.');
 
-// Nothing Doppel-shaped at all usually means the wrong folder rather than a new project,
+// Nothing Doppelgeist-shaped at all usually means the wrong folder rather than a new project,
 // and on Windows there is one way to land in the wrong folder without noticing: `cd` alone
 // does not change drive, so `cd C:\somewhere` typed at a U:\ prompt silently stays on U:\.
 const hasProposals = ['proposals.md', 'doppel/proposals.md'].some((p) => existsSync(resolve(projectRoot, p)));
@@ -150,7 +150,7 @@ const server = await createServer({
 
 await server.listen();
 const url = `http://localhost:${server.config.server.port ?? port}/`;
-console.log(`\n  Doppel is running: ${url}`);
+console.log(`\n  Doppelgeist is running: ${url}`);
 console.log(`  Dev console:       ${url}dev/console.html`);
 console.log('  Press Ctrl+C to stop.\n');
 

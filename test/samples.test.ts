@@ -41,7 +41,7 @@ describe('Kiro-drafted samples parse correctly and round-trip', () => {
 });
 
 /**
- * Every shipped diagram has to render where the reader already is, not only in Doppel.
+ * Every shipped diagram has to render where the reader already is, not only in Doppelgeist.
  * An architecture file lives in git and gets looked at on GitHub or in an editor, so a
  * file only this tool can open is worth less than the syntax it bought.
  *

@@ -352,7 +352,7 @@ function reconcile<T>(
 /**
  * Whether an engine's drawing is still a drawing of this diagram as it now is: every block
  * where the layout says and as wide as its name, and every link drawn. A drag, a rename or an
- * added link each break it, and the diagram is then drawn by Doppel's own engine instead.
+ * added link each break it, and the diagram is then drawn by Doppelgeist's own engine instead.
  */
 export function drawingFits(m: Model, ports: ReadonlySet<string>, layout: Layout, g: Geometry): boolean {
   const inner = withoutPorts(m, ports);
@@ -575,7 +575,7 @@ export function render(
   context?: Context | null,
   /**
    * A drawing an engine made for this diagram (core/elk.ts, chosen by core/auto.ts). It is used
-   * only while it still matches the layout; otherwise Doppel's own engine draws.
+   * only while it still matches the layout; otherwise Doppelgeist's own engine draws.
    */
   drawing?: Geometry | null,
 ): Box | null {
@@ -592,7 +592,7 @@ export function render(
   // ---------------------------------------------------------------- the drawing
   // Everything below draws one Geometry (core/geometry.ts). An engine's drawing is used while
   // it still matches the layout. Once a block is dragged, renamed or added it no longer does,
-  // and Doppel's own engine draws the diagram from the positions as they now are.
+  // and Doppelgeist's own engine draws the diagram from the positions as they now are.
   const ports = context?.ports ?? new Set<string>();
   m = settleLinks(m, ports);
   // The fallback keeps whichever links the drawing showed as connectors, so dragging a block

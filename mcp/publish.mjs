@@ -2,12 +2,12 @@
  * Kiro drafts, then publishes once.
  *
  * Kiro used to write its proposal straight into proposals.md and keep editing it there: draft,
- * check, split, fix. Doppel watches that file, so the reviewer saw every one of those in-between
+ * check, split, fix. Doppelgeist watches that file, so the reviewer saw every one of those in-between
  * versions, and when Kiro stopped mid-edit to wait for a command approval, a half-finished
  * proposal sat on screen. Now Kiro writes the draft at `.doppel/draft.md`, which nothing watches,
  * and hands it over with the `publish_proposal` MCP tool. That checks the draft the way
  * `check_diagrams` does, refuses one with a diagram too big to review, and replaces the proposals
- * file in one rename, so Doppel reads a whole proposal, once.
+ * file in one rename, so Doppelgeist reads a whole proposal, once.
  *
  * Shared by the MCP server (the tool), the review server (a draft left unpublished when Kiro's
  * turn ended) and the CLI hook (which says so).
@@ -68,13 +68,13 @@ export function checkDiagrams(root, proposalText) {
   // A proposal is held back by its own diagrams only. An approved diagram already over the limits
   // is said, not counted: it was approved so, and an update that does not touch it must still
   // reach the reviewer. Found on the baggage controller: its 12-block overview, approved as it
-  // was, stopped every update Doppel asked for when the code changed, the routing one included.
+  // was, stopped every update Doppelgeist asked for when the code changed, the routing one included.
   // With no proposal at all, the approved design is what is being checked, and counts.
   const judged = (d) => d.where === 'proposed' || !proposed.length;
   for (const d of diagrams.sort((a, b) => a.target.localeCompare(b.target))) {
     // Blocks repeated from the level above are the subsystem's inputs and outputs, drawn as
     // pills on its frame; they are not its parts, and the steering asks for them, so they do
-    // not count toward its size — the same count Doppel's canvas makes.
+    // not count toward its size — the same count Doppelgeist's canvas makes.
     const up = d.target.includes('/') ? byTarget.get(d.target.slice(0, d.target.lastIndexOf('/'))) : undefined;
     const own = up ? withoutPorts(d.model, contextIds(d.model, up.model)) : d.model;
     const r = reviewability(own, levelOfTarget(d.target), known);
@@ -104,7 +104,7 @@ export function checkDiagrams(root, proposalText) {
 /**
  * Hands the draft to the reviewer: checked, then written over the proposals file in one rename,
  * and the draft removed. `force` publishes a draft that still has a diagram to split; only a
- * person asks for that (Doppel's "show it anyway"), never Kiro.
+ * person asks for that (Doppelgeist's "show it anyway"), never Kiro.
  *
  * @returns {{ ok: true, file: string, report: string[] } | { ok: false, error: string, report?: string[] }}
  */
@@ -139,9 +139,9 @@ export function publishDraft(root, { force = false, why = '', asked = '' } = {})
   }
   writeFileSync(tmp, next);
   // Kiro's reason goes first: the review server records the version when the file changes.
-  // What the person asked for, in their words, when Kiro was asked in its chat: Doppel never sees
+  // What the person asked for, in their words, when Kiro was asked in its chat: Doppelgeist never sees
   // that request, so Compare could not say what a version answered. Kept with the version as
-  // Doppel's own requests are.
+  // Doppelgeist's own requests are.
   noteRequest(root, asked);
   noteWhy(root, why);
   renameSync(tmp, target);

@@ -152,14 +152,14 @@ const HOSTS = { 'Kiro.exe': "a terminal in Kiro", 'Code.exe': 'a terminal in VS 
 
 /**
  * How a person recognises one CLI among their windows: "Kiro CLI in Command Prompt, started
- * 16:15", "… in a terminal in Kiro, started 16:00 by Doppel". The process id goes last, for
+ * 16:15", "… in a terminal in Kiro, started 16:00 by Doppelgeist". The process id goes last, for
  * when two look alike.
  */
 export function labelOf({ pid, started, startedBy, shell, host }) {
   const where = HOSTS[host] ? `${SHELLS[shell] ?? shell.replace(/\.exe$/i, '')} in ${HOSTS[host]}` : (SHELLS[shell] ?? (shell ? shell.replace(/\.exe$/i, '') : 'a console'));
   const at = new Date(started);
   const time = Number.isNaN(at.getTime()) ? '' : `, started ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  return `Kiro CLI in ${where}${time}${startedBy === 'doppel' ? ' by Doppel' : ''} (process ${pid})`;
+  return `Kiro CLI in ${where}${time}${startedBy === 'doppel' ? ' by Doppelgeist' : ''} (process ${pid})`;
 }
 
 /**
@@ -197,7 +197,7 @@ foreach ($p in $all) {
   $parent = $byId[[int]$p.ParentProcessId]
   if ($parent -and ($parent.Name -eq 'bun.exe' -or $parent.Name -eq 'kiro-cli.exe')) { continue }
   $cwd = [KiroBridge]::Cwd([int]$p.ProcessId)
-  $by = if ($p.CommandLine -match 'Doppel blocks|Update the platform') { 'doppel' } else { 'person' }
+  $by = if ($p.CommandLine -match 'Doppel(geist)? blocks|Update the platform') { 'doppel' } else { 'person' }
   # Where it runs: the shell it was typed into, and the first window host above that.
   $shell = if ($parent) { $parent.Name } else { '' }
   $host_ = ''; $up = $parent
@@ -216,7 +216,7 @@ function clisIn(stdout, root) {
     const c = { pid: Number(pid), started, startedBy: by, shell, host, cwd: rest.join('|') };
     return { ...c, label: labelOf(c) };
   }).filter((c) => c.pid && c.cwd && (norm(c.cwd) === want || norm(c.cwd).startsWith(`${want}\\`)))
-    // One the person started beats one Doppel started with a request; then the newest.
+    // One the person started beats one Doppelgeist started with a request; then the newest.
     .sort((a, b) => Number(a.startedBy === 'doppel') - Number(b.startedBy === 'doppel') || b.started.localeCompare(a.started));
 }
 

@@ -75,8 +75,8 @@ export function pathsFor(id: string): { codePath: string; testPath: string } {
  * architecture — observed for real before this guard existed.
  */
 export function isApprovedArchitectureFile(name: string): boolean {
-  // Markdown, because an architecture file should render for someone without Doppel.
-  // README and other notes are not architecture, so only files Doppel writes count: it
+  // Markdown, because an architecture file should render for someone without Doppelgeist.
+  // README and other notes are not architecture, so only files Doppelgeist writes count: it
   // writes every element table and every mermaid fence itself.
   // platform.md says what the system runs on, not what it is made of: no blocks, no code.
   // `name` is the path under architecture/: only the top-level platform.md is the platform, while

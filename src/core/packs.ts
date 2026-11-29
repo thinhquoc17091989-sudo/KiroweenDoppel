@@ -1,7 +1,7 @@
 /**
  * Packs: the words a field uses for the six kinds.
  *
- * The six kinds are what Doppel reasons about (what runs, what persists, what is outside our
+ * The six kinds are what Doppelgeist reasons about (what runs, what persists, what is outside our
  * control), and they stay fixed: review checks, code generation and the file's bracket shapes all
  * depend on them. But an automotive engineer does not think in "Component" and "Queue"; they think
  * in SW-Cs and SOME/IP events. A pack renames the kinds for one field and offers subtypes, and every

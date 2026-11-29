@@ -1,7 +1,7 @@
 /**
- * Packs Doppel into the extension.
+ * Packs Doppelgeist into the extension.
  *
- * The extension ships a copy of the parts of Doppel it runs, under `extension/doppel/`,
+ * The extension ships a copy of the parts of Doppelgeist it runs, under `extension/doppel/`,
  * rather than depending on an installed package: the whole point of the extension is that
  * nothing has to be installed. What goes in is only what the review server actually loads —
  * the built page, the compiled core, and the handful of .mjs files that serve them.
@@ -24,7 +24,7 @@ const INCLUDE = [
   'dist',                       // the built review page
   'dist-node',                  // the compiled core the server and init read
   'bin/serve.mjs',              // the dependency-free server
-  'bin/init.mjs',               // `Doppel: Set up this project`
+  'bin/init.mjs',               // `Doppelgeist: Set up this project`
   'bin/open-review.mjs',        // run by the open-review-on-proposal hook
   'bin/import-design.mjs',      // run by cli-hook.mjs when Kiro's turn ends
   'bin/proposals-template.mjs',
@@ -32,7 +32,7 @@ const INCLUDE = [
   'bin/cli-hook.mjs',           // run by those hooks: drift before a prompt, review after a write
   'bin/cli-bridge.mjs',         // typing a request into the Kiro CLI a person already has open
   'bin/review-server.mjs',      // the review for a CLI-only session, with no IDE to open it
-  'bin/clean-architecture.mjs',  // `Doppel: Clean the architecture`, and the server's /api/clean
+  'bin/clean-architecture.mjs',  // `Doppelgeist: Clean the architecture`, and the server's /api/clean
   'bin/ghost-request.mjs',      // what Ghost mode asks Kiro (dev/api-plugin.mjs)
   'dev/api-plugin.mjs',         // the API, shared with the CLI
   'dev/history.mjs',            // every version of a proposed diagram, to step through
@@ -46,7 +46,7 @@ const INCLUDE = [
 
 const missing = ['dist/index.html', 'dist-node/core/mermaid.js'].filter((p) => !existsSync(join(ROOT, p)));
 if (missing.length) {
-  console.error('Build Doppel first — these are missing:');
+  console.error('Build Doppelgeist first — these are missing:');
   for (const m of missing) console.error(`  ${m}`);
   console.error('\n  npm run build && npm run build:node\n');
   process.exit(1);
@@ -107,14 +107,14 @@ rmSync(join(OUT, 'mcp', 'third-party.json'));
 writeFileSync(join(HERE, 'THIRD-PARTY-NOTICES.md'), noticesFor(bundled, ROOT));
 console.log(`Notices: ${new Set(bundled).size} bundled package(s) listed in THIRD-PARTY-NOTICES.md`);
 
-// Doppel is ESM; the extension manifest beside it is CommonJS, because that is what an
+// Doppelgeist is ESM; the extension manifest beside it is CommonJS, because that is what an
 // extension host loads. Without a module marker of its own the packed core is guessed at —
 // Node reparses every file and says so on each start. One file settles it.
 writeFileSync(join(OUT, 'package.json'), `${JSON.stringify({
   name: 'doppel-runtime',
   private: true,
   type: 'module',
-  description: 'Doppel, packed into the extension. Built by extension/build.mjs; do not edit.',
+  description: 'Doppelgeist, packed into the extension. Built by extension/build.mjs; do not edit.',
 }, null, 2)}
 `);
 
@@ -150,13 +150,13 @@ try {
 console.log(`Packed ${files} file(s) into extension/doppel/`);
 
 // This repository's own .kiro is not shipped, and nothing breaks when it falls behind: it is the
-// record of Doppel built with Kiro that a reader of the repository sees. Said here, on every
+// record of Doppelgeist built with Kiro that a reader of the repository sees. Said here, on every
 // package, so it is brought up to date before the repository is submitted (docs/submitting.md).
 try {
   const { behind } = await import(pathToFileURL(join(ROOT, 'bin', 'sync-own-kiro.mjs')).href);
   const stale = await behind(ROOT);
   if (stale.length) {
-    console.warn(`\n!! The repository's own .kiro is behind what Doppel sets up (${stale.length} file(s)).`);
+    console.warn(`\n!! The repository's own .kiro is behind what Doppelgeist sets up (${stale.length} file(s)).`);
     console.warn('!! Not needed for the extension; run `npm run sync-kiro` before submitting the repository.\n');
   }
 } catch { /* a reminder, never a reason to stop packaging */ }

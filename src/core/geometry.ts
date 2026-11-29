@@ -2,9 +2,9 @@
  * What a diagram looks like once it has been laid out: every box, pill, frame, line and label,
  * in diagram coordinates. Nothing here touches the DOM.
  *
- * Two engines produce this — Doppel's own (below) and ELK (elk.ts) — and the renderer draws
+ * Two engines produce this — Doppelgeist's own (below) and ELK (elk.ts) — and the renderer draws
  * whichever one it is given. Keeping the drawing separate from the drawing CODE is what lets
- * Doppel lay a diagram out several ways, measure each, and draw the best (auto.ts): a layout
+ * Doppelgeist lay a diagram out several ways, measure each, and draw the best (auto.ts): a layout
  * that can only be judged by looking at the screen cannot be chosen automatically.
  */
 import type { Link, Model } from './model.ts';
@@ -242,13 +242,13 @@ export const labelSize = (labels: string[], port?: boolean) => {
 export const labelShown = (line: { port: boolean; links: number[]; labels: string[]; stub?: 'out' | 'in' }, m: Model, selected?: string | null): boolean =>
   line.labels.length > 0 && (!!line.stub || !line.port || (!!selected && line.links.some((i) => m.links[i]?.from === selected || m.links[i]?.to === selected)));
 
-// ------------------------------------------------------------------ Doppel's own engine
+// ------------------------------------------------------------------ Doppelgeist's own engine
 
 const FRAME_PAD = 18;
 const FRAME_TITLE = 22;
 
 /**
- * The drawing Doppel's own engine makes from a layout: the layered positions it was given,
+ * The drawing Doppelgeist's own engine makes from a layout: the layered positions it was given,
  * ports round a frame, subsystem frames round their members, buses, elbow or curved routes
  * on planned channels, and labels placed clear of each other.
  */
@@ -373,7 +373,7 @@ export function doppelGeometry(m: Model, layout: Layout, o: GeometryOptions): Ge
     const s = spots.get(x.key);
     if (s) x.labelAt = s;
   }
-  return { engine: 'doppel', setting: flow === 'TD' ? 'Doppel, top-down' : 'Doppel, left to right', flow, boxes, pills, frames, lines, buses: busShapes };
+  return { engine: 'doppel', setting: flow === 'TD' ? 'Doppelgeist, top-down' : 'Doppelgeist, left to right', flow, boxes, pills, frames, lines, buses: busShapes };
 }
 
 // ------------------------------------------------------------------ pills on the frame
@@ -409,7 +409,7 @@ export function onEdges(frame: Rect, p: Point, edges: Edge[], size: { w: number;
 }
 
 /**
- * Puts every pill on the edge of the frame, whichever engine drew the rest. Doppel's own engine
+ * Puts every pill on the edge of the frame, whichever engine drew the rest. Doppelgeist's own engine
  * already does (placePorts); ELK lays pills out as a row of their own beyond the frame; and a
  * pill a reviewer dragged (`pins`, by pill key) is wherever it was let go. Each goes to the
  * nearest point on the edges it may sit on, pills along one edge kept apart as placePorts keeps

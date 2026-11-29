@@ -14,9 +14,9 @@ export interface Recorded {
   /** The code moved forward inside the version: built by Generate, or confirmed by "Looks the same". */
   built?: { head: string; at: string }; confirmed?: { head: string; at: string; by?: string };
   /** A draft after the last approval, shown once in Compare: not a version yet. */ proposed?: boolean;
-  /** Not recorded: the approved file as edited outside Doppel, shown in Compare to be reviewed. */ outsideEdit?: boolean;
+  /** Not recorded: the approved file as edited outside Doppelgeist, shown in Compare to be reviewed. */ outsideEdit?: boolean;
   /** The commits behind a change found in the code, per block that changed (dev/commits.mjs). */ commits?: VersionCommits;
-  /** Approved from an edit made to its file outside Doppel (dev/history.mjs, outsideEdits). */ outside?: boolean;
+  /** Approved from an edit made to its file outside Doppelgeist (dev/history.mjs, outsideEdits). */ outside?: boolean;
 }
 
 /** A commit, as git has it: `files` are the block's own among those it touched. */

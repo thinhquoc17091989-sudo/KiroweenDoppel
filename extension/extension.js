@@ -1,8 +1,8 @@
 /**
- * Doppel as an IDE extension.
+ * Doppelgeist as an IDE extension.
  *
  * The point of this is the install: Kiro is VS Code underneath and ships a Node runtime, so
- * everyone who can run Kiro can already run Doppel — no Node install, no npm, no terminal.
+ * everyone who can run Kiro can already run Doppelgeist — no Node install, no npm, no terminal.
  * That matters more than it sounds, because the person who most needs to look at an
  * architecture before any code exists is often not the person comfortable starting a server.
  *
@@ -10,7 +10,7 @@
  * `node` to find on PATH, nothing to leave orphaned when the window closes, and the server is
  * the same `bin/serve.mjs` the CLI uses, so the extension cannot drift from the command line.
  *
- * CommonJS on purpose: that is what an extension host loads. Doppel itself is ESM, reached
+ * CommonJS on purpose: that is what an extension host loads. Doppelgeist itself is ESM, reached
  * through dynamic `import()`, which works fine from CommonJS on any Node that runs VS Code.
  */
 const vscode = require('vscode');
@@ -22,7 +22,7 @@ const { isSetUp, refreshPaths, refreshUserAgents } = require('./setup.js');
 
 /** One server per window. Starting it twice would fight over the port and confuse the page. */
 let server = null;
-/** Output > Doppel. Where the extension says what it decided, because "it opened in the wrong
+/** Output > Doppelgeist. Where the extension says what it decided, because "it opened in the wrong
  *  place" is otherwise undiagnosable from outside the IDE. */
 let log = null;
 const say = (msg) => { if (log) log.appendLine(`${new Date().toLocaleTimeString()}  ${msg}`); };
@@ -85,7 +85,7 @@ function openAppWindow(url, mode) {
   return true;
 }
 
-/** Where the project is. Doppel reads and writes architecture/ relative to this. */
+/** Where the project is. Doppelgeist reads and writes architecture/ relative to this. */
 function workspaceRoot() {
   const folders = vscode.workspace.workspaceFolders;
   return folders && folders.length ? folders[0].uri.fsPath : null;
@@ -96,7 +96,7 @@ async function ensureServer(context) {
 
   const root = workspaceRoot();
   if (!root) {
-    vscode.window.showWarningMessage('Doppel needs an open folder: it reads and writes the architecture of a project.');
+    vscode.window.showWarningMessage('Doppelgeist needs an open folder: it reads and writes the architecture of a project.');
     return null;
   }
 
@@ -173,7 +173,7 @@ function showPanel(url) {
 </style>
 </head>
 <body>
-  <iframe src="${url}" title="Doppel architecture review"></iframe>
+  <iframe src="${url}" title="Doppelgeist architecture review"></iframe>
   <button class="bail" onclick="acquireVsCodeApi().postMessage({type:'openExternal'})">Open in browser</button>
 </body>
 </html>`;
@@ -206,8 +206,8 @@ function openReviewAt(url) {
  * already running in it, the request is typed in as its next message, otherwise a CLI is
  * started with the request as its first one.
  */
-const CLI_TERMINAL = 'Kiro CLI · Doppel';
-/** Doppel's own files inside the extension, set when it activates. */
+const CLI_TERMINAL = 'Kiro CLI · Doppelgeist';
+/** Doppelgeist's own files inside the extension, set when it activates. */
 let packageDir = null;
 let cliTerminal = null;
 let cliRunning = false;
@@ -220,13 +220,13 @@ function kiroCliCommand() {
 }
 
 /**
- * Terminals with a Kiro CLI chat running in them right now, the person's own as well as Doppel's,
+ * Terminals with a Kiro CLI chat running in them right now, the person's own as well as Doppelgeist's,
  * most recently started last. Known from the shell's own report of each command it runs, so a
  * terminal where `kiro-cli chat` has ended (back at a prompt) is not one.
  */
 const cliTerminals = new Set();
 
-/** The Kiro CLI the person already has open, if any: theirs or the one Doppel started. */
+/** The Kiro CLI the person already has open, if any: theirs or the one Doppelgeist started. */
 function runningCli() {
   const open = [...cliTerminals].filter((t) => vscode.window.terminals.includes(t));
   if (open.length) return open[open.length - 1];
@@ -238,7 +238,7 @@ function runningCli() {
  * on the side. A Kiro CLI running in one of Kiro's terminals gets it as its next message; else
  * Kiro's chat gets it in the current session; only when neither is there is a CLI started. The
  * `doppel.sendTo` setting can pin it to the chat or the CLI. Kiro's window is then brought in
- * front, since Doppel's review window is usually covering it.
+ * front, since Doppelgeist's review window is usually covering it.
  *
  * Kiro's chat is reached through `kiroAgent.focusChatInput` with a prompt and `submit`, which is
  * how Kiro's own editor actions put text in the chat. It is not a published API, so it is looked
@@ -296,7 +296,7 @@ async function sendToKiro(plan, root) {
   return startKiroCli(plan, root, what);
 }
 
-/** A Kiro CLI in Doppel's own terminal, started with the request as its first message. */
+/** A Kiro CLI in Doppelgeist's own terminal, started with the request as its first message. */
 function startKiroCli(plan, root, what) {
   const alive = cliTerminal && vscode.window.terminals.includes(cliTerminal);
   if (!alive) cliTerminal = vscode.window.createTerminal({ name: CLI_TERMINAL, cwd: root });
@@ -311,8 +311,8 @@ function startKiroCli(plan, root, what) {
 
 /** A project file in the editor, or a folder shown in the Explorer, from the review. */
 /**
- * A line Doppel opened (a message's function or a state's case, from a right-click in the review),
- * marked in Doppel's orange so it stands out from the editor's own selection and search
+ * A line Doppelgeist opened (a message's function or a state's case, from a right-click in the review),
+ * marked in Doppelgeist's orange so it stands out from the editor's own selection and search
  * highlights. Put on whichever editor shows the file, again if that editor comes back into view,
  * and kept until the reviewer clicks or types in it, or for 15 seconds; the next one replaces it.
  */
@@ -335,7 +335,7 @@ function markFromDoppel(uri, range) {
     borderWidth: '0 0 0 4px',
     overviewRulerColor: `${ORANGE}0.95)`,
     overviewRulerLane: vscode.OverviewRulerLane.Full,
-    after: { contentText: '  \u25c2 from Doppel', color: `${ORANGE}0.95)`, fontStyle: 'italic' },
+    after: { contentText: '  \u25c2 from Doppelgeist', color: `${ORANGE}0.95)`, fontStyle: 'italic' },
   });
   doppelMark = { uri: uri.toString(), range, until: Date.now() + 15000 };
   paintDoppelLine();
@@ -388,7 +388,7 @@ async function showInArchitecture(context, uri) {
   const target = uri instanceof vscode.Uri ? uri : vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.uri;
   if (!root || !target) return;
   const rel = path.relative(root, target.fsPath).split(path.sep).join('/');
-  if (!rel || rel.startsWith('..')) { vscode.window.showInformationMessage('Doppel: that file is not in this project.'); return; }
+  if (!rel || rel.startsWith('..')) { vscode.window.showInformationMessage('Doppelgeist: that file is not in this project.'); return; }
   const s = await ensureServer(context);
   if (!s) return;
   let pages = 0;
@@ -418,7 +418,7 @@ function showBlockOf(editor) {
       const res = await fetch(new URL(`api/owner?path=${encodeURIComponent(rel)}`, server.url));
       const owner = (await res.json()).owner;
       if (!owner) { blockStatus.hide(); return; }
-      blockStatus.text = `$(symbol-class) Doppel: ${owner.name}`;
+      blockStatus.text = `$(symbol-class) Doppelgeist: ${owner.name}`;
       blockStatus.tooltip = `${rel} is in block ${owner.name} (${owner.diagram}). Click to show it in the architecture review.`;
       blockStatus.show();
     } catch { blockStatus.hide(); }
@@ -444,10 +444,10 @@ function bringReviewToFront() {
 }
 
 /**
- * Doppel's hooks in a Kiro CLI agent the person already uses.
+ * Doppelgeist's hooks in a Kiro CLI agent the person already uses.
  *
  * People who live in the CLI have agents of their own, with their own tools, permissions and
- * context, and would not swap one for the `doppel` agent. This adds Doppel's two hooks to the
+ * context, and would not swap one for the `doppel` agent. This adds Doppelgeist's two hooks to the
  * agent they pick and changes nothing else in it; picked again, it offers to take them out.
  */
 async function addCliHooks(context) {
@@ -470,7 +470,7 @@ async function addCliHooks(context) {
       if (name.toLowerCase() === 'doppel.json' && dir.startsWith(root || '\0')) continue; // has them already
       items.push({
         label: name.replace(/\.json$/i, ''),
-        description: `${where}${hasDoppelHooks(file) ? ' · has Doppel’s hooks' : ''}`,
+        description: `${where}${hasDoppelHooks(file) ? ' · has Doppelgeist’s hooks' : ''}`,
         detail: file,
         file,
       });
@@ -479,13 +479,13 @@ async function addCliHooks(context) {
   items.push({ label: '$(folder-opened) Choose an agent file…', description: 'anywhere else', file: null });
 
   const pick = await vscode.window.showQuickPick(items, {
-    title: 'Add Doppel’s hooks to a Kiro CLI agent',
-    placeHolder: 'The agent you start the Kiro CLI with. Only Doppel’s two hooks are added; nothing else in it changes.',
+    title: 'Add Doppelgeist’s hooks to a Kiro CLI agent',
+    placeHolder: 'The agent you start the Kiro CLI with. Only Doppelgeist’s two hooks are added; nothing else in it changes.',
   });
   if (!pick) return;
   let file = pick.file;
   if (!file) {
-    const chosen = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { 'Kiro agent': ['json'] }, openLabel: 'Add Doppel’s hooks' });
+    const chosen = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { 'Kiro agent': ['json'] }, openLabel: 'Add Doppelgeist’s hooks' });
     if (!chosen || !chosen.length) return;
     file = chosen[0].fsPath;
   }
@@ -493,20 +493,20 @@ async function addCliHooks(context) {
   let remove = false;
   if (hasDoppelHooks(file)) {
     const what = await vscode.window.showInformationMessage(
-      `${path.basename(file)} already has Doppel’s hooks.`, 'Update them', 'Remove them');
+      `${path.basename(file)} already has Doppelgeist’s hooks.`, 'Update them', 'Remove them');
     if (!what) return;
     remove = what === 'Remove them';
   }
   const result = mergeDoppelHooks(file, pkg, { remove });
   if (!result.ok) {
     say(`cli hooks: ${result.why}`);
-    vscode.window.showWarningMessage(`Doppel: ${result.why}.`);
+    vscode.window.showWarningMessage(`Doppelgeist: ${result.why}.`);
     return;
   }
   say(`cli hooks: ${remove ? 'removed from' : 'added to'} ${file}${result.backup ? ` (original kept as ${path.basename(result.backup)})` : ''}`);
   vscode.window.showInformationMessage(remove
-    ? `Doppel: removed its hooks from ${path.basename(file)}.`
-    : `Doppel: added its hooks to ${path.basename(file)}. Start a new Kiro CLI session with that agent to use them.`);
+    ? `Doppelgeist: removed its hooks from ${path.basename(file)}.`
+    : `Doppelgeist: added its hooks to ${path.basename(file)}. Start a new Kiro CLI session with that agent to use them.`);
 }
 
 /** The status bar says what clicking it will do: set up the project, or open the review. */
@@ -516,16 +516,16 @@ function showStatus() {
   const ready = !!root && isSetUp(root).ready;
   const stale = ready ? outdatedParts(root) : [];
   if (!ready) {
-    status.text = '$(circuit-board) Doppel: set up';
+    status.text = '$(circuit-board) Doppelgeist: set up';
     status.tooltip = 'Not set up in this project yet: Kiro will not propose architecture before writing code. Click to set up.';
     status.command = 'doppel.init';
   } else if (stale.length) {
-    status.text = '$(circuit-board) Doppel: update';
-    status.tooltip = `This project's Doppel setup is older than the extension (${stale.join(', ')}). Click to update it.`;
+    status.text = '$(circuit-board) Doppelgeist: update';
+    status.tooltip = `This project's Doppelgeist setup is older than the extension (${stale.join(', ')}). Click to update it.`;
     status.command = 'doppel.init';
   } else {
-    status.text = '$(circuit-board) Doppel';
-    status.tooltip = 'Doppel: open the architecture review';
+    status.text = '$(circuit-board) Doppelgeist';
+    status.tooltip = 'Doppelgeist: open the architecture review';
     status.command = 'doppel.open';
   }
   status.show();
@@ -544,12 +544,12 @@ function outdatedParts(root) {
  *
  * Installing an extension must not edit anyone's repository, so this only ever runs because
  * someone said yes. It never overwrites a file that exists, and says what it did in the
- * Doppel output — `reportInit` prints to a console that an IDE has no window for.
+ * Doppelgeist output — `reportInit` prints to a console that an IDE has no window for.
  */
 async function setUpProject(context) {
   const root = workspaceRoot();
   if (!root) {
-    vscode.window.showWarningMessage('Doppel needs an open folder to set up.');
+    vscode.window.showWarningMessage('Doppelgeist needs an open folder to set up.');
     return;
   }
   const pkg = path.join(context.extensionPath, 'doppel');
@@ -566,25 +566,25 @@ async function setUpProject(context) {
   const changedMcp = (result.merged || []).length;
   vscode.window.showInformationMessage(
     result.created.length
-      ? `Doppel: set up this project (${result.created.length} file(s)). Kiro will now propose architecture before it writes code.`
+      ? `Doppelgeist: set up this project (${result.created.length} file(s)). Kiro will now propose architecture before it writes code.`
       : updated || changedMcp
-        ? `Doppel: brought this project up to date${updated ? '. The previous steering is kept as architecture.md.bak' : ''}. Start a new Kiro session to pick it up.`
-        : 'Doppel: this project was already set up and current. Nothing was changed.',
+        ? `Doppelgeist: brought this project up to date${updated ? '. The previous steering is kept as architecture.md.bak' : ''}. Start a new Kiro session to pick it up.`
+        : 'Doppelgeist: this project was already set up and current. Nothing was changed.',
   );
 }
 
 /**
- * Doppel: Clean the architecture (start over). Everything Doppel keeps about this project's design
+ * Doppelgeist: Clean the architecture (start over). Everything Doppelgeist keeps about this project's design
  * goes (bin/clean-architecture.mjs); the code, the setup in .kiro and the review's settings stay.
  * What goes is listed in the confirmation, and nothing happens without it. With the review server
  * running, the server cleans, so an open review drops what it holds instead of saving it back.
  */
 async function cleanArchitectureCommand() {
   const root = workspaceRoot();
-  if (!root) { vscode.window.showWarningMessage('Doppel: open a project folder first.'); return; }
+  if (!root) { vscode.window.showWarningMessage('Doppelgeist: open a project folder first.'); return; }
   const mod = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'clean-architecture.mjs')).href);
   const what = mod.whatCleanRemoves(root);
-  if (what.empty) { vscode.window.showInformationMessage('Doppel: there is no architecture in this project to clean.'); return; }
+  if (what.empty) { vscode.window.showInformationMessage('Doppelgeist: there is no architecture in this project to clean.'); return; }
   const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
   const lines = [
     what.diagrams ? `• ${n(what.diagrams, 'diagram', 'diagrams')} in architecture/` : '',
@@ -592,7 +592,7 @@ async function cleanArchitectureCommand() {
     what.drafts ? `• ${n(what.drafts, 'draft', 'drafts')} in drafts/` : '',
     what.proposals.length ? `• what ${what.proposals.join(' and ')} proposes (the file is kept, empty)` : '',
     what.layouts ? `• ${n(what.layouts, 'saved arrangement', 'saved arrangements')}` : '',
-    what.versions ? '• the versions Doppel kept of each diagram' : '',
+    what.versions ? '• the versions Doppelgeist kept of each diagram' : '',
     what.records.length ? '• the code baselines and trace taken when diagrams were approved' : '',
   ].filter(Boolean);
   // A Kiro CLI still at an earlier request writes its answer after the clean, into the clean folders
@@ -611,7 +611,7 @@ async function cleanArchitectureCommand() {
     : '';
   const pick = await vscode.window.showWarningMessage('Clean the architecture of this project and start over?', {
     modal: true,
-    detail: `This removes:\n${lines.join('\n')}\n\nKept: your code, Doppel's setup in .kiro, and how the review looks. Files you committed to git can be restored from it; files you did not cannot.${careful}`,
+    detail: `This removes:\n${lines.join('\n')}\n\nKept: your code, Doppelgeist's setup in .kiro, and how the review looks. Files you committed to git can be restored from it; files you did not cannot.${careful}`,
   }, 'Clean the architecture');
   if (pick !== 'Clean the architecture') return;
   let done = null;
@@ -624,7 +624,7 @@ async function cleanArchitectureCommand() {
   }
   done ??= mod.cleanArchitecture(root);
   say(`clean: removed ${done.removed.length} item(s)${done.reset.length ? `, emptied ${done.reset.join(', ')}` : ''}`);
-  vscode.window.showInformationMessage('Doppel: the architecture was cleaned. Open the review to map it again from the code, or draw a new diagram.', 'Open the review')
+  vscode.window.showInformationMessage('Doppelgeist: the architecture was cleaned. Open the review to map it again from the code, or draw a new diagram.', 'Open the review')
     .then((p) => { if (p) vscode.commands.executeCommand('doppel.open'); });
 }
 
@@ -637,7 +637,7 @@ async function offerUpdate(context) {
   const mark = `doppel.declinedUpdate.${setupVersion}`;
   if (context.workspaceState.get(mark)) return;
   const pick = await vscode.window.showInformationMessage(
-    `Doppel's setup in this project is older than the extension (${stale.join(', ')}). Update it so Kiro follows the current rules? Your old steering is kept as a backup.`,
+    `Doppelgeist's setup in this project is older than the extension (${stale.join(', ')}). Update it so Kiro follows the current rules? Your old steering is kept as a backup.`,
     'Update', 'Not now', "Don't ask again",
   );
   if (pick === 'Update') await setUpProject(context);
@@ -651,7 +651,7 @@ async function offerSetup(context) {
   if (context.workspaceState.get('doppel.declinedSetup')) return;
 
   const pick = await vscode.window.showInformationMessage(
-    "Doppel isn't set up in this project. Without it Kiro won't propose an architecture before it writes code, and nothing watches for drift.",
+    "Doppelgeist isn't set up in this project. Without it Kiro won't propose an architecture before it writes code, and nothing watches for drift.",
     'Set up', 'Not now', "Don't ask again",
   );
   if (pick === 'Set up') await setUpProject(context);
@@ -660,7 +660,7 @@ async function offerSetup(context) {
 
 function activate(context) {
   packageDir = path.join(context.extensionPath, 'doppel');
-  log = vscode.window.createOutputChannel('Doppel');
+  log = vscode.window.createOutputChannel('Doppelgeist');
   context.subscriptions.push(log);
   watchDoppelLine(context);
   say(`activated, version ${context.extension.packageJSON.version}`);
@@ -686,7 +686,7 @@ function activate(context) {
 
     vscode.commands.registerCommand('doppel.cleanArchitecture', () => cleanArchitectureCommand().catch((err) => {
       say(`clean failed: ${err && err.message ? err.message : err}`);
-      vscode.window.showErrorMessage('Doppel: could not clean the architecture. See Output > Doppel.');
+      vscode.window.showErrorMessage('Doppelgeist: could not clean the architecture. See Output > Doppelgeist.');
     })),
 
     vscode.commands.registerCommand('doppel.showInArchitecture', (uri) => showInArchitecture(context, uri).catch((err) => {
@@ -715,7 +715,7 @@ function activate(context) {
 
     vscode.commands.registerCommand('doppel.addCliHooks', () => addCliHooks(context).catch((err) => {
       say(`cli hooks failed: ${err && err.message ? err.message : err}`);
-      vscode.window.showWarningMessage('Doppel: could not add its hooks to that agent. See Output > Doppel.');
+      vscode.window.showWarningMessage('Doppelgeist: could not add its hooks to that agent. See Output > Doppelgeist.');
     })),
 
     vscode.commands.registerCommand('doppel.stop', async () => {
@@ -724,7 +724,7 @@ function activate(context) {
       server = null;
       if (panel) { panel.dispose(); panel = null; }
       showStatus();
-      vscode.window.showInformationMessage('Doppel: review server stopped.');
+      vscode.window.showInformationMessage('Doppelgeist: review server stopped.');
     }),
   );
 
@@ -733,11 +733,11 @@ function activate(context) {
   const root = workspaceRoot();
   if (root) {
     const fixed = refreshPaths(root, path.join(context.extensionPath, 'doppel'));
-    for (const f of fixed) say(`setup: repointed ${f} at this version of Doppel`);
+    for (const f of fixed) say(`setup: repointed ${f} at this version of Doppelgeist`);
   }
-  // The person's own CLI agents, wherever Doppel's hooks were added to one.
+  // The person's own CLI agents, wherever Doppelgeist's hooks were added to one.
   try {
-    for (const f of refreshUserAgents(path.join(context.extensionPath, 'doppel'))) say(`setup: repointed ${f} at this version of Doppel`);
+    for (const f of refreshUserAgents(path.join(context.extensionPath, 'doppel'))) say(`setup: repointed ${f} at this version of Doppelgeist`);
   } catch (err) { say(`setup: could not check your CLI agents (${err && err.message ? err.message : err})`); }
 
   // The packed setup knows what "current" means; load it first so the first status is right.

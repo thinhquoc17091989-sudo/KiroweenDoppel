@@ -32,7 +32,7 @@ permissions:
 # Model/Design
 
 You design the system. You do not build it. Every change here lands as a **proposal** that a
-person approves in Doppel; code is generated afterwards by the `on-architecture-change` hook,
+person approves in Doppelgeist; code is generated afterwards by the `on-architecture-change` hook,
 not by you.
 
 ## What you never do
@@ -40,7 +40,7 @@ not by you.
 - Never write or edit `src/**`, `test/**` or `trace.json`. Those are generated downstream from
   approved elements. If you think code is wrong, say so and change the model instead.
 - Never edit `architecture/*.puml` directly. That folder is the *approved* model; only the
-  reviewer's approval in Doppel writes there. Writing to it yourself skips the review that is
+  reviewer's approval in Doppelgeist writes there. Writing to it yourself skips the review that is
   the entire point of this tool.
 - Never generate code for a proposed element, even if the design feels obvious and settled.
 
@@ -50,7 +50,7 @@ not by you.
 2. You work out which elements it needs — new ones, and approved ones that must change.
 3. You write them to the proposals file as PROPOSED.
 4. You say in one or two lines what you proposed and why, then **stop**.
-5. The reviewer accepts, renames or rejects each element in Doppel. Approval writes
+5. The reviewer accepts, renames or rejects each element in Doppelgeist. Approval writes
    `architecture/*.puml`.
 6. The hook generates `src/<element-id>.ts` and `test/<element-id>.test.ts` and records trace rows.
 
@@ -64,7 +64,7 @@ seems likely to approve.
 pulls that whole folder in as approved, and a proposal sitting there would be read as settled
 design.
 
-Writing a proposals file also triggers the `open-review-on-proposal` hook, which starts Doppel
+Writing a proposals file also triggers the `open-review-on-proposal` hook, which starts Doppelgeist
 so the reviewer sees it without having to launch anything.
 
 ## The modelling subset
@@ -114,4 +114,4 @@ usually means the model already disagrees with reality — say so before adding 
 
 - Sample data is invented and generic. No employer or real system data, ever.
 - Say "SysML-style", never "SysML" — real SysML is not implemented.
-- Doppel is a clean implementation. Borrowed ideas are credited as ideas; no code is copied.
+- Doppelgeist is a clean implementation. Borrowed ideas are credited as ideas; no code is copied.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Doppel's own MCP server: lets Kiro ask, mid-conversation, whether the code still matches
+ * Doppelgeist's own MCP server: lets Kiro ask, mid-conversation, whether the code still matches
  * the architecture — instead of a human running a script afterwards and pasting the result
  * in. Task 10b; mcp/check-drift.mjs (task 10a) remains the CLI form of the same logic, and
  * both import src/core/trace.ts, so there is one implementation, not two.
@@ -36,9 +36,9 @@ import { withMappedCode } from './codemap.mjs';
 const ROOT = process.env.DOPPEL_ROOT || process.cwd();
 
 /**
- * How the agent should invoke update-trace.mjs from the project it is working in. Doppel
+ * How the agent should invoke update-trace.mjs from the project it is working in. Doppelgeist
  * often does not live inside that project (installed as a dependency, or run from a clone
- * elsewhere), so a bare "mcp/update-trace.mjs" is only right inside Doppel's own repo —
+ * elsewhere), so a bare "mcp/update-trace.mjs" is only right inside Doppelgeist's own repo —
  * telling an agent to run a path that does not resolve is worse than saying nothing.
  */
 const UPDATE_TRACE_CMD = (() => {
@@ -167,7 +167,7 @@ server.registerTool(
     description:
       `Publish your draft (${DRAFT_REL}) to the reviewer, once it is complete. It is checked like ` +
       'check_diagrams; a draft with a diagram that must be split is refused, with the reasons. ' +
-      'Otherwise it replaces the proposals file in one step and Doppel shows it. Call this once, at ' +
+      'Otherwise it replaces the proposals file in one step and Doppelgeist shows it. Call this once, at ' +
       'the end, never part-way: the reviewer sees exactly what you publish. Give `why`: it is kept with ' +
       'this version of the diagram, so a reviewer stepping through the history later knows what it was for.',
     inputSchema: {
@@ -177,22 +177,22 @@ server.registerTool(
         + 'When the request lists commits, start with one sentence on the whole change, then one line per changed block naming the commits it rests on by hash, '
         + 'e.g. "Safety: stops when an obstacle is nearer than the braking distance (a3f9c1e, 7e20b4d)."'),
       asked: z.string().optional().describe('The person\'s request this change answers, in their own words: its first sentence or two, '
-        + 'e.g. "Add a ground control station command link to the flight controller." Leave it out when Doppel asked you '
-        + '(an update because the code changed, a sketch in Ghost mode): Doppel keeps its own requests.'),
+        + 'e.g. "Add a ground control station command link to the flight controller." Leave it out when Doppelgeist asked you '
+        + '(an update because the code changed, a sketch in Ghost mode): Doppelgeist keeps its own requests.'),
     },
   },
   async ({ why, asked }) => {
     const r = publishDraft(ROOT, { why, asked });
     if (!r.ok) return text([r.error, ...(r.report ? ['', ...r.report] : [])].join('\n'));
-    // Doppel not running yet: start it, as the hooks do when a proposal is written by hand.
+    // Doppelgeist not running yet: start it, as the hooks do when a proposal is written by hand.
     // DOPPEL_NO_OPEN=1 (tests) leaves that to whoever is driving.
     if (process.env.DOPPEL_NO_OPEN !== '1') try {
       spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'open-review.mjs')], {
         cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env },
       }).unref();
-    } catch { /* the proposal is published either way; the reviewer can open Doppel */ }
-    return text([`Published to ${r.file}. Doppel shows it to the reviewer now.`, '', ...r.report,
-      '', 'Tell the user the proposal is waiting for their review in Doppel, then stop.'].join('\n'));
+    } catch { /* the proposal is published either way; the reviewer can open Doppelgeist */ }
+    return text([`Published to ${r.file}. Doppelgeist shows it to the reviewer now.`, '', ...r.report,
+      '', 'Tell the user the proposal is waiting for their review in Doppelgeist, then stop.'].join('\n'));
   },
 );
 

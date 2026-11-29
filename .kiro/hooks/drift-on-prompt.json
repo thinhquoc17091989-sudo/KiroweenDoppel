@@ -3,7 +3,7 @@
   "hooks": [
     {
       "name": "Drift check on every prompt",
-      "description": "File hooks only see agent-made saves, so approvals made in the Doppel UI are picked up here instead: report drift before each prompt.",
+      "description": "File hooks only see agent-made saves, so approvals made in the Doppelgeist UI are picked up here instead: report drift before each prompt.",
       "enabled": true,
       "trigger": "UserPromptSubmit",
       "action": {

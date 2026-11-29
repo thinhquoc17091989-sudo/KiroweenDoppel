@@ -1,7 +1,7 @@
 /**
  * A state machine laid out by ELK (core/elk.ts uses it for component diagrams).
  *
- * Doppel's own flow layout (flow.ts) ranks the states and routes each transition afterwards, one
+ * Doppelgeist's own flow layout (flow.ts) ranks the states and routes each transition afterwards, one
  * at a time. That reads well for a flow that runs one way, but a state machine mapped from code
  * sends a transition into Fault and Shutdown from nearly every state, and those lines were routed
  * on top of each other into a knot (the EV battery manager: 7 states, 19 transitions). ELK's

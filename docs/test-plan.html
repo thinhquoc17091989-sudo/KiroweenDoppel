@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Doppel — the run-through</title>
+<title>Doppelgeist — the run-through</title>
 <style>
   :root { --chrome:#15181f; --panel:#1d212b; --panel2:#242938; --line:#2d3342;
     --muted:#9aa3b8; --accent:#ff7a1a; --ok:#9fe0b8; --warn:#f0c382; --bad:#f0a0a0; --iface:#8fc0e8;
@@ -50,12 +50,12 @@
 <div class="wrap">
 
   <h1>The run-through</h1>
-  <div class="sub">One pass through Doppel on a project it was not built for, in the order a demo should follow.</div>
+  <div class="sub">One pass through Doppelgeist on a project it was not built for, in the order a demo should follow.</div>
 
   <div class="lead">
     <b>The question this answers.</b> Kiro's Spec mode already writes a design with a diagram in it,
-    so why does Doppel exist? Because a design document is written once and then nothing checks it.
-    Doppel turns that design into tracked elements, each tied to a code file, a test and a requirement
+    so why does Doppelgeist exist? Because a design document is written once and then nothing checks it.
+    Doppelgeist turns that design into tracked elements, each tied to a code file, a test and a requirement
     by a hash — so when the code and the design stop agreeing, something says so. Lead with that, not
     with drawing boxes.
   </div>
@@ -68,7 +68,7 @@ doppel</pre>
 
   <!-- 1 -->
   <div class="step">
-    <header><span class="num">1</span><h3>Kiro chooses the architecture, Doppel takes it over</h3><span class="beat">the handoff</span></header>
+    <header><span class="num">1</span><h3>Kiro chooses the architecture, Doppelgeist takes it over</h3><span class="beat">the handoff</span></header>
     <div class="body">
       <span class="lbl">Do</span>
       <pre>doppel import C:\Workspace\12_VCCU\05_Analysis\Hackathon\Test\.kiro\specs\japanese-learning-tool</pre>
@@ -79,9 +79,9 @@ doppel</pre>
       </ul>
       <span class="lbl say">Say</span>
       <p class="say">"Kiro's spec already worked out the components and which requirement each one serves.
-      Doppel reads that design document and turns it into something reviewable. It does not compete with
+      Doppelgeist reads that design document and turns it into something reviewable. It does not compete with
       Spec mode, it picks up where Spec mode stops."</p>
-      <label class="check"><input type="checkbox"> A real spec I did not write for Doppel imported cleanly</label>
+      <label class="check"><input type="checkbox"> A real spec I did not write for Doppelgeist imported cleanly</label>
     </div>
   </div>
 
@@ -147,7 +147,7 @@ doppel</pre>
   <h2>What each step is really proving</h2>
   <table>
     <tr><th>Step</th><th>The claim it defends</th></tr>
-    <tr><td>Import</td><td>Doppel continues Kiro's own flow rather than duplicating it</td></tr>
+    <tr><td>Import</td><td>Doppelgeist continues Kiro's own flow rather than duplicating it</td></tr>
     <tr><td>Review</td><td>A person agrees to a design before code exists</td></tr>
     <tr><td>Generate</td><td>Code, tests and behaviour views all come from the approved design</td></tr>
     <tr><td>Drift</td><td>The design stays true, and the tool can prove when it does not</td></tr>
@@ -155,7 +155,7 @@ doppel</pre>
 
   <div class="callout">
     <b>Known rough edges, worth saying before a judge finds them.</b> Kiro's file hooks cannot see files
-    written by another process, so generation is a button rather than automatic. Doppel draws a useful
+    written by another process, so generation is a button rather than automatic. Doppelgeist draws a useful
     subset of Mermaid, not all of it. And whether Kiro's steering reaches diagrams inside feature
     folders is still unverified — if a nested diagram generates nothing, that is why.
   </div>

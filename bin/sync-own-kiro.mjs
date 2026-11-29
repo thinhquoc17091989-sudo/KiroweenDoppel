@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * Keeps this repository's own .kiro in step with what Doppel sets up in a project.
+ * Keeps this repository's own .kiro in step with what Doppelgeist sets up in a project.
  *
  * The extension never reads this folder: setup (bin/init.mjs) writes a fresh .kiro into each
- * project it is run in. This one is the record of Doppel being built with Kiro, the folder a
+ * project it is run in. This one is the record of Doppelgeist being built with Kiro, the folder a
  * reader of the repository looks at, so it drifts behind the product without anything breaking.
  * Run before submitting or publishing:
  *
  *   node bin/sync-own-kiro.mjs          bring it up to date
  *   node bin/sync-own-kiro.mjs --check  say what is behind, write nothing (exit 1 when behind)
  *
- * Setup is run on a scratch folder with this repository as Doppel's location; its files then
+ * Setup is run on a scratch folder with this repository as Doppelgeist's location; its files then
  * name this repository's scripts, made relative (`mcp/server.mjs`), so they work in any clone.
  * Only the files setup writes are replaced: specs, product and tech notes and any agent of the
  * repository's own stay as they are.
@@ -74,9 +74,9 @@ async function main() {
   const check = process.argv.includes('--check');
   const want = await wantedKiro();
   const stale = await behind();
-  if (!stale.length) { console.log('.kiro is in step with what Doppel sets up.'); return; }
+  if (!stale.length) { console.log('.kiro is in step with what Doppelgeist sets up.'); return; }
   if (check) {
-    console.log(`.kiro is behind what Doppel sets up (${stale.length} file(s)): ${stale.join(', ')}`);
+    console.log(`.kiro is behind what Doppelgeist sets up (${stale.length} file(s)): ${stale.join(', ')}`);
     console.log('Run: npm run sync-kiro');
     process.exitCode = 1;
     return;

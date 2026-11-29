@@ -1,6 +1,6 @@
 /**
  * The map of a project that existed before its architecture: blocks say where they live (a
- * Code column), Doppel measures how much code they account for, and, against a snapshot taken
+ * Code column), Doppelgeist measures how much code they account for, and, against a snapshot taken
  * at approval, which blocks' code changed since. No git: files are fingerprinted.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

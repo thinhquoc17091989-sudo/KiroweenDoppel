@@ -14,7 +14,7 @@
  */
 export const PROPOSALS_SCRATCHPAD = `# Nothing proposed
 
-This file is a scratchpad, not a diagram. Kiro writes a proposed change here; Doppel shows
+This file is a scratchpad, not a diagram. Kiro writes a proposed change here; Doppelgeist shows
 it inside the approved diagram it belongs to, and Approve saves it there and empties this
 file again.
 

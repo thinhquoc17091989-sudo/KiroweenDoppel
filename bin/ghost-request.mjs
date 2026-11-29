@@ -31,7 +31,7 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
   // (core/inner.ts, innerKindOf). Only the views its code really has, each from the code.
   if (ask.kind === 'inner' && ask.views) {
     if (!block || !parent || !code.length) return { hint: 'Nothing to ask Kiro.' };
-    const request = `Doppel: draw the behaviour of ${block}, a block of ${parent} whose code is one module: ${code.join(', ')}. `
+    const request = `Doppelgeist: draw the behaviour of ${block}, a block of ${parent} whose code is one module: ${code.join(', ')}. `
       + `Splitting one module into blocks would only draw ${block} again, so do not write a component diagram for it. `
       + 'Read that code and draw the views it really has, at most one of each, every state, message and step taken from the code: '
       + `a state machine (states with a transition table or a switch) as architecture/${target}.state.md, each state preceded by a "%% id:" line and a "%% at:" line holding the line of code that handles it, copied exactly; `
@@ -52,7 +52,7 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
     ? [`This file is the inner diagram of ${block}, a block of ${parent} whose code is ${code.join(', ')}. The blocks in it so far are ${block}'s neighbours there, as context: keep them exactly as they are, `
       // Kiro filled in a neighbour's Code (the pump's application, inside Safety): its files were then in two diagrams.
       + 'their Code column "-", since their code belongs to them on the level above. '
-      + `Read that code and draw what is inside ${block} as it is: one block per real part, as few as tell how it works (8 or fewer is best, 12 at most; modules that only serve each other are one block), each with a Code row listing its own files, `
+      + `Read that code and draw what is inside ${block} as it is: one block per real part, as few as tell how it works (8 or fewer is best, 10 at most; modules that only serve each other are one block), each with a Code row listing its own files, `
       + 'linked to one another and to the context blocks only where the code really calls or imports them, each new link with a short label. '
       // An estimator the controller calls and reads looked like a dead end with one arrow in.
       + 'Where the caller uses what comes back, add a link the other way labelled with what is returned (to a context block too: it becomes an output on the edge). '
@@ -78,7 +78,7 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
   const pack = PACKS[isPackId(packId) ? packId : 'generic'];
   const types = pack.id === 'generic' ? ''
     : ` and a "%% type:" line in ${pack.label} terms (${KINDS.flatMap((k) => pack.subtypes[k] ?? []).join(', ')})`;
-  const request = `Doppel Ghost mode: the reviewer is drawing a new diagram in ${path}. ${what} `
+  const request = `Doppelgeist Ghost mode: the reviewer is drawing a new diagram in ${path}. ${what} `
     + 'Edit that file directly, in the format .kiro/steering/architecture.md describes: keep every block and link already in it, and its "%% brief:" lines, '
     + `add or change at most ${most} blocks, each with Status proposed and a one-line responsibility${types}. Save the file; do not publish a proposal.`;
   return { request, scope };

@@ -1,9 +1,9 @@
 /**
- * Doppel in the Kiro CLI.
+ * Doppelgeist in the Kiro CLI.
  *
  * Measured on Kiro CLI 3.5.0: hooks in `.kiro/hooks/` never ran in the CLI, on either engine;
- * hooks in an agent file ran every time. So the CLI gets Doppel through an agent: the `doppel`
- * agent setup writes, or Doppel's hooks added to an agent someone already uses. The ways that
+ * hooks in an agent file ran every time. So the CLI gets Doppelgeist through an agent: the `doppel`
+ * agent setup writes, or Doppelgeist's hooks added to an agent someone already uses. The ways that
  * goes wrong are silent — a hook pointing at a script that is not there never fires, and a merge
  * that rewrites someone's agent loses their setup — so those are what these pin down.
  */
@@ -73,7 +73,7 @@ describe('the doppel agent setup writes', () => {
   });
 });
 
-describe('adding Doppel’s hooks to an agent someone already uses', () => {
+describe('adding Doppelgeist’s hooks to an agent someone already uses', () => {
   const theirs = {
     name: 'mine',
     tools: ['fs_read', 'execute_bash'],
@@ -86,13 +86,13 @@ describe('adding Doppel’s hooks to an agent someone already uses', () => {
   const file = () => join(root, 'mine.json');
   beforeEach(() => writeFileSync(file(), `${JSON.stringify(theirs, null, 2)}\n`));
 
-  it('adds only Doppel’s three hooks, and keeps every hook and field of theirs', () => {
+  it('adds only Doppelgeist’s three hooks, and keeps every hook and field of theirs', () => {
     const r = mergeDoppelHooks(file(), PACKAGE_DIR);
     expect(r).toMatchObject({ ok: true, changed: true });
     const agent = JSON.parse(readFileSync(file(), 'utf8'));
     expect(agent.tools).toEqual(theirs.tools);
     expect(agent.allowedTools).toEqual(theirs.allowedTools);
-    // Theirs first, then Doppel's: a draft left unpublished when the turn ends.
+    // Theirs first, then Doppelgeist's: a draft left unpublished when the turn ends.
     expect(agent.hooks.stop.slice(0, theirs.hooks.stop.length)).toEqual(theirs.hooks.stop);
     expect(agent.hooks.stop.at(-1).command).toMatch(/cli-hook\.mjs" stop$/);
     expect(agent.hooks.userPromptSubmit[0]).toEqual(theirs.hooks.userPromptSubmit[0]);

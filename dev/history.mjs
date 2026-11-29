@@ -104,7 +104,7 @@ function wholeDiagram(root, title, text, proposed = new Map()) {
 
 /**
  * Why a version exists, kept with it: the person's last request to Kiro (written by the CLI's
- * prompt hook, and by Doppel when it sends one), and Kiro's one line on what it changed and why
+ * prompt hook, and by Doppelgeist when it sends one), and Kiro's one line on what it changed and why
  * (given to publish_proposal). A diagram shows the design; these say what the change was for.
  */
 export const REQUEST_REL = '.doppel/last-request.json';
@@ -119,7 +119,7 @@ const readNote = (root, rel) => { try { return JSON.parse(readFileSync(join(root
 
 /**
  * The request, reason and commits made since the version before, so an old one is never reused.
- * Commits (dev/commits.mjs) only for the diagram Doppel asked Kiro to update: they are what changed
+ * Commits (dev/commits.mjs) only for the diagram Doppelgeist asked Kiro to update: they are what changed
  * its code, not another diagram's that Kiro touched in passing.
  */
 function reasonsSince(root, previousAt, title) {
@@ -274,7 +274,7 @@ function sameDesign(a, b) {
  * A diagram approved from the review (docs/version-rules.html): the version is the text approved,
  * whoever drew it. Drafts are what Kiro proposes; a hand edit belongs to the draft it was made on,
  * so the draft waiting takes the approved text. With none waiting (an approved diagram edited by
- * hand, or one drawn new in Doppel) the approved text is the next version, unless it is the same
+ * hand, or one drawn new in Doppelgeist) the approved text is the next version, unless it is the same
  * design as the version in effect, which is then only signed off again.
  */
 export function recordApproved(root, target, text, by = approverName(root), extra = {}) {
@@ -304,9 +304,9 @@ export function recordApproved(root, target, text, by = approverName(root), extr
 }
 
 /**
- * Approved diagrams changed outside Doppel (docs/version-rules.html): the file under architecture/ no
- * longer says the design of the version in effect, which Doppel wrote together with it when it was
- * approved. Such an edit is no version until it is approved in Doppel. With the commits that moved the
+ * Approved diagrams changed outside Doppelgeist (docs/version-rules.html): the file under architecture/ no
+ * longer says the design of the version in effect, which Doppelgeist wrote together with it when it was
+ * approved. Such an edit is no version until it is approved in Doppelgeist. With the commits that moved the
  * file away from it (a commit that only wrote the approved design, as the approval's own does, is not
  * one), and whether the edit is committed yet. Versions approved before their text was kept exactly
  * are not compared: their text was Kiro's proposal, and a hand edit then would look like one now.

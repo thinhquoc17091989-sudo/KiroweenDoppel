@@ -1,6 +1,6 @@
 /**
  * A clinic overview Kiro drew: six blocks, twelve links, where every subsystem talks to the
- * ones after it. Auto picked Doppel's drawing, which stacked the subsystems in one column and
+ * ones after it. Auto picked Doppelgeist's drawing, which stacked the subsystems in one column and
  * sent the skipping lines down two shared trunks, three of them with a slanted stretch. Each
  * part of that is pinned here: the slant, the score that preferred it, and connectors being
  * allowed to take out crossing lines.
@@ -123,7 +123,7 @@ describe('the clinic overview', () => {
   it('may turn a short line that crosses others into a connector', async () => {
     const m = parse(CLINIC);
     const drawn = await candidates(m, { ports: new Set(), style: 'elbow', merge: false }, PANE, 'doppel');
-    const g = drawn.find((c) => c.geometry.setting === 'Doppel, left to right')!.geometry;
+    const g = drawn.find((c) => c.geometry.setting === 'Doppelgeist, left to right')!.geometry;
     expect(g.lines.some((l) => l.points.length > 1)).toBe(true);
     const travel = chooseStubs(g, (l) => flatten(l.points, l.curve));
     const crossing = chooseStubs(g, (l) => flatten(l.points, l.curve), 'crossing');

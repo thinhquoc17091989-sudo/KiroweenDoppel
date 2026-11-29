@@ -1,6 +1,6 @@
 /**
  * The platform file: what a system runs on, per box. It has to survive a round trip through
- * Doppel unchanged, carry the reviewer's own choices, and stay out of everything that reads
+ * Doppelgeist unchanged, carry the reviewer's own choices, and stay out of everything that reads
  * blocks (drift, trace, the MCP tools), since it holds none.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

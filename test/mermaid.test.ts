@@ -4,7 +4,7 @@
  * The property that matters most is that the two halves never disagree, because nothing is
  * written twice: the flowchart says what exists and what each thing IS, the table says what
  * each is responsible for and whether anyone approved it. These tests pin that split, and
- * the round trip, because every other part of Doppel reads a Model that came through here.
+ * the round trip, because every other part of Doppelgeist reads a Model that came through here.
  */
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
@@ -147,7 +147,7 @@ describe('round trip', () => {
 /**
  * Subsystems. The grouping is the design's own statement about which parts belong together,
  * written as a mermaid `subgraph` so it survives in any mermaid renderer and is not a guess
- * Doppel makes afterwards. These tests pin that it is read, written and round-tripped.
+ * Doppelgeist makes afterwards. These tests pin that it is read, written and round-tripped.
  */
 describe('groups', () => {
   it('reads a subgraph as a group of the elements declared inside it', () => {
@@ -350,7 +350,7 @@ describe('requirement statements', () => {
 /**
  * Several links on one line.
  *
- * Found in a real Kiro proposal: it drew the checkout as chains — `A --> B --> C` — and Doppel
+ * Found in a real Kiro proposal: it drew the checkout as chains — `A --> B --> C` — and Doppelgeist
  * read four of its fourteen links, because the reader understood one arrow per line and dropped
  * a chain whole, without a word. A review page showing fifteen barely-connected blocks looks
  * like a design problem and is a parser one.
@@ -403,5 +403,14 @@ describe('links written several to a line', () => {
   it('round-trips a chain as separate links', () => {
     const once = parse(doc(['  A[A] --> B[B] --> C[C]']));
     expect(parse(print(once)).links).toEqual(once.links);
+  });
+});
+
+// Only the header and styling lines are skipped: a block keyed `graphQL` or `styleGuide` is a block.
+describe('a block whose key starts like a header or a styling word', () => {
+  it('stays a block', () => {
+    const m = parse(['```mermaid', 'flowchart TD', '  graphQL[GraphQL API]', '  styleGuide[Style guide]', '  classifier[Classifier]', '  graphQL --> classifier', '  style graphQL fill:#fff', '```'].join('\n'));
+    expect(m.elements.map((e) => e.alias)).toEqual(['graphQL', 'styleGuide', 'classifier']);
+    expect(m.links).toHaveLength(1);
   });
 });

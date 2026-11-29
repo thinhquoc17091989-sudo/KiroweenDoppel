@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Doppel Version Rules</title>
+<title>Doppelgeist Version Rules</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap">
 <style>
 /* Layout: one reading column; the version is the unit, the code is a state inside it. Status said in words and symbols, never colour alone. */
@@ -70,7 +70,7 @@ figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
 
 <div class="page">
 <header>
-<p class="eyebrow">Doppel · strategy for review</p>
+<p class="eyebrow">Doppelgeist · strategy for review</p>
 <h1>A version is a design and its requirements</h1>
 <p class="lead">The code is not a version. It is a state inside the version it was built for: not built yet, matching, or ahead of the design. Statuses are said in words and symbols, so nothing depends on colour.</p>
 </header>
@@ -88,7 +88,7 @@ figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
 <h2 id="flow">One design, its code, and the next design</h2>
 <figure>
 <div class="figbox">
-<svg class="fig" viewBox="0 0 960 400" role="img" aria-label="Version 1 is Design 1 and its requirements. Its code starts not built yet; Generate and commit makes it match. If the code then changes outside Doppel, it becomes design out of date. Looks the same confirms the design and it matches again, still version 1. Updating the design starts version 2. Version 2 is Design 2 with the old code: not built yet, still version 2. Generate and commit makes it match, still version 2.">
+<svg class="fig" viewBox="0 0 960 400" role="img" aria-label="Version 1 is Design 1 and its requirements. Its code starts not built yet; Generate and commit makes it match. If the code then changes outside Doppelgeist, it becomes design out of date. Looks the same confirms the design and it matches again, still version 1. Updating the design starts version 2. Version 2 is Design 2 with the old code: not built yet, still version 2. Generate and commit makes it match, still version 2.">
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <!-- V1 band -->
 <rect class="band" x="10" y="14" width="940" height="168" rx="12"/>
@@ -105,7 +105,7 @@ figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
 <text class="sub" x="350" y="108" text-anchor="middle">design + code</text>
 <path class="ln" d="M420 93 H526" marker-end="url(#ah)"/>
 <text class="lab" x="473" y="84" text-anchor="middle">code changed</text>
-<text class="lab" x="473" y="110" text-anchor="middle">outside Doppel</text>
+<text class="lab" x="473" y="110" text-anchor="middle">outside Doppelgeist</text>
 <rect class="chip" x="530" y="64" width="170" height="58" rx="8"/>
 <text class="t" x="615" y="89" text-anchor="middle">⚠ Design out of date</text>
 <text class="sub" x="615" y="108" text-anchor="middle">drift, recorded in V1</text>
@@ -181,7 +181,7 @@ figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
 </figure>
 <div class="scroll">
 <table>
-<thead><tr><th>While brainstorming</th><th>What Doppel does</th></tr></thead>
+<thead><tr><th>While brainstorming</th><th>What Doppelgeist does</th></tr></thead>
 <tbody>
 <tr><td>Kiro publishes a proposal (IDE or CLI)</td><td>Draft 1 of the next version (V3 · draft 1): the whole design, however many diagrams the prompt changed</td></tr>
 <tr><td>A new prompt revises the design or the requirements</td><td>The next draft (V3 · draft 2, 3…) of the whole design; the same text again is no new draft</td></tr>
@@ -201,7 +201,7 @@ figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
 <thead><tr><th>State</th><th>Means</th><th>Ends when</th></tr></thead>
 <tbody>
 <tr><td>✎ Not built yet</td><td>The design is ahead of the code</td><td>Generate, and the code is committed → ✓ Matches</td></tr>
-<tr><td>✓ Matches</td><td>The design describes the code</td><td>The code changes outside Doppel → ⚠ Design out of date</td></tr>
+<tr><td>✓ Matches</td><td>The design describes the code</td><td>The code changes outside Doppelgeist → ⚠ Design out of date</td></tr>
 <tr><td>⚠ Design out of date</td><td>The code is ahead of the design (drift)</td><td>“Looks the same” → ✓ Matches, same version; or the design is updated → the next version</td></tr>
 </tbody>
 </table>
@@ -215,16 +215,16 @@ figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
 <thead><tr><th>Event</th><th>New version?</th><th>Code state after</th></tr></thead>
 <tbody>
 <tr><td>Map an existing project</td><td class="yes">Yes, V1</td><td>✓ Matches</td></tr>
-<tr><td>New feature designed and approved (Doppel, IDE Spec mode, CLI)</td><td class="yes">Yes</td><td>✎ Not built yet (design + old code)</td></tr>
+<tr><td>New feature designed and approved (Doppelgeist, IDE Spec mode, CLI)</td><td class="yes">Yes</td><td>✎ Not built yet (design + old code)</td></tr>
 <tr><td>Kiro drafts or revises a proposal</td><td>No: a draft of the next version</td><td>unchanged</td></tr>
 <tr><td>An approved diagram edited by hand, then approved</td><td class="yes">Yes, the hand-edited design</td><td>✎ Not built yet where the design moved</td></tr>
 <tr><td>Generate, code committed</td><td>No</td><td>✓ Matches</td></tr>
 <tr><td>Generate, code not committed yet</td><td>No</td><td>✎ Not built yet, edits shown as “not committed”</td></tr>
-<tr><td>Code changed outside Doppel (teammate, plain CLI)</td><td>No</td><td>⚠ Design out of date, with its commits</td></tr>
+<tr><td>Code changed outside Doppelgeist (teammate, plain CLI)</td><td>No</td><td>⚠ Design out of date, with its commits</td></tr>
 <tr><td>Drift → “Looks the same”</td><td>No</td><td>✓ Matches, recorded in the same version</td></tr>
 <tr><td>Drift → design updated and approved</td><td class="yes">Yes</td><td>✓ Matches</td></tr>
 <tr><td>Drift changed what a requirement says (a number, a limit, a timing)</td><td>No: Kiro’s update rewords it, citing the commit; a draft of the next version</td><td>unchanged until approved</td></tr>
-<tr><td>Design file edited outside Doppel (a plain CLI, a teammate)</td><td>No: “Design changed outside Doppel”, what changed and its commits</td><td>Approve → the next version; or put the version back</td></tr>
+<tr><td>Design file edited outside Doppelgeist (a plain CLI, a teammate)</td><td>No: “Design changed outside Doppelgeist”, what changed and its commits</td><td>Approve → the next version; or put the version back</td></tr>
 <tr><td>Restore an earlier version</td><td>No, it becomes current</td><td>✎ Not built yet where the code differs</td></tr>
 </tbody>
 </table>
@@ -270,7 +270,7 @@ figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
 </section>
 
 <section aria-labelledby="gaps">
-<h2 id="gaps">What Doppel changes</h2>
+<h2 id="gaps">What Doppelgeist changes</h2>
 <div class="scroll">
 <table>
 <thead><tr><th>Rule</th><th>Was</th><th>Now</th><th>Status</th></tr></thead>
@@ -283,10 +283,10 @@ figcaption { font-size: 13.5px; color: var(--muted); max-width: 74ch; }
 <tr><td>No duplicate versions</td><td class="today">Two recorders at once wrote the same one twice</td><td>The same text within minutes is one version, the approved one kept</td><td>✓ Done</td></tr>
 <tr><td>Drafts of the next version</td><td class="today">Only the newest draft was shown</td><td>Every draft numbered under the version it led to (“v3 · draft 2”), folded in the timeline and in both pickers; any two comparable, or a draft with a version</td><td>✓ Done</td></tr>
 <tr><td>One prompt, one draft</td><td class="today">A proposal changing two diagrams made two drafts</td><td>Every diagram one proposal changed is recorded at one moment: one draft of the whole design</td><td>✓ Done</td></tr>
-<tr><td>The version is what was approved</td><td class="today">Approval signed Kiro’s last proposal, hand edits lost; a diagram drawn only in Doppel got no version</td><td>The approved text is the version: the waiting draft takes it, or it is the next version</td><td>✓ Done</td></tr>
+<tr><td>The version is what was approved</td><td class="today">Approval signed Kiro’s last proposal, hand edits lost; a diagram drawn only in Doppelgeist got no version</td><td>The approved text is the version: the waiting draft takes it, or it is the next version</td><td>✓ Done</td></tr>
 <tr><td>A dropped proposal</td><td class="today">—</td><td>Not needed: people redraw or ask Kiro again, which is the next draft</td><td>Not needed</td></tr>
 <tr><td>Requirements follow the code</td><td class="today">An update from code changed blocks only; a requirement the code no longer kept stayed as it was</td><td>The update rewords it to what the code does, citing the commit, for review</td><td>✓ Done</td></tr>
-<tr><td>Design changed outside Doppel</td><td class="today">The file was read as approved: no version, no sign-off, nothing said</td><td>Compared with the version in effect; a card says what changed and who; approve as the next version, or put it back</td><td>✓ Done</td></tr>
+<tr><td>Design changed outside Doppelgeist</td><td class="today">The file was read as approved: no version, no sign-off, nothing said</td><td>Compared with the version in effect; a card says what changed and who; approve as the next version, or put it back</td><td>✓ Done</td></tr>
 </tbody>
 </table>
 </div>

@@ -18,17 +18,17 @@ describe('the resize helper', () => {
   const full: string = buildScript('fullscreen');
   const big: string = buildScript('maximized');
 
-  it('only ever acts on a window titled exactly Doppel, owned by Edge', () => {
+  it('only ever acts on a window titled exactly Doppelgeist, owned by Edge', () => {
     // An ordinary browser window always carries a " - Microsoft Edge" suffix, so an exact
     // match cannot reach the person's other windows.
-    expect(TITLE).toBe('Doppel');
-    expect(full).toContain("$title = 'Doppel'");
+    expect(TITLE).toBe('Doppelgeist');
+    expect(full).toContain("$title = 'Doppelgeist'");
     expect(full).toContain('sb.ToString() != title');
     expect(full).toContain('Get-Process msedge');
   });
 
   it('presses F11 only when the window is not already full screen', () => {
-    expect(full).toMatch(/-not \[Doppel\]::CoversScreen\(\$h\)/);
+    expect(full).toMatch(/-not \[Doppelgeist\]::CoversScreen\(\$h\)/);
   });
 
   it('presses F11 only when that window really is the one in front', () => {
@@ -50,7 +50,7 @@ describe('the resize helper', () => {
     // Edge can open at exactly the work-area size while Windows says it is not zoomed, and
     // trusting IsZoomed made the helper keep "maximizing" a window that was already there.
     expect(big).toContain('FillsWorkArea');
-    expect(big).not.toMatch(/-not \[Doppel\]::IsZoomed/);
+    expect(big).not.toMatch(/-not \[Doppelgeist\]::IsZoomed/);
   });
 
   it('never sends F11 in maximized mode', () => {
@@ -73,8 +73,8 @@ describe('fitWindow', () => {
 describe('bringing an open review to the front', () => {
   const raise: string = buildRaiseScript();
 
-  it('only ever acts on the window titled exactly Doppel', () => {
-    expect(raise).toContain("$title = 'Doppel'");
+  it('only ever acts on the window titled exactly Doppelgeist', () => {
+    expect(raise).toContain("$title = 'Doppelgeist'");
     expect(raise).toContain('t == title');
     expect(raise).toContain("$suffix = ''");
   });
@@ -95,7 +95,7 @@ describe('bringing an open review to the front', () => {
 describe('bringing the IDE to the front after a request is sent to Kiro', () => {
   const raise: string = buildRaiseScript({ suffix: ' - Kiro', contains: "O'Brien shop", processes: ['Kiro'] });
 
-  it('looks for the IDE window of this workspace, not a window titled Doppel', () => {
+  it('looks for the IDE window of this workspace, not a window titled Doppelgeist', () => {
     expect(raise).toContain("$title = ''");
     expect(raise).toContain("$suffix = ' - Kiro'");
     expect(raise).toContain("$contains = 'O''Brien shop'"); // quoted for PowerShell

@@ -1,5 +1,5 @@
 /**
- * Importing a Kiro spec's design document as a Doppel proposal.
+ * Importing a Kiro spec's design document as a Doppelgeist proposal.
  *
  * Kiro's spec workflow already chooses the architecture, so the risk here is not that the
  * importer invents something: it is that it quietly drops part of the design. A component
@@ -133,7 +133,7 @@ describe('modelFromDesign', () => {
   });
 
   it('produces a proposal that survives a round trip through the architecture printer', () => {
-    // The import is only useful if Doppel can then read back what it wrote.
+    // The import is only useful if Doppelgeist can then read back what it wrote.
     const m = modelFromDesign(design(), 'reading-room');
     const reparsed = parse(print(m));
     expect(reparsed.elements.map((e) => e.id)).toEqual(m.elements.map((e) => e.id));

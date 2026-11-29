@@ -3,7 +3,7 @@
  *
  * A diagram is drawn by the best engine (core/auto.ts), and that drawing is used while it still
  * matches the layout. Once a block is dragged it no longer does, and the renderer used to fall back
- * to Doppel's own engine for the whole diagram: every line was routed again, so moving one block
+ * to Doppelgeist's own engine for the whole diagram: every line was routed again, so moving one block
  * redrew lines that had nothing to do with it, and a reviewer arranging a diagram by hand watched
  * it change under them each time.
  *

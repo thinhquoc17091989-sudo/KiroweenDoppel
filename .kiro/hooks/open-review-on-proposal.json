@@ -3,7 +3,7 @@
   "hooks": [
     {
       "name": "Open review on proposal",
-      "description": "When the agent writes a proposal, open Doppel so the reviewer sees it without being told.",
+      "description": "When the agent writes a proposal, open Doppelgeist so the reviewer sees it without being told.",
       "enabled": true,
       "trigger": "PostFileSave",
       "matcher": "(^|/)(doppel/)?proposals\\.md$",

@@ -4,7 +4,7 @@ import { acceptAll, addElement, approvedOnly, overlay } from '../src/core/review
 
 const FENCE = '```';
 
-/** A diagram file as Doppel and Kiro write them: a mermaid block, then the attributes table. */
+/** A diagram file as Doppelgeist and Kiro write them: a mermaid block, then the attributes table. */
 const doc = (body: string, rows: string[]) => parse([
   '# plant-watering', '',
   `${FENCE}mermaid`, 'flowchart TD', body, FENCE, '',

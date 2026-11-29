@@ -4,7 +4,7 @@
  * A spec design used to be written straight into `architecture/<feature>.md`. That made it a
  * one-shot: the moment anyone approved an element there, the next design iteration was
  * refused outright with "leaving it alone so no decision is lost", and a spec's architecture
- * could never evolve. It also meant Doppel had two review pipelines — one for a chat
+ * could never evolve. It also meant Doppelgeist had two review pipelines — one for a chat
  * proposal, one for a spec — that agreed on intent and differed in every mechanism.
  *
  * It now writes the proposals scratchpad, like everything else. These tests pin the two
@@ -129,7 +129,7 @@ describe('designPending', () => {
 describe('askForProposal', () => {
   it('leaves Kiro the request for the proposal, once per change of the design', () => {
     // At the end of Kiro's turn a changed spec design is not translated: Kiro is asked for the
-    // proposal, in Doppel's own format, the way a chat asks for it.
+    // proposal, in Doppelgeist's own format, the way a chat asks for it.
     const root = mkdtempSync(join(tmpdir(), 'doppel-ask-'));
     try {
       const dir = join(root, '.kiro', 'specs', 'door-lock');

@@ -3,7 +3,7 @@
  * "Kiro just finished designing something — put it in front of a person."
  *
  * When Kiro's turn ends with a spec's `design.md` changed, the stop hook (cli-hook.mjs) asks
- * Kiro for the architecture proposal through `askForProposal` below, so it arrives in Doppel's
+ * Kiro for the architecture proposal through `askForProposal` below, so it arrives in Doppelgeist's
  * own format, as in a chat. Run by hand with a design's path, this imports that design straight
  * into the proposals file and opens the review page instead.
  *
@@ -117,7 +117,7 @@ export const ASK_REL = ['.doppel', 'ask-kiro.json'];
 
 /** What Kiro is asked when a spec design it wrote changed: the same proposal a chat would give. */
 export function proposalRequest(feature) {
-  return `The spec design .kiro/specs/${feature}/design.md changed. Propose its architecture for review in Doppel, `
+  return `The spec design .kiro/specs/${feature}/design.md changed. Propose its architecture for review in Doppelgeist, `
     + 'as .kiro/steering/architecture.md describes: the components with their responsibility and the numbers of '
     + `the requirements in .kiro/specs/${feature}/requirements.md they serve, and those requirements' statements. `
     + 'Write the draft in small steps, then publish it with publish_proposal. Do not change the spec files and do not write code.';
@@ -125,7 +125,7 @@ export function proposalRequest(feature) {
 
 /**
  * When Kiro's turn ends with a spec design changed (cli-hook.mjs stop): ask Kiro for the proposal,
- * rather than translating design.md. Kiro then writes Doppel's own format, as it does when asked in
+ * rather than translating design.md. Kiro then writes Doppelgeist's own format, as it does when asked in
  * a chat, so nothing is lost in a translation, and the request and Kiro's reason are kept with the
  * version. The review server sends the request (dev/api-plugin.mjs). Recorded as asked for this
  * design as it is, so the end of the next turn does not ask again unless the design changed.
@@ -172,7 +172,7 @@ function main() {
   writeFileSync(proposalsPath, printArch(model), 'utf8');
   recordImport(projectRoot, changed);
   console.log(`import-design: proposed ${feature} — ${model.elements.length} element(s) in ${PROPOSALS_BASENAME}.`);
-  console.log(`Approving in Doppel saves them to architecture/${feature}.md.`);
+  console.log(`Approving in Doppelgeist saves them to architecture/${feature}.md.`);
 
   // Opening the page is a convenience: if it fails, the file is still written and the next
   // `doppel` run shows it. So this never decides whether the import succeeded.

@@ -1,12 +1,12 @@
 /**
- * `doppel init` — scaffolds a HOST project so Kiro actually knows about Doppel there.
+ * `doppel init` — scaffolds a HOST project so Kiro actually knows about Doppelgeist there.
  *
  * Serving the review page is the easy half; without this, a project gets the UI and no Kiro
  * integration at all: no steering telling Kiro what the approved architecture is, no hook
  * regenerating code when it changes, no MCP server to check drift. This writes those.
  *
- * Every generated path points at wherever Doppel actually lives relative to the host
- * project, because `node mcp/server.mjs` is only correct inside Doppel's own repo — in a
+ * Every generated path points at wherever Doppelgeist actually lives relative to the host
+ * project, because `node mcp/server.mjs` is only correct inside Doppelgeist's own repo — in a
  * project that installed it, the scripts sit under node_modules.
  *
  * Never overwrites. Existing files are reported and left alone, so re-running is safe and a
@@ -17,11 +17,11 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { PROPOSALS_SCRATCHPAD } from './proposals-template.mjs';
 import { AGENT_REL, doppelAgent } from './cli-agent.mjs';
 
-/** Path to a Doppel script as the HOST project should refer to it. */
+/** Path to a Doppelgeist script as the HOST project should refer to it. */
 function scriptPath(projectRoot, packageDir, rel) {
   const abs = join(packageDir, rel);
   const relPath = relative(projectRoot, abs).split('\\').join('/');
-  // If Doppel sits outside the project entirely (running from a clone elsewhere), a
+  // If Doppelgeist sits outside the project entirely (running from a clone elsewhere), a
   // relative path would escape upward and break once anything moves; use absolute.
   return relPath.startsWith('..') ? abs.split('\\').join('/') : relPath;
 }
@@ -34,10 +34,10 @@ function scriptPath(projectRoot, packageDir, rel) {
  * every project that was set up before — so without a version, an upgrade could never reach it,
  * and the only remedy was asking someone to delete a file by hand and run setup again.
  */
-export const STEERING_VERSION = 28;
+export const STEERING_VERSION = 30;
 
 /** The lines setup adds to a project's .gitignore, once: the files each person keeps to themselves. */
-export const GITIGNORE_MARK = '# Doppel: each person\'s own files';
+export const GITIGNORE_MARK = '# Doppelgeist: each person\'s own files';
 export const GITIGNORE_BLOCK = `${GITIGNORE_MARK} (caches, the last request, sketches). The design,
 # its history, the code baselines and the layouts in .doppel/ are shared: commit those.
 .doppel/hashes.json
@@ -122,7 +122,7 @@ export class BookingService {
 
 ## At the start of every task
 
-Approvals happen in Doppel, outside this conversation, so the approved architecture may have
+Approvals happen in Doppelgeist, outside this conversation, so the approved architecture may have
 changed since your last turn: an element may have been approved and now need code, or code may no
 longer match its block. **Before you start a task, call the \`check_drift\` tool**, unless a drift
 report ("drift: …") is already in front of you for this prompt. Act on what it reports first.
@@ -164,10 +164,10 @@ not have to ask for it: asking for a feature IS asking for the design of that fe
    with this version, for whoever steps back through the history later. Then say in one or two lines what you proposed and why,
    and **stop and let the reviewer decide**. Do not generate code for a proposed element.
 5. **End your reply by saying the proposal is waiting for review**, for example: "The proposal is
-   in proposals.md, waiting for your review in Doppel." Do not assume the reviewer saw it open:
+   in proposals.md, waiting for your review in Doppelgeist." Do not assume the reviewer saw it open:
    in a terminal nothing may have appeared, and an unseen proposal is never approved.
 
-The reviewer approves in Doppel, which writes \`architecture/*.md\`, and the code is
+The reviewer approves in Doppelgeist, which writes \`architecture/*.md\`, and the code is
 generated from there. That is the point: a person agrees to the design before any code
 exists, and nothing is built from a design nobody looked at.
 
@@ -182,7 +182,7 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
 
 - Read the code, its README, \`docs/\` and any specs. Draw the blocks that exist, in levels as
   below when there are many. Use as few blocks as tell how the system works: 8 or fewer on a
-  diagram is best, 12 at most. One block per part of the system, by what it is for, with all its
+  diagram is best, 10 at most. One block per part of the system, by what it is for, with all its
   modules in its Code column, beats one block per module.
 - Give the attributes table a fifth column, **Code**: where each block lives, as path patterns
   relative to the project root, comma-separated: a folder (\`src/orders/\`), a glob
@@ -237,7 +237,7 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
   who writes or changes it, and what for (\`%% shared: read by every subsystem for its tuning
   values; written only by Config loader at start-up\`, \`%% shared: Intake, Screening and Tracking
   raise and clear alarms; Reporting reads the active list\`), never only "every module", and
-  say it in its responsibility too. Doppel draws such blocks together, captioned
+  say it in its responsibility too. Doppelgeist draws such blocks together, captioned
   as used throughout, so they never look forgotten; a block with no links and no such line is
   shown as not linked to anything. The block that wires the others together (the composition
   root, \`main\`, a container) is not shared: draw its links to what it builds.
@@ -246,7 +246,7 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
 
 A component diagram shows who talks to whom, not what happens in what order. A behaviour view
 shows the order, next to the diagram it belongs to. **Draw one only when you are asked for it**
-(Doppel asks block by block: "draw the behaviour of …"), never alongside a map or an inner
+(Doppelgeist asks block by block: "draw the behaviour of …"), never alongside a map or an inner
 diagram you were asked to draw, so a request gives what it says and nothing more. Keep the views
 that exist true when you change their code, in the same turn. Their formats:
 
@@ -346,14 +346,14 @@ flowchart TB
 
 A reviewer can only approve what they can follow, and a diagram stops being followable at about a
 dozen blocks. Measured on real designs: up to 12 blocks every one stayed readable; from 14 up the
-branching ones had 20 to 100 lines crossing; one with 22 blocks had 106. So **decide the size
-before you draw**, not after.
+branching ones had 20 to 100 lines crossing; one with 22 blocks had 106. Doppelgeist keeps a margin
+below that: 8 is good, 10 the most. So **decide the size before you draw**, not after.
 
 **Count the blocks you would draw.** These sizes are for component diagrams; a behaviour view
 (state, flow, sequence) shows what its code has and has no block limit. Then:
 
 - **8 or fewer blocks** — the best size: a reviewer takes it in at once. Aim for this first.
-- **9 to 12 blocks, and 4 or fewer subsystems** — one diagram, and acceptable. Before you settle
+- **9 or 10 blocks, and 4 or fewer subsystems** — one diagram, and acceptable. Before you settle
   on it, see whether some blocks are really one (parts that only serve each other): fewer, larger
   blocks, each with all its files in its Code column, are easier to review than one block per
   module. The reviewer opens a block to see what is inside it.
@@ -361,8 +361,8 @@ before you draw**, not after.
   1. **Level 1, the overview.** One block per subsystem (not per part), plus the people-facing
      screens and the external systems. At most **8 blocks**. Each subsystem block carries a
      \`%% detail: <path>\` line naming the diagram that opens it up.
-  2. **Level 2, one diagram per subsystem.** At most **12 blocks** each: the parts inside it.
-  3. **Level 3, only where a Level 2 diagram is itself over 12 blocks.** Split that subsystem again
+  2. **Level 2, one diagram per subsystem.** At most **10 blocks** each: the parts inside it.
+  3. **Level 3, only where a Level 2 diagram is itself over 10 blocks.** Split that subsystem again
      by what the parts are for.
 - **Never more than 3 levels.** If Level 3 would still be too big, the feature is too big for one
   design: say so, and propose splitting the feature, rather than nesting deeper.
@@ -376,7 +376,7 @@ subsystem's diagram**, connected to the part that actually sends or receives it.
 an arrow from a screen, to an outside system, and to or from another subsystem alike. Inside,
 draw the other end as one block, with the same key, name and shape it has on the overview, and
 keep the direction: if the overview says \`Trips --> Payments\`, the trips diagram needs a line
-from one of its own parts to \`Payments\`, never the other way. Doppel draws those blocks as the
+from one of its own parts to \`Payments\`, never the other way. Doppelgeist draws those blocks as the
 subsystem's inputs and outputs on its edge, and does not count them toward the 12; an arrow left
 out has no input or output there, and the reviewer cannot see which part handles it.
 
@@ -424,7 +424,7 @@ split it and check again; \`publish_proposal\` refuses a draft it has flagged.
 ## Writing the Architecture section of a spec design
 
 When you write \`design.md\` for a spec, the Architecture section is read by a person who has
-to approve it, and by Doppel, which turns it into a reviewable diagram. Both need the same
+to approve it, and by Doppelgeist, which turns it into a reviewable diagram. Both need the same
 thing: say what each part IS, not only what it is called.
 
 - Draw the architecture as a **mermaid flowchart**, one node per part, with an arrow for
@@ -450,7 +450,7 @@ thing: say what each part IS, not only what it is called.
 
   Group by what the parts are FOR, not by what they are made of: "Ordering" is a subsystem,
   "Services" and "Databases" are not. Put a part in at most one subgraph, and leave it out
-  of all of them rather than forcing it somewhere it does not belong. Doppel draws a frame
+  of all of them rather than forcing it somewhere it does not belong. Doppelgeist draws a frame
   per subgraph and gives each one its own band of the diagram, so a grouping that reflects
   the real system reads as rows of subsystems crossed by the flow through them.
 - Give every node a **Components table row** with a one-line responsibility written as a
@@ -462,7 +462,7 @@ thing: say what each part IS, not only what it is called.
 
 ### Then publish its architecture, in the same turn
 
-design.md is not the review: a person reviews and approves only what is published to Doppel.
+design.md is not the review: a person reviews and approves only what is published to Doppelgeist.
 So when you have written a spec's design.md, and again whenever you change its architecture,
 do this in the same turn, before you stop:
 
@@ -471,7 +471,7 @@ do this in the same turn, before you stop:
    serves, and the requirement statements of the spec's requirements.md. Title it after the
    spec's folder name, like \`# door-lock\`.
 2. Publish it with \`publish_proposal\`, passing \`why\`.
-3. Say it is waiting for review in Doppel, and stop. Tasks and code come after it is approved.
+3. Say it is waiting for review in Doppelgeist, and stop. Tasks and code come after it is approved.
 
 Nothing is generated until a person approves it, so it is worth being explicit: an element
 whose kind or responsibility is vague gets approved as a vague element.
@@ -518,7 +518,7 @@ export function runInit(projectRoot, packageDir) {
     writeFileSync(ignoreAbs, `${ignoreText}${ignoreText && !ignoreText.endsWith('\n') ? '\n' : ''}${ignoreText ? '\n' : ''}${GITIGNORE_BLOCK}`);
     (ignoreText ? merged : created).push(ignoreRel);
   } else {
-    // Set up by an earlier Doppel: the lines it has added since go in with the others, after the
+    // Set up by an earlier Doppelgeist: the lines it has added since go in with the others, after the
     // last of them, and nothing else in the file is touched.
     const have = ignoreText.split(/\r?\n/);
     const ours = GITIGNORE_BLOCK.split('\n').filter((l) => l && !l.startsWith('#'));
@@ -531,8 +531,8 @@ export function runInit(projectRoot, packageDir) {
       merged.push(ignoreRel);
     } else skipped.push(ignoreRel);
   }
-  // Steering is Doppel's to keep current, but it is also a file people edit, so it is updated only
-  // when it is provably Doppel's own and older, and the old one is always kept beside it.
+  // Steering is Doppelgeist's to keep current, but it is also a file people edit, so it is updated only
+  // when it is provably Doppelgeist's own and older, and the old one is always kept beside it.
   const steeringRel = '.kiro/steering/architecture.md';
   const steeringAbs = join(projectRoot, steeringRel);
   if (!existsSync(steeringAbs)) {
@@ -541,13 +541,13 @@ export function runInit(projectRoot, packageDir) {
     const have = readFileSync(steeringAbs, 'utf8');
     const mark = STEERING_MARK.exec(have);
     // A file from before versions existed carries no mark, but it is recognisably ours: it is
-    // the one Doppel wrote, and it says so in its own first heading and its folder include.
+    // the one Doppelgeist wrote, and it says so in its own first heading and its folder include.
     const legacyOurs = !mark && /^#\s+Approved architecture/m.test(have) && have.includes('#[[folder:architecture]]');
     const version = mark ? Number(mark[1]) : legacyOurs ? 0 : null;
 
     if (version === null) {
       // Someone's own steering that happens to share the name. Not ours to replace.
-      skipped.push(`${steeringRel} (your own rules; Doppel did not replace it)`);
+      skipped.push(`${steeringRel} (your own rules; Doppelgeist did not replace it)`);
     } else if (version >= STEERING_VERSION) {
       skipped.push(steeringRel);
     } else {
@@ -578,9 +578,9 @@ export function runInit(projectRoot, packageDir) {
    * Kiro's names, `timeout` (seconds) beside the trigger, not inside the action.
    *
    * Kiro drops a hook whose trigger it does not know ("Hook trigger is not a recognized name"),
-   * and reads `timeout` only at the hook's own level. Doppel once wrote `PromptSubmit` and an
+   * and reads `timeout` only at the hook's own level. Doppelgeist once wrote `PromptSubmit` and an
    * action-level timeout, so the drift check never ran. A file from then is put right here: only
-   * those two fields of the hook Doppel named are changed, anything a person edited is kept.
+   * those two fields of the hook Doppelgeist named are changed, anything a person edited is kept.
    */
   const writeHook = (relPath, hook) => {
     const abs = join(projectRoot, relPath);
@@ -617,7 +617,7 @@ export function runInit(projectRoot, packageDir) {
    * agent below carries these jobs for the CLI.) Later Kiro IDE builds also load the `.json`
    * form, in a chat session, and list `*.kiro.hook` as "legacy" with a Migrate button; the
    * button writes the same `.json` name and skips a hook that already has one, so a project set
-   * up by Doppel has nothing to migrate but the agent-stop hook. A project given only the .json gets a hook
+   * up by Doppelgeist has nothing to migrate but the agent-stop hook. A project given only the .json gets a hook
    * that appears in the IDE's hook list and never fires — which is exactly how an approval produced no code at all, twice,
    * because this template shipped only one of the two formats. Patterns are globs here, not
    * regexes, and a glob does not cross a slash, so the nested form has to be listed too or
@@ -636,16 +636,16 @@ export function runInit(projectRoot, packageDir) {
    * Open the review page the moment a proposal is written.
    *
    * Without this, the agent proposes an architecture and then nothing happens: the reviewer
-   * has to notice a file changed and start Doppel by hand, which is exactly the friction
+   * has to notice a file changed and start Doppelgeist by hand, which is exactly the friction
    * that makes people skip the review. The script behind it is almost always a no-op — a
-   * running Doppel already surfaces the proposal itself — and it returns immediately rather
+   * running Doppelgeist already surfaces the proposal itself — and it returns immediately rather
    * than blocking the agent's turn on a server.
    *
    * Written in both schemas for the same reason as the architecture hook: the IDE reads
    * *.kiro.hook and the CLI is documented to read the .json form, and neither reads the other.
    */
   const proposalPatterns = ['proposals.md', 'doppel/proposals.md'];
-  const openDescription = 'When the agent writes a proposal, open Doppel so the reviewer sees it without being told.';
+  const openDescription = 'When the agent writes a proposal, open Doppelgeist so the reviewer sees it without being told.';
 
   write('.kiro/hooks/open-review-on-proposal.kiro.hook', JSON.stringify({
     enabled: true,
@@ -669,11 +669,11 @@ export function runInit(projectRoot, packageDir) {
   /**
    * Kiro's turn is over. Two things become visible here that nothing else shows:
    *   - a spec design Kiro changed this turn: Kiro is asked once for its architecture proposal,
-   *     in Doppel's own format as in a chat (bin/import-design.mjs askForProposal). It used to be
+   *     in Doppelgeist's own format as in a chat (bin/import-design.mjs askForProposal). It used to be
    *     a hook on every save of design.md, and Kiro writes a design in many small saves: one design
    *     ran the import, and in the IDE a Kiro session, sixteen times.
    *   - a draft it never published (mcp/publish.mjs), which the reviewer's screen would not show,
-   *     since it follows the proposals file only. Doppel offers to show it.
+   *     since it follows the proposals file only. Doppelgeist offers to show it.
    */
   write('.kiro/hooks/draft-on-stop.kiro.hook', JSON.stringify({
     enabled: true,
@@ -684,8 +684,8 @@ export function runInit(projectRoot, packageDir) {
     then: { type: 'runCommand', command: `node ${cliHookJs} stop` },
   }, null, 2) + '\n');
 
-  // The per-save spec hooks an earlier Doppel wrote, removed: the stop hook above does their job
-  // once per turn. Only Doppel's own, recognised by its name and its import command.
+  // The per-save spec hooks an earlier Doppelgeist wrote, removed: the stop hook above does their job
+  // once per turn. Only Doppelgeist's own, recognised by its name and its import command.
   for (const rel of ['.kiro/hooks/import-design-on-spec.kiro.hook', '.kiro/hooks/import-design-on-spec.json']) {
     const abs = join(projectRoot, rel);
     if (!existsSync(abs)) continue;
@@ -698,7 +698,7 @@ export function runInit(projectRoot, packageDir) {
 
   writeHook('.kiro/hooks/drift-on-prompt.json', {
     name: 'Drift check on every prompt',
-    description: 'File hooks only see agent-made saves, so approvals made in the Doppel UI are picked up here instead: report drift before each prompt.',
+    description: 'File hooks only see agent-made saves, so approvals made in the Doppelgeist UI are picked up here instead: report drift before each prompt.',
     enabled: true,
     trigger: 'UserPromptSubmit',
     action: { type: 'command', command: `node ${driftJs} --brief` },
@@ -709,7 +709,7 @@ export function runInit(projectRoot, packageDir) {
    * The Kiro CLI, which runs hooks only as part of an agent. In Kiro CLI 3.5.0 the
    * `.kiro/hooks/*.json` files above never fired, on either engine; hooks in an agent file did.
    * So the CLI gets the same jobs here: `kiro-cli chat --agent doppel`. Someone with an agent of
-   * their own adds Doppel's hooks to it instead (cli-agent.mjs, mergeDoppelHooks).
+   * their own adds Doppelgeist's hooks to it instead (cli-agent.mjs, mergeDoppelHooks).
    */
   write(AGENT_REL, `${JSON.stringify(doppelAgent(resolve(packageDir)), null, 2)}\n`);
 
@@ -743,7 +743,7 @@ export function runInit(projectRoot, packageDir) {
     const servers = existing.mcpServers ?? (existing.mcpServers = {});
     const had = Object.prototype.hasOwnProperty.call(servers, 'doppel-drift');
     if (had) {
-      // The path and the tool list are Doppel's to keep current. A tool the person auto-approved
+      // The path and the tool list are Doppelgeist's to keep current. A tool the person auto-approved
       // themselves, and a server they switched off, are theirs and survive an update.
       const theirs = servers['doppel-drift'] ?? {};
       ourServer.autoApprove = [...new Set([...ourServer.autoApprove, ...(Array.isArray(theirs.autoApprove) ? theirs.autoApprove : [])])];
@@ -767,7 +767,7 @@ export function runInit(projectRoot, packageDir) {
 }
 
 export function reportInit({ created, skipped, merged = [], failed = [], updated = [], projectRoot }) {
-  console.log(`Doppel init — ${projectRoot}\n`);
+  console.log(`Doppelgeist init — ${projectRoot}\n`);
   if (created.length) {
     console.log('  created:');
     for (const f of created) console.log(`    + ${f}`);
@@ -792,13 +792,13 @@ export function reportInit({ created, skipped, merged = [], failed = [], updated
   console.log('    1. Edit proposals.md, or ask Kiro to propose an architecture for this project.');
   console.log('    2. Run the tool and approve what you want: elements become architecture/*.md.');
   console.log('    3. Kiro then has steering, a hook, and the check_drift MCP tool for this project.');
-  console.log("    4. In the Kiro CLI, start with `kiro-cli chat --agent doppel` so Doppel's hooks run there too.\n");
+  console.log("    4. In the Kiro CLI, start with `kiro-cli chat --agent doppel` so Doppelgeist's hooks run there too.\n");
 }
 
 export { scriptPath as _scriptPath };
 
 /**
- * Is this project's Doppel setup current? Read-only, and cheap enough to call on every start.
+ * Is this project's Doppelgeist setup current? Read-only, and cheap enough to call on every start.
  * `outdated` names what an update would change, so the prompt can say what it is asking for.
  */
 export function setupStatus(projectRoot) {

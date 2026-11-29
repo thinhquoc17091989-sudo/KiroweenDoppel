@@ -51,7 +51,7 @@ const MODELS = ['claude-haiku-5.5', 'claude-sonnet-5.5', 'claude-opus-5.5', 'aut
 const KIRO_EXE = join(process.env.LOCALAPPDATA ?? '', 'kiro-cli', 'kiro-cli.exe');
 /**
  * Where a proposals file might live, in priority order. Hardcoding only the samples/ path
- * (as an earlier version did) meant a real project had to mimic Doppel's demo folder layout
+ * (as an earlier version did) meant a real project had to mimic Doppelgeist's demo folder layout
  * before anything showed up — found by actually running the CLI against another project.
  *
  * Deliberately NOT `architecture/proposals.md`, even though that reads as the natural
@@ -130,7 +130,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     if (Date.now() - clisSeen.at > 5000) clisSeen = { at: Date.now(), list: Promise.resolve(clis ? clis.find(root) : []) };
     return clisSeen.list;
   };
-  /** The command that starts a Kiro CLI for this project: with Doppel's agent when it is set up. */
+  /** The command that starts a Kiro CLI for this project: with Doppelgeist's agent when it is set up. */
   const startCommand = () => `kiro-cli chat${existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : ''}`;
   /**
    * Hands a request to Kiro: through the IDE when there is one (it knows the terminals and the
@@ -390,10 +390,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
    * shell, or into a running CLI as its next message. Where the code goes follows the approved
    * platform, when there is one. The rules (file names, the @doppel
    * markers, recording the trace) live in the steering, not here, so they are the same
-   * whether Doppel asks or a person does.
+   * whether Doppelgeist asks or a person does.
    */
   function generationPlan(ids) {
-    const request = `Generate code for these approved Doppel blocks: ${ids.join(', ')}. `
+    const request = `Generate code for these approved Doppelgeist blocks: ${ids.join(', ')}. `
       + 'Read .kiro/steering/architecture.md first and follow it: '
       + (existsSync(join(root, 'architecture', 'platform.md'))
         ? 'each block built with the technology of its box in architecture/platform.md, in the usual folders and test framework of that language, '
@@ -435,7 +435,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
        */
       const clients = new Set();
       let lastSeen = loadProposals()?.text ?? null;
-      // The proposal as it stands when Doppel starts is its first version, if nothing is recorded yet.
+      // The proposal as it stands when Doppelgeist starts is its first version, if nothing is recorded yet.
       try { if (lastSeen) recordVersions(root, lastSeen); } catch { /* history is a convenience */ }
       let settle = null;
 
@@ -451,7 +451,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         if (clients.size === 0 && !autoOpen) {
           // Started with --no-open: respect that later too, rather than springing a window
           // on someone who explicitly asked for none.
-          console.log(`  Doppel: Kiro proposed a change in ${current.name} (no page open; not opening one)`);
+          console.log(`  Doppelgeist: Kiro proposed a change in ${current.name} (no page open; not opening one)`);
         } else if (clients.size === 0) {
           // Nobody is watching: open the review page so the proposal is seen at all.
           const url = reviewUrl(server);
@@ -462,9 +462,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
           const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
           try { spawn(cmd, args, { stdio: 'ignore', detached: true }).unref(); } catch { /* headless: fine */ }
-          console.log(`\n  Doppel: Kiro proposed a change in ${current.name} — opening ${url}\n`);
+          console.log(`\n  Doppelgeist: Kiro proposed a change in ${current.name} — opening ${url}\n`);
         } else {
-          console.log(`  Doppel: Kiro proposed a change in ${current.name} — pushed to ${clients.size} open page(s)`);
+          console.log(`  Doppelgeist: Kiro proposed a change in ${current.name} — pushed to ${clients.size} open page(s)`);
           const url = reviewUrl(server);
           if (onProposal) {
             try { onProposal(url, current.name, clients.size); } catch { /* the page still has its banner */ }
@@ -483,18 +483,18 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         });
         watcher.unref?.(); // never hold the process open on our account
         // A watcher reports failure asynchronously, as an 'error' event. Unhandled, that
-        // event takes the whole process down -- which is how pointing Doppel at a mapped
+        // event takes the whole process down -- which is how pointing Doppelgeist at a mapped
         // network drive killed the server outright instead of just losing live updates.
         // Watching is a convenience: without it the page still works, it just has to be
         // reloaded by hand when Kiro proposes something.
         watcher.on('error', (err) => {
-          console.warn(`  Doppel: stopped watching for proposals (${err.code ?? err.message}).`);
+          console.warn(`  Doppelgeist: stopped watching for proposals (${err.code ?? err.message}).`);
           console.warn('  The review page still works; reload it to pick up a new proposal.');
           try { watcher.close(); } catch { /* already gone */ }
           watcher = null;
         });
       } catch (err) {
-        console.warn('  Doppel: could not watch for proposals —', err.message);
+        console.warn('  Doppelgeist: could not watch for proposals —', err.message);
       }
 
       // Kiro's draft, in .doppel/: said to the page as it changes ("Kiro is drafting"), without
@@ -750,13 +750,13 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             setBaselineMark(root, at);
             return sendJson(res, 200, { ok: true, at });
           }
-          // An approved diagram changed outside Doppel, approved as it is on file: the next version.
+          // An approved diagram changed outside Doppelgeist, approved as it is on file: the next version.
           if (req.url === '/api/outside/approve' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             const edit = outsideEdits(root).find((x) => x.title === String(body.title ?? ''));
             if (!edit) return sendJson(res, 200, { ok: false, error: 'That diagram says its approved design: nothing to approve.' });
             const who = edit.commits.map((c) => `${c.hash.slice(0, 7)} ${c.author}`).join(', ');
-            recordApproved(root, edit.target, edit.now, approverName(root), { outside: true, why: `Changed outside Doppel${who ? ` (${who})` : ''}, then approved.` });
+            recordApproved(root, edit.target, edit.now, approverName(root), { outside: true, why: `Changed outside Doppelgeist${who ? ` (${who})` : ''}, then approved.` });
             return sendJson(res, 200, { ok: true, path: `architecture/${edit.target}` });
           }
           if (req.url === '/api/history/restore' && req.method === 'POST') {
@@ -768,7 +768,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const target = platform ? 'platform.md' : normaliseTarget(defaultTarget(title));
             if (!target) return sendJson(res, 400, { ok: false, error: 'not a diagram inside architecture/' });
             const text = platform ? printPlatform(approvePlatform(parsePlatform(version.text))) : print(approvedOnly(acceptAll(parseArch(version.text))));
-            // The version already in effect put back over an edit made outside Doppel: its code snapshot
+            // The version already in effect put back over an edit made outside Doppelgeist: its code snapshot
             // is that version's and stays, so code changed since still shows as drift.
             const inEffect = (readCurrent(root)[title] ?? [...(readHistory(root)[title] ?? [])].reverse().find((v) => v.approved)?.at) === version.at;
             const abs = join(archDir, ...target.split('/'));
@@ -799,7 +799,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const files = hashCode(root);
             // Code Generate wrote, committed since: its version's code moves to that commit (docs/version-rules.html).
             try { settleBuilds(root, { onBuilt: adoptBuildOf(root), diagramsOf: buildTargetsOf(root), commitsSince: (s) => commitsSince(root, s), dirty: () => dirtyFiles(root), matches }); } catch { /* the code map answers either way */ }
-            // Approved diagrams changed outside Doppel, said beside their code map (docs/version-rules.html).
+            // Approved diagrams changed outside Doppelgeist, said beside their code map (docs/version-rules.html).
             let outside = [];
             try { outside = outsideEdits(root); } catch { /* the code map answers either way */ }
             return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files), outside });
@@ -1168,12 +1168,12 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           // level, each block with its code (the steering's "map it as it is"), for review.
           if (req.url === '/api/map-project' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
-            const request = 'Map the architecture of this project as it is today, so the team can review it in Doppel. '
+            const request = 'Map the architecture of this project as it is today, so the team can review it in Doppelgeist. '
               + 'Follow .kiro/steering/architecture.md, "A project that already has code": propose the platform and the top level of the architecture, '
               + 'the platform with what the system runs on, what it stores and the outside systems and devices it talks to (through its clients, drivers or hardware traits), not only what it is built with: '
               + 'a device only simulated in the repository drawn inside the host that runs the simulator and marked "simulated by", each link labelled short with what flows and its protocol; '
               + 'each block with its responsibility, the requirements found in the README or docs, and its Code files, so that every code file is in a block. '
-              + 'Use as few blocks as tell how the system works: 8 or fewer is best, 12 at most. Prefer fewer, larger blocks, one per part of the system by what it is for, '
+              + 'Use as few blocks as tell how the system works: 8 or fewer is best, 10 at most. Prefer fewer, larger blocks, one per part of the system by what it is for, '
               + 'with all its modules in its Code column, over one block per module: the reviewer opens a block to see inside it. '
               + 'Draw only the component diagrams: write no behaviour view (state, flow or sequence) now; the reviewer asks for those block by block. '
               + 'A link goes from the caller to what it calls; where the caller uses what comes back, add a link the other way labelled with what is returned. '

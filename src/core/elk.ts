@@ -1,7 +1,7 @@
 /**
  * ELK, the Eclipse Layout Kernel, as a second layout engine.
  *
- * Doppel's own engine places blocks well but routes lines afterwards, one at a time, round
+ * Doppelgeist's own engine places blocks well but routes lines afterwards, one at a time, round
  * whatever is already there. ELK's layered algorithm does placement, routing and label room as
  * one job: it spreads lines over the sides of a block, gives each line its own track, keeps a
  * gap for every label while it lays out, and treats a subsystem as a box with blocks inside
@@ -30,7 +30,7 @@ export interface ElkSetting {
    * Lay the blocks out without reserving room for labels, and place the labels afterwards.
    * ELK keeps each label's full width free between blocks, and one long label ("co-payments,
    * rejected claims fix and resend") spread a six-block overview to 79%, 175 px between rows.
-   * Compact, the blocks pack close and Doppel's placer puts the labels in the gaps; Auto keeps
+   * Compact, the blocks pack close and Doppelgeist's placer puts the labels in the gaps; Auto keeps
    * it only when that reads better, labels included.
    */
   compact?: boolean;
@@ -65,7 +65,7 @@ function curvePath(pts: Point[]): string {
 
 /**
  * Lays a diagram out with ELK and returns the drawing, plus the positions of the subsystem's
- * own blocks (what Doppel stores as its layout).
+ * own blocks (what Doppelgeist stores as its layout).
  */
 export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): Promise<{ geometry: Geometry; layout: Layout }> {
   const ports = o.ports;
@@ -295,7 +295,7 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
   };
   // ELK places each label on its own line well, but not against every other line: a label on a
   // short in-row line ran into the block beside it, and long lines ran through labels. So
-  // Doppel's placer, which steers round blocks, labels and lines alike, places them too, and
+  // Doppelgeist's placer, which steers round blocks, labels and lines alike, places them too, and
   // whichever set gets in the way less is kept.
   const placeAll = (): number => {
     const labelled = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.labels.length && l.from !== l.to);
@@ -306,7 +306,7 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     const elkWay = labelled.filter(({ l }) => l.labelAt).map(({ l, i }) => ({ box: boxFor(l, l.labelAt!), line: i }));
     const spots = placeLabels(labelled.map(({ l, i }) => ({ key: l.key, ...labelSize(l.labels, l.port), points: polylines[i]!, line: i })), blocks, polylines);
     const ourWay = labelled.filter(({ l }) => spots.has(l.key)).map(({ l, i }) => ({ box: boxFor(l, spots.get(l.key)!), line: i }));
-    // Compact, ELK placed no labels, so Doppel's placer has the only spots there are.
+    // Compact, ELK placed no labels, so Doppelgeist's placer has the only spots there are.
     const elkPlacedAll = elkWay.length === labelled.length;
     if (!elkPlacedAll || (ourWay.length === labelled.length && labelTrouble(ourWay, blocks, polylines) < labelTrouble(elkWay, blocks, polylines))) {
       for (const { l } of labelled) { const at = spots.get(l.key); if (at) l.labelAt = at; }

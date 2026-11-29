@@ -1,5 +1,5 @@
 /**
- * Parser and printer for Doppel's activity dialect (`*.activity.md`).
+ * Parser and printer for Doppelgeist's activity dialect (`*.activity.md`).
  *
  * Written as a Mermaid `flowchart`, which is the only one of Mermaid's diagram types that
  * can express the shapes these views actually need:
@@ -128,7 +128,8 @@ export function parse(text: string): ActivityDiagram {
     const line = raw.trim();
     if (/^%%\s*id\s*:/.test(line) && pending.id) { stacked.set(pending.id, pending); pending = {}; }
     if (readMeta(line, pending)) continue;
-    if (!line || line.startsWith('%%') || /^(flowchart|graph)/.test(line)) continue;
+    // The header only (`flowchart TD`, `graph LR`): a step keyed `graphics[Render]` is a step.
+    if (!line || line.startsWith('%%') || /^(flowchart|graph)(\s|$)/.test(line)) continue;
 
     // Declarations first: an edge line often names both of its ends and their shapes.
     for (const d of line.matchAll(RE_NODE)) {

@@ -1,5 +1,5 @@
 /**
- * Parser and printer for Doppel's state-machine dialect (`*.state.md`).
+ * Parser and printer for Doppelgeist's state-machine dialect (`*.state.md`).
  *
  * A deliberate simplification of real Mermaid state diagrams, matching the static
  * dialect's own "block dialect only" cut (see design.md): one flat machine, no composite

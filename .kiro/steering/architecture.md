@@ -1,7 +1,7 @@
 ---
 inclusion: always
 ---
-<!-- doppel-steering: 28 -->
+<!-- doppel-steering: 30 -->
 # Approved architecture
 
 The approved architecture for this project is in `architecture/*.md`. Read it before you
@@ -68,7 +68,7 @@ export class BookingService {
 
 ## At the start of every task
 
-Approvals happen in Doppel, outside this conversation, so the approved architecture may have
+Approvals happen in Doppelgeist, outside this conversation, so the approved architecture may have
 changed since your last turn: an element may have been approved and now need code, or code may no
 longer match its block. **Before you start a task, call the `check_drift` tool**, unless a drift
 report ("drift: …") is already in front of you for this prompt. Act on what it reports first.
@@ -110,10 +110,10 @@ not have to ask for it: asking for a feature IS asking for the design of that fe
    with this version, for whoever steps back through the history later. Then say in one or two lines what you proposed and why,
    and **stop and let the reviewer decide**. Do not generate code for a proposed element.
 5. **End your reply by saying the proposal is waiting for review**, for example: "The proposal is
-   in proposals.md, waiting for your review in Doppel." Do not assume the reviewer saw it open:
+   in proposals.md, waiting for your review in Doppelgeist." Do not assume the reviewer saw it open:
    in a terminal nothing may have appeared, and an unseen proposal is never approved.
 
-The reviewer approves in Doppel, which writes `architecture/*.md`, and the code is
+The reviewer approves in Doppelgeist, which writes `architecture/*.md`, and the code is
 generated from there. That is the point: a person agrees to the design before any code
 exists, and nothing is built from a design nobody looked at.
 
@@ -128,7 +128,7 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
 
 - Read the code, its README, `docs/` and any specs. Draw the blocks that exist, in levels as
   below when there are many. Use as few blocks as tell how the system works: 8 or fewer on a
-  diagram is best, 12 at most. One block per part of the system, by what it is for, with all its
+  diagram is best, 10 at most. One block per part of the system, by what it is for, with all its
   modules in its Code column, beats one block per module.
 - Give the attributes table a fifth column, **Code**: where each block lives, as path patterns
   relative to the project root, comma-separated: a folder (`src/orders/`), a glob
@@ -183,7 +183,7 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
   who writes or changes it, and what for (`%% shared: read by every subsystem for its tuning
   values; written only by Config loader at start-up`, `%% shared: Intake, Screening and Tracking
   raise and clear alarms; Reporting reads the active list`), never only "every module", and
-  say it in its responsibility too. Doppel draws such blocks together, captioned
+  say it in its responsibility too. Doppelgeist draws such blocks together, captioned
   as used throughout, so they never look forgotten; a block with no links and no such line is
   shown as not linked to anything. The block that wires the others together (the composition
   root, `main`, a container) is not shared: draw its links to what it builds.
@@ -192,7 +192,7 @@ for its architecture (or to "map", "document" or "draw" the project), propose th
 
 A component diagram shows who talks to whom, not what happens in what order. A behaviour view
 shows the order, next to the diagram it belongs to. **Draw one only when you are asked for it**
-(Doppel asks block by block: "draw the behaviour of …"), never alongside a map or an inner
+(Doppelgeist asks block by block: "draw the behaviour of …"), never alongside a map or an inner
 diagram you were asked to draw, so a request gives what it says and nothing more. Keep the views
 that exist true when you change their code, in the same turn. Their formats:
 
@@ -292,14 +292,14 @@ flowchart TB
 
 A reviewer can only approve what they can follow, and a diagram stops being followable at about a
 dozen blocks. Measured on real designs: up to 12 blocks every one stayed readable; from 14 up the
-branching ones had 20 to 100 lines crossing; one with 22 blocks had 106. So **decide the size
-before you draw**, not after.
+branching ones had 20 to 100 lines crossing; one with 22 blocks had 106. Doppelgeist keeps a margin
+below that: 8 is good, 10 the most. So **decide the size before you draw**, not after.
 
 **Count the blocks you would draw.** These sizes are for component diagrams; a behaviour view
 (state, flow, sequence) shows what its code has and has no block limit. Then:
 
 - **8 or fewer blocks** — the best size: a reviewer takes it in at once. Aim for this first.
-- **9 to 12 blocks, and 4 or fewer subsystems** — one diagram, and acceptable. Before you settle
+- **9 or 10 blocks, and 4 or fewer subsystems** — one diagram, and acceptable. Before you settle
   on it, see whether some blocks are really one (parts that only serve each other): fewer, larger
   blocks, each with all its files in its Code column, are easier to review than one block per
   module. The reviewer opens a block to see what is inside it.
@@ -307,8 +307,8 @@ before you draw**, not after.
   1. **Level 1, the overview.** One block per subsystem (not per part), plus the people-facing
      screens and the external systems. At most **8 blocks**. Each subsystem block carries a
      `%% detail: <path>` line naming the diagram that opens it up.
-  2. **Level 2, one diagram per subsystem.** At most **12 blocks** each: the parts inside it.
-  3. **Level 3, only where a Level 2 diagram is itself over 12 blocks.** Split that subsystem again
+  2. **Level 2, one diagram per subsystem.** At most **10 blocks** each: the parts inside it.
+  3. **Level 3, only where a Level 2 diagram is itself over 10 blocks.** Split that subsystem again
      by what the parts are for.
 - **Never more than 3 levels.** If Level 3 would still be too big, the feature is too big for one
   design: say so, and propose splitting the feature, rather than nesting deeper.
@@ -322,7 +322,7 @@ subsystem's diagram**, connected to the part that actually sends or receives it.
 an arrow from a screen, to an outside system, and to or from another subsystem alike. Inside,
 draw the other end as one block, with the same key, name and shape it has on the overview, and
 keep the direction: if the overview says `Trips --> Payments`, the trips diagram needs a line
-from one of its own parts to `Payments`, never the other way. Doppel draws those blocks as the
+from one of its own parts to `Payments`, never the other way. Doppelgeist draws those blocks as the
 subsystem's inputs and outputs on its edge, and does not count them toward the 12; an arrow left
 out has no input or output there, and the reviewer cannot see which part handles it.
 
@@ -370,7 +370,7 @@ split it and check again; `publish_proposal` refuses a draft it has flagged.
 ## Writing the Architecture section of a spec design
 
 When you write `design.md` for a spec, the Architecture section is read by a person who has
-to approve it, and by Doppel, which turns it into a reviewable diagram. Both need the same
+to approve it, and by Doppelgeist, which turns it into a reviewable diagram. Both need the same
 thing: say what each part IS, not only what it is called.
 
 - Draw the architecture as a **mermaid flowchart**, one node per part, with an arrow for
@@ -396,7 +396,7 @@ thing: say what each part IS, not only what it is called.
 
   Group by what the parts are FOR, not by what they are made of: "Ordering" is a subsystem,
   "Services" and "Databases" are not. Put a part in at most one subgraph, and leave it out
-  of all of them rather than forcing it somewhere it does not belong. Doppel draws a frame
+  of all of them rather than forcing it somewhere it does not belong. Doppelgeist draws a frame
   per subgraph and gives each one its own band of the diagram, so a grouping that reflects
   the real system reads as rows of subsystems crossed by the flow through them.
 - Give every node a **Components table row** with a one-line responsibility written as a
@@ -408,7 +408,7 @@ thing: say what each part IS, not only what it is called.
 
 ### Then publish its architecture, in the same turn
 
-design.md is not the review: a person reviews and approves only what is published to Doppel.
+design.md is not the review: a person reviews and approves only what is published to Doppelgeist.
 So when you have written a spec's design.md, and again whenever you change its architecture,
 do this in the same turn, before you stop:
 
@@ -417,7 +417,7 @@ do this in the same turn, before you stop:
    serves, and the requirement statements of the spec's requirements.md. Title it after the
    spec's folder name, like `# door-lock`.
 2. Publish it with `publish_proposal`, passing `why`.
-3. Say it is waiting for review in Doppel, and stop. Tasks and code come after it is approved.
+3. Say it is waiting for review in Doppelgeist, and stop. Tasks and code come after it is approved.
 
 Nothing is generated until a person approves it, so it is worth being explicit: an element
 whose kind or responsibility is vague gets approved as a vague element.

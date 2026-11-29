@@ -1,5 +1,5 @@
 /**
- * Doppel: Clean the architecture (bin/clean-architecture.mjs). Deleting architecture/ by hand left
+ * Doppelgeist: Clean the architecture (bin/clean-architecture.mjs). Deleting architecture/ by hand left
  * drafts, saved arrangements, versions and baselines behind, which a new map then met again.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

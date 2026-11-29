@@ -134,7 +134,7 @@ describe('what a version is (docs/version-rules.html)', () => {
     expect(vs[1].text).toContain('Ship[Ship]');
   });
 
-  it('gives a diagram drawn in Doppel, never proposed by Kiro, its first version', () => {
+  it('gives a diagram drawn in Doppelgeist, never proposed by Kiro, its first version', () => {
     recordApproved(root, 'shop/stock.md', approvedText('Stock', ['Shelf']), 'Thinh Lam');
     const h = readHistory(root);
     expect(Object.keys(h)).toEqual(['shop/stock']);
@@ -142,7 +142,7 @@ describe('what a version is (docs/version-rules.html)', () => {
   });
 });
 
-describe('an approved diagram changed outside Doppel (docs/version-rules.html)', () => {
+describe('an approved diagram changed outside Doppelgeist (docs/version-rules.html)', () => {
   const approvedText = (title: string, blocks: string[]) => diagram(title, blocks).replace(/\| proposed \|/g, '| approved |');
   const onFile = (text: string) => writeFileSync(join(root, 'architecture', 'shop.md'), text);
 
@@ -181,7 +181,7 @@ describe('an approved diagram changed outside Doppel (docs/version-rules.html)',
   });
 });
 
-describe('putting the version in effect back over an edit made outside Doppel', () => {
+describe('putting the version in effect back over an edit made outside Doppelgeist', () => {
   it('keeps its code snapshot, so code changed since still shows as drift', async () => {
     // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
     const { recordBaseline, readBaselines } = await import('../mcp/codemap.mjs');
@@ -194,7 +194,7 @@ describe('putting the version in effect back over an edit made outside Doppel', 
     recordApproved(root, 'shop.md', doc('1 h'), 'Thinh Lam');
     recordBaseline(root, 'shop', ['src/cart.ts']);
     const before = readBaselines(root)['shop'];
-    // Code changed by a teammate, and the design file edited outside Doppel.
+    // Code changed by a teammate, and the design file edited outside Doppelgeist.
     writeFileSync(join(root, 'src', 'cart.ts'), 'export const cart = 2;\n');
     writeFileSync(join(root, 'architecture', 'shop.md'), doc('2 h'));
     server = await startDoppel({ root, packageDir: process.cwd(), port: 5497, autoOpen: false });

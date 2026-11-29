@@ -1,6 +1,6 @@
 {
   "name": "doppel",
-  "displayName": "Doppel",
+  "displayName": "Doppelgeist for Kiro",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
   "version": "0.1.78",
   "publisher": "doppel",
@@ -21,40 +21,40 @@
     "commands": [
       {
         "command": "doppel.open",
-        "title": "Doppel: Open architecture review"
+        "title": "Doppelgeist: Open architecture review"
       },
       {
         "command": "doppel.openInBrowser",
-        "title": "Doppel: Open architecture review in browser"
+        "title": "Doppelgeist: Open architecture review in browser"
       },
       {
         "command": "doppel.init",
-        "title": "Doppel: Set up this project"
+        "title": "Doppelgeist: Set up this project"
       },
       {
         "command": "doppel.cleanArchitecture",
-        "title": "Doppel: Clean the architecture (start over)…"
+        "title": "Doppelgeist: Clean the architecture (start over)…"
       },
       {
         "command": "doppel.addCliHooks",
-        "title": "Doppel: Add hooks to a Kiro CLI agent…"
+        "title": "Doppelgeist: Add hooks to a Kiro CLI agent…"
       },
       {
         "command": "doppel.stop",
-        "title": "Doppel: Stop the review server"
+        "title": "Doppelgeist: Stop the review server"
       },
       {
         "command": "doppel.showInArchitecture",
-        "title": "Doppel: Show in architecture"
+        "title": "Doppelgeist: Show in architecture"
       }
     ],
     "configuration": {
-      "title": "Doppel",
+      "title": "Doppelgeist",
       "properties": {
         "doppel.port": {
           "type": "number",
           "default": 5173,
-          "description": "Preferred port for the review server. Doppel steps forward if it is taken."
+          "description": "Preferred port for the review server. Doppelgeist steps forward if it is taken."
         },
         "doppel.openIn": {
           "type": "string",
@@ -84,7 +84,7 @@
             "Always a Kiro CLI: the one running in a terminal, or a new one."
           ],
           "default": "auto",
-          "description": "Where Doppel sends a request for Kiro (Generate, and Ask Kiro on the Platform tab)."
+          "description": "Where Doppelgeist sends a request for Kiro (Generate, and Ask Kiro on the Platform tab)."
         },
         "doppel.bringToFront": {
           "type": "boolean",
@@ -99,7 +99,7 @@
             "normal"
           ],
           "default": "maximized",
-          "description": "How big the review window opens when Doppel uses its own window (Windows).",
+          "description": "How big the review window opens when Doppelgeist uses its own window (Windows).",
           "enumDescriptions": [
             "Fills the screen, with the title bar and taskbar still visible.",
             "True full screen, with nothing else showing. F11 leaves it.",

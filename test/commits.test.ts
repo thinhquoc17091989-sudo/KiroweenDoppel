@@ -260,7 +260,7 @@ describe('a project set up before', () => {
 });
 
 describe('the design is not code', () => {
-  it('leaves the design and Doppel\'s own files out of a code comparison', () => {
+  it('leaves the design and Doppelgeist\'s own files out of a code comparison', () => {
     startRepo();
     const from = gitHead(project);
     commit('Anna', 'Approve the design', { 'architecture/shop.md': '# Shop', '.doppel/history/x.json': '{}', '.kiro/steering/a.md': 'x', 'proposals.md': '#', 'src/brake.c': 'v2' });
@@ -327,7 +327,7 @@ describe('the code a version stands for (docs/version-rules.html)', () => {
   });
 });
 
-describe('a design changed outside Doppel, from git', () => {
+describe('a design changed outside Doppelgeist, from git', () => {
   it('names the commit that changed the approved file, not the one that committed the approval', () => {
     startRepo();
     const doc = (limit: string) => ['# brake', '', '```mermaid', 'flowchart TD', '  Brake[Brake]', '```', '',
@@ -335,7 +335,7 @@ describe('a design changed outside Doppel, from git', () => {
     recordVersions(project, doc('300 ms'));
     commit('Thinh Lam', 'Design the brake (v1)', { 'architecture/brake.md': doc('300 ms') });
     recordApproved(project, 'brake.md', doc('300 ms'), 'Thinh Lam');
-    commit('Thinh Lam', 'Doppel: v1 approved', { 'src/brake.c': 'v1 approved' });
+    commit('Thinh Lam', 'Doppelgeist: v1 approved', { 'src/brake.c': 'v1 approved' });
     commit('Mai', 'Brake timeout 500 ms', { 'architecture/brake.md': doc('500 ms'), 'src/brake.c': 'v2' });
     const [e] = outsideEdits(project);
     expect(e.commits.map((c: { author: string; subject: string }) => `${c.author}: ${c.subject}`)).toEqual(['Mai: Brake timeout 500 ms']);

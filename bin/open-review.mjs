@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * "Make sure the reviewer can see this." Run by a Kiro hook the moment a proposal is
- * written, so nobody has to remember to start Doppel first.
+ * written, so nobody has to remember to start Doppelgeist first.
  *
  * It is deliberately almost always a no-op:
- *   - Doppel already running  -> do nothing. The running server is already watching the
+ *   - Doppelgeist already running  -> do nothing. The running server is already watching the
  *                                proposals file; it pushes to any open page, and opens one
  *                                itself if none is open. Starting a second server here
  *                                would just fight the first for the port.
- *   - Doppel not running      -> start it detached and return immediately. It opens the
+ *   - Doppelgeist not running      -> start it detached and return immediately. It opens the
  *                                review page on startup, which shows the new proposal.
  *
  * Returning immediately matters: this runs from a hook, and a hook that blocks on a
@@ -23,7 +23,7 @@ const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.DOPPEL_PORT || 5173);
 const URL_ROOT = `http://localhost:${PORT}/`;
 
-/** Is a Doppel server already answering on this port? Checks /api/state specifically, so an
+/** Is a Doppelgeist server already answering on this port? Checks /api/state specifically, so an
  *  unrelated app squatting the port is not mistaken for ours. */
 async function doppelIsRunning() {
   try {
@@ -39,7 +39,7 @@ async function doppelIsRunning() {
 }
 
 if (await doppelIsRunning()) {
-  console.log(`Doppel already running at ${URL_ROOT} — it will surface the proposal itself.`);
+  console.log(`Doppelgeist already running at ${URL_ROOT} — it will surface the proposal itself.`);
 } else if (!existsSync(resolve(PACKAGE_DIR, 'bin/doppel.mjs'))) {
   // The installed extension has no Vite, so bin/doppel.mjs is not there. Its built page is,
   // and that is all the plain server needs: someone working only in the Kiro CLI, with no
@@ -53,16 +53,16 @@ if (await doppelIsRunning()) {
       env: { ...process.env, DOPPEL_PORT: String(PORT) },
     });
     child.unref();
-    console.log(`Started Doppel at ${URL_ROOT} to review the proposal.`);
+    console.log(`Started Doppelgeist at ${URL_ROOT} to review the proposal.`);
   } else {
-    console.log('Doppel is not running here. Open it from the IDE: Doppel: Open architecture review.');
+    console.log('Doppelgeist is not running here. Open it from the IDE: Doppelgeist: Open architecture review.');
   }
 } else {
   const child = spawn(process.execPath, [resolve(PACKAGE_DIR, 'bin/doppel.mjs'), '--port', String(PORT)], {
-    cwd: process.cwd(),       // the project the hook fired in, not Doppel's own folder
+    cwd: process.cwd(),       // the project the hook fired in, not Doppelgeist's own folder
     detached: true,           // outlives this script, which must exit now
     stdio: 'ignore',
   });
   child.unref();
-  console.log(`Started Doppel at ${URL_ROOT} to review the proposal.`);
+  console.log(`Started Doppelgeist at ${URL_ROOT} to review the proposal.`);
 }

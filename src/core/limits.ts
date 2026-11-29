@@ -26,8 +26,8 @@ export const LIMITS = {
    * up to `blocks`, it can still be approved, but some of its blocks may really be one.
    */
   goodBlocks: 8,
-  /** Most blocks an ordinary diagram holds. */
-  blocks: 12,
+  /** Most blocks an ordinary diagram holds: acceptable, though 8 or fewer is better. */
+  blocks: 10,
   /** Most blocks in an overview, where every block is a whole subsystem and so carries more. */
   overviewBlocks: 8,
   /** Most framed subsystems inside one diagram. Past this, each should be its own diagram. */
@@ -165,7 +165,7 @@ export function reviewability(all: Model, level: number, known?: ReadonlySet<str
  *
  * A subsystem is drawn as one box with its blocks inside. Two boxes that each send to the
  * other cannot both come first, so one line always runs back against the flow, round the
- * boxes in between. On meeting-room-booking Doppel's engine crossed 12 lines doing it, ELK sent
+ * boxes in between. On meeting-room-booking Doppelgeist's engine crossed 12 lines doing it, ELK sent
  * two round the outside and Graphviz one back up the side. It is a property of the design,
  * not of the layout, so it is reported where the design can change.
  */

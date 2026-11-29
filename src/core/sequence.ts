@@ -1,5 +1,5 @@
 /**
- * Parser and printer for Doppel's sequence dialect (`*.seq.md`).
+ * Parser and printer for Doppelgeist's sequence dialect (`*.seq.md`).
  *
  * Unlike state and activity, sequence diagrams ARE naturally addressable in real
  * A message is already one line, in order, between two named participants. So

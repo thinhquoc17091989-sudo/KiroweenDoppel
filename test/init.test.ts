@@ -150,7 +150,7 @@ describe('the hooks it installs can actually fire', () => {
     }
   });
 
-  it('puts right a hook file an older Doppel wrote, keeping what a person changed', () => {
+  it('puts right a hook file an older Doppelgeist wrote, keeping what a person changed', () => {
     const dir = mkdtempSync(join(tmpdir(), 'doppel-hookfix-'));
     try {
       mkdirSync(join(dir, '.kiro', 'hooks'), { recursive: true });
@@ -191,8 +191,8 @@ describe('the hooks it installs can actually fire', () => {
 describe('the steering tells Kiro to propose before coding', () => {
   it('ships the propose-first rule, not only the read-the-architecture rule', () => {
     // Without this, describing a feature in chat gets code straight away and there is
-    // nothing to review — which is half of what Doppel is for. The rule lived only in
-    // Doppel's own repository, so every project it set up behaved differently from the
+    // nothing to review — which is half of what Doppelgeist is for. The rule lived only in
+    // Doppelgeist's own repository, so every project it set up behaved differently from the
     // one the demo was recorded in.
     const dir = mkdtempSync(join(tmpdir(), 'doppel-propose-'));
     try {
@@ -211,7 +211,7 @@ describe('the steering tells Kiro to propose before coding', () => {
 describe('the proposal opens the review page by itself', () => {
   it('writes the open-on-proposal hook in both schemas, with a resolvable command', () => {
     // Without this the agent proposes an architecture and nothing happens: the reviewer has
-    // to notice a file changed and start Doppel by hand, which is the friction that makes
+    // to notice a file changed and start Doppelgeist by hand, which is the friction that makes
     // people skip the review entirely.
     const dir = mkdtempSync(join(tmpdir(), 'doppel-open-'));
     try {
@@ -224,8 +224,8 @@ describe('the proposal opens the review page by itself', () => {
       expect(ide.then.type).toBe('runCommand');
       expect(cli.hooks[0].trigger).toBe('PostFileSave');
 
-      // A repo-relative command works only inside Doppel's own checkout. Every project
-      // Doppel sets up lives somewhere else, so the path has to resolve from there.
+      // A repo-relative command works only inside Doppelgeist's own checkout. Every project
+      // Doppelgeist sets up lives somewhere else, so the path has to resolve from there.
       for (const command of [ide.then.command, cli.hooks[0].action.command]) {
         const script = command.replace(/^node\s+/, '').replace(/^"|"$/g, '');
         expect(existsSync(script), `hook command does not resolve: ${command}`).toBe(true);
@@ -255,7 +255,7 @@ describe('joining the spec workflow', () => {
     }
   });
 
-  it('removes the per-save spec hooks an earlier Doppel wrote, and only Doppel\'s', () => {
+  it('removes the per-save spec hooks an earlier Doppelgeist wrote, and only Doppelgeist\'s', () => {
     const dir = mkdtempSync(join(tmpdir(), 'doppel-spec-old-'));
     try {
       const hooks = join(dir, '.kiro', 'hooks');
@@ -264,14 +264,14 @@ describe('joining the spec workflow', () => {
       writeFileSync(join(hooks, 'import-design-on-spec.json'), JSON.stringify({ version: 'v1', hooks: [{ name: 'My own design hook', trigger: 'PostFileSave', action: { type: 'command', command: 'make docs' } }] }));
       const res = runInit(dir, PACKAGE_DIR, {});
       expect(existsSync(join(hooks, 'import-design-on-spec.kiro.hook'))).toBe(false);
-      expect(existsSync(join(hooks, 'import-design-on-spec.json')), 'not Doppel\'s: kept').toBe(true);
+      expect(existsSync(join(hooks, 'import-design-on-spec.json')), 'not Doppelgeist\'s: kept').toBe(true);
       expect(res.updated.some((u: string) => u.startsWith('.kiro/hooks/import-design-on-spec.kiro.hook'))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it('tells Kiro how to draw an architecture Doppel can actually read', () => {
+  it('tells Kiro how to draw an architecture Doppelgeist can actually read', () => {
     // Asking for shapes the importer cannot parse would be the same mismatch as a hook
     // written in a schema the IDE does not read.
     const dir = mkdtempSync(join(tmpdir(), 'doppel-design-'));
@@ -295,7 +295,7 @@ describe('joining the spec workflow', () => {
  * not parse and the reviewer saw an empty diagram. Asserting that the templates round-trip
  * through the real parser is the only check that would have caught it.
  */
-describe('the files init writes are readable by Doppel itself', () => {
+describe('the files init writes are readable by Doppelgeist itself', () => {
   it('writes a proposals file that parses and proposes nothing', async () => {
     const { parse } = await import('../src/core/mermaid');
     runInit(project, PACKAGE_DIR);
@@ -380,7 +380,7 @@ describe('the proposals scratchpad', () => {
  *
  * Setup skips files that are already there, and steering is there in every project set up by an
  * earlier version — so an upgrade could never reach it, and the only remedy was asking someone to
- * delete a file by hand. These pin the other way: running setup again brings Doppel's own files
+ * delete a file by hand. These pin the other way: running setup again brings Doppelgeist's own files
  * up to date, and nothing else is touched. The "before" file is a real one, from a project set up
  * before steering carried a version.
  */
@@ -431,7 +431,7 @@ describe('doppel init on a project that was set up before', () => {
     expect(loadable).toEqual(['architecture.md']);
   });
 
-  it('keeps what a person set on the MCP entry, while updating what is Doppel\'s', () => {
+  it('keeps what a person set on the MCP entry, while updating what is Doppelgeist\'s', () => {
     mkdirSync(join(project, '.kiro/settings'), { recursive: true });
     writeFileSync(join(project, MCP), JSON.stringify({ mcpServers: {
       'doppel-drift': { command: 'node', args: ['C:/old/place/server.mjs'], disabled: true, autoApprove: ['check_drift', 'my_own_tool'] },

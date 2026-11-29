@@ -1,38 +1,38 @@
-# Doppel
+# Doppelgeist for Kiro
 
-**Kiro writes the code. Doppel keeps the architecture true to it.**
+**Kiro writes the code. Doppelgeist keeps the architecture true to it.**
 
-![Doppel on a drone flight controller: the architecture, the requirements a block serves, and Compare showing what changed between two versions, side by side](docs/images/doppel.gif)
+![Doppelgeist on a drone flight controller: the architecture, the requirements a block serves, and Compare showing what changed between two versions, side by side](docs/images/doppel.gif)
 
-Doppel is a Kiro extension that turns architecture into something you review, approve and keep:
-a living diagram of your system that Kiro proposes, you approve block by block, and Doppel keeps
+Doppelgeist is a Kiro extension that turns architecture into something you review, approve and keep:
+a living diagram of your system that Kiro proposes, you approve block by block, and Doppelgeist keeps
 in step with the code afterwards. It is for teams building with an AI agent, where code now
 arrives faster than anyone can review the design behind it.
 
 - **Review a design, not a wall of text.** Kiro's proposals appear inside the diagram they
   change: new blocks dashed, changed ones amber, removed ones faded. Approve or reject each block.
-- **Know when the code drifts.** Doppel fingerprints the code of every approved block. When the
-  code changes without the design (a teammate, a plain Kiro session, a hotfix), Doppel shows
+- **Know when the code drifts.** Doppelgeist fingerprints the code of every approved block. When the
+  code changes without the design (a teammate, a plain Kiro session, a hotfix), Doppelgeist shows
   which blocks moved and asks Kiro to bring the diagrams up to date.
 - **See what changed, and why.** Compare any two versions of the design: requirements word by
   word, which block serves each, what each diagram changed, how the version came about and who
   approved it.
 
-Doppel was built for Kiroween 2026, with Kiro.
+Doppelgeist was built for Kiroween 2026, with Kiro.
 
-## How Doppel uses Kiro
+## How Doppelgeist uses Kiro
 
-Doppel is built on Kiro's own features. Setting up a project ("Doppel: Set up this project")
-writes these into its `.kiro/`, and this repository's own [`.kiro/`](.kiro) is what Doppel was
+Doppelgeist is built on Kiro's own features. Setting up a project ("Doppelgeist: Set up this project")
+writes these into its `.kiro/`, and this repository's own [`.kiro/`](.kiro) is what Doppelgeist was
 developed with.
 
-| Kiro feature | What Doppel does with it |
+| Kiro feature | What Doppelgeist does with it |
 |---|---|
-| **Steering** ([`.kiro/steering/architecture.md`](.kiro/steering/architecture.md)) | Teaches Kiro to propose architecture as Mermaid diagrams Doppel can review: subsystems, shared blocks and who uses them, requirements per block, the code each block maps to, and how to bring a diagram up to date from the code. |
+| **Steering** ([`.kiro/steering/architecture.md`](.kiro/steering/architecture.md)) | Teaches Kiro to propose architecture as Mermaid diagrams Doppelgeist can review: subsystems, shared blocks and who uses them, requirements per block, the code each block maps to, and how to bring a diagram up to date from the code. |
 | **Hooks** ([`.kiro/hooks/`](.kiro/hooks)) | Open the review when Kiro writes a proposal; ask Kiro to propose the architecture of a spec design it just wrote; generate code and tests for an approved diagram; report drift before a prompt. |
 | **MCP server** ([`mcp/server.mjs`](mcp/server.mjs)) | Gives Kiro `publish_proposal` (checks a draft and hands it to the reviewer with its reason), `check_drift`, `check_diagrams` and `list_trace`. |
-| **Specs** ([`.kiro/specs/`](.kiro/specs)) | A spec's design becomes a diagram to review. Doppel's own review loop was planned as a Kiro spec. |
-| **Custom agent** ([`.kiro/agents/doppel.json`](.kiro/agents/doppel.json)) | Kiro's default agent plus Doppel: a drift report before every prompt, and the review opens when Kiro proposes. |
+| **Specs** ([`.kiro/specs/`](.kiro/specs)) | A spec's design becomes a diagram to review. Doppelgeist's own review loop was planned as a Kiro spec. |
+| **Custom agent** ([`.kiro/agents/doppel.json`](.kiro/agents/doppel.json)) | Kiro's default agent plus Doppelgeist: a drift report before every prompt, and the review opens when Kiro proposes. |
 | **Kiro CLI** | Ghost mode sketches a diagram from a brief, "Ask Kiro to update the diagram" sends the code changes, and Generate asks for code. Each request is typed into a Kiro CLI you can watch. |
 | **Kiro IDE extension** | The review lives inside Kiro: open it from the command palette, jump from a diagram to the line of code, and from a file to its block. |
 
@@ -47,7 +47,7 @@ developed with.
 - **Behaviour views.** State machines, sequences and activity flows, laid out for reading.
   Right-click a state, a step or a message to jump to its line of code, which is marked in the
   editor.
-- **Code map and drift.** Every file belongs to a block. Doppel notices code that changed since
+- **Code map and drift.** Every file belongs to a block. Doppelgeist notices code that changed since
   approval, new code no block covers, and new uses between blocks that no diagram draws.
 - **Compare.** A timeline of the design's versions, each marked as designed first, found in the
   code, or mapped from it, with Kiro's reason and the approver. The report covers requirements
@@ -63,16 +63,16 @@ developed with.
 
 ## Get started
 
-Doppel needs [Kiro](https://kiro.dev) and Node.js 22.6 or newer.
+Doppelgeist needs [Kiro](https://kiro.dev) and Node.js 22.6 or newer.
 
 1. Install the extension: in Kiro, run **Extensions: Install from VSIX…** with
    `doppel-<version>.vsix` from this repository's
    [Releases](https://github.com/thinhquoc17091989-sudo/KiroweenDoppel/releases), or build it
    yourself (below).
-2. Open your project and run **Doppel: Set up this project**. It writes the steering, hooks, MCP
+2. Open your project and run **Doppelgeist: Set up this project**. It writes the steering, hooks, MCP
    server and agent into `.kiro/`, merges into what is already there, and never overwrites
    steering you wrote.
-3. Run **Doppel: Open architecture review**. With code and no architecture yet, ask Kiro to map
+3. Run **Doppelgeist: Open architecture review**. With code and no architecture yet, ask Kiro to map
    it; with neither, start a diagram in Ghost mode.
 
 To build the extension from source:
@@ -84,7 +84,7 @@ node extension/build.mjs
 cd extension && npx @vscode/vsce package --no-dependencies
 ```
 
-Doppel also runs without the IDE: `node bin/doppel.mjs --root path/to/your-project` opens the
+Doppelgeist also runs without the IDE: `node bin/doppel.mjs --root path/to/your-project` opens the
 review in a browser.
 
 ## Working as a team
@@ -94,7 +94,7 @@ layouts): the team reviews the same design and compares against the same baselin
 and each baseline is its own file, so approvals on two branches merge without conflicts.
 Setup lists each person's own files (caches, the last request, Ghost sketches) in `.gitignore`.
 
-When someone changes the code without Doppel, in any tool and on any machine, Doppel still
+When someone changes the code without Doppelgeist, in any tool and on any machine, Doppelgeist still
 finds it after you pull, and git says who and why. The "Code changed since approved" card lists,
 per block, the commits since approval that touched it (a merged pull request as one entry, and
 what is not committed yet). "Ask Kiro to update the diagram" hands them to Kiro, which answers
@@ -109,7 +109,7 @@ node mcp/check-drift.mjs --root path/to/your-project
 
 Kiro gets the same answer from the `check_drift` MCP tool.
 
-## Developing Doppel itself
+## Developing Doppelgeist itself
 
 ```
 npm install

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * What the Kiro CLI runs for Doppel, from the hooks in a CLI agent file.
+ * What the Kiro CLI runs for Doppelgeist, from the hooks in a CLI agent file.
  *
  *   cli-hook.mjs prompt       before each prompt: the drift report, which the CLI hands to Kiro
  *   cli-hook.mjs after-tool   after each tool: a proposal or a spec design was written, so the
  *                             review is brought up, exactly as the IDE's file hooks do it
- *   cli-hook.mjs stop         Kiro's turn ended: if it left a draft unpublished, Doppel says so
+ *   cli-hook.mjs stop         Kiro's turn ended: if it left a draft unpublished, Doppelgeist says so
  *
  * Why an agent file and not `.kiro/hooks/`: Kiro's docs say the CLI reads `.kiro/hooks/*.json`,
  * but Kiro CLI 3.5.0 did not, on either engine, trusted or not — a probe hook never ran and the
@@ -56,7 +56,7 @@ export function writtenPaths(event) {
   return out;
 }
 
-/** What a written file means to Doppel, by its path relative to the project. */
+/** What a written file means to Doppelgeist, by its path relative to the project. */
 export function classify(rel) {
   const p = rel.split('\\').join('/').replace(/^\.\//, '');
   if (/^(doppel\/)?proposals\.md$/i.test(p)) return 'proposal';
@@ -109,7 +109,7 @@ async function main() {
 
   if (mode === 'prompt') {
     const root = projectRootFrom(typeof event.cwd === 'string' ? event.cwd : process.cwd());
-    // Said back to Doppel: a CLI here took a prompt, and which. After "Send to Kiro" this is how
+    // Said back to Doppelgeist: a CLI here took a prompt, and which. After "Send to Kiro" this is how
     // the reviewer learns the request reached the CLI and not just some console.
     try {
       const said = [event.prompt, event.user_prompt, event.input?.prompt, event.message].find((x) => typeof x === 'string') ?? '';
@@ -129,7 +129,7 @@ async function main() {
     // A file, not a request: the review server may be on any port, or not running yet, and it
     // watches .doppel/ anyway. Its time against the draft's says the turn ended after the last edit.
     const root = projectRootFrom(typeof event.cwd === 'string' ? event.cwd : process.cwd());
-    // Said back to Doppel whatever the turn did: the page waiting for Kiro's answer then knows Kiro
+    // Said back to Doppelgeist whatever the turn did: the page waiting for Kiro's answer then knows Kiro
     // is done, rather than waiting out a timer. What Kiro said last goes along when the CLI gives it.
     try {
       const said = [event.assistant_response, event.response, event.last_assistant_message, event.message].find((x) => typeof x === 'string') ?? '';

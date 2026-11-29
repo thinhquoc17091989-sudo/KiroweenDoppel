@@ -1,5 +1,5 @@
 /**
- * Several people on one repo: what Doppel keeps in a project merges without conflicts and says
+ * Several people on one repo: what Doppelgeist keeps in a project merges without conflicts and says
  * who approved what. The history and the code baselines are a file per version and per diagram
  * (dev/history.mjs, mcp/codemap.mjs), the old single files are still read and moved over, and
  * setup keeps each person's own files out of git (bin/init.mjs).
