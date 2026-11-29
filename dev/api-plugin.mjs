@@ -19,12 +19,14 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
 import { approverName, markApproved, noteRequest, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
 import { applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
+import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, fileAt, fileDiff, isCommit, isProjectPath, noteCommits } from './commits.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { askForProposal, designPending } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
@@ -74,6 +76,18 @@ const reviewUrl = (server) => `http://${server.config.server.host === '127.0.0.1
 const PROPOSALS_BASENAME = 'proposals.md';
 
 /**
+ * The changed blocks the page sends, with their files: each a path inside the project, never one
+ * that climbs out or starts like an option, since they go to git.
+ */
+function changedBlocks(blocks) {
+  const ok = (x) => typeof x === 'string' && x.length > 0 && x.length < 400 && !x.includes('..') && !/^[\\/-]|^[a-z]:/i.test(x);
+  return (Array.isArray(blocks) ? blocks : []).slice(0, 40).map((b) => ({
+    id: String(b?.id ?? '').slice(0, 120), name: String(b?.name ?? '').slice(0, 120),
+    files: (Array.isArray(b?.files) ? b.files : []).filter(ok).slice(0, 200),
+  })).filter((b) => b.id && b.files.length);
+}
+
+/**
  * `onNeedsPage(url, file)` lets whoever started the server decide how a page is opened when a
  * proposal arrives with nobody looking. The command line has only one answer — hand the URL
  * to the operating system — but the IDE extension has another: its own sized window, in the
@@ -83,7 +97,7 @@ const PROPOSALS_BASENAME = 'proposals.md';
  * `onProposal(url, file, pages)` is the other case: a page IS open, but it may be behind the
  * editor or a terminal, where a banner inside it is never seen. The host can bring it forward.
  */
-export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null,
+export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProposal = null, onGenerate = null, onOpenFile = null, onOpenDiff = null,
   toRunningCli = process.platform === 'win32' ? sendToRunningCli : null,
   clis = process.platform === 'win32' ? { find: findClisAsync, show: showCli } : null } = {}) {
   // Looking takes PowerShell a few seconds; a page asking again within a few seconds gets the
@@ -766,13 +780,62 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const b = recordBaseline(root, String(body.diagram), patterns, undefined, blocks, { keepChanged: body.keepChanged === true, codeOf });
             return sendJson(res, 200, { ok: true, at: b.at, files: Object.keys(b.files).length });
           }
+          // The commits behind each changed block since the diagram was approved (dev/commits.mjs),
+          // for the "Code changed since approved" card: who changed it, and what they said it was for.
+          if (req.url === '/api/commits' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const diagram = String(body.diagram ?? '').slice(0, 200);
+            return sendJson(res, 200, { ok: true, ...commitsByBlock(root, readBaselines(root)[diagram], changedBlocks(body.blocks)) });
+          }
+          // Compare's Code tab: the code between two versions' commits (dev/commits.mjs), which the
+          // page maps onto blocks; `working` adds what is not committed yet, for the latest version.
+          if (req.url === '/api/code-compare' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            return sendJson(res, 200, codeRange(root, String(body.from ?? ''), String(body.to ?? ''), { working: body.working === true }));
+          }
+          // One file's change in that range, a unified diff, its first lines (`to` null: up to the files as they are now).
+          if (req.url === '/api/code-diff' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            return sendJson(res, 200, fileDiff(root, String(body.from ?? ''), body.to ? String(body.to) : null, String(body.path ?? '')));
+          }
+          // The same file at both commits in the editor's side-by-side diff: the two sides written to
+          // a temporary folder (git keeps the old one only as an object), the right one the file
+          // itself when it is compared as it is now.
+          if (req.url === '/api/open-diff' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const from = String(body.from ?? ''), to = body.to ? String(body.to) : null, path = String(body.path ?? '');
+            const was = body.was && isProjectPath(String(body.was)) ? String(body.was) : path;
+            if (!isCommit(from) || (to !== null && !isCommit(to)) || !isProjectPath(path)) return sendJson(res, 400, { ok: false, error: 'not a commit and a project file' });
+            const command = `git diff ${from.slice(0, 7)} ${to ? to.slice(0, 7) : ''} -- ${path}`.replace(/\s+/g, ' ');
+            if (!onOpenDiff) return sendJson(res, 200, { ok: false, hint: `Run in a terminal: ${command}`, command });
+            const dir = join(tmpdir(), 'doppel-diff', `${from.slice(0, 7)}-${(to ?? 'now').slice(0, 7)}`);
+            const side = (commit, p) => {
+              const abs = join(dir, commit.slice(0, 7), ...p.split('/'));
+              mkdirSync(dirname(abs), { recursive: true });
+              writeFileSync(abs, fileAt(root, commit, p) ?? '');
+              return abs;
+            };
+            try {
+              const left = side(from, was);
+              const right = to ? side(to, path) : join(root, ...path.split('/'));
+              await onOpenDiff(left, right, `${basename(path)} (${from.slice(0, 7)} ↔ ${to ? to.slice(0, 7) : 'now'})`);
+              return sendJson(res, 200, { ok: true });
+            } catch (err) {
+              return sendJson(res, 200, { ok: false, hint: `Could not open it (${String(err?.message ?? err)}). Run: ${command}`, command });
+            }
+          }
           // The code moved on since the diagram was approved: Kiro is asked to bring the diagram up
           // to date from what changed, as a proposal to review like any other.
           if (req.url === '/api/ask-update' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             const clean = (s) => String(s ?? '').replace(/["`$\r\n]+/g, ' ').trim();
             const diagram = clean(body.diagram).slice(0, 120);
-            const blocks = (Array.isArray(body.blocks) ? body.blocks : []).slice(0, 12)
+            // The commits behind the change go with it, and Kiro says per block what changed and
+            // why, naming them; they are kept for the version Kiro sends back (dev/history.mjs).
+            const found = commitsByBlock(root, readBaselines(root)[String(body.diagram ?? '')], changedBlocks(body.blocks));
+            const commits = commitsForKiro(found);
+            noteCommits(root, String(body.diagram ?? '').slice(0, 200), found);
+            const blocks = (Array.isArray(body.blocks) ? body.blocks : []).filter((b) => b?.id !== '(new)').slice(0, 12)
               .map((b) => `${clean(b.name)} (${clean(b.summary)})`).join('; ');
             const outside = (Array.isArray(body.outside) ? body.outside : []).slice(0, 12).map(clean).join(', ');
             const uses = (Array.isArray(body.uses) ? body.uses : []).slice(0, 12).map(clean).join('; ');
@@ -780,7 +843,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               + (blocks ? `Changed blocks: ${blocks}. ` : '') + (outside ? `New code no block covers: ${outside}. ` : '')
               + (uses ? `New uses between blocks that no diagram draws: ${uses}. ` : '')
               + 'Read those files and bring the diagram up to date with what the code does now, following .kiro/steering/architecture.md: '
-              + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.';
+              + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.'
+              + askWithCommits(commits);
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
             const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };
             try {

@@ -21,6 +21,7 @@ extension/*.vsix
 .doppel/refs.json
 .doppel/change-note.json
 .doppel/last-request.json
+.doppel/change-commits.json
 .doppel/cli-ack.json
 drafts/
 .kiro/**/*.bak

@@ -102,11 +102,12 @@ body.mermaidView .dopOnly { opacity: .4; pointer-events: none; }
 .codeSinceDot { width: 8px; height: 8px; border-radius: 50%; background: var(--modified); flex: none; box-shadow: 0 0 0 3px #b7791f2e; }
 .codeSinceCount { margin-left: auto; min-width: 20px; text-align: center; font-size: 11px; font-weight: 700; color: #fff; background: var(--modified); border-radius: 10px; padding: 1px 7px; }
 .codeSinceWhen { color: var(--muted); font-size: 11.5px; margin: 2px 0 7px 15px; }
-.codeSinceList { display: grid; background: var(--panel); border: 1px solid #f0e4c8; border-radius: 7px; overflow: hidden; }
+.codeSinceList { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--panel); border: 1px solid #f0e4c8; border-radius: 7px; overflow: hidden; }
 .codeBlock { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 8px; border-top: 1px solid var(--line-2); }
 .codeBlock:first-child { border-top: 0; }
 .codeBlock.codeNote { color: var(--muted); font-size: 11.5px; justify-content: space-between; }
 .codeBlock.codeNote b { color: var(--text); }
+.codeBlock.codeNote > span { min-width: 0; overflow-wrap: anywhere; }
 button.codeName { height: auto; padding: 0; border: 0; background: none; font: 600 12px var(--sans); color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 button.codeName:hover { background: none; color: var(--accent); text-decoration: underline; }
 .codeChips { display: flex; gap: 4px; margin-left: auto; flex: none; }
@@ -114,6 +115,30 @@ button.codeName:hover { background: none; color: var(--accent); text-decoration:
 .codeChip.changed { color: #8a5a00; background: #fbeccb; }
 .codeChip.new { color: #1f6f4a; background: #e3f3ea; }
 .codeChip.gone { color: #b3261e; background: #fbe4e1; }
+/* The commits behind a change, from git: a line each, opened for the message and files. */
+.commitList { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 0 8px 6px 14px; min-width: 0; }
+.commit, .commitMore { min-width: 0; font-size: 11.5px; }
+.commitHead { display: flex; align-items: baseline; gap: 6px; min-width: 0; cursor: pointer; list-style: none; padding: 2px 0; }
+.commitHead::-webkit-details-marker { display: none; }
+.commitHash { font: 600 10.5px var(--mono, ui-monospace, monospace); color: #6b4a12; background: #fbf0d6; border-radius: 4px; padding: 0 4px; flex: none; }
+.commitSubject { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.commit[open] .commitSubject { white-space: normal; }
+.commitMeta { margin-left: auto; color: var(--muted); white-space: nowrap; flex: none; }
+.commitBody, .commitFiles { white-space: pre-line; color: var(--muted); line-height: 1.4; padding: 2px 0 4px 2px; overflow-wrap: anywhere; }
+.commitFiles { font: 10.5px var(--mono, ui-monospace, monospace); }
+button.commitCopy { height: 20px; padding: 0 7px; font-size: 10.5px; margin: 0 0 4px 2px; }
+.commitMore > summary { cursor: pointer; color: var(--accent); padding: 2px 0; }
+.commitMore > .commit { padding-left: 8px; }
+.commitRun { display: grid; grid-template-columns: minmax(0, 1fr); }
+.commitRunMore > .commit { padding-left: 10px; }
+button.commitLink { display: inline; height: auto; padding: 0 3px; border: 0; border-radius: 4px; background: #d8ecdf; color: inherit; font: 600 0.92em var(--mono, ui-monospace, monospace); cursor: pointer; }
+button.commitLink:hover { background: #c3e2cd; text-decoration: underline; }
+.commit.flash { animation: commitFlash 1.6s ease-out; border-radius: 6px; }
+@keyframes commitFlash { from { background: #fbe1c9; } to { background: transparent; } }
+.cmpCommits { display: grid; gap: 8px; padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 8px; }
+.cmpCommitBlock { display: grid; gap: 2px; min-width: 0; }
+.cmpCommitTitle { display: flex; gap: 8px; align-items: baseline; }
+.cmpCommits .commitList { padding: 0 0 0 4px; }
 .codeActs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .codeSince.changed .codeActs { display: grid; gap: 6px; margin-top: 8px; }
 .codeSince.changed .codeActs button { justify-content: center; height: 28px; }
@@ -1051,7 +1076,7 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 .cmpBaseline { padding: 12px; display: flex; flex-direction: column; gap: 8px; line-height: 1.45; }
 .cmpHeader { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .cmpHeader h2 { margin: 0; font-size: 19px; text-wrap: balance; }
-.cmpReason { padding: 7px 10px; border-radius: 8px; line-height: 1.45; }
+.cmpReason { padding: 7px 10px; border-radius: 8px; line-height: 1.45; white-space: pre-line; }
 .cmpReason.kiro { background: #eef6f1; color: #1f4d36; }
 .cmpReason.asked { background: var(--hover); }
 .cmpWho { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-right: 6px; opacity: .75; }
@@ -1521,3 +1546,83 @@ body.ghostOn #paneProposal:has(#navCard:not([hidden])) #reqCard { left: 270px; }
 #ghostHud.gAsk { outline: 2px solid var(--proposed); outline-offset: -2px; border-radius: 10px; animation: askFlash 0.9s ease-in-out infinite alternate; }
 @keyframes askFlash { from { background: transparent; } to { background: var(--proposed-soft); } }
 @media (prefers-reduced-motion: reduce) { #ghostHud.gAsk, .wsDest.confirm { animation: none; } }
+
+/* Compare's report in three views of the same two moments: Design, Requirements, Code. */
+.cmpReportTabs { display: flex; gap: 2px; margin: 4px -16px -14px; padding: 0 12px; border-top: 1px solid var(--line-2); }
+button.cmpReportTab { height: auto; padding: 10px 14px 9px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; font: 600 13px var(--sans); color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+button.cmpReportTab:hover { background: none; color: var(--text); }
+button.cmpReportTab.on { color: var(--text); border-bottom-color: var(--accent); }
+.cmpTabCount { font-size: 10.5px; font-weight: 700; color: var(--muted); background: var(--hover); border-radius: 8px; padding: 0 6px; }
+button.cmpReportTab.on .cmpTabCount { color: var(--accent-ink); background: var(--accent); }
+
+/* The Code tab: the code between the two versions, block by block, beside what the design did. */
+.cmpCode { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.codeLoading { padding: 8px 2px; }
+.codeFacts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.codeRange { font: 600 12px var(--mono); padding: 3px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.cmpChip.same { background: var(--panel); border: 1px solid var(--line); color: var(--text); }
+.codeTable { display: grid; grid-template-columns: minmax(0, 1fr); }
+.codeRow { display: grid; grid-template-columns: minmax(160px, 230px) 96px 104px minmax(0, 1fr) 80px minmax(140px, 220px); gap: 12px; padding: 9px 14px; align-items: start; }
+.codeHeadRow { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 10px; padding-bottom: 8px; }
+.codeBlockWrap { border-top: 1px solid var(--line-2); min-width: 0; }
+.codeWho { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+.codeTag { font-size: 11px; font-weight: 600; }
+.codeTag.new { color: #1e6b3c; }
+.codeTag.changed { color: #8a5a00; }
+.codeTag.gone { color: #8f2a18; }
+.codeTag.code { color: #7a4f0e; }
+.codeTabFiles { display: grid; gap: 1px; min-width: 0; }
+button.codeTabFile { height: auto; padding: 2px 4px; margin-left: -4px; border: 0; border-radius: 5px; background: none; text-align: left; display: flex; gap: 8px; align-items: baseline; min-width: 0; font: 12px var(--mono); color: var(--text); }
+button.codeTabFile:hover { background: var(--hover); }
+button.codeTabFile .codePath { min-width: 0; overflow-wrap: anywhere; }
+button.codeTabFile .codePath::before { content: '▸ '; color: var(--muted); }
+button.codeTabFile.since .codePath { color: #8a5a00; }
+.codeHow { font: 11px var(--sans); color: var(--muted); flex: none; }
+.codeLines { display: inline-flex; gap: 6px; font: 600 12px var(--mono); margin-right: 6px; }
+.codeLines .add { color: #1e6b3c; }
+.codeLines .del { color: #8f2a18; }
+.codeLines.since .add, .codeLines.since .del { color: #8a5a00; }
+.codeCommits { min-width: 0; font-size: 12px; }
+.codeCommitFold > summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codeCommitFold[open] > summary { white-space: normal; }
+.codeCommitFold .commitList { padding: 4px 0 0; }
+.codeDiffs { display: grid; gap: 8px; padding: 0 14px; }
+.codeDiffs:not(:empty) { padding-bottom: 12px; }
+.codeDiff { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); min-width: 0; }
+.codeDiffHead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 6px 10px; background: #f6f5f1; border-bottom: 1px solid var(--line); font-size: 12px; }
+.codeDiffHead code { font: 600 12px var(--mono); overflow-wrap: anywhere; }
+.codeDiffBody { padding: 4px 0; max-height: 420px; overflow: auto; font-size: 12px; }
+.codeLine { font: 12px/1.55 var(--mono); padding: 0 10px; white-space: pre; color: #5f636b; }
+.codeLine.add { background: #e9f6ee; color: #1e6b3c; }
+.codeLine.del { background: #fbebe7; color: #8f2a18; }
+.codeLine.hunk { color: #6b6e76; background: #f3f2ee; }
+.codeLine.more { font-family: var(--sans); font-style: italic; }
+.codeDiffFoot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line-2); }
+.codeDiffSaid { margin-left: auto; font-size: 12px; color: var(--muted); }
+@media (max-width: 900px) { .codeRow { grid-template-columns: minmax(0, 1fr); gap: 4px; } .codeHeadRow { display: none; } }
+
+/* Side by side with the code on the blocks. */
+.cmpSvg .node.codeOnly > .body { stroke: #c98a12 !important; stroke-dasharray: 6 4 !important; stroke-width: 2px; }
+.cmpSvg .codeBadge { font: 600 10.5px var(--mono); fill: #1e6b3c; }
+.cmpSvg .node.codeOnly .codeBadge { fill: #7a4f0e; }
+.codeBlockWrap.flash { animation: commitFlash 1.6s ease-out; }
+.cmpWhat.hidden { display: none; }
+.cmpSideCode { margin-top: 2px; }
+/* The Code tab with no code changed between the two versions (a spec moved only the design): faded, "0". */
+button.cmpReportTab.empty { opacity: .45; }
+button.cmpReportTab.empty.on { opacity: .75; }
+
+/* Design and code, said without colour alone: a summary, two groups, words in the Design and Code
+   columns, and a row that needs a look marked by ⚠, a thick bar down its edge and its reason. */
+.codeSummary { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 11px 14px; background: #fafaf8; border-bottom: 1px solid var(--line-2); font-size: 13px; }
+.codeSum { font-weight: 600; }
+.codeSum.look { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.codeSum.muted { font-weight: 400; color: var(--muted); }
+.codeGroup { padding: 10px 14px 6px; font-size: 12px; font-weight: 700; letter-spacing: .02em; border-top: 1px solid var(--line-2); }
+.codeGroup.look { background: #fafaf8; }
+.codeBlockWrap.look { border-left: 5px solid #3d4048; background: #fbfaf7; }
+.codeBlockWrap.look .codeRow { padding-left: 9px; }
+.codeWhy { font-size: 12px; font-weight: 600; font-style: italic; }
+.codeNoteKiro { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.codeWord { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.codeWord.same { font-weight: 400; color: var(--muted); }

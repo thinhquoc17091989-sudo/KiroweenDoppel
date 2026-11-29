@@ -36,6 +36,7 @@ const INCLUDE = [
   'bin/ghost-request.mjs',      // what Ghost mode asks Kiro (dev/api-plugin.mjs)
   'dev/api-plugin.mjs',         // the API, shared with the CLI
   'dev/history.mjs',            // every version of a proposed diagram, to step through
+  'dev/commits.mjs',            // the commits behind a diagram's changed code, from git
   'mcp/arch-files.mjs',
   'mcp/update-trace.mjs',
   'mcp/check-drift.mjs',

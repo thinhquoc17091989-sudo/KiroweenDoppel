@@ -173,7 +173,9 @@ server.registerTool(
     inputSchema: {
       why: z.string().optional().describe('One or two sentences in the user\'s terms: what this change does to the design and why, '
         + 'e.g. "Adds subscriptions (R7-R9): a registry and monthly invoicing; Garage now lets subscriber plates in." '
-        + 'Say when blocks were merged, split or moved into a subsystem, and into which.'),
+        + 'Say when blocks were merged, split or moved into a subsystem, and into which. '
+        + 'When the request lists commits, start with one sentence on the whole change, then one line per changed block naming the commits it rests on by hash, '
+        + 'e.g. "Safety: stops when an obstacle is nearer than the braking distance (a3f9c1e, 7e20b4d)."'),
       asked: z.string().optional().describe('The person\'s request this change answers, in their own words: its first sentence or two, '
         + 'e.g. "Add a ground control station command link to the flight controller." Leave it out when Doppel asked you '
         + '(an update because the code changed, a sketch in Ghost mode): Doppel keeps its own requests.'),

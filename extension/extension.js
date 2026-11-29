@@ -126,6 +126,8 @@ async function ensureServer(context) {
     // Open ▸ in the review's Code section: the file in the editor, or a folder in the Explorer,
     // with Kiro brought in front of the review.
     onOpenFile: (abs, { folder, line }) => openInEditor(abs, folder, line),
+    // Compare's Code tab: one file at two versions, in the editor's own side-by-side diff.
+    onOpenDiff: (left, right, title) => openDiff(left, right, title),
   });
   say(`server: listening at ${server.url} for ${root}`);
   showStatus();
@@ -368,6 +370,13 @@ async function openInEditor(abs, folder, line) {
   }
   raiseIde();
   say(`open: ${path.relative(workspaceRoot() || '', abs)}${line ? `:${line}` : ''} ${folder ? 'in the Explorer' : 'in the editor'}`);
+}
+
+/** Two files side by side in the editor's diff view (Compare's Code tab), with Kiro brought in front of the review. */
+async function openDiff(left, right, title) {
+  await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(left), vscode.Uri.file(right), title, { preview: false });
+  raiseIde();
+  say(`diff: ${title}`);
 }
 
 /**

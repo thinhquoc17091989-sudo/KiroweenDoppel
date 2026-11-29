@@ -1,71 +1,105 @@
 # Doppel
 
-**You draw the architecture. Kiro writes the code and keeps it honest.**
+**Kiro writes the code. Doppel keeps the architecture true to it.**
 
-Doppel is a Kiroween 2026 entry. It brings round-trip engineering back: an architecture
-diagram that stays in sync with the code, because an AI agent does the syncing.
+![Doppel on a drone flight controller: the architecture, the requirements a block serves, and Compare showing what changed between two versions, side by side](docs/images/doppel.gif)
 
-1. Kiro proposes an architecture as Mermaid. Proposed elements are drawn dashed, inside the
-   diagram they change, so there is no separate proposals view to review.
-2. You review it in the browser: inspect each element, describe it, drag it where it
-   belongs, or add elements of your own. Any diagram can be changed this way.
-3. Approve saves the diagram in `architecture/`. Until then every change is tentative.
-4. A Kiro hook sees the change and generates one code file and one test file per element.
-5. `trace.json` links every element to its requirement, code and test, so drift is visible.
-6. A Kiro MCP tool checks for drift between architecture and code, so the agent can fix it.
+Doppel is a Kiro extension that turns architecture into something you review, approve and keep:
+a living diagram of your system that Kiro proposes, you approve block by block, and Doppel keeps
+in step with the code afterwards. It is for teams building with an AI agent, where code now
+arrives faster than anyone can review the design behind it.
 
-## Install
+- **Review a design, not a wall of text.** Kiro's proposals appear inside the diagram they
+  change: new blocks dashed, changed ones amber, removed ones faded. Approve or reject each block.
+- **Know when the code drifts.** Doppel fingerprints the code of every approved block. When the
+  code changes without the design (a teammate, a plain Kiro session, a hotfix), Doppel shows
+  which blocks moved and asks Kiro to bring the diagrams up to date.
+- **See what changed, and why.** Compare any two versions of the design: requirements word by
+  word, which block serves each, what each diagram changed, how the version came about and who
+  approved it.
 
-Doppel runs against any project. It needs Node 22.6 or newer, because the CLI, the MCP
-server and the review page all run locally.
+Doppel was built for Kiroween 2026, with Kiro.
+
+## How Doppel uses Kiro
+
+Doppel is built on Kiro's own features. Setting up a project ("Doppel: Set up this project")
+writes these into its `.kiro/`, and this repository's own [`.kiro/`](.kiro) is what Doppel was
+developed with.
+
+| Kiro feature | What Doppel does with it |
+|---|---|
+| **Steering** ([`.kiro/steering/architecture.md`](.kiro/steering/architecture.md)) | Teaches Kiro to propose architecture as Mermaid diagrams Doppel can review: subsystems, shared blocks and who uses them, requirements per block, the code each block maps to, and how to bring a diagram up to date from the code. |
+| **Hooks** ([`.kiro/hooks/`](.kiro/hooks)) | Open the review when Kiro writes a proposal; ask Kiro to propose the architecture of a spec design it just wrote; generate code and tests for an approved diagram; report drift before a prompt. |
+| **MCP server** ([`mcp/server.mjs`](mcp/server.mjs)) | Gives Kiro `publish_proposal` (checks a draft and hands it to the reviewer with its reason), `check_drift`, `check_diagrams` and `list_trace`. |
+| **Specs** ([`.kiro/specs/`](.kiro/specs)) | A spec's design becomes a diagram to review. Doppel's own review loop was planned as a Kiro spec. |
+| **Custom agent** ([`.kiro/agents/doppel.json`](.kiro/agents/doppel.json)) | Kiro's default agent plus Doppel: a drift report before every prompt, and the review opens when Kiro proposes. |
+| **Kiro CLI** | Ghost mode sketches a diagram from a brief, "Ask Kiro to update the diagram" sends the code changes, and Generate asks for code. Each request is typed into a Kiro CLI you can watch. |
+| **Kiro IDE extension** | The review lives inside Kiro: open it from the command palette, jump from a diagram to the line of code, and from a file to its block. |
+
+## What it does
+
+- **Proposals in place.** A change Kiro proposes is drawn inside the approved diagram it
+  changes, never in a separate view. Approving writes it to `architecture/` as Mermaid, which
+  GitHub and any Mermaid viewer render too.
+- **Ghost mode.** Draw a new diagram with Kiro sketching it from a one-line brief, or right-click
+  a block to have Kiro draw inside it. A block with several modules opens into a component
+  diagram; a single module gets its behaviour views instead.
+- **Behaviour views.** State machines, sequences and activity flows, laid out for reading.
+  Right-click a state, a step or a message to jump to its line of code, which is marked in the
+  editor.
+- **Code map and drift.** Every file belongs to a block. Doppel notices code that changed since
+  approval, new code no block covers, and new uses between blocks that no diagram draws.
+- **Compare.** A timeline of the design's versions, each marked as designed first, found in the
+  code, or mapped from it, with Kiro's reason and the approver. The report covers requirements
+  word by word, blocks, links, and who serves what. Side by side, two versions zoom and move
+  together, and changed blocks are filled amber, new ones green. Its Code tab diffs the code
+  the two versions stand for (each keeps its git commit), block by block, and says where the
+  design and the code moved together, where only the code moved, and where only the design did;
+  each file opens its diff inline or side by side in the editor.
+- **Traceability.** `trace.json` links each block to the requirements it serves, its code and
+  its test, so a requirement can be followed down to a file.
+- **Big systems.** Subsystems in frames, blocks everyone uses grouped as shared, fans of links
+  drawn as buses, and diagrams that open into the next level down.
+
+## Get started
+
+Doppel needs [Kiro](https://kiro.dev) and Node.js 22.6 or newer.
+
+1. Install the extension: in Kiro, run **Extensions: Install from VSIX…** with
+   `doppel-<version>.vsix` from this repository's
+   [Releases](https://github.com/thinhquoc17091989-sudo/KiroweenDoppel/releases), or build it
+   yourself (below).
+2. Open your project and run **Doppel: Set up this project**. It writes the steering, hooks, MCP
+   server and agent into `.kiro/`, merges into what is already there, and never overwrites
+   steering you wrote.
+3. Run **Doppel: Open architecture review**. With code and no architecture yet, ask Kiro to map
+   it; with neither, start a diagram in Ghost mode.
+
+To build the extension from source:
 
 ```
-npm install -g doppel-0.1.0.tgz
+npm install
+npm run build && npm run build:node
+node extension/build.mjs
+cd extension && npx @vscode/vsce package --no-dependencies
 ```
 
-## Use it on your project
+Doppel also runs without the IDE: `node bin/doppel.mjs --root path/to/your-project` opens the
+review in a browser.
 
-```
-cd your-project
-doppel init     # writes .kiro steering, hooks and the MCP server registration
-doppel          # opens the review page for this project
-```
+## Working as a team
 
-`doppel init` never overwrites steering you have already written, and it merges its MCP
-server into an existing `.kiro/settings/mcp.json` rather than replacing the file. If the
-config cannot be parsed it leaves it alone and tells you what to add by hand.
+Commit `architecture/` and `.doppel/` (the design's history, the code baselines and the
+layouts): the team reviews the same design and compares against the same baseline. Each version
+and each baseline is its own file, so approvals on two branches merge without conflicts.
+Setup lists each person's own files (caches, the last request, Ghost sketches) in `.gitignore`.
 
-Two things are worth knowing about where files land. Approved diagrams go into
-`architecture/`, which Kiro steering feeds to the agent wholesale as the approved design.
-Hand-placed positions go to `.doppel/layout/<diagram>.json` instead, committed with the
-repo so your team opens a diagram arranged the way you left it, and deliberately kept out
-of `architecture/` because pixel coordinates are not design.
-
-## Reading a big architecture
-
-Twenty-four boxes and thirty-eight arrows is a true picture of a system and a useless one.
-Three things make it readable, and none of them changes the file:
-
-- **Subsystems.** A `subgraph` in the Mermaid source is a subsystem, and Doppel gives each
-  one its own band of the diagram with a frame around it. The grouping comes from the
-  design, because only the design knows it — no tool can work out from the arrows that two
-  services are "ordering" and a third is not. Steering asks Kiro to write them.
-- **Buses.** A fan of plain links across one gap — a gateway calling six services, a store
-  four services write to — is drawn as one trunk with a stub per endpoint. Nothing is
-  hidden: every endpoint still has its own line into the bus, and the Mermaid file still
-  has every link. On the sample dense diagram this merges 14 of 38 links and halves the
-  crossings. The `Bus` switch in the toolbar turns it off.
-- **Zoom.** The canvas fits the whole diagram by default. `+`, `−` (bottom-right of the
-  canvas), the mouse wheel and dragging the background let you get close enough to read a
-  block's responsibility, and `Fit` goes back.
-- **Links.** Elbow (right-angle) by default; `Curved` in the toolbar switches. Both route
-  around boxes.
-- **Doppel layout / Stock Mermaid.** The toolbar switch shows the same file drawn by plain
-  Mermaid, exactly as GitHub or any Mermaid viewer will show it. Layout controls stand down
-  there, because Mermaid places the boxes itself.
-
-Only the first of these is in the file. A bus and a zoom level are how you are looking at
-the architecture, not what it says, so neither is saved into `architecture/`.
+When someone changes the code without Doppel, in any tool and on any machine, Doppel still
+finds it after you pull, and git says who and why. The "Code changed since approved" card lists,
+per block, the commits since approval that touched it (a merged pull request as one entry, and
+what is not committed yet). "Ask Kiro to update the diagram" hands them to Kiro, which answers
+with a line per block naming the commits. Compare keeps both, and each hash in Kiro's reason opens
+its commit, so a reviewer can check the summary against its source.
 
 ## Check drift without opening the page
 
@@ -73,25 +107,27 @@ the architecture, not what it says, so neither is saved into `architecture/`.
 node mcp/check-drift.mjs --root path/to/your-project
 ```
 
-The same answer is available to Kiro as the `check_drift` MCP tool, which is what the hook
-calls after generating code.
+Kiro gets the same answer from the `check_drift` MCP tool.
 
 ## Developing Doppel itself
 
 ```
 npm install
 npm test        # the tool's own tests
-npm run dev     # the review page against this repo
+npm run dev     # the review page against this repository
 ```
 
-This repository is the tool only. The Node side (CLI, dev server, MCP server) imports a
-compiled copy of the core from `dist-node/`, built by `npm run build:node` and rebuilt
-automatically on install and before packing. That build exists because Node refuses to
-strip TypeScript types for files under `node_modules`, so an installed package cannot load
-raw `.ts`.
+The Node side (CLI, dev server, MCP server) imports a compiled copy of the core from
+`dist-node/`, built by `npm run build:node`, because Node will not strip TypeScript types for
+files under `node_modules`. Before submitting, see [docs/submitting.md](docs/submitting.md).
 
-`test/fixtures/` holds the Mermaid fixtures the parser tests run against. They describe
-invented systems; no real system data is used anywhere.
+`test/fixtures/` holds the Mermaid fixtures the parser tests run against. They describe invented
+systems; no real system data is used anywhere.
+
+## Built with
+
+Kiro (IDE, CLI, steering, hooks, MCP, specs, custom agents) · TypeScript · Node.js · Vite ·
+Mermaid · ELK (elkjs) · Model Context Protocol SDK · Zod · Vitest and fast-check
 
 ## License
 

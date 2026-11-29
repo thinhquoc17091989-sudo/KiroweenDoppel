@@ -46,6 +46,7 @@ export const GITIGNORE_BLOCK = `${GITIGNORE_MARK} (caches, the last request, ske
 .doppel/last-request.json
 .doppel/cli-ack.json
 .doppel/cli-stopped.json
+.doppel/change-commits.json
 drafts/
 .kiro/**/*.bak
 `;
@@ -512,7 +513,20 @@ export function runInit(projectRoot, packageDir) {
   if (!ignoreText.includes(GITIGNORE_MARK)) {
     writeFileSync(ignoreAbs, `${ignoreText}${ignoreText && !ignoreText.endsWith('\n') ? '\n' : ''}${ignoreText ? '\n' : ''}${GITIGNORE_BLOCK}`);
     (ignoreText ? merged : created).push(ignoreRel);
-  } else skipped.push(ignoreRel);
+  } else {
+    // Set up by an earlier Doppel: the lines it has added since go in with the others, after the
+    // last of them, and nothing else in the file is touched.
+    const have = ignoreText.split(/\r?\n/);
+    const ours = GITIGNORE_BLOCK.split('\n').filter((l) => l && !l.startsWith('#'));
+    const missing = ours.filter((l) => !have.includes(l));
+    if (missing.length) {
+      const last = Math.max(...ours.map((l) => have.lastIndexOf(l)));
+      const at = last >= 0 ? last + 1 : have.length;
+      have.splice(at, 0, ...missing);
+      writeFileSync(ignoreAbs, have.join(ignoreText.includes('\r\n') ? '\r\n' : '\n'));
+      merged.push(ignoreRel);
+    } else skipped.push(ignoreRel);
+  }
   // Steering is Doppel's to keep current, but it is also a file people edit, so it is updated only
   // when it is provably Doppel's own and older, and the old one is always kept beside it.
   const steeringRel = '.kiro/steering/architecture.md';

@@ -59,6 +59,24 @@ describe('publishing a draft', () => {
     expect(publishDraft(root)).toMatchObject({ ok: false, error: expect.stringMatching(/no diagram/) });
   });
 
+  it('is held back by its own diagrams only, not by an approved one already over the limits', () => {
+    // A diagram of 14 blocks, past the 12 any diagram may hold, approved as it was; then an update to another, small.
+    const ids = Array.from({ length: 14 }, (_, i) => `B${i}`);
+    const big = ['# shop', '', '```mermaid', 'flowchart TD', ...ids.map((id) => `  ${id}[${id}]`), ...ids.slice(1).map((id, i) => `  ${ids[i]} --> ${id}`), '```', '',
+      '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|', ...ids.map((id) => `| ${id} | does ${id} | R1 | approved |`), ''].join('\n');
+    writeFileSync(join(root, 'architecture', 'shop.md'), big);
+    const update = SMALL.replace('# shop', '# billing');
+    const r = checkDiagrams(root, update);
+    expect(r.mustSplit).toBe(0);
+    expect(r.approvedTooBig).toBe(1);
+    expect(r.lines.join('\n')).toMatch(/does not hold this one back/);
+    writeDraft(update);
+    expect(publishDraft(root)).toMatchObject({ ok: true });
+    // A proposal for that overview itself is judged, and held back; with none, the approved design is.
+    expect(checkDiagrams(root, big).mustSplit).toBe(1);
+    expect(checkDiagrams(root, '').mustSplit).toBe(1);
+  });
+
   it('publishes into the proposals file the project already uses', () => {
     mkdirSync(join(root, 'doppel'));
     writeFileSync(join(root, 'doppel', 'proposals.md'), '# old\n');

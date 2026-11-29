@@ -1,0 +1,264 @@
+/**
+ * Why the code moved, from git: the commits since a diagram was approved that touched each block's
+ * changed files. A chat with Kiro stays on the machine it happened on; a commit message reaches the
+ * whole team, whatever tool wrote the code. So when Doppel finds a diagram's code changed, the
+ * commits behind it go with the request to Kiro, which says per block what changed and why, citing
+ * them, and they are kept with the version that comes back (dev/history.mjs), for Compare to show.
+ *
+ * Read at the level a team summarises at: the main line's own commits (`--first-parent`), so a
+ * merged pull request is one entry, its title, not every commit on its branch. No git, or a project
+ * outside one: nothing, and Doppel works as before.
+ */
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** Commits kept per block, newest first; the rest are counted. */
+export const PER_BLOCK = 20;
+/** What goes to Kiro: this many per block, in this many characters in all. */
+const TO_KIRO_PER_BLOCK = 8, TO_KIRO_CHARS = 1500;
+
+function git(root, args) {
+  try {
+    const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 15_000, maxBuffer: 32 * 1024 * 1024 });
+    return r.status === 0 ? r.stdout : null;
+  } catch { return null; }
+}
+
+/** The commit checked out now, or nothing outside git. */
+export const gitHead = (root) => git(root, ['rev-parse', 'HEAD'])?.trim() || undefined;
+
+const RS = '\x1e', US = '\x1f';
+
+/**
+ * The main line's commits since `head` (the commit when the diagram was approved), else since
+ * `since` (its time), that touched any of `files`: `{ hash, author, date, subject, body, files }`,
+ * newest first, `files` only those asked about. A merged pull request is one commit here, compared
+ * with the main line before it.
+ */
+export function commitsTouching(root, { head, since, files, to = 'HEAD' }) {
+  if (!files?.length) return [];
+  const range = head && git(root, ['merge-base', '--is-ancestor', head, to]) !== null ? [`${head}..${to}`] : since ? [`--since=${since}`, to] : [];
+  if (!range.length) return [];
+  const out = git(root, ['log', '--first-parent', '-m', '--relative', '--name-only', `--format=${RS}%H${US}%an${US}%aI${US}%s${US}%b${US}`,
+    ...range, '--', ...files.slice(0, 400)]);
+  if (!out) return [];
+  const asked = new Set(files);
+  const commits = [];
+  for (const chunk of out.split(RS)) {
+    if (!chunk.trim()) continue;
+    const [hash, author, date, subject, body, rest] = chunk.split(US);
+    if (!hash) continue;
+    const touched = [...new Set((rest ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => asked.has(l)))];
+    if (!touched.length) continue;
+    // `-m` lists a merge once per parent; with --first-parent that is once, but a commit is kept once whatever.
+    if (commits.some((c) => c.hash === hash)) continue;
+    commits.push({ hash, author: author ?? '', date: date ?? '', subject: titleOf(subject ?? '', body ?? ''), body: (body ?? '').trim().slice(0, 600), files: touched });
+  }
+  return commits;
+}
+
+/**
+ * A commit's title as a person would say it. A merged pull request's own line says only where it
+ * came from ("Merge pull request #7 from ben/oversize"; GitLab: "Merge branch 'x' into 'main'"),
+ * and its title is the message's first line: "PR #7: Oversize bag induction and routing".
+ */
+export function titleOf(subject, body) {
+  const s = String(subject).trim();
+  const first = String(body).trim().split(/\r?\n/)[0]?.trim() ?? '';
+  if (!first) return s;
+  const pr = /^Merge pull request (#\d+)/i.exec(s);
+  if (pr) return `PR ${pr[1]}: ${first}`;
+  if (/^Merge (branch|remote-tracking branch) /i.test(s)) return `Merged: ${first}`;
+  return s;
+}
+
+/** A commit as the page or Kiro may name it: 7 to 40 hex digits, nothing an option or a range could hide in. */
+export const isCommit = (x) => typeof x === 'string' && /^[0-9a-f]{7,40}$/i.test(x);
+/** A path inside the project, as git prints it: never one that climbs out or starts like an option. */
+export const isProjectPath = (x) => typeof x === 'string' && x.length > 0 && x.length < 400 && !x.includes('..') && !/^[\\/-]|^[a-z]:/i.test(x);
+
+/** Most files and commits a code comparison lists; past these it says how many more. */
+const RANGE_FILES = 1000, RANGE_COMMITS = 300;
+
+/**
+ * The code between two versions of the design (Compare's Code tab): every file that changed from
+ * commit `from` to commit `to`, with its lines added and removed and how (added, modified, deleted,
+ * renamed from), and the main line's commits between them with the files each touched. The page
+ * maps both onto blocks by their Code patterns. With `working`, the edits not committed yet are
+ * said too, for a `to` that is the code as it is now. Nothing outside git, or a commit git no
+ * longer has (a rewritten history): `{ ok: false, reason }`.
+ */
+export function codeRange(root, from, to, { working = false } = {}) {
+  if (!isCommit(from) || !isCommit(to)) return { ok: false, reason: 'not two commits' };
+  if (gitHead(root) === undefined) return { ok: false, reason: 'no git' };
+  for (const c of [from, to]) if (git(root, ['cat-file', '-e', `${c}^{commit}`]) === null) return { ok: false, reason: `commit ${c.slice(0, 7)} is not in this repository (history rewritten, or not pulled yet)` };
+  const numstat = git(root, ['diff', '-M', '--relative', '--numstat', '-z', from, to]) ?? '';
+  const status = git(root, ['diff', '-M', '--relative', '--name-status', '-z', from, to]) ?? '';
+  // -z: NUL-separated, so paths with spaces or odd characters survive; a rename is "R100\0old\0new".
+  const how = new Map();
+  const st = status.split('\0');
+  for (let i = 0; i < st.length - 1;) {
+    const code = st[i++];
+    if (!code) continue;
+    if (code[0] === 'R' || code[0] === 'C') { const was = st[i++], now = st[i++]; how.set(now, { status: code[0], was }); }
+    else how.set(st[i++], { status: code[0] });
+  }
+  const files = [];
+  const ns = numstat.split('\0');
+  for (let i = 0; i < ns.length - 1;) {
+    const head = ns[i++];
+    if (!head) continue;
+    const [add, del, path] = head.split('\t');
+    // A rename prints "add\tdel\t" then the old and new paths as their own fields.
+    const now = path || (i++, ns[i++]);
+    files.push({ path: now, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), ...(how.get(now) ?? { status: 'M' }) });
+  }
+  const shown = files.slice(0, RANGE_FILES);
+  const commits = commitsTouching(root, { head: from, to, files: shown.map((f) => f.path) }).slice(0, RANGE_COMMITS);
+  return {
+    ok: true, from, to, files: shown, moreFiles: Math.max(0, files.length - shown.length), commits,
+    ...(working ? { uncommitted: workingStat(root, to) } : {}),
+  };
+}
+
+/** Edits not committed since `to`, file by file with their lines: the code as it is now, past the last commit. */
+function workingStat(root, to) {
+  const out = [];
+  const ns = (git(root, ['diff', '--relative', '--numstat', '-z', to]) ?? '').split('\0');
+  for (const line of ns) { const [add, del, path] = line.split('\t'); if (path) out.push({ path, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), status: 'M' }); }
+  for (const path of (git(root, ['ls-files', '--others', '--exclude-standard', '-z']) ?? '').split('\0')) {
+    if (path && !out.some((f) => f.path === path)) out.push({ path, add: null, del: null, status: 'A' });
+  }
+  return out.slice(0, RANGE_FILES);
+}
+
+/**
+ * One file's change from `from` to `to` (or to the files as they are now, `to` = null), as a
+ * unified diff, its first `maxLines` lines: `{ ok, lines, more }`. Followed across a rename.
+ */
+export function fileDiff(root, from, to, path, maxLines = 300) {
+  if (!isCommit(from) || (to !== null && !isCommit(to)) || !isProjectPath(path)) return { ok: false, reason: 'not a commit and a project file' };
+  const out = git(root, ['diff', '-M', '--relative', '--no-color', from, ...(to ? [to] : []), '--', path]);
+  if (out === null) return { ok: false, reason: 'git could not show it' };
+  const lines = out.split(/\r?\n/);
+  // The "diff --git", "index" and "---/+++" lines say what the header already does.
+  const body = lines.slice(Math.max(0, lines.findIndex((l) => l.startsWith('@@'))));
+  if (body.length && body[body.length - 1] === '') body.pop();
+  return { ok: true, lines: body.slice(0, maxLines), more: Math.max(0, body.length - maxLines) };
+}
+
+/** A file's text at a commit, for the editor's side-by-side diff: '' where it did not exist. */
+export function fileAt(root, commit, path) {
+  if (!isCommit(commit) || !isProjectPath(path)) return null;
+  return git(root, ['show', `${commit}:./${path}`]) ?? '';
+}
+
+/** Which of `files` have changes not committed yet: edited, or new and not ignored. */
+export function uncommitted(root, files) {
+  if (!files?.length) return [];
+  const list = files.slice(0, 400);
+  const edited = git(root, ['diff', '--name-only', '--relative', 'HEAD', '--', ...list]) ?? '';
+  const added = git(root, ['ls-files', '--others', '--exclude-standard', '--', ...list]) ?? '';
+  const asked = new Set(files);
+  return [...new Set(`${edited}\n${added}`.split(/\r?\n/).map((l) => l.trim()).filter((l) => asked.has(l)))];
+}
+
+/**
+ * The commits behind each changed block of a diagram, since it was approved (its snapshot's commit,
+ * else its time): `{ git, blocks: [{ id, name, commits, more }], uncommitted }`. `blocks` come from
+ * the page with the files that changed in each.
+ */
+export function commitsByBlock(root, snapshot, blocks) {
+  if (gitHead(root) === undefined) return { git: false, blocks: [], uncommitted: [] };
+  const wanted = (blocks ?? []).map((b) => ({ id: String(b.id ?? ''), name: String(b.name ?? b.id ?? ''), files: (Array.isArray(b.files) ? b.files : []).map(String) }))
+    .filter((b) => b.id && b.files.length);
+  const files = [...new Set(wanted.flatMap((b) => b.files))];
+  const all = commitsTouching(root, { head: snapshot?.head, since: snapshot?.at, files });
+  const out = wanted.map((b) => {
+    const mine = new Set(b.files);
+    const commits = all.filter((c) => c.files.some((f) => mine.has(f))).map((c) => ({ ...c, files: c.files.filter((f) => mine.has(f)) }));
+    return { id: b.id, name: b.name, commits: commits.slice(0, PER_BLOCK), more: Math.max(0, commits.length - PER_BLOCK) };
+  });
+  return { git: true, blocks: out, uncommitted: uncommitted(root, files) };
+}
+
+/** A commit as Kiro is told it, on one line: no quotes, backticks or dollars, which the CLI would read. */
+const flat = (s) => String(s ?? '').replace(/["`$\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+export const shortHash = (h) => String(h ?? '').slice(0, 7);
+
+/**
+ * Commits one after another by the same person whose titles say the same thing ("Signal DB: DBC 2.23",
+ * "Signal DB: DBC 2.24"), each run newest first: told as one, so twenty of them do not crowd out the
+ * one commit that matters. Titles are alike when they share most of their start.
+ */
+export function runsOf(commits) {
+  const alike = (a, b) => {
+    let n = 0;
+    while (n < a.length && n < b.length && a[n] === b[n]) n++;
+    return n >= 8 && n >= 0.6 * Math.min(a.length, b.length);
+  };
+  const runs = [];
+  for (const c of commits) {
+    const last = runs[runs.length - 1];
+    if (last && last[0].author === c.author && alike(last[last.length - 1].subject, c.subject)) last.push(c);
+    else runs.push([c]);
+  }
+  return runs;
+}
+
+/**
+ * The commits, said to Kiro in at most TO_KIRO_CHARS: per block, the newest few by hash, author and
+ * title, then how many earlier ones there are. Empty when there are none.
+ */
+export function commitsForKiro(found) {
+  const parts = [];
+  for (const b of found?.blocks ?? []) {
+    if (!b.commits.length) continue;
+    const runs = runsOf(b.commits);
+    const said = (c) => flat(c.subject).slice(0, 90).replace(/[.\s]+$/, '');
+    const shown = runs.slice(0, TO_KIRO_PER_BLOCK).map((r) => (r.length === 1
+      ? `${shortHash(r[0].hash)} by ${flat(r[0].author)}: ${said(r[0])}`
+      : `${r.length} commits by ${flat(r[0].author)} from ${shortHash(r[r.length - 1].hash)} to ${shortHash(r[0].hash)}: ${said(r[r.length - 1])} to ${said(r[0])}`));
+    const rest = runs.slice(TO_KIRO_PER_BLOCK).reduce((n, r) => n + r.length, 0) + (b.more ?? 0);
+    parts.push(`${flat(b.name)}: ${shown.join('; ')}${rest > 0 ? `; and ${rest} earlier` : ''}`);
+  }
+  let text = parts.length ? `Commits since it was approved, newest first. ${parts.join('. ')}.` : '';
+  if (found?.uncommitted?.length) text += ` Not committed yet: ${found.uncommitted.slice(0, 6).map(flat).join(', ')}${found.uncommitted.length > 6 ? ` and ${found.uncommitted.length - 6} more` : ''}.`;
+  return text.length > TO_KIRO_CHARS ? `${text.slice(0, TO_KIRO_CHARS - 1).replace(/\s+\S*$/, '')}…` : text.trim();
+}
+
+/**
+ * What "Ask Kiro to update the diagram" adds when there are commits: them, and how to say the
+ * change per block, citing them. Empty without commits, so the request is as it was.
+ */
+export const askWithCommits = (commits) => (commits
+  ? ` ${commits} Read those commits (git show) for why the code changed. In publish_proposal's why, give one sentence on the whole change, then one line per changed block: what changed and why, naming the commits it rests on by hash, for example: Safety: stops when an obstacle is nearer than the braking distance (a3f9c1e, 7e20b4d).`
+  : '');
+
+/**
+ * Kept until the version Kiro sends back is recorded (dev/history.mjs reads it then): per diagram
+ * an update was asked for, the commits behind it. One per diagram, not one in all: updates asked
+ * for one after another (one per changed diagram) come back after the last was asked, and each
+ * version must get its own diagram's commits. Each person's own, like the last request.
+ */
+export const COMMITS_REL = '.doppel/change-commits.json';
+export function noteCommits(root, diagram, found) {
+  try {
+    mkdirSync(join(root, '.doppel'), { recursive: true });
+    const blocks = (found?.blocks ?? []).filter((b) => b.commits.length);
+    const all = readCommitsNotes(root);
+    all[diagram] = { at: new Date().toISOString(), blocks, uncommitted: found?.uncommitted ?? [] };
+    writeFileSync(join(root, COMMITS_REL), `${JSON.stringify({ diagrams: all })}\n`);
+  } catch { /* a convenience */ }
+}
+/** Every diagram's note: `{ [diagram]: { at, blocks, uncommitted } }`. */
+export function readCommitsNotes(root) {
+  try {
+    const j = JSON.parse(readFileSync(join(root, COMMITS_REL), 'utf8'));
+    if (j?.diagrams) return j.diagrams;
+    // Written the first way, one note for one diagram.
+    if (j?.diagram) return { [j.diagram]: { at: j.at, blocks: j.blocks ?? [], uncommitted: j.uncommitted ?? [] } };
+  } catch { /* none yet */ }
+  return {};
+}

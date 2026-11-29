@@ -7,7 +7,18 @@
 import type { Element, Model } from './model.ts';
 import { describeChange, type VersionChange } from './changes.ts';
 
-export interface Recorded { at: string; text: string; why?: string; request?: string; /** Who approved it, and when (dev/history.mjs, markApproved). */ approved?: { by?: string; at: string } }
+export interface Recorded {
+  at: string; text: string; why?: string; request?: string;
+  /** Who approved it, and when, and the commit the code was at then (dev/history.mjs, markApproved). */ approved?: { by?: string; at: string; head?: string };
+  /** The commit the code was at when it was recorded, where there is git. */ head?: string;
+  /** The commits behind a change found in the code, per block that changed (dev/commits.mjs). */ commits?: VersionCommits;
+}
+
+/** A commit, as git has it: `files` are the block's own among those it touched. */
+export interface CommitRef { hash: string; author: string; date: string; subject: string; body?: string; files?: string[] }
+/** The commits behind one block's change, newest first; `more` were left out. `id` `(new)` is new code no block covered. */
+export interface BlockCommits { id: string; name: string; commits: CommitRef[]; more?: number }
+export interface VersionCommits { blocks: BlockCommits[]; uncommitted?: string[] }
 
 /** Versions recorded together, within ten minutes of each other: one approval, or one update Kiro made diagram by diagram.
  *  A second version of the same diagram always starts another: a map and the update after it are two moments. */

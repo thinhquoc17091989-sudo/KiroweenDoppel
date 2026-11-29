@@ -15,6 +15,7 @@ import { join, relative } from 'node:path';
 import { CODE_FILE, filesOf, matches, refsIn, repath, tracked } from '../dist-node/core/codemap.js';
 import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
 import { hashElement } from '../dist-node/core/trace.js';
+import { gitHead } from '../dev/commits.mjs';
 
 /** Folders that are never a project's own code. */
 const SKIP = new Set(['node_modules', '.git', '.hg', '.svn', '.doppel', '.kiro', 'architecture', 'dist', 'build', 'out', 'target',
@@ -128,7 +129,9 @@ export function recordBaseline(root, diagram, patterns, now = hashCode(root), bl
   // What each of its files uses now, so a later use of another block can be told from an old one.
   const uses = refsOf(root, now);
   const refs = Object.fromEntries(Object.keys(files).filter((f) => uses[f]).map((f) => [f, uses[f]]));
-  all[diagram] = { at: new Date().toISOString(), files, project: Object.keys(now), blocks, config: true, refs };
+  // The commit checked out too, where there is git: the commits since are what changed the code (dev/commits.mjs).
+  const head = gitHead(root);
+  all[diagram] = { at: new Date().toISOString(), ...(head ? { head } : {}), files, project: Object.keys(now), blocks, config: true, refs };
   writeBaselines(root, all, [diagram]);
   return all[diagram];
 }

@@ -64,7 +64,13 @@ export function checkDiagrams(root, proposalText) {
   const known = new Set([...diagrams.map((d) => d.target), ...views]);
   const byTarget = new Map(diagrams.map((d) => [d.target, d]));
   const lines = [];
-  let mustSplit = 0;
+  let mustSplit = 0, approvedTooBig = 0;
+  // A proposal is held back by its own diagrams only. An approved diagram already over the limits
+  // is said, not counted: it was approved so, and an update that does not touch it must still
+  // reach the reviewer. Found on the baggage controller: its 12-block overview, approved as it
+  // was, stopped every update Doppel asked for when the code changed, the routing one included.
+  // With no proposal at all, the approved design is what is being checked, and counts.
+  const judged = (d) => d.where === 'proposed' || !proposed.length;
   for (const d of diagrams.sort((a, b) => a.target.localeCompare(b.target))) {
     // Blocks repeated from the level above are the subsystem's inputs and outputs, drawn as
     // pills on its frame; they are not its parts, and the steering asks for them, so they do
@@ -73,12 +79,14 @@ export function checkDiagrams(root, proposalText) {
     const own = up ? withoutPorts(d.model, contextIds(d.model, up.model)) : d.model;
     const r = reviewability(own, levelOfTarget(d.target), known);
     const bad = needsSplit(r);
-    if (bad) mustSplit++;
+    if (bad && judged(d)) mustSplit++;
+    else if (bad) approvedTooBig++;
     lines.push(
-      `${bad ? 'SPLIT' : '  ok '}  ${d.target} (level ${r.level}, ${d.where}): ${r.blocks} blocks, ` +
+      `${bad ? (judged(d) ? 'SPLIT' : 'large') : '  ok '}  ${d.target} (level ${r.level}, ${d.where}): ${r.blocks} blocks, ` +
       `${r.links} links, ${r.subsystems} subsystems, ${r.crossings} crossings`,
     );
-    for (const i of r.issues) lines.push(`        ${i.verdict === 'split' ? 'must fix' : 'note'}: ${i.message}`);
+    for (const i of r.issues) lines.push(`        ${i.verdict === 'split' && judged(d) ? 'must fix' : 'note'}: ${i.message}`);
+    if (bad && !judged(d)) lines.push('        note: approved as it is and not part of this proposal, so it does not hold this one back; split it in a proposal of its own.');
   }
   lines.push('');
   lines.push(
@@ -87,8 +95,10 @@ export function checkDiagrams(root, proposalText) {
   );
   lines.push(mustSplit
     ? `${mustSplit} diagram(s) must be split before this is ready for review.`
-    : 'Every diagram is small enough to review.');
-  return { lines, mustSplit, diagrams: diagrams.length };
+    : approvedTooBig
+      ? `Every proposed diagram is small enough to review. ${approvedTooBig} approved diagram(s) are over the limits: leave them to a proposal of their own.`
+      : 'Every diagram is small enough to review.');
+  return { lines, mustSplit, approvedTooBig, diagrams: diagrams.length };
 }
 
 /**

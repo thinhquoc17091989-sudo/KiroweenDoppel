@@ -18,6 +18,7 @@ import { parse, print } from '../dist-node/core/mermaid.js';
 import { movedOut, overlay } from '../dist-node/core/review.js';
 import { defaultTarget, normaliseTarget } from '../dist-node/core/paths.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
+import { gitHead, readCommitsNotes } from './commits.mjs';
 
 const MAX = 20;
 const dirOf = (root) => join(root, '.doppel', 'history');
@@ -93,16 +94,43 @@ const writeNote = (root, rel, data) => {
   try { mkdirSync(join(root, '.doppel'), { recursive: true }); writeFileSync(join(root, rel), `${JSON.stringify({ at: new Date().toISOString(), ...data })}\n`); } catch { /* a convenience */ }
 };
 export const noteRequest = (root, text) => { if (String(text ?? '').trim()) writeNote(root, REQUEST_REL, { text: String(text).trim().slice(0, 2000) }); };
-export const noteWhy = (root, why) => { if (String(why ?? '').trim()) writeNote(root, WHY_REL, { why: String(why).trim().slice(0, 600) }); };
+// A reason can be a line per changed block, each naming the commits it rests on: room for a few.
+export const noteWhy = (root, why) => { if (String(why ?? '').trim()) writeNote(root, WHY_REL, { why: String(why).trim().slice(0, 1500) }); };
 const readNote = (root, rel) => { try { return JSON.parse(readFileSync(join(root, rel), 'utf8')); } catch { return null; } };
 
-/** The request and reason made since the version before, so an old one is never reused. */
-function reasonsSince(root, previousAt) {
+/**
+ * The request, reason and commits made since the version before, so an old one is never reused.
+ * Commits (dev/commits.mjs) only for the diagram Doppel asked Kiro to update: they are what changed
+ * its code, not another diagram's that Kiro touched in passing.
+ */
+function reasonsSince(root, previousAt, title) {
   const out = {};
-  const r = readNote(root, REQUEST_REL), w = readNote(root, WHY_REL);
+  const r = readNote(root, REQUEST_REL), w = readNote(root, WHY_REL), c = commitsNoteFor(root, title);
   if (r?.text && (!previousAt || r.at > previousAt)) out.request = r.text;
   if (w?.why && (!previousAt || w.at > previousAt)) out.why = w.why;
+  if (c?.blocks && (!previousAt || c.at > previousAt) && (c.blocks.length || c.uncommitted?.length)) {
+    out.commits = { blocks: c.blocks, ...(c.uncommitted?.length ? { uncommitted: c.uncommitted } : {}) };
+  }
   return out;
+}
+
+/**
+ * The commits noted for the diagram a proposal titled `title` is for: the one at its title's path,
+ * or one whose approved file is headed so. Found on the baggage controller: asked to update
+ * `baggage-handling/screening`, whose file is headed "# Screening", Kiro titled its proposal
+ * "Screening", and the version lost its commits.
+ */
+function commitsNoteFor(root, title) {
+  const notes = readCommitsNotes(root);
+  const byPath = notes[defaultTarget(title).replace(/\.md$/, '')];
+  if (byPath) return byPath;
+  for (const [diagram, note] of Object.entries(notes)) {
+    try {
+      const head = /^#\s+(.+?)\s*$/m.exec(readFileSync(join(root, 'architecture', ...`${diagram}.md`.split('/')), 'utf8'))?.[1];
+      if (head && head.toLowerCase() === String(title).trim().toLowerCase()) return note;
+    } catch { /* not approved yet */ }
+  }
+  return undefined;
 }
 
 /** Records each diagram of a proposals file whose text differs from its last recorded version. */
@@ -115,7 +143,9 @@ export function recordVersions(root, proposalsText) {
     const versions = read(root, d.title);
     const text = wholeDiagram(root, d.title, d.text, proposed);
     if (versions.length && versions[versions.length - 1].text === text) continue;
-    writeVersion(root, d.title, { at: new Date().toISOString(), text, ...reasonsSince(root, versions[versions.length - 1]?.at) });
+    // The commit the code was at, where there is git: Compare's Code tab diffs two versions' code by it.
+    const head = gitHead(root);
+    writeVersion(root, d.title, { at: new Date().toISOString(), text, ...(head ? { head } : {}), ...reasonsSince(root, versions[versions.length - 1]?.at, d.title) });
     prune(root, d.title);
     added.push(d.title);
   }
@@ -204,7 +234,9 @@ export function markApproved(root, target, by = approverName(root)) {
     migrate(root, title);
     const versions = read(root, title);
     const v = versions.find((x) => x.at === current[title]) ?? versions[versions.length - 1];
-    if (v) writeVersion(root, title, { ...v, approved: { ...(by ? { by } : {}), at: new Date().toISOString() } });
+    // With the commit the code was at when it was signed off: the code that version stands for.
+    const head = gitHead(root);
+    if (v) writeVersion(root, title, { ...v, approved: { ...(by ? { by } : {}), at: new Date().toISOString(), ...(head ? { head } : {}) } });
   }
 }
 
