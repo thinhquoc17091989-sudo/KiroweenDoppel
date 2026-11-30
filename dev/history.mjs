@@ -358,12 +358,28 @@ export const markBuilt = (root, target, head) => markCode(root, target, 'built',
  * code of the version they belong to (settleBuilds). Each person's own, like the last request.
  */
 export const BUILD_REL = '.doppel/pending-build.json';
-export function noteBuild(root, ids) {
+export function noteBuild(root, ids, since) {
   try {
     const was = readNote(root, BUILD_REL);
     const all = [...new Set([...(was?.ids ?? []), ...ids])];
-    writeNote(root, BUILD_REL, { ids: all, since: was?.since ?? new Date().toISOString() });
+    writeNote(root, BUILD_REL, { ids: all, since: was?.since ?? since ?? new Date().toISOString() });
   } catch { /* a convenience */ }
+}
+
+/**
+ * When the version in effect of a diagram was approved. Code Kiro wrote for it from a spec's tasks
+ * may be committed before Doppelgeist looks, so its build is looked for from then, not from now.
+ */
+export function approvedAt(root, target) {
+  const want = normaliseTarget(target);
+  const current = readCurrent(root);
+  for (const [title, versions] of Object.entries(readHistory(root))) {
+    if (normaliseTarget(defaultTarget(title)) !== want) continue;
+    const approved = versions.filter((x) => x.approved);
+    const v = approved.find((x) => x.at === current[title]) ?? approved[approved.length - 1];
+    if (v?.approved?.at) return v.approved.at;
+  }
+  return undefined;
 }
 
 /**

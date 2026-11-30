@@ -177,10 +177,38 @@ export function compareDesign(from: Map<string, Model>, to: Map<string, Model>, 
       servedWas: [...(servedWas.get(id) ?? [])].sort(), servedNow: [...(servedNow.get(id) ?? [])].sort() };
   });
 
+  // A block can move between diagrams: a design that grew past ten blocks keeps one block for a part
+  // in its overview and draws that part's blocks in a diagram of their own (webhook-relay into
+  // webhook-relay/relay). Such a block is neither gone from the overview nor new in the other: it is
+  // compared with itself, wherever it was drawn before.
+  const drawnNow = new Map<string, Set<string>>();
+  for (const [t, m] of to) for (const e of m.elements) drawnNow.set(e.id, (drawnNow.get(e.id) ?? new Set()).add(t));
+  const elsewhere = (id: string, title: string) => [...(drawnNow.get(id) ?? [])].some((t) => t !== title);
+  /** The blocks of a diagram new at `to` as they were drawn at `from`, in whichever diagram, with the links between them. */
+  const before = (b: Model, title: string): Model | null => {
+    const want = new Set(b.elements.map((e) => e.id));
+    const els = new Map<string, Element>();
+    for (const t of overviewFirst([...from.keys()])) for (const e of from.get(t)!.elements) if (want.has(e.id) && !els.has(e.id)) els.set(e.id, e);
+    if (![...els.values()].some((e) => e.kind !== 'external' && !elsewhere(e.id, title))) return null;
+    // A neighbour drawn here as context (GitHub beside the relay's parts) is the one in the other
+    // diagram, compared there: here it is as it is.
+    for (const e of b.elements) if (els.has(e.id) && elsewhere(e.id, title)) els.set(e.id, e);
+    const links = [...from.values()].flatMap((m) => m.links).filter((l) => els.has(l.from) && els.has(l.to));
+    const seen = new Set<string>();
+    const requirements = [...from.values()].flatMap((m) => m.requirements).filter((r) => !seen.has(r.id) && !!seen.add(r.id));
+    return { ...b, elements: [...els.values()], links: links.filter((l, i) => links.findIndex((x) => x.from === l.from && x.to === l.to && x.label === l.label) === i), notes: [], groups: [], requirements };
+  };
   const diagrams: DiagramChange[] = overviewFirst([...new Set([...from.keys(), ...to.keys()])]).map((title) => {
-    const a = from.get(title), b = to.get(title);
+    const b = to.get(title);
+    let a = from.get(title);
+    if (!a && b) {
+      const was = before(b, title);
+      return { title, kind: 'new', change: was ? describeChange(was, b, codeOf) : null };
+    }
     if (!a) return { title, kind: 'new', change: null };
     if (!b) return { title, kind: 'removed', change: null };
+    const moved = new Set(a.elements.filter((e) => !b.elements.some((x) => x.id === e.id) && elsewhere(e.id, title)).map((e) => e.id));
+    if (moved.size) a = { ...a, elements: a.elements.filter((e) => !moved.has(e.id)), links: a.links.filter((l) => !moved.has(l.from) && !moved.has(l.to)) };
     const change = describeChange(a, b, codeOf);
     const quiet = !change.added.length && !change.removed.length && !change.changed.length && !change.linksAdded.length
       && !change.linksRemoved.length && !change.linksReworded.length && !change.reworded.length && !change.delivers.length && !change.drops.length;

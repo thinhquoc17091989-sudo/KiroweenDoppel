@@ -1123,7 +1123,7 @@ export function createGhostMode(host: GhostHost) {
     const sketching = asking?.file === f.name && !asking.inner;
     card.append(div('gStartTitle', editingBrief && !fresh ? 'What is this diagram for?' : 'What are you building?'),
       div('gStartSub', fresh
-        ? 'Jot the idea down first, in any order. Kiro sketches the top level from it as ghosts you keep or drop. The brief stays with the draft, so later requests use it too.'
+        ? 'Jot the idea down first, in any order. Kiro turns it into numbered requirements and sketches the top level from them, as ghosts you keep or drop, as Spec mode would. The brief stays with the draft, so later requests use it too.'
         : 'The brief is kept in the draft, and Kiro reads it with every request.'));
     const text = document.createElement('textarea');
     text.className = 'gStartText';
@@ -1145,7 +1145,7 @@ export function createGhostMode(host: GhostHost) {
     const row = div('gStartRow');
     if (sketching) row.append(working('✦ Kiro is sketching from your brief…'));
     else {
-      const go = button('gStartGo', '✦ Sketch with Kiro', 'Kiro sketches the top level from this brief: up to 6 blocks and their links');
+      const go = button('gStartGo', '✦ Sketch with Kiro', 'Kiro writes the requirements from this brief and sketches the top level: up to 10 blocks (8 or fewer is best), each with the requirements it serves');
       go.addEventListener('click', () => {
         if (!text.value.trim()) { say('Write a line or two first.'); text.focus(); return; }
         void sketch(text.value);

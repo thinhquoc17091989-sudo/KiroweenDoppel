@@ -111,6 +111,8 @@ export interface Snapshot {
   config?: boolean;
   /** What each of its files referred to when approved (refsIn), to tell a new use from an old one. */
   refs?: Record<string, string[]>;
+  /** Each block's design fingerprint (hashElement) as its code was taken: one that differs now is still to be built. */
+  blocks?: Record<string, string>;
 }
 
 export interface BlockChanges { changed: string[]; added: string[]; removed: string[] }

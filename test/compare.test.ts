@@ -50,3 +50,29 @@ describe('comparing two moments of a design', () => {
     expect(c.diagrams).toMatchObject([{ title: 'fw', kind: 'changed' }]);
   });
 });
+
+describe('a design that moves blocks into a diagram of their own', () => {
+  // Found on the webhook relay demo: grown past ten blocks, the overview kept one Relay block and its
+  // parts moved to webhook-relay/relay. Compare said every block was new and six were gone.
+  it('compares each moved block with itself, not as one gone and one new', () => {
+    const before = new Map([['relay', diagram('relay', [['Receiver', 'R1'], ['Worker', 'R5'], ['Store', 'R1']], [['R1', 'Store events.'], ['R5', 'Retry 8 times.']])]]);
+    const after = new Map([
+      ['relay', diagram('relay', [['Relay', 'R1 R5 R10']], [['R1', 'Store events.'], ['R5', 'Retry 8 times.'], ['R10', 'Dead-letter after the last try.']])],
+      ['relay/parts', diagram('relay/parts', [['Receiver', 'R1'], ['Worker', 'R5 R10'], ['Store', 'R1'], ['DeadLetters', 'R10']], [])],
+    ]);
+    const c = compareDesign(before, after);
+    const overview = c.diagrams.find((d) => d.title === 'relay')!;
+    expect(overview.change?.removed.map((e) => e.id)).toEqual([]);
+    expect(overview.change?.added).toEqual(['relay']);
+    const parts = c.diagrams.find((d) => d.title === 'relay/parts')!;
+    expect(parts.kind).toBe('new');
+    expect(parts.change?.added).toEqual(['dead-letters']);
+    expect(parts.change?.changed.map((x) => `${x.id}:${x.what.join(',')}`)).toEqual(['worker:+R10']);
+  });
+
+  it('still says a new diagram of new blocks is new throughout', () => {
+    const before = new Map([['shop', diagram('shop', [['Api', 'R1']], [['R1', 'Take orders.']])]]);
+    const after = new Map([['shop', diagram('shop', [['Api', 'R1']], [['R1', 'Take orders.']])], ['shop/api', diagram('shop/api', [['Router', 'R1'], ['Orders', 'R1']], [])]]);
+    expect(compareDesign(before, after).diagrams.find((d) => d.title === 'shop/api')).toMatchObject({ kind: 'new', change: null });
+  });
+});

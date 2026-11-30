@@ -64,7 +64,14 @@ export function ghostRequest({ path, ask = {}, pack: packId }) {
       + 'Draw only this component diagram: write no behaviour view (no .state.md, .seq.md or .activity.md) in this request; the reviewer asks for those block by block.', 10, `the code of ${block}`]
     : null;
   const asks = {
-    sketch: ['They wrote what the diagram is for in its "%% brief:" lines: sketch its top level from that brief, the main blocks and how they connect, each new link with a short label.', 6, 'the brief'],
+    // A sketch from the brief gives what Kiro's Spec mode gives from the same words: numbered
+    // requirements, each served by a block, and a top level sized as any design is (8 or fewer is
+    // best, 10 at most). Six at most dropped the payment provider of a haunted-ride queue, and with no
+    // requirements there was nothing to review the design against.
+    sketch: ['They wrote what the system is for in its "%% brief:" lines. From that brief, write its requirements first, as the requirements table .kiro/steering/architecture.md describes: '
+      + 'R1, R2, …, one testable statement each, everything the brief asks and nothing it does not. Then sketch the top level: the main blocks and how they connect, each new link with a short label, '
+      + 'outside systems the brief names as external blocks, and each block\'s Requirements column naming the ids it serves, so every requirement is served by at least one block. '
+      + 'Use as few blocks as tell how the system works: 8 or fewer is best.', 10, 'the brief'],
     inner: [`This file is the inner diagram of ${block}, a block of ${parent}. The blocks in it so far are ${block}'s neighbours there, as context: keep them exactly as they are. Read ${parent} (its "%% brief:" lines say what the system is for), then add the blocks inside ${block}, linked to one another and to those context blocks, each new link with a short label.`, 6, `inside ${block}`],
     next: [`They asked what comes next from ${block}: propose the blocks it needs, each linked to ${block} or to another new block, with a short label on each new link.`, 3, `${block} and its neighbours`],
     check: [`They just changed ${changed.join(', ')}. Look at only those and what they touch, and fix what is wrong or missing; if nothing is, leave the file as it is.`, 2, `only the ${changed.length} changed blocks`],

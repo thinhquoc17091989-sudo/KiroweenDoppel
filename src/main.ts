@@ -2482,6 +2482,55 @@ function paint(f: OpenFile): void {
   const g = ghosting ? drawnOn(svg) : undefined;
   ghostDrawn = g ? { file: f, links, g, from: f.geometry } : null;
   markChanges(f);
+  markDrift(f);
+}
+
+/**
+ * The drift card's findings on the drawing: a ⚠ on the corner of each block whose code changed since
+ * approved, and an amber glow; hovered, the ⚠ says what changed and what to do. New code that no block
+ * covers has no block to wear it: its ⚠ sits alone at the canvas's corner, and opens the card's details.
+ */
+function markDrift(f: OpenFile): void {
+  const svg = $('#canvas');
+  const mine = f === active() && !versionView;
+  const on = mine ? driftIds : new Map<string, string>();
+  const ns = 'http://www.w3.org/2000/svg';
+  for (const g of svg.querySelectorAll<SVGGElement>('g.node[data-id]')) {
+    const said = on.get(g.getAttribute('data-id') ?? '');
+    g.classList.toggle('codeDrift', !!said);
+    let mark = g.querySelector<SVGGElement>(':scope > g.driftMark');
+    if (!said) { mark?.remove(); continue; }
+    const body = g.querySelector<SVGGraphicsElement>('.body');
+    if (!body) continue;
+    const bb = body.getBBox();
+    if (!mark) {
+      mark = document.createElementNS(ns, 'g');
+      mark.setAttribute('class', 'driftMark');
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('r', '9');
+      const sign = document.createElementNS(ns, 'text');
+      sign.setAttribute('text-anchor', 'middle');
+      sign.setAttribute('y', '4');
+      sign.textContent = '⚠';
+      mark.append(dot, sign, document.createElementNS(ns, 'title'));
+      g.append(mark);
+    }
+    mark.setAttribute('transform', `translate(${bb.x + bb.width},${bb.y})`);
+    mark.querySelector('title')!.textContent = said;
+  }
+  // New code no block covers: a lone ⚠ at the canvas's corner.
+  let lone = document.getElementById('driftNew');
+  if (!(mine && driftNew)) { lone?.remove(); return; }
+  if (!lone) {
+    lone = elt('button', 'driftNew', '⚠');
+    lone.id = 'driftNew';
+    (lone as HTMLButtonElement).type = 'button';
+    lone.addEventListener('click', () => { if (driftNew) { driftOpen.add(driftNew.target); draw(); } });
+    $('#paneProposal').append(lone);
+  }
+  const n = driftNew.files.length;
+  lone.title = [`New code no block covers, since approved ${driftNew.when}:`, ...driftNew.files.slice(0, 6).map((x) => `+ ${x}`),
+    ...(n > 6 ? [`… and ${n - 6} more`] : []), 'Click for the drift card: Ask Kiro to update the diagram gives it a block.'].join('\n');
 }
 /** What Ghost mode last drew, and for which links: the next frame keeps it (paint). */
 let ghostDrawn: { file: OpenFile; links: string; g: Geometry; from?: Geometry | null } | null = null;
@@ -4207,6 +4256,15 @@ function drawAppearancePanel(): void {
   panel.append(note);
 }
 
+// A click anywhere outside the Appearance panel closes it, as a menu would; its own button still toggles it.
+document.addEventListener('pointerdown', (e) => {
+  const panel = $('#appearancePanel');
+  if (panel.hidden || !(e.target instanceof Element) || e.target.closest('#appearancePanel, #btnAppearance')) return;
+  panel.hidden = true;
+  $('#btnAppearance').classList.remove('on');
+  redrawCanvasOnly();
+});
+
 $('#btnAppearance').addEventListener('click', () => {
   const panel = $('#appearancePanel');
   panel.hidden = !panel.hidden;
@@ -4320,7 +4378,10 @@ async function approveWithoutServer(f: OpenFile): Promise<void> {
  */
 /** An approved diagram whose file no longer says the version in effect (dev/history.mjs, outsideEdits). */
 interface OutsideEdit { title: string; target: string; at: string; by: string; commits: CommitRef[]; uncommitted: boolean; was: string; now: string }
-let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]>; outside?: OutsideEdit[] } | null = null;
+let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]> } | null = null;
+/** A block's Code, or, for one designed first that names none, the files Generate recorded for it. */
+const withBuiltCode = (els: readonly ArchElement[]): ArchElement[] =>
+  els.map((e) => (e.code?.length || !codeMap?.traced?.[e.id] ? e : { ...e, code: codeMap.traced[e.id]! }));
 
 // ---------------------------------------------------------------- one block's code, traced
 
@@ -4650,19 +4711,19 @@ async function refreshCodeMap(): Promise<void> {
   try {
     const res = await fetch('/api/codemap');
     if (!res.headers.get('content-type')?.includes('application/json')) return;
-    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[] };
+    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]> };
     if (r.ok) {
       // Read again (a reload, a commit, an approval): git is asked again for the commits behind drift,
       // the answers in hand shown meanwhile.
       commitsAsked.clear();
       for (const k of commitsDone.keys()) commitsStale.add(k);
-      codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {}, outside: r.outside ?? [] };
+      codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {}, outside: r.outside ?? [], traced: r.traced ?? {} };
       draw();
     }
   } catch { /* no server: no map */ }
 }
 
-const ownMapped = (f: OpenFile) => innerOf(f).elements.filter((e) => e.code?.length);
+const ownMapped = (f: OpenFile) => withBuiltCode(innerOf(f).elements).filter((e) => e.code?.length);
 
 async function snapshotDiagram(f: OpenFile, keepChanged = false, confirm = false): Promise<boolean> {
   const own = ownMapped(f);
@@ -4805,16 +4866,26 @@ function outsideBar(e: OutsideEdit, ms: Moment[]): HTMLElement {
   return bar;
 }
 
+/**
+ * The open diagram's drift, as its card last found it: each block whose code changed since approved,
+ * with what its ⚠ says on hover; and new code no block covers. Marked on the drawing (markDrift).
+ */
+let driftIds = new Map<string, string>();
+let driftNew: { files: string[]; when: string; target: string } | null = null;
+
 /** The diagrams whose drift card is opened to its details, kept while the panel is drawn again. */
 const driftOpen = new Set<string>();
 
 function drawCodeMap(note: HTMLElement, f: OpenFile): void {
+  driftIds = new Map();
+  driftNew = null;
+  markDrift(f);
   if (f === versionView?.file) return; // an old design against today's code says nothing true
   const own = ownMapped(f);
   if (!own.length || !codeMap) return;
   const files = Object.keys(codeMap.files);
   const target = archPath(f.name).rel.replace(/\.md$/i, '');
-  const allBlocks = state.files.filter((x) => x.dialect === 'static').flatMap((x) => innerOf(x).elements);
+  const allBlocks = withBuiltCode(state.files.filter((x) => x.dialect === 'static').flatMap((x) => innerOf(x).elements));
   const box = elt('div', 'codeMap');
 
   // How much of the code the architecture accounts for, project-wide.
@@ -4854,8 +4925,14 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   // Files that only moved are said as moves, not as code gone and new code nobody covers.
   const moves = movesSince(own, snap, codeMap.files);
   const movedFrom = new Set(moves.map((m) => m.from)), movedTo = new Set(moves.map((m) => m.to));
+  // A block still to be built (approved before it had code, or its design changed since its code was
+  // taken) is getting its code, not drifting: whoever writes it (Generate, Kiro running a spec's tasks),
+  // it shows in Generate as not built yet, and Kiro's update-trace makes it the version's code.
+  const snapFiles = Object.keys(snap.files);
+  const awaitingBuild = (e: ArchElement) => (snap.blocks?.[e.id] !== undefined && snap.blocks[e.id] !== hashElement(e)) || !filesOf(e, snapFiles).length;
+  const building = new Set(own.filter(awaitingBuild).map((e) => e.id));
   const ch = new Map([...changesSince(own, snap, codeMap.files)].map(([id, c]) => [id, { ...c, removed: c.removed.filter((x) => !movedFrom.has(x)) }] as const)
-    .filter(([, c]) => c.changed.length || c.added.length || c.removed.length));
+    .filter(([id, c]) => !building.has(id) && (c.changed.length || c.added.length || c.removed.length)));
   const fresh = (levelOfTarget(target) === 1 ? newOutside(allBlocks, snap, codeMap.files) : []).filter((x) => !movedTo.has(x));
   // Uses of one block by another that are new since approved and that no diagram draws.
   const linked = new Set(state.files.filter((x) => x.dialect === 'static').flatMap((x) => x.model.links.map((l) => `${l.from}>${l.to}`)));
@@ -4873,6 +4950,11 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   // commits and the Kiro CLI the request goes to are folded, opened when wanted.
   const since = elt('div', 'codeSince changed');
   const touched = ch.size + (fresh.length ? 1 : 0) + uses.length + (moves.length ? 1 : 0);
+  const filesSaid = (xs: string[], mark: string) => xs.slice(0, 4).map((x) => `${mark} ${x}`).concat(xs.length > 4 ? [`… and ${xs.length - 4} more`] : []);
+  driftIds = new Map([...ch].map(([id, c]) => [id, [`Code changed since approved, ${when}:`, ...filesSaid(c.changed, '~'), ...filesSaid(c.added, '+'), ...filesSaid(c.removed, '−'),
+    'Ask Kiro to update the diagram, or Looks the same, in the drift card.'].join('\n')] as const));
+  driftNew = fresh.length ? { files: fresh, when, target } : null;
+  markDrift(f);
   const head = elt('div', 'codeSinceHead');
   head.append(elt('i', 'codeSinceDot'), elt('b', '', 'Code changed since approved'), elt('span', 'codeSinceCount', `${touched}`));
   const whoLine = elt('span', 'codeSinceWho');
@@ -5217,7 +5299,8 @@ function codeView(range: CodeRange, ...designs: Array<Map<string, Model>>): Code
   const seen = new Set<string>();
   for (const all of designs) {
     for (const [title, m] of [...all].sort((a, b) => a[0].split('/').length - b[0].split('/').length)) {
-      for (const e of m.elements) if (e.code?.length && !seen.has(e.id)) { seen.add(e.id); blocks.push({ id: e.id, name: e.name, diagram: title, code: e.code }); }
+      // A diagram designed first names no Code: its blocks' code is what Kiro recorded when it built them.
+      for (const e of withBuiltCode(m.elements)) if (e.code?.length && !seen.has(e.id)) { seen.add(e.id); blocks.push({ id: e.id, name: e.name, diagram: title, code: e.code }); }
     }
   }
   const ownerOf = (path: string) => {
@@ -5276,7 +5359,8 @@ type DesignMoves = { added: Set<string>; changed: Map<string, string[]>; gone: M
 function designMovesOf(c: ReturnType<typeof compareDesign>, to = cmpModels(cmp.to)): DesignMoves {
   const added = new Set<string>(), changed = new Map<string, string[]>(), gone = new Map<string, string>();
   for (const d of c.diagrams) {
-    if (d.kind === 'new') for (const e of to.get(d.title)?.elements ?? []) added.add(e.id);
+    // A new diagram is new throughout, unless its blocks were drawn elsewhere before (compareDesign).
+    if (d.kind === 'new' && !d.change) for (const e of to.get(d.title)?.elements ?? []) added.add(e.id);
     for (const id of d.change?.added ?? []) added.add(id);
     for (const x of d.change?.changed ?? []) changed.set(x.id, x.what);
     for (const e of d.change?.removed ?? []) gone.set(e.id, e.name);
@@ -5453,10 +5537,11 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
   const diagramOf = new Map<string, string>();
   // An external block (a charger, a cloud service) is not ours to build: never "not built yet".
   const external = new Set<string>();
+  // Nor is a block that opens into its own diagram: its parts there are built, each with its own code.
   for (const m of [cmpModels(cmp.to), cmpModels(cmp.from)]) for (const [title, d] of m) for (const e of d.elements) {
     if (!allNames.has(e.id)) allNames.set(e.id, e.name);
     if (!diagramOf.has(e.id)) diagramOf.set(e.id, title);
-    if (e.kind === 'external') external.add(e.id);
+    if (e.kind === 'external' || e.detail || m.has(`${title}/${e.id}`)) external.add(e.id);
   }
   for (const id of external) designIds.delete(id);
   const nm = (id: string) => allNames.get(id) ?? moves.gone.get(id) ?? id;
@@ -5464,7 +5549,10 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
   // from green reads the same thing.
   const rows: CodeRowItem[] = [];
   for (const b of touched) {
-    if (movedInDesign(moves, b.id)) rows.push({ b, look: null });
+    // Code a block had none of before is its first build (a design approved before any code, built
+    // since), not code that moved past its design.
+    const firstBuild = b.files.length > 0 && b.files.every((f) => f.status === 'A');
+    if (movedInDesign(moves, b.id) || firstBuild) rows.push({ b, look: null });
     else { const k = kiroLineFor(b.name); rows.push({ b, look: OUT_OF_DATE, why: 'its code changed, its design did not', ...(k ? { note: `Kiro: “${k}”` } : {}) }); }
   }
   for (const id of [...designIds].filter((x) => !touched.some((b) => b.id === x))) {

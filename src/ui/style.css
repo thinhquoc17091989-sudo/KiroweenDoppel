@@ -978,6 +978,9 @@ body[data-blocks="mono"] .node.approved.external rect.body, body[data-blocks="mo
 body[data-bg="dark"] .diagramPane .node .reqchip rect { fill: #23324a; }
 body[data-bg="dark"] .diagramPane .node .reqchip text { fill: #8bb8ef; }
 body[data-bg="dark"] .diagramPane .node .reqchip.more rect { fill: #2f3540; }
+/* Hovered on the dark canvas too: the dark colours above outranked the hover, so nothing lit up. */
+body[data-bg="dark"] .diagramPane .node .reqchip:hover rect { fill: #8bb8ef; }
+body[data-bg="dark"] .diagramPane .node .reqchip:hover text { fill: #10203a; }
 #mapCanvas .reqs { display: none; }
 
 /* A requirement stated in a diagram above this one. */
@@ -1815,3 +1818,12 @@ button.cmpDraft > .cmpMuted { min-width: 0; max-width: 100%; overflow: hidden; t
 /* Doppelgeist updated while the page was open: said once, at the top, with a reload. */
 .updatedBar { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 16px; background: var(--accent-soft); color: #7a3a0c; border: 1px solid #f5c3a2; border-left: 4px solid var(--accent); border-radius: 10px; box-shadow: 0 8px 24px -10px #0004; font-size: 13px; }
 
+
+/* A block whose code changed since the diagram was approved: an amber glow, and a ⚠ on its corner that
+   says what changed when hovered. New code no block covers: a lone ⚠ at the canvas's corner. The ⚠ is
+   dark on amber in either theme (rgb, which the theme's colour carrying leaves as it is). */
+#canvas .node.codeDrift > .body { filter: drop-shadow(0 0 5px var(--modified)); }
+#canvas .driftMark { cursor: help; }
+#canvas .driftMark circle { fill: var(--modified); stroke: var(--panel); stroke-width: 2px; }
+#canvas .driftMark text { font: 800 11px var(--sans); fill: rgb(27 28 32); pointer-events: none; }
+.driftNew { position: absolute; top: 12px; right: 14px; z-index: 5; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid var(--panel); background: var(--modified); color: rgb(27 28 32); font: 800 14px var(--sans); cursor: help; box-shadow: 0 0 10px var(--modified); }
