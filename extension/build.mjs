@@ -29,6 +29,8 @@ const INCLUDE = [
   'bin/import-design.mjs',      // run by cli-hook.mjs when Kiro's turn ends
   'bin/proposals-template.mjs',
   'bin/cli-agent.mjs',          // the Kiro CLI agent file, and adding its hooks to someone's own
+  'bin/project-launcher.mjs',   // the launcher setup puts in a project, so its hooks name no install folder
+  'bin/project-run.mjs',        // that launcher, copied into the project as .kiro/doppel/run.mjs
   'bin/cli-hook.mjs',           // run by those hooks: drift before a prompt, review after a write
   'bin/cli-bridge.mjs',         // typing a request into the Kiro CLI a person already has open
   'bin/review-server.mjs',      // the review for a CLI-only session, with no IDE to open it

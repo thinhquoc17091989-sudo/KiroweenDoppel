@@ -78,12 +78,62 @@ function repoint(files, doppelDir) {
 }
 
 /**
- * Rewrites paths into an old install so they point at `doppelDir`, and returns which files
- * changed. It touches only the part of a path that names this extension, so a project's own
- * hooks and any other MCP server in the same file are left exactly as they were.
+ * A project's hooks and settings run Doppelgeist's scripts through the launcher setup puts in the
+ * project (bin/project-launcher.mjs): an install path names the person's home folder, with their
+ * login in it, and Kiro copied it into the spec tasks it wrote. A setup from before that names the
+ * install folder; this moves it onto the launcher. Three forms: inside a JSON string, quoted
+ * (`node \"…/bin/cli-hook.mjs\" stop`); an element of mcp.json's args; bare, in a command or a prompt.
  */
-function refreshPaths(root, doppelDir) {
-  return repoint(setupFiles(root), doppelDir).map((f) => path.relative(root, f).replace(/\\/g, '/'));
+const RUN_REL = '.kiro/doppel/run.mjs';
+const INSTALLED = String.raw`[^"'\s\\]*doppel\.doppel-[0-9][0-9A-Za-z.\-+]*[\\/]+doppel[\\/]+`;
+const SCRIPT = String.raw`((?:mcp|bin)/[\w.-]+\.mjs)`;
+function toLauncher(text) {
+  return text
+    .replace(new RegExp(String.raw`\\"${INSTALLED}${SCRIPT}\\"`, 'g'), `${RUN_REL} $1`)
+    .replace(new RegExp(`"${INSTALLED}${SCRIPT}"`, 'g'), `"${RUN_REL}", "$1"`)
+    .replace(new RegExp(`${INSTALLED}${SCRIPT}`, 'g'), `${RUN_REL} $1`);
+}
+
+/** Where Doppelgeist is, as the launcher's where.json says it: under the home folder, from `~`. */
+function saidDir(doppelDir, home = require('os').homedir()) {
+  const inHome = path.relative(home, doppelDir);
+  return (inHome && !inHome.startsWith('..') && !path.isAbsolute(inHome) ? `~/${inHome}` : doppelDir).replace(/\\/g, '/');
+}
+
+/** The launcher and its where.json, written where they differ from this version's; returns those written. */
+function installLauncher(root, doppelDir, home) {
+  const files = [
+    [RUN_REL, read(path.join(doppelDir, 'bin', 'project-run.mjs'))],
+    ['.kiro/doppel/where.json', `${JSON.stringify({ dir: saidDir(doppelDir, home) }, null, 2)}\n`],
+  ];
+  const written = [];
+  for (const [rel, text] of files) {
+    const abs = path.join(root, rel);
+    if (!text || read(abs) === text) continue;
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, text, 'utf8');
+    written.push(abs);
+  }
+  return written;
+}
+
+/**
+ * Keeps an existing setup working with the extension installed NOW, and returns which files
+ * changed: scripts named by an install folder go through the launcher instead, and the launcher
+ * is brought up to date; any other path into an old install is repointed. It touches only what
+ * names this extension, so a project's own hooks and any other MCP server are left as they were.
+ */
+function refreshPaths(root, doppelDir, home) {
+  const files = setupFiles(root);
+  const changed = [];
+  for (const file of files) {
+    const before = read(file);
+    const after = before && toLauncher(before);
+    if (after && after !== before) { fs.writeFileSync(file, after, 'utf8'); changed.push(file); }
+  }
+  if (files.some((f) => read(f).includes(RUN_REL))) changed.push(...installLauncher(root, doppelDir, home));
+  for (const f of repoint(files, doppelDir)) if (!changed.includes(f)) changed.push(f);
+  return changed.map((f) => path.relative(root, f).replace(/\\/g, '/'));
 }
 
 /**
@@ -95,4 +145,4 @@ function refreshUserAgents(doppelDir, home = require('os').homedir()) {
   return repoint(agentFiles(path.join(home, '.kiro', 'agents')), doppelDir);
 }
 
-module.exports = { isSetUp, refreshPaths, refreshUserAgents, VERSIONED };
+module.exports = { isSetUp, refreshPaths, refreshUserAgents, toLauncher, VERSIONED };

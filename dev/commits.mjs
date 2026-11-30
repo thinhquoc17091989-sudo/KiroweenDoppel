@@ -27,6 +27,8 @@ function git(root, args) {
 
 /** The commit checked out now, or nothing outside git. */
 export const gitHead = (root) => git(root, ['rev-parse', 'HEAD'])?.trim() || undefined;
+/** Whether the project is in git at all: a new repository has no commit, and no HEAD, yet. */
+export const inGit = (root) => git(root, ['rev-parse', '--git-dir']) !== null;
 
 const RS = '\x1e', US = '\x1f';
 

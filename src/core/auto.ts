@@ -17,7 +17,7 @@ import { MAX_SCALE, MIN_VIEW, type Pane } from './fit.ts';
 import { doppelGeometry, settleLinks, extentOfGeometry, frameTitleBox, labelShown, labelSize, seatPills, type Geometry, type GeometryOptions } from './geometry.ts';
 import { labelBox, labelTrouble } from './labels.ts';
 import { pinsOf, withoutPorts } from './ports.ts';
-import { addStubs, chooseStubs, isDense, MAX_STUB_SHARE, withoutLinks } from './stubs.ts';
+import { addStubs, chooseStubs, isDense, MAX_STUB_SHARE, neighbourStubs, withoutLinks } from './stubs.ts';
 import { flatten, type Point, type Rect } from './route.ts';
 
 export type EngineChoice = 'auto' | 'elk' | 'doppel';
@@ -245,11 +245,19 @@ async function elkCandidates(m: Model, o: GeometryOptions): Promise<Raw[]> {
  */
 async function thinned(m: Model, o: GeometryOptions, c: Raw): Promise<Array<{ geometry: Geometry; layout: Layout }>> {
   if (!o.merge) return [c];
-  const without = async (drop: Set<number>) => {
-    const { model, back } = withoutLinks(m, drop);
+  const without = async (chosen: Set<number>) => {
+    let drop = chosen;
+    let { model, back } = withoutLinks(m, drop);
     // The ports stay ports: one whose every line became a stub simply gets no pill, while still
     // being kept out of the subsystem's own blocks.
-    const again = await c.redo(model, o);
+    let again = await c.redo(model, o);
+    // Laid out without them, a stub's two blocks can land side by side: a line again there.
+    const near = neighbourStubs(m, again.geometry, drop);
+    if (near.size) {
+      drop = new Set([...drop].filter((i) => !near.has(i)));
+      ({ model, back } = withoutLinks(m, drop));
+      again = await c.redo(model, o);
+    }
     return { layout: again.layout, geometry: addStubs(m, again.geometry, back, drop) };
   };
   const out: Array<{ geometry: Geometry; layout: Layout }> = [];
@@ -356,7 +364,14 @@ export function doppelThinned(m: Model, layout: Layout, o: GeometryOptions, keep
   const drop = keep ?? (isDense(m) ? chooseStubs(full, (l) => flat(l.points, l.curve)) : new Set<number>());
   if (!drop.size) return seat(full);
   const { model, back } = withoutLinks(m, drop);
-  return seat(addStubs(m, doppelGeometry(model, layout, o), back, drop));
+  const thin = doppelGeometry(model, layout, o);
+  // Blocks someone put side by side are joined by a line, not by two letters.
+  const near = neighbourStubs(m, thin, drop, { fit: true });
+  if (!near.size) return seat(addStubs(m, thin, back, drop));
+  const rest = new Set([...drop].filter((i) => !near.has(i)));
+  if (!rest.size) return seat(full);
+  const kept = withoutLinks(m, rest);
+  return seat(addStubs(m, doppelGeometry(kept.model, layout, o), kept.back, rest));
 }
 
 /** True when every one of the subsystem's own blocks is exactly where this layout puts it. */

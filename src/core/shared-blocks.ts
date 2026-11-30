@@ -36,16 +36,20 @@ export function withSharedBlocks(m: Model, ports: ReadonlySet<string> = new Set(
   const key = `${[...ports].sort().join(',')}|${unlinked}`;
   const hit = seen.get(m)?.get(key);
   if (hit) return hit;
-  const grouped = new Set(m.groups.flatMap((g) => g.members));
+  // A subsystem of one block is drawn as the block alone: its frame only repeated what the block
+  // said, a border and a title round one box (the haunted ride's "Guest experience" round its app).
+  // Not while it is being drawn (Ghost mode): a new subsystem gets its blocks one at a time.
+  const framed = unlinked ? m.groups.filter((g) => g.members.length > 1) : m.groups;
+  const grouped = new Set(framed.flatMap((g) => g.members));
   const linked = new Set(m.links.flatMap((l) => [l.from, l.to]));
   const free = m.elements.filter((e) => !grouped.has(e.id) && !ports.has(e.id) && e.status !== 'removed');
   const shared = free.filter((e) => isShared(e)).map((e) => e.id);
   // A diagram with no links yet is being drawn, not reviewed: nothing in it is "not linked".
   const loose = unlinked && m.links.length ? free.filter((e) => !isShared(e) && !linked.has(e.id)).map((e) => e.id) : [];
-  const out = !shared.length && !loose.length ? m : {
+  const out = !shared.length && !loose.length && framed.length === m.groups.length ? m : {
     ...m,
     groups: [
-      ...m.groups,
+      ...framed,
       ...(shared.length ? [{ id: SHARED_GROUP, name: 'Shared · used throughout, links not drawn', members: shared }] : []),
       ...(loose.length ? [{ id: UNLINKED_GROUP, name: 'Not linked to any block', members: loose }] : []),
     ],

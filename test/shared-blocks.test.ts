@@ -36,6 +36,14 @@ describe('blocks with no links', () => {
     expect(withSharedBlocks(m, new Set(), false).groups.some((g) => g.id === UNLINKED_GROUP)).toBe(false);
   });
 
+  it('draws a subsystem of one block as the block alone, except while it is being drawn', () => {
+    // The haunted ride's "Guest experience" was a border and a title round its one guest app.
+    const plain = { ...m, elements: m.elements.filter((e) => ['api', 'booking', 'billing'].includes(e.id)) };
+    const g = { ...plain, groups: [{ id: 'front', name: 'Front', members: ['api'] }, { id: 'core', name: 'Core', members: ['booking', 'billing'] }] };
+    expect(withSharedBlocks(g).groups.map((x) => x.id)).toEqual(['core']);
+    expect(withSharedBlocks(g, new Set(), false).groups.map((x) => x.id)).toEqual(['front', 'core']);
+  });
+
   it('leaves the file as it was, and a diagram with nothing to frame as the same model', () => {
     expect(m.groups).toEqual([]);
     const plain = { ...m, elements: m.elements.filter((e) => ['api', 'booking', 'billing'].includes(e.id)) };

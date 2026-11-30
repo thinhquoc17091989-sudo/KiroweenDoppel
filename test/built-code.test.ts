@@ -65,6 +65,84 @@ describe('code Kiro writes for an approved design, running the spec\'s tasks in 
     expect((await map()).baselines['shop']!.files['src/api.ts']).toBe(built['src/api.ts']);
   });
 
+  it('takes what later tasks add to a block until the build is committed; after that, a change is drift', async () => {
+    // Found on the Midnight Manor run: the backend was recorded with four files, then seven.
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { recordApproved } = await import('../dev/history.mjs');
+    const { execFileSync } = await import('node:child_process');
+    const git = (...a: string[]) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+    git('init', '-q'); git('config', 'user.name', 'Thinh Lam'); git('config', 'user.email', 'thinh@example.com');
+    const doc = ['# shop', '', '```mermaid', 'flowchart TD', '  Api[Api]', '```', '',
+      '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|', '| Api | takes orders | R1 | approved |', ''].join('\n');
+    write('architecture/shop.md', doc);
+    git('add', '-A'); git('commit', '-q', '-m', 'Design');
+    recordApproved(root, 'shop.md', doc);
+    const { parse } = await import('../src/core/mermaid');
+    const { hashElement } = await import('../src/core/trace');
+    const hash = hashElement(parse(doc).elements[0]!);
+    const record = (files: string[]) => write('trace.json', JSON.stringify({ api: { id: 'api', req: ['R1'], codePath: files[0], testPath: '', files, hash } }));
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5496, autoOpen: false });
+    type Map = { baselines: Record<string, { files: Record<string, string> }>; building: string[] };
+    const map = async () => (await (await fetch(`${server!.url}api/codemap`)).json()) as Map;
+    // The first task: its files, recorded, taken while the review is open.
+    write('src/api.ts', 'export const api = 1;\n');
+    record(['src/api.ts']);
+    expect(Object.keys((await map()).baselines['shop']!.files)).toEqual(['src/api.ts']);
+    // A later task adds a file and changes the first, and records the block again: still the build.
+    write('src/orders.ts', 'export const orders = [];\n');
+    write('src/api.ts', 'export const api = 2;\n');
+    record(['src/api.ts', 'src/orders.ts']);
+    const later = await map();
+    expect(later.building).toEqual(['api']);
+    expect(Object.keys(later.baselines['shop']!.files).sort()).toEqual(['src/api.ts', 'src/orders.ts']);
+    // Committed: the build is over.
+    git('add', '-A'); git('commit', '-q', '-m', 'Build the shop');
+    expect((await map()).building).toEqual([]);
+    // A change after that is drift, even recorded again.
+    const built = (await map()).baselines['shop']!.files['src/api.ts'];
+    write('src/api.ts', 'export const api = 3;\n');
+    record(['src/api.ts', 'src/orders.ts']);
+    expect((await map()).baselines['shop']!.files['src/api.ts']).toBe(built);
+  });
+
+  it('in a new repository with no commit yet, whatever took the first snapshot, the first commit ends the build', async () => {
+    // The Midnight Manor run: a fresh repo, the review opened mid-build by an older Doppelgeist, which
+    // took a snapshot of the first files and noted no build.
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { recordApproved, readHistory } = await import('../dev/history.mjs');
+    // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
+    const { recordBaseline } = await import('../mcp/codemap.mjs');
+    const { execFileSync } = await import('node:child_process');
+    const git = (...a: string[]) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+    git('init', '-q'); git('config', 'user.name', 'Thinh Lam'); git('config', 'user.email', 'thinh@example.com');
+    const doc = ['# shop', '', '```mermaid', 'flowchart TD', '  Api[Api]', '```', '',
+      '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|', '| Api | takes orders | R1 | approved |', ''].join('\n');
+    write('architecture/shop.md', doc);
+    recordApproved(root, 'shop.md', doc);
+    const { parse } = await import('../src/core/mermaid');
+    const { hashElement } = await import('../src/core/trace');
+    const api = { ...parse(doc).elements[0]!, code: ['src/api.ts'] };
+    const record = (files: string[]) => write('trace.json', JSON.stringify({ api: { id: 'api', req: ['R1'], codePath: files[0], testPath: '', files, hash: hashElement(parse(doc).elements[0]!) } }));
+    write('src/api.ts', 'export const api = 1;\n');
+    record(['src/api.ts']);
+    recordBaseline(root, 'shop', ['src/api.ts'], undefined, { api: hashElement(api) }, { codeOf: { api: ['src/api.ts'] } });
+    // Later tasks add to it and record it again.
+    write('src/orders.ts', 'export const orders = [];\n');
+    record(['src/api.ts', 'src/orders.ts']);
+    server = await startDoppel({ root, packageDir: process.cwd(), port: 5495, autoOpen: false });
+    type Map = { baselines: Record<string, { files: Record<string, string> }>; building: string[] };
+    const map = async () => (await (await fetch(`${server!.url}api/codemap`)).json()) as Map;
+    const during = await map();
+    expect(during.building).toEqual(['api']);
+    expect(Object.keys(during.baselines['shop']!.files).sort()).toEqual(['src/api.ts', 'src/orders.ts']);
+    // The first commit: the version's code, and the build is over.
+    await new Promise((r) => setTimeout(r, 1100));
+    git('add', '-A'); git('commit', '-q', '-m', 'Build the shop');
+    expect((await map()).building).toEqual([]);
+    const v = (readHistory(root)['shop'] as Array<{ approved?: unknown; built?: { head: string } }>).filter((x) => x.approved).at(-1);
+    expect(v?.built?.head).toBe(git('rev-parse', 'HEAD'));
+  });
+
   it('is the version\'s code once committed, as Generate\'s build is, even when committed before Doppelgeist looks', async () => {
     // Found on the Midnight Manor demo: Compare said v2 was "not built yet" after the spec's tasks built and committed it.
     // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free

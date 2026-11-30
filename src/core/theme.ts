@@ -168,9 +168,13 @@ export function nightRules(styleCss: string): string {
         if (all.length) into.push(`${prefix(head)} { ${all.map((d) => d.replace(hex, (c) => duskColor(c))).join('; ')}; }`);
         continue;
       }
-      const decls = all.filter((d) => !/^--/.test(d));
+      // A custom property of one element's own (the Inspector's zones: --zbg, --za) is that element's
+      // colour, turned like any other: kept light, the connections card stayed white and the block
+      // names on it, in the night's light text, could not be read. The root's tokens are the theme's own.
+      const decls = all.filter((d) => !/^--/.test(d) || !/^(html|:root)\b/.test(head));
       if (!decls.length) continue;
-      into.push(`${prefix(head)} { ${decls.map((d) => nightCss(d, isLine(d) ? 'line' : 'fill')).join('; ')}; }`);
+      const role = (d: string) => (/^--/.test(d) ? (/^--[\w-]*(bg|soft|head|fill)\s*:/.test(d) ? 'fill' : 'line') : isLine(d) ? 'line' : 'fill');
+      into.push(`${prefix(head)} { ${decls.map((d) => nightCss(d, role(d))).join('; ')}; }`);
     }
   };
   walk(css, out);

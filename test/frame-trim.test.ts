@@ -100,6 +100,17 @@ describe('the frame round connectors on its edge', () => {
     const box = roomForConnectors(g(), [stub(40, 12)]).find((f) => f.context)!.box;
     expect(box.y).toBeLessThanOrEqual(12 - CONNECTOR_R - 14 - 28);
   });
+  it('grows a subsystem to hold its own blocks\' connectors, and no one else\'s', () => {
+    // midnight-manor's Ride sensing: A left of Message queue, on the frame's left line.
+    const ride = { key: 'ride', title: 'Ride sensing', context: false, box: { x: 1415, y: 141, w: 258, h: 441 } };
+    const geo = { ...g(), frames: [ride] } as unknown as Geometry;
+    const own = { key: 'a', stub: 'out', from: 'mq', to: 'be', connector: { x: 1402, y: 505, r: CONNECTOR_R } } as unknown as LineShape;
+    const theirs = { key: 'b', stub: 'in', from: 'be', to: 'pp', connector: { x: 1680, y: 300, r: CONNECTOR_R } } as unknown as LineShape;
+    const box = roomForConnectors(geo, [own, theirs], [{ id: 'ride', members: ['sg', 'mq'] }])[0]!.box;
+    expect(box.x).toBeLessThanOrEqual(1402 - CONNECTOR_R - 14);
+    expect(box.x + box.w).toBe(1673);
+    expect(box.y).toBe(141);
+  });
 });
 
 import { wrapLabel } from '../src/core/geometry.ts';

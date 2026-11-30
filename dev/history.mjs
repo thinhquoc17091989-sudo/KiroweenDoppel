@@ -17,7 +17,7 @@ import { parse, print } from '../dist-node/core/mermaid.js';
 import { acceptAll, approvedOnly, movedOut, overlay } from '../dist-node/core/review.js';
 import { defaultTarget, normaliseTarget } from '../dist-node/core/paths.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
-import { commitsTouching, fileAt, gitHead, readCommitsNotes, uncommitted } from './commits.mjs';
+import { commitsTouching, fileAt, gitHead, inGit, readCommitsNotes, uncommitted } from './commits.mjs';
 
 const MAX = 20;
 const dirOf = (root) => join(root, '.doppel', 'history');
@@ -361,9 +361,30 @@ export const BUILD_REL = '.doppel/pending-build.json';
 export function noteBuild(root, ids, since) {
   try {
     const was = readNote(root, BUILD_REL);
+    if (was && ids.every((id) => was.ids?.includes(id))) return;
     const all = [...new Set([...(was?.ids ?? []), ...ids])];
     writeNote(root, BUILD_REL, { ids: all, since: was?.since ?? since ?? new Date().toISOString() });
   } catch { /* a convenience */ }
+}
+
+/**
+ * The blocks being built: their code is taken as it is written, until it is committed (settleBuilds).
+ * With no git there is no commit to end a build, so none is: code is taken once, as it was before.
+ * A new repository counts: its first commit is often the build.
+ */
+export const buildingIds = (root) => new Set(inGit(root) ? readNote(root, BUILD_REL)?.ids ?? [] : []);
+
+/** Whether the version in effect of a diagram has been built (its code moved to a build commit). */
+export function versionBuilt(root, target) {
+  const want = normaliseTarget(target);
+  const current = readCurrent(root);
+  for (const [title, versions] of Object.entries(readHistory(root))) {
+    if (normaliseTarget(defaultTarget(title)) !== want) continue;
+    const approved = versions.filter((x) => x.approved);
+    const v = approved.find((x) => x.at === current[title]) ?? approved[approved.length - 1];
+    if (v) return !!v.built;
+  }
+  return false;
 }
 
 /**

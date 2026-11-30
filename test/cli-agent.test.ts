@@ -38,17 +38,23 @@ describe('the doppel agent setup writes', () => {
     runInit(root, PACKAGE_DIR);
     const agent = json(AGENT_REL);
     expect(agent.name).toBe('doppel');
-    expect(agent.hooks.userPromptSubmit[0].command).toMatch(/cli-hook\.mjs" prompt$/);
-    expect(agent.hooks.postToolUse[0].command).toMatch(/cli-hook\.mjs" after-tool$/);
+    expect(agent.hooks.userPromptSubmit[0].command).toMatch(/cli-hook\.mjs prompt$/);
+    expect(agent.hooks.postToolUse[0].command).toMatch(/cli-hook\.mjs after-tool$/);
     expect(agent.hooks.postToolUse[0].matcher).toBe('*');
   });
 
-  it('points at a script that exists, by an absolute path', () => {
-    // The CLI may start in a subfolder, so a path relative to the project would not resolve.
+  it('runs a script that exists, through the launcher in the project, naming no install folder', () => {
+    // The CLI reads this agent from the .kiro folder of the folder it starts in, the project's: the
+    // launcher is beside it. An install folder would put the person's login in the repository.
     runInit(root, PACKAGE_DIR);
-    const script = scriptOf(json(AGENT_REL).hooks.userPromptSubmit[0].command);
-    expect(script).toMatch(/^([A-Za-z]:)?\//);
-    expect(existsSync(script)).toBe(true);
+    const command: string = json(AGENT_REL).hooks.userPromptSubmit[0].command;
+    expect(command).toBe('node .kiro/doppel/run.mjs bin/cli-hook.mjs prompt');
+    expect(existsSync(join(root, '.kiro/doppel/run.mjs'))).toBe(true);
+    expect(existsSync(join(PACKAGE_DIR, 'bin/cli-hook.mjs'))).toBe(true);
+  });
+
+  it('keeps naming the install folder in the person\'s own agents, which serve every project', () => {
+    expect(scriptOf(doppelAgent(PACKAGE_DIR).hooks.userPromptSubmit[0].command)).toMatch(/^([A-Za-z]:)?\/.*cli-hook\.mjs$/);
   });
 
   it('loads what the default agent loads, so choosing it costs nothing', () => {
@@ -174,10 +180,10 @@ describe('keeping the CLI hooks working across upgrades', () => {
   const old = 'c:/Users/me/.kiro/extensions/doppel.doppel-0.1.2/doppel/';
   const now = 'c:/Users/me/.kiro/extensions/doppel.doppel-0.1.22/doppel';
 
-  it('repoints the project’s agents', () => {
+  it('moves the project’s agents onto the launcher, which names no install folder', () => {
     put('.kiro/agents/doppel.json', JSON.stringify({ hooks: { postToolUse: [{ command: `node "${old}bin/cli-hook.mjs" after-tool` }] } }));
     expect(refreshPaths(root, now)).toContain('.kiro/agents/doppel.json');
-    expect(json('.kiro/agents/doppel.json').hooks.postToolUse[0].command).toBe(`node "${now}/bin/cli-hook.mjs" after-tool`);
+    expect(json('.kiro/agents/doppel.json').hooks.postToolUse[0].command).toBe('node .kiro/doppel/run.mjs bin/cli-hook.mjs after-tool');
   });
 
   it('repoints the person’s own agents, and touches nothing else in them', () => {

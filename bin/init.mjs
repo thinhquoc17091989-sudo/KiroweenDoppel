@@ -16,14 +16,18 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, relative, resolve } from 'node:path';
 import { PROPOSALS_SCRATCHPAD } from './proposals-template.mjs';
 import { AGENT_REL, doppelAgent } from './cli-agent.mjs';
+import { installLauncher, viaLauncher } from './project-launcher.mjs';
 
-/** Path to a Doppelgeist script as the HOST project should refer to it. */
+/**
+ * A Doppelgeist script as the HOST project's hooks and settings run it (after `node`). Inside the
+ * project (installed under node_modules), its path from there. Outside it (the Kiro extension, or a
+ * clone elsewhere), through the launcher setup puts in the project (project-launcher.mjs): an
+ * absolute path would name the folder Doppelgeist is installed in, with the person's login in it,
+ * and Kiro copies these commands into the spec tasks it writes.
+ */
 function scriptPath(projectRoot, packageDir, rel) {
-  const abs = join(packageDir, rel);
-  const relPath = relative(projectRoot, abs).split('\\').join('/');
-  // If Doppelgeist sits outside the project entirely (running from a clone elsewhere), a
-  // relative path would escape upward and break once anything moves; use absolute.
-  return relPath.startsWith('..') ? abs.split('\\').join('/') : relPath;
+  const relPath = relative(projectRoot, join(packageDir, rel)).split('\\').join('/');
+  return relPath.startsWith('..') ? viaLauncher(rel) : relPath;
 }
 
 /**
@@ -495,6 +499,10 @@ export function runInit(projectRoot, packageDir) {
     created.push(relPath);
   };
 
+  // The launcher those scripts are run through, when Doppelgeist is outside the project.
+  if (relative(projectRoot, packageDir).startsWith('..')) {
+    for (const rel of installLauncher(projectRoot, resolve(packageDir))) created.push(rel);
+  }
   const serverJs = scriptPath(projectRoot, packageDir, 'mcp/server.mjs');
   const updateJs = scriptPath(projectRoot, packageDir, 'mcp/update-trace.mjs');
   const driftJs = scriptPath(projectRoot, packageDir, 'mcp/check-drift.mjs');
@@ -711,7 +719,7 @@ export function runInit(projectRoot, packageDir) {
    * So the CLI gets the same jobs here: `kiro-cli chat --agent doppel`. Someone with an agent of
    * their own adds Doppelgeist's hooks to it instead (cli-agent.mjs, mergeDoppelHooks).
    */
-  write(AGENT_REL, `${JSON.stringify(doppelAgent(resolve(packageDir)), null, 2)}\n`);
+  write(AGENT_REL, `${JSON.stringify(doppelAgent(resolve(packageDir), { project: true }), null, 2)}\n`);
 
   // mcp.json is MERGED, not skipped. A project already using Kiro almost certainly has
   // other servers registered here; skipping it (as every other file here is skipped) would
@@ -721,7 +729,7 @@ export function runInit(projectRoot, packageDir) {
   const mcpAbs = join(projectRoot, mcpRel);
   const ourServer = {
     command: 'node',
-    args: [serverJs],
+    args: serverJs.split(' '),
     disabled: false,
     autoApprove: ['check_drift', 'list_trace', 'check_diagrams', 'publish_proposal'],
   };

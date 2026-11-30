@@ -67,12 +67,21 @@ describe('refreshPaths', () => {
     put('.kiro/hooks/b.kiro.hook', JSON.stringify({ then: { command: `node ${OLD}bin/import-design.mjs` } }));
   };
 
-  it('repoints every file that names the old install', () => {
+  it('moves every file that names the old install onto the launcher, which names no home folder', () => {
+    // The install folder has the person's login in it, and Kiro copied it into the spec tasks it wrote.
     seed();
-    const changed = refreshPaths(root, NEW);
-    expect(changed.sort()).toEqual(['.kiro/hooks/a.json', '.kiro/hooks/b.kiro.hook', '.kiro/settings/mcp.json']);
-    expect(get('.kiro/hooks/a.json')).toContain(`${NEW}/mcp/check-drift.mjs`);
-    expect(get('.kiro/hooks/a.json')).not.toContain('0.1.2');
+    const changed = refreshPaths(root, NEW, 'C:/Users/me');
+    expect(changed.sort()).toEqual(['.kiro/doppel/where.json', '.kiro/hooks/a.json', '.kiro/hooks/b.kiro.hook', '.kiro/settings/mcp.json']);
+    expect(JSON.parse(get('.kiro/hooks/a.json')).command).toBe('node .kiro/doppel/run.mjs mcp/check-drift.mjs --brief');
+    expect(JSON.parse(get('.kiro/hooks/b.kiro.hook')).then.command).toBe('node .kiro/doppel/run.mjs bin/import-design.mjs');
+    expect(JSON.parse(get('.kiro/doppel/where.json')).dir).toBe('~/.kiro/extensions/doppel.doppel-0.1.5/doppel');
+    for (const f of ['.kiro/hooks/a.json', '.kiro/hooks/b.kiro.hook', '.kiro/settings/mcp.json', '.kiro/doppel/where.json']) expect(get(f)).not.toContain('Users/me');
+  });
+
+  it('moves a command quoted inside a JSON string, as the CLI agent writes it', () => {
+    put('.kiro/agents/doppel.json', JSON.stringify({ hooks: { stop: [{ command: `node "${OLD}bin/cli-hook.mjs" stop` }] } }));
+    refreshPaths(root, NEW, 'C:/Users/me');
+    expect(JSON.parse(get('.kiro/agents/doppel.json')).hooks.stop[0].command).toBe('node .kiro/doppel/run.mjs bin/cli-hook.mjs stop');
   });
 
   it('leaves everything that is not Doppelgeist exactly as it was', () => {
@@ -81,7 +90,7 @@ describe('refreshPaths', () => {
     // another MCP server in the same file, and the file still parses
     const mcp = JSON.parse(get('.kiro/settings/mcp.json'));
     expect(mcp.mcpServers.other.args).toEqual(['C:/tools/other/server.js']);
-    expect(mcp.mcpServers['doppel-drift'].args[0]).toBe(`${NEW}/mcp/server.mjs`);
+    expect(mcp.mcpServers['doppel-drift'].args).toEqual(['.kiro/doppel/run.mjs', 'mcp/server.mjs']);
   });
 
   it('changes nothing, and writes nothing, when it is already current', () => {

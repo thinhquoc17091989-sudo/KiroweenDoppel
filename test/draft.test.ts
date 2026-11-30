@@ -156,7 +156,7 @@ describe('setup', () => {
     expect(ide.when.type).toBe('agentStop');
     expect(ide.then.command).toMatch(/cli-hook\.mjs stop$/);
     const agent = JSON.parse(readFileSync(join(root, '.kiro', 'agents', 'doppel.json'), 'utf8'));
-    expect(agent.hooks.stop[0].command).toMatch(/cli-hook\.mjs" stop$/);
+    expect(agent.hooks.stop[0].command).toMatch(/cli-hook\.mjs stop$/);
   });
 });
 

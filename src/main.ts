@@ -7,7 +7,7 @@ import { parse as parseStateView } from './core/state.ts';
 import { parse as parseActivityView } from './core/activity.ts';
 import { parse, print } from './core/mermaid.ts';
 import { arrangeAll, changedALot, mergeLayout, type Layout, type Pos } from './core/layout.ts';
-import { splitStubs, stubEntries, stubsIn } from './core/stubs.ts';
+import { ENGINE_MARK, splitStubs, stubEntries, stubsIn } from './core/stubs.ts';
 import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
 import { candidates, doppelThinned, matchSaved, measure, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
@@ -45,6 +45,8 @@ const inertHandlers = { onSelect() {}, onRename() {}, onDragStart() {}, onOpenDe
 interface OpenFile {
   /** The lines its saved arrangement drew as lettered connectors (core/stubs.ts), drawn so again. */
   savedStubs?: string[];
+  /** Its saved arrangement is one an engine made (Arrange), not one moved by hand (core/stubs.ts, ENGINE_MARK). */
+  byEngine?: boolean;
   /** The approved diagram before a proposal was laid over it: what an earlier version is laid over too. */
   base?: Model;
   name: string;   // path as the project sees it, e.g. "architecture/checkout.md"
@@ -273,7 +275,7 @@ const ghost = createGhostMode({
         return `${e.name} has its behaviour drawn already: opened it.`;
       }
       draw();
-      return { file: `architecture/${target}`, path: `drafts/${target}.md`, text: '', before: skeleton, block: e.name, parent: draftPathOf(f), code: e.code ?? [], views: true, existing };
+      return { file: `architecture/${target}`, path: `drafts/${target}.md`, text: '', before: skeleton, block: e.name, parent: draftPathOf(f), code: withBuiltCode([e])[0]!.code ?? [], views: true, existing };
     }
     if (!force && (e.detail || state.files.some((x) => x.name === name))) return `${e.name} already has an inner diagram: right-click it to open it.`;
     // The block opens into its inner diagram from now on: a change to this diagram like any other.
@@ -286,7 +288,7 @@ const ghost = createGhostMode({
     saveDraftSoon(f);
     // The block says Kiro is drawing inside it until the inner diagram is there; then it opens it.
     draw();
-    return { file: name, path: `drafts/${target}.md`, text: print(skeleton), before: skeleton, block: e.name, parent: draftPathOf(f), code: e.code ?? [], existing };
+    return { file: name, path: `drafts/${target}.md`, text: print(skeleton), before: skeleton, block: e.name, parent: draftPathOf(f), code: withBuiltCode([e])[0]!.code ?? [], existing };
   },
   async declaresOnly(code) {
     try {
@@ -807,13 +809,15 @@ async function flushLayout(fileName: string, layout: Layout) {
   await postLayout(fileName, layout);
 }
 
-function persistLayout(f: OpenFile) {
+function persistLayout(f: OpenFile, { byEngine = false } = {}) {
   if (!f.layoutDirty) return; // untouched: derivable from the diagram, nothing to store
   if (f === versionView?.file) { saveVersionLayout(f, versionView.at); return; }
-  // The lettered connectors go with the positions, or a reopened arrangement loses them.
+  // The lettered connectors go with the positions, or a reopened arrangement loses them; and whether
+  // an engine made it (Arrange) or a hand moved it, which decides whether Kiro's next update redoes it.
+  f.byEngine = byEngine;
   const stubs = stubEntries(f.model, f.geometry);
   f.savedStubs = Object.keys(stubs).length ? Object.keys(stubs) : undefined;
-  saveLayoutFor(f.name, { ...f.layout, ...stubs });
+  saveLayoutFor(f.name, { ...f.layout, ...stubs, ...(byEngine ? { [ENGINE_MARK]: { x: 0, y: 0 } } : {}) });
 }
 
 /** A hand-picked write target, remembered per proposals file so it survives a reload. */
@@ -871,7 +875,7 @@ function toFile(name: string, text: string): OpenFile {
   // inspector with them and offers to Approve a file that has nothing to approve.
   const model = dialect === 'static' ? parse(text) : emptyModel();
   const platform = dialect === 'platform' ? parsePlatform(text) : undefined;
-  const { layout: saved, stubs: savedStubs } = splitStubs(savedLayout(name));
+  const { layout: saved, stubs: savedStubs, byEngine } = splitStubs(savedLayout(name));
   const hadSaved = Object.keys(saved).length > 0;
   // A dynamic view's saved positions are keyed by ITS node ids, which the static parser
   // above knows nothing about — `model` is empty for these files. Merging against it would
@@ -886,6 +890,7 @@ function toFile(name: string, text: string): OpenFile {
   const layout = hadSaved ? saved : dialect === 'static' ? arrangeFor(model, paneSize()).layout : {};
   return {
     savedStubs,
+    byEngine,
     name,
     label: info.label,
     text,
@@ -934,6 +939,9 @@ function linkLevels(files: OpenFile[], before?: ReadonlyMap<string, Model>): voi
     f.pending = f.model.elements.length > 0;
     const stale = [...f.ports].some((id) => f.layout[id]);
     const reworked = f.layoutDirty && !stale && reworkedSince(withoutPorts(f.model, f.ports), f.layout, before?.get(f.name));
+    // An arrangement an engine made, not a hand, is made again when Kiro's update adds blocks to it.
+    const grown = f.layoutDirty && !stale && !reworked && !!f.byEngine && withoutPorts(f.model, f.ports).elements.some((e) => !f.layout[e.id]);
+    if (grown) { f.layoutDirty = false; f.byEngine = false; saveLayoutFor(f.name, {}); f.layout = arrangeFor(f.model, paneSize(), f.ports).layout; continue; }
     if (!f.layoutDirty || stale || reworked) {
       f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
       if (stale || reworked) f.layoutDirty = false;
@@ -2387,13 +2395,15 @@ function renderDetail(e: Model['elements'][number], m: Model, editable: boolean)
   list('Receives from', 'in', incoming);
   list('Sends to', 'out', outgoing);
   // Where it lives in an existing project's code, and what changed there since approval.
-  if (e.code?.length && codeMap) {
+  // A block designed first (a spec, Ghost mode) names no Code: its code is what Kiro recorded building it.
+  const built = withBuiltCode([e])[0]!;
+  if (built.code?.length && codeMap) {
     const zone = elt('section', 'iZone code');
     root.append(zone);
-    drawCodeOf(zone, e);
+    drawCodeOf(zone, built);
     const f = active();
     const snap = f ? codeMap.baselines[archPath(f.name).rel.replace(/\.md$/i, '')] : undefined;
-    const ch = snap ? changesSince([e], snap, codeMap.files).get(e.id) : undefined;
+    const ch = snap ? changesSince([built], snap, codeMap.files).get(e.id) : undefined;
     if (ch) {
       const list = elt('div', 'codeChanged');
       for (const [what, xs] of [['changed', ch.changed], ['new', ch.added], ['gone', ch.removed]] as const) {
@@ -2979,8 +2989,12 @@ function redrawDynamic(f: OpenFile) {
 
 /** How big a behaviour view opens, at least, in screen pixels per diagram unit: readable text. */
 const READABLE = 0.85;
-/** Below this (block text under about 10 px), a component diagram fitted whole is too small to read, and opens at full size instead. */
-const STATIC_READABLE = 0.8;
+/**
+ * Below this (block names under about 10 px), a component diagram fitted whole is too small to read,
+ * and opens at full size instead. It was 0.8: the haunted ride's queue, whole at 82% once it lost
+ * its frames of one block, still opened at full size with its push service cut off below.
+ */
+const STATIC_READABLE = 0.75;
 /** A component diagram just opened, its opening view not yet decided. */
 let staticFresh = true;
 /** The view a diagram was opened at: while it is still so, it may be decided again. */
@@ -4057,7 +4071,7 @@ function arrangeActive(): void {
   f.better = undefined;
   void layOut(f, layoutRound, true).then(() => {
     f.layoutDirty = true; // an explicit arrange is a choice worth keeping
-    persistLayout(f);
+    persistLayout(f, { byEngine: true });
     if (f === ghostFile()) { paperRefit = true; redrawCanvasOnly(); } // Ghost mode's sheet fits the new arrangement
     toast(`arranged: ${f.laidOutBy ?? 'Doppelgeist'} · Ctrl+Z to undo`);
   });
@@ -4435,7 +4449,7 @@ async function approveWithoutServer(f: OpenFile): Promise<void> {
  */
 /** An approved diagram whose file no longer says the version in effect (dev/history.mjs, outsideEdits). */
 interface OutsideEdit { title: string; target: string; at: string; by: string; commits: CommitRef[]; uncommitted: boolean; was: string; now: string }
-let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]> } | null = null;
+let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]>; building?: string[] } | null = null;
 /** A block's Code, or, for one designed first that names none, the files Generate recorded for it. */
 const withBuiltCode = (els: readonly ArchElement[]): ArchElement[] =>
   els.map((e) => (e.code?.length || !codeMap?.traced?.[e.id] ? e : { ...e, code: codeMap.traced[e.id]! }));
@@ -4657,7 +4671,8 @@ async function openInEditor(path: string): Promise<void> {
 
 /** What drawing inside a block makes, from its code as the code map knows it (core/inner.ts). */
 function innerKindFor(e: ArchElement): InnerKind {
-  return e.code?.length && codeMap ? innerKindOf(filesOf(e, Object.keys(codeMap.files))) : 'component';
+  const built = withBuiltCode([e])[0]!;
+  return built.code?.length && codeMap ? innerKindOf(filesOf(built, Object.keys(codeMap.files))) : 'component';
 }
 
 function drawCodeOf(root: HTMLElement, e: ArchElement): void {
@@ -4768,13 +4783,13 @@ async function refreshCodeMap(): Promise<void> {
   try {
     const res = await fetch('/api/codemap');
     if (!res.headers.get('content-type')?.includes('application/json')) return;
-    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]> };
+    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]>; building?: string[] };
     if (r.ok) {
       // Read again (a reload, a commit, an approval): git is asked again for the commits behind drift,
       // the answers in hand shown meanwhile.
       commitsAsked.clear();
       for (const k of commitsDone.keys()) commitsStale.add(k);
-      codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {}, outside: r.outside ?? [], traced: r.traced ?? {} };
+      codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {}, outside: r.outside ?? [], traced: r.traced ?? {}, building: r.building ?? [] };
       draw();
     }
   } catch { /* no server: no map */ }
@@ -4986,12 +5001,16 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   // A block still to be built (approved before it had code, or its design changed since its code was
   // taken) is getting its code, not drifting: whoever writes it (Generate, Kiro running a spec's tasks),
   // it shows in Generate as not built yet, and Kiro's update-trace makes it the version's code.
+  // A build takes several tasks, so one stays a build until it is committed (the server's
+  // `building`): Kiro adds files to a block whose first ones were taken, and writes a file before it
+  // records it, which until then belongs to no block.
   const snapFiles = Object.keys(snap.files);
-  const awaitingBuild = (e: ArchElement) => (snap.blocks?.[e.id] !== undefined && snap.blocks[e.id] !== hashElement(e)) || !filesOf(e, snapFiles).length;
+  const beingBuilt = new Set(codeMap.building ?? []);
+  const awaitingBuild = (e: ArchElement) => beingBuilt.has(e.id) || (snap.blocks?.[e.id] !== undefined && snap.blocks[e.id] !== hashElement(e)) || !filesOf(e, snapFiles).length;
   const building = new Set(own.filter(awaitingBuild).map((e) => e.id));
   const ch = new Map([...changesSince(own, snap, codeMap.files)].map(([id, c]) => [id, { ...c, removed: c.removed.filter((x) => !movedFrom.has(x)) }] as const)
     .filter(([id, c]) => !building.has(id) && (c.changed.length || c.added.length || c.removed.length)));
-  const fresh = (levelOfTarget(target) === 1 ? newOutside(allBlocks, snap, codeMap.files) : []).filter((x) => !movedTo.has(x));
+  const fresh = (levelOfTarget(target) === 1 && !beingBuilt.size ? newOutside(allBlocks, snap, codeMap.files) : []).filter((x) => !movedTo.has(x));
   // Uses of one block by another that are new since approved and that no diagram draws.
   const linked = new Set(state.files.filter((x) => x.dialect === 'static').flatMap((x) => x.model.links.map((l) => `${l.from}>${l.to}`)));
   const nameOf = (id: string) => allBlocks.find((e) => e.id === id)?.name ?? id;
@@ -5897,6 +5916,62 @@ function changeAt(f: OpenFile, index: number, now?: Model): VersionChange | null
 const smallChange = (c: VersionChange, now: Model) =>
   c.removed.length <= Math.max(3, Math.round(now.elements.length * 0.3)) && c.removed.length * 2 <= now.elements.length - c.added.length + c.removed.length;
 
+/**
+ * Where a version's blocks go when it is shown, in the review or in Compare (drawnAsReviewed): the
+ * arrangement it was given while shown before (Arrange, or blocks moved by hand) with its lettered
+ * connectors; else, sharing most of its blocks with `anchor` (the drawing on screen before), those
+ * places; else a fresh arrangement. Returns whether one was kept, which the engines then draw again.
+ */
+function arrangeVersion(view: OpenFile, name: string, at: string, anchor: Layout | null): boolean {
+  const own = savedVersionLayout(name, at);
+  const shared = !own && anchor ? view.model.elements.filter((e) => anchor[e.id]).length : 0;
+  let kept = true;
+  view.savedStubs = undefined;
+  if (own) {
+    const { layout, stubs } = splitStubs(own);
+    view.layout = mergeLayout(view.model, layout); // a removed block shown for the first time gets a place
+    view.savedStubs = stubs;
+  } else if (anchor && shared >= Math.max(2, Math.ceil(view.model.elements.length * 0.6))) {
+    view.layout = mergeLayout(view.model, anchor);
+  } else {
+    view.layout = arrangeFor(view.model, paneSize(), view.ports).layout;
+    kept = false;
+  }
+  view.layoutDirty = kept;
+  return kept;
+}
+
+/**
+ * A version of a diagram as the review draws it: one answer for every view that shows one (the
+ * review itself, Compare's sides, its drawing of a change in words only, the peek in its report), so
+ * none can drift from the review. Each had laid out on its own, and each in turn showed the same
+ * version with other places, other lines or without its connectors. The version the review shows is
+ * its very drawing; another is arranged as the review arranges it when stepped back to
+ * (arrangeVersion, from today's drawing) and drawn by the review's own layOut.
+ */
+const reviewDrawings = new Map<string, Promise<{ model: Model; layout: Layout; geometry?: Geometry }>>();
+function drawnAsReviewed(f: OpenFile, moment: string, model: Model): Promise<{ model: Model; layout: Layout; geometry?: Geometry }> {
+  const vs = versionsOf(f);
+  const v = [...vs].reverse().find((x) => x.at <= moment);
+  const live = !v || vs[liveIndex(f)]?.at === v.at;
+  const shape = (m: Model) => `${m.elements.map((e) => e.id).sort().join(',')}|${m.links.map((l) => `${l.from}>${l.to}:${l.label ?? ''}`).sort().join(';')}`;
+  const drawn = withSharedBlocks(model, f.ports, true);
+  if (live && f.geometry && !f.pending && shape(model) === shape(f.model)) return Promise.resolve({ model: drawn, layout: f.layout, geometry: f.geometry });
+  const key = `${f.name}|${v?.at ?? 'live'}|${layoutRound}|${shape(model)}|${JSON.stringify(f.layout)}|${v ? JSON.stringify(savedVersionLayout(f.name, v.at)) : ''}`;
+  const hit = reviewDrawings.get(key);
+  if (hit) return hit;
+  const view: OpenFile = { ...f, model, editable: false, geometry: undefined, layoutDirty: false, pending: true, better: undefined };
+  let kept: boolean;
+  if (live || !v) {
+    view.layout = mergeLayout(model, f.layout);
+    view.savedStubs = f.savedStubs;
+    view.layoutDirty = kept = Object.keys(f.layout).length > 0;
+  } else kept = arrangeVersion(view, f.name, v.at, f.layout);
+  const p = layOut(view, layoutRound, !kept).then(() => ({ model: drawn, layout: view.layout, ...(view.geometry ? { geometry: view.geometry } : {}) }));
+  reviewDrawings.set(key, p);
+  return p;
+}
+
 function showVersion(f: OpenFile, index: number): void {
   const versions = versionsOf(f);
   if (index < 0 || index >= versions.length || (index === liveIndex(f) && !changesOpen)) { versionView = null; draw(); return; }
@@ -5930,21 +6005,7 @@ function showVersion(f: OpenFile, index: number): void {
     }
   }
   const at = versions[index]!.at;
-  const own = savedVersionLayout(f.name, at);
-  const anchor = !own && before?.name === f.name && isDiagram(before) ? before.layout : null;
-  const shared = anchor ? view.model.elements.filter((e) => anchor[e.id]).length : 0;
-  let kept = true;
-  if (own) {
-    const { layout, stubs } = splitStubs(own);
-    view.layout = mergeLayout(view.model, layout); // a removed block shown for the first time gets a place
-    view.savedStubs = stubs;
-  } else if (anchor && shared >= Math.max(2, Math.ceil(view.model.elements.length * 0.6))) {
-    view.layout = mergeLayout(view.model, anchor);
-  } else {
-    view.layout = arrangeFor(view.model, paneSize(), view.ports).layout;
-    kept = false;
-  }
-  view.layoutDirty = kept;
+  const kept = arrangeVersion(view, f.name, at, before?.name === f.name && isDiagram(before) ? before.layout : null);
   versionView = { name: f.name, index, at, file: view, ghosts, ghostLinks, change };
   state.selected = null;
   draw();
@@ -6398,9 +6459,18 @@ function showCmpPeek(d: DiagramChange, file: OpenFile, at: { x: number; y: numbe
   const w = 560, h = 360; // before the diagram is measured
   box.style.left = `${Math.max(8, Math.min(at.x + 16, window.innerWidth - w - 8))}px`;
   box.style.top = `${Math.max(8, Math.min(at.y + 16, window.innerHeight - h - 8))}px`;
-  const layout = mergeLayout(model, file.layout ?? arrangeAll(model));
-  const draw = () => render(svg, model, layout, null, inertHandlers, state.routeStyle, state.showBuses, undefined, null, contextOf(file));
-  draw();
+  // The diagram as the review draws that version (drawnAsReviewed), not laid out here on its own.
+  void drawnAsReviewed(file, cmp.to, model).then((seen) => {
+    if (!box.isConnected) return;
+    const draw = () => render(svg, seen.model, seen.layout, null, inertHandlers, state.routeStyle, state.showBuses, undefined, null, contextOf(file), seen.geometry);
+    draw();
+    fitPeek(box, svg, at, w, draw);
+    markPeek(svg, d);
+  });
+}
+
+/** The peek as high and as wide as the diagram's own shape asks, drawn again into it. */
+function fitPeek(box: HTMLElement, svg: SVGSVGElement, at: { x: number; y: number }, w: number, draw: () => void): void {
   // As high as the diagram's own shape asks, and drawn again into it: a long row of blocks (the
   // drone's sensing) in a 560 by 360 box was a thin strip in the middle of it.
   try {
@@ -6416,6 +6486,10 @@ function showCmpPeek(d: DiagramChange, file: OpenFile, at: { x: number; y: numbe
       draw();
     }
   } catch { /* not laid out yet */ }
+}
+
+/** The peek's blocks marked: new ones green, changed ones amber. */
+function markPeek(svg: SVGSVGElement, d: DiagramChange): void {
   const added = new Set(d.change?.added ?? []), changed = new Set(d.change?.changed.map((x) => x.id) ?? []);
   for (const g of svg.querySelectorAll<SVGGElement>('.node[data-id]')) {
     const id = g.getAttribute('data-id')!;
@@ -7233,56 +7307,35 @@ function drawCompareSide(ms: Moment[]): void {
 }
 
 /**
- * The diagram at both moments, the blocks in the same places on both sides: laid out once, for
- * the newer version, the older one placed on those positions (its blocks that are gone where its
- * neighbours leave room). Two separate layouts put every block somewhere else, and nothing
- * could be compared by eye.
+ * The diagram at both moments, each side as the review draws that version (drawnAsReviewed): the
+ * same places, lines and connectors as there, and so the same places on both sides wherever the
+ * review keeps them. A diagram no longer open in the review is laid out once, for the newer
+ * version, the older one placed on those positions.
  */
 async function drawCmpPair(svgFrom: SVGSVGElement, from: Model, marksFrom: () => void, svgTo: SVGSVGElement, to: Model, marksTo: () => void): Promise<void> {
   const round = cmp.round;
   const f = state.files.find((x) => isDiagram(x) && historyKey(x) === cmp.diagram);
-  const ports = f?.ports ?? new Set<string>();
   const ctx = f ? contextOf(f) : null;
-  // Drawn as the review draws it: its arrangement (moved by hand or not), its shared blocks and the
-  // ones linked to none set apart, and, when the newer version is the diagram open there, its very
-  // lines. A layout of its own put the same diagram in another shape on the two screens, and a
-  // reviewer could not tell a change from a new arrangement.
-  const asReviewed = (m: Model) => (f ? withSharedBlocks(m, ports, true) : m);
-  // Each side as that version is arranged in the review: the diagram's own arrangement for the one
-  // in effect; for an earlier one, the arrangement it was given while shown there (Arrange, or
-  // blocks moved by hand). A version never arranged there takes the other side's places, so the
-  // blocks both have sit in the same place on both sides.
-  const arrangementAt = (moment: string): { layout: Layout; live: boolean } | null => {
-    if (!f) return null;
-    const vs = versionsOf(f);
-    const v = [...vs].reverse().find((x) => x.at <= moment);
-    if (!v) return null;
-    if (vs[liveIndex(f)]?.at === v.at) return Object.keys(f.layout).length ? { layout: f.layout, live: true } : null;
-    const own = savedVersionLayout(f.name, v.at);
-    return own ? { layout: splitStubs(own).layout, live: false } : null;
-  };
-  const toOwn = arrangementAt(cmp.to), fromOwn = arrangementAt(cmp.from);
-  let layout: Layout;
-  if (toOwn) layout = mergeLayout(to, toOwn.layout);
-  else if (fromOwn) layout = mergeLayout(to, fromOwn.layout);
-  else {
+  let sides: Array<{ model: Model; layout: Layout; geometry?: Geometry }>;
+  if (f) {
+    sides = await Promise.all([drawnAsReviewed(f, cmp.from, from), drawnAsReviewed(f, cmp.to, to)]);
+  } else {
     const r = svgTo.getBoundingClientRect();
-    layout = arrangeAll(to);
+    let layout = arrangeAll(to);
     try {
-      const [best] = await candidates(to, { ports, title: ctx?.title, style: state.routeStyle, merge: state.showBuses },
+      const [best] = await candidates(to, { ports: new Set(), style: state.routeStyle, merge: state.showBuses },
         { w: r.width > 200 ? r.width : 700, h: r.height > 200 ? r.height : 420 }, state.engine, state.direction);
       if (best) layout = best.layout;
     } catch { /* Doppelgeist's own arrangement */ }
+    sides = [{ model: from, layout: mergeLayout(from, layout) }, { model: to, layout }];
   }
   if (round !== cmp.round) return;
-  const shape = (m: Model) => `${m.elements.map((e) => e.id).sort().join(',')}|${m.links.map((l) => `${l.from}>${l.to}:${l.label ?? ''}`).sort().join(';')}`;
-  const sameDrawing = toOwn?.live && f?.geometry && shape(to) === shape(f.model) ? f.geometry : undefined;
-  const fromLayout = fromOwn ? mergeLayout(from, fromOwn.layout) : mergeLayout(from, layout);
   cmp.view = { zoom: 1, panX: 0, panY: 0 };
   for (const svg of [svgFrom, svgTo]) cmpPanZoom(svg);
+  const [a, b] = sides as [typeof sides[0], typeof sides[0]];
   for (const d of [
-    { model: asReviewed(from), layout: fromLayout, ctx, svg: svgFrom, marks: marksFrom },
-    { model: asReviewed(to), layout, ctx, svg: svgTo, marks: marksTo, ...(sameDrawing ? { geometry: sameDrawing } : {}) },
+    { model: a.model, layout: a.layout, ctx, svg: svgFrom, marks: marksFrom, ...(a.geometry ? { geometry: a.geometry } : {}) },
+    { model: b.model, layout: b.layout, ctx, svg: svgTo, marks: marksTo, ...(b.geometry ? { geometry: b.geometry } : {}) },
   ]) {
     cmp.drawn.push(d);
     paintCmp(d);

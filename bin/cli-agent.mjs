@@ -16,6 +16,7 @@
  */
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { viaLauncher } from './project-launcher.mjs';
 
 export const AGENT_REL = '.kiro/agents/doppel.json';
 
@@ -24,9 +25,13 @@ const OURS = /cli-hook\.mjs/;
 
 const abs = (packageDir, rel) => join(packageDir, rel).split('\\').join('/');
 
-/** Doppelgeist's hooks in the CLI's agent schema. */
-export function doppelHooks(packageDir) {
-  const hook = `node "${abs(packageDir, 'bin/cli-hook.mjs')}"`;
+/**
+ * Doppelgeist's hooks in the CLI's agent schema. A project's own agent runs them through the launcher
+ * setup put in the project (project-launcher.mjs), so it names no install folder; the person's own
+ * agents in ~/.kiro/agents serve every project, and name it.
+ */
+export function doppelHooks(packageDir, { project = false } = {}) {
+  const hook = project ? `node ${viaLauncher('bin/cli-hook.mjs')}` : `node "${abs(packageDir, 'bin/cli-hook.mjs')}"`;
   return {
     // What this prints reaches Kiro: approvals made in Doppelgeist, and code they now need.
     userPromptSubmit: [{ command: `${hook} prompt` }],
@@ -41,7 +46,7 @@ export function doppelHooks(packageDir) {
  * The `doppel` agent: what the CLI's built-in default agent loads, plus Doppelgeist's hooks, so
  * choosing it costs nothing the default would have given.
  */
-export function doppelAgent(packageDir) {
+export function doppelAgent(packageDir, { project = false } = {}) {
   return {
     name: 'doppel',
     description: "Kiro's default agent plus Doppelgeist: a drift report before every prompt, and the architecture review opens when Kiro writes a proposal or a spec design.",
@@ -54,7 +59,7 @@ export function doppelAgent(packageDir) {
       'skill://~/.kiro/skills/*/SKILL.md',
     ],
     includeMcpJson: true,
-    hooks: doppelHooks(packageDir),
+    hooks: doppelHooks(packageDir, { project }),
   };
 }
 

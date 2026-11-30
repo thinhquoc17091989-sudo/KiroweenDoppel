@@ -33,7 +33,13 @@ export const DENSE = 1.25;
 /** At most this share of the lines become stubs: past it the diagram stops saying anything. */
 export const MAX_STUB_SHARE = 1 / 3;
 
-export const isDense = (m: Model): boolean => m.links.length / Math.max(1, m.elements.length) > DENSE;
+/**
+ * Dense by the lines drawn, not the links: every link between the same two blocks is one line. The
+ * parcel locker's v2 added three links between blocks already joined, went from 8 links to 11 on six
+ * blocks, and turned three of its lines into connectors though it drew the same five lines as v1.
+ */
+export const isDense = (m: Model): boolean =>
+  new Set(m.links.filter((l) => l.from !== l.to).map((l) => [l.from, l.to].sort().join('>'))).size / Math.max(1, m.elements.length) > DENSE;
 
 const lengthOf = (pts: Point[]) => pts.slice(1).reduce((s, q, i) => s + Math.hypot(q.x - pts[i]!.x, q.y - pts[i]!.y), 0);
 
@@ -96,6 +102,51 @@ export function chooseStubs(g: Geometry, flat: (l: LineShape) => Point[], mode: 
     stubbed.add(worst);
   }
   return new Set([...stubbed].flatMap((x) => x.l.links));
+}
+
+/** Gap up to which two blocks side by side count as neighbours. */
+export const NEIGHBOURS = 140;
+
+/**
+ * The stubs whose two blocks ended up neighbours: side by side or one above the other, at most
+ * NEIGHBOURS apart, with nothing between them. Chosen on the full drawing, a stub's blocks can land
+ * next to each other once it is laid out without it (the haunted ride's payment provider, right
+ * beside the backend, joined to it by two pairs of letters): a short line there reads better than
+ * any connector. `g` is the drawing without the stubs; a link to the level above stays as it is.
+ *
+ * With `fit`, for blocks that stay where they are (arranged by hand), only where the line's words
+ * fit between them: thirty pixels apart, the payment link's label was crushed into the gap. An
+ * engine laying the drawing out again makes room for them itself.
+ */
+export function neighbourStubs(m: Model, g: Geometry, drop: ReadonlySet<number>, { fit = false } = {}): Set<number> {
+  const out = new Set<number>();
+  const hits = (r: Rect, s: Rect) => r.x < s.x + s.w && s.x < r.x + r.w && r.y < s.y + s.h && s.y < r.y + r.h;
+  /** Roughly what the label of the line between two blocks takes: every link between them, wrapped. */
+  const wordsOf = (p: string, q: string) => {
+    const { text, lines } = labelSize(m.links.filter((x) => (x.from === p && x.to === q) || (x.from === q && x.to === p)).map((x) => x.label ?? '').filter(Boolean));
+    return { w: text ? text.length * 6.2 + 12 : 0, h: text ? lines * 13 + 8 : 0 };
+  };
+  for (const i of drop) {
+    const l = m.links[i];
+    const a = l && g.boxes.get(l.from), b = l && g.boxes.get(l.to);
+    if (!l || !a || !b || l.from === l.to) continue;
+    const across = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    const down = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    let lane: Rect | null = null;
+    if (across >= 16) {
+      const x = Math.min(a.x + a.w, b.x + b.w), gap = Math.max(a.x, b.x) - x;
+      if (gap >= 0 && gap <= NEIGHBOURS) lane = { x, y: Math.max(a.y, b.y), w: gap, h: across };
+    } else if (down >= 16) {
+      const y = Math.min(a.y + a.h, b.y + b.h), gap = Math.max(a.y, b.y) - y;
+      if (gap >= 0 && gap <= NEIGHBOURS) lane = { x: Math.max(a.x, b.x), y, w: down, h: gap };
+    }
+    if (lane && fit) {
+      const words = wordsOf(l.from, l.to);
+      if (across >= 16 ? lane.w < words.w : lane.h < words.h) lane = null;
+    }
+    if (lane && [...g.boxes].every(([id, r]) => id === l.from || id === l.to || !hits(r, lane))) out.add(i);
+  }
+  return out;
 }
 
 /** The model without some links, and where each remaining link came from. */
@@ -189,12 +240,23 @@ export function addStubs(m: Model, g: Geometry, back: number[], drop: ReadonlySe
     if (!letters.has(key)) letters.set(key, connectorName(letters.size));
     return letters.get(key)!;
   };
+  // Links the same way between the same two blocks are one connector, as they are one line: the
+  // parcel locker's backend sent the resident's code and, later, a reminder to the SMS provider, and
+  // drew two pairs of letters for what was drawn as one line before.
+  const sameWay = new Map<string, LineShape[]>();
   order.forEach((i) => {
     const l = m.links[i]!;
     const a = drawn(l.from), b = drawn(l.to);
     const port = !a || !b;
+    const said = `${nameOf(l.from)} → ${nameOf(l.to)}${l.label ? ` — ${l.label}` : ''}`;
+    const way = `${l.from}>${l.to}`;
+    const twin = a && b ? sameWay.get(way) : undefined;
+    if (twin) {
+      for (const s of twin) { s.links = [...s.links, i]; s.tip = `${s.tip}\n${said}`; }
+      return;
+    }
     const letter = letterFor(!a ? `ctx:${l.from}` : !b ? `ctx:${l.to}` : `link:${i}`);
-    const tip = `${letter}: ${nameOf(l.from)} → ${nameOf(l.to)}${l.label ? ` — ${l.label}` : ''}`;
+    const tip = `${letter}: ${said}`;
     const base = { links: [i], curve: false, both: false, proposed: l.proposed, port, tip, labels: [letter] };
     if (a) {
       const f = leaveBy(a, b ? centre(b) : { x: centre(a).x, y: a.y + a.h + 200 }, letter);
@@ -204,6 +266,7 @@ export function addStubs(m: Model, g: Geometry, back: number[], drop: ReadonlySe
       const f = leaveBy(b, a ? centre(a) : { x: centre(b).x, y: b.y - 200 }, letter);
       stubs.push({ ...base, key: `stub:${i}:in`, from: l.from, to: l.to, d: '', points: [{ x: f.p.x + f.v.x * STUB, y: f.p.y + f.v.y * STUB }, f.p], stub: 'in', other: l.from });
     }
+    if (a && b) sameWay.set(way, stubs.filter((s) => s.key === `stub:${i}:out` || s.key === `stub:${i}:in`));
   });
   /** The block-side end and the outer end of a stub, and which way it points out. */
   const ends = (s: LineShape) => {
@@ -272,46 +335,66 @@ export function addStubs(m: Model, g: Geometry, back: number[], drop: ReadonlySe
   }
 
   const count = drop.size;
-  return { ...g, frames: roomForConnectors(g, stubs), lines: [...lines, ...stubs], setting: `${g.setting}, ${count} as stub${count === 1 ? '' : 's'}` };
+  return { ...g, frames: roomForConnectors(g, stubs, m.groups), lines: [...lines, ...stubs], setting: `${g.setting}, ${count} as stub${count === 1 ? '' : 's'}` };
 }
 
 /** Room kept between a connector's circle and the edge of the subsystem's frame. */
 const CONNECTOR_CLEAR = 14;
 
-/**
- * The subsystem's frame, grown to hold its connectors. They are placed after the frame was sized,
- * so a circle beyond a block near the edge sat on the frame's line (the drone's Control: A and B
- * under Altitude controller, on the bottom edge). A side with pills on it is not moved: they sit on
- * it, and their lines end there.
- */
-export function roomForConnectors(g: Geometry, stubs: LineShape[]): Geometry['frames'] {
-  const ctx = g.frames.find((f) => f.context);
-  if (!ctx) return g.frames;
-  const b = ctx.box;
-  const near = (a: number, z: number) => Math.abs(a - z) < 3;
-  const pillOn = {
-    left: g.pills.some((p) => near(p.box.x + p.box.w / 2, b.x)),
-    right: g.pills.some((p) => near(p.box.x + p.box.w / 2, b.x + b.w)),
-    top: g.pills.some((p) => near(p.box.y + p.box.h / 2, b.y)),
-    bottom: g.pills.some((p) => near(p.box.y + p.box.h / 2, b.y + b.h)),
-  };
-  // The title strip along the top edge (render.ts): a circle under it needs the edge above the strip.
-  const titleW = Math.max(80, ctx.title.length * 7.5 + 28), TITLE_H = 28;
+/** Height of the title strip along a frame's top edge (render.ts). */
+const TITLE_H = 28;
+
+/** A frame's box grown to hold some connector circles, leaving fixed the sides in `keep`. */
+function grown(f: Geometry['frames'][number], circles: { x: number; y: number; r: number }[], keep: Partial<Record<'left' | 'right' | 'top' | 'bottom', boolean>> = {}): Rect {
+  const b = f.box;
+  const titleW = Math.max(80, f.title.length * 7.5 + 28);
   let left = b.x, right = b.x + b.w, top = b.y, bottom = b.y + b.h;
-  for (const s of stubs) {
-    const c = s.connector;
-    if (!c) continue;
-    // Only connectors of blocks inside this frame: a circle well outside it belongs to no edge here.
-    if (c.x < b.x - 2 * c.r - CONNECTOR_CLEAR || c.x > b.x + b.w + 2 * c.r + CONNECTOR_CLEAR
-      || c.y < b.y - 2 * c.r - CONNECTOR_CLEAR - TITLE_H || c.y > b.y + b.h + 2 * c.r + CONNECTOR_CLEAR) continue;
+  for (const c of circles) {
     const reach = c.r + CONNECTOR_CLEAR;
-    if (!pillOn.left) left = Math.min(left, c.x - reach);
-    if (!pillOn.right) right = Math.max(right, c.x + reach);
-    if (!pillOn.top) top = Math.min(top, c.y - reach - (c.x - c.r < b.x + titleW ? TITLE_H : 0));
-    if (!pillOn.bottom) bottom = Math.max(bottom, c.y + reach);
+    if (!keep.left) left = Math.min(left, c.x - reach);
+    if (!keep.right) right = Math.max(right, c.x + reach);
+    // The title strip along the top edge: a circle under it needs the edge above the strip.
+    if (!keep.top) top = Math.min(top, c.y - reach - (c.x - c.r < b.x + titleW ? TITLE_H : 0));
+    if (!keep.bottom) bottom = Math.max(bottom, c.y + reach);
   }
-  if (left === b.x && right === b.x + b.w && top === b.y && bottom === b.y + b.h) return g.frames;
-  return g.frames.map((f) => (f === ctx ? { ...f, box: { x: left, y: top, w: right - left, h: bottom - top } } : f));
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
+const sameBox = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/**
+ * The frames, grown to hold their connectors. They are placed after the frames were sized,
+ * so a circle beyond a block near the edge sat on the frame's line (the drone's Control: A and B
+ * under Altitude controller, on the bottom edge; midnight-manor's Ride sensing: A left of Message
+ * queue, half in and half out). A subsystem's frame takes the connectors of its own blocks; the
+ * frame round the whole diagram takes any near its edge, except on a side with pills: they sit
+ * on it, and their lines end there.
+ */
+export function roomForConnectors(g: Geometry, stubs: LineShape[], groups: readonly { id: string; members: string[] }[] = []): Geometry['frames'] {
+  const owner = (s: LineShape) => (s.stub === 'out' ? s.from : s.to);
+  const members = new Map(groups.map((gr) => [gr.id, new Set(gr.members)]));
+  return g.frames.map((f) => {
+    if (!f.context) {
+      const own = members.get(f.key);
+      if (!own) return f;
+      const box = grown(f, stubs.filter((s) => s.connector && own.has(owner(s))).map((s) => s.connector!));
+      return sameBox(box, f.box) ? f : { ...f, box };
+    }
+    const b = f.box;
+    const near = (a: number, z: number) => Math.abs(a - z) < 3;
+    const keep = {
+      left: g.pills.some((p) => near(p.box.x + p.box.w / 2, b.x)),
+      right: g.pills.some((p) => near(p.box.x + p.box.w / 2, b.x + b.w)),
+      top: g.pills.some((p) => near(p.box.y + p.box.h / 2, b.y)),
+      bottom: g.pills.some((p) => near(p.box.y + p.box.h / 2, b.y + b.h)),
+    };
+    // Only connectors near this frame: a circle well outside it belongs to no edge here.
+    const circles = stubs.flatMap((s) => (s.connector ? [s.connector] : [])).filter((c) =>
+      c.x >= b.x - 2 * c.r - CONNECTOR_CLEAR && c.x <= b.x + b.w + 2 * c.r + CONNECTOR_CLEAR
+      && c.y >= b.y - 2 * c.r - CONNECTOR_CLEAR - TITLE_H && c.y <= b.y + b.h + 2 * c.r + CONNECTOR_CLEAR);
+    const box = grown(f, circles, keep);
+    return sameBox(box, b) ? f : { ...f, box };
+  });
 }
 
 /** The links a drawing shows as connectors. */
@@ -352,13 +435,22 @@ export function stubEntries(m: Model, g: Geometry | null | undefined): Record<st
 }
 
 /** A saved layout split into its positions and the connectors it was saved with (undefined: none were). */
-export function splitStubs<T extends Record<string, unknown>>(saved: T): { layout: T; stubs: string[] | undefined } {
+/**
+ * Saved with an arrangement an engine made (Arrange), not one moved by hand: when Kiro's next update
+ * adds blocks it is made again, as it would have been. Kept as it was, the Séance Room's new hint
+ * blocks were put beside it with every line in full, and it took an Arrange to read it again.
+ */
+export const ENGINE_MARK = '@arranged-by-engine';
+
+export function splitStubs<T extends Record<string, unknown>>(saved: T): { layout: T; stubs: string[] | undefined; byEngine: boolean } {
   const layout = {} as Record<string, unknown>;
   const stubs: string[] = [];
+  let byEngine = false;
   for (const [k, v] of Object.entries(saved)) {
-    if (k.startsWith(STUB_PREFIX)) stubs.push(k); else layout[k] = v;
+    if (k === ENGINE_MARK) byEngine = true;
+    else if (k.startsWith(STUB_PREFIX)) stubs.push(k); else layout[k] = v;
   }
-  return { layout: layout as T, stubs: stubs.length ? stubs : undefined };
+  return { layout: layout as T, stubs: stubs.length ? stubs : undefined, byEngine };
 }
 
 /** The links of `m` those saved entries name, as the set doppelThinned keeps as connectors. */

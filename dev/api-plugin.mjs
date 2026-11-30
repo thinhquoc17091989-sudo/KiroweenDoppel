@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
-import { approvedAt, approverName, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
+import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
 import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileDiff, isCommit, isProjectPath, noteCommits } from './commits.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
@@ -138,21 +138,36 @@ function seedBuiltSnapshots(root, traced) {
  * spec's tasks in the IDE. When Kiro records the block with update-trace for the design as approved
  * (trace.json's hash is that block's fingerprint), its code becomes the version's code, as Generate's
  * does once committed; changes after that are drift.
+ *
+ * A build takes several tasks: a later one adds files to a block whose first ones were taken (the
+ * queue's backend, four files, then seven). Until the build is committed, each time Kiro records the
+ * block again its code as it is then is taken; after, a change is drift. `now` is the code's hashes.
  */
-function adoptTracedBuilds(root, traced) {
+function adoptTracedBuilds(root, traced, now = hashCode(root)) {
   let trace = {};
   try { trace = JSON.parse(readFileSync(join(root, 'trace.json'), 'utf8')); } catch { return; }
   const baselines = readBaselines(root);
   const dir = join(root, 'architecture');
   if (!existsSync(dir)) return;
+  // A block designed first (no Code of its own) that Kiro recorded for the design approved, in a
+  // version not built yet, is being built, whatever took its first snapshot (an older Doppelgeist did
+  // without saying so): its build ends with the commit that settles it.
+  for (const { name, text } of readArchitectureFiles(dir)) {
+    if (isPlatformText(text) || /.(state|seq|activity).md$/i.test(name) || versionBuilt(root, name)) continue;
+    const ids = parseArch(text).elements.filter((e) => !e.code?.length && traced[e.id] && trace[e.id]?.hash === hashElement({ ...e, code: traced[e.id] })).map((e) => e.id);
+    if (ids.length) noteBuild(root, ids, approvedAt(root, name));
+  }
+  const building = buildingIds(root);
   for (const { name, text } of readArchitectureFiles(dir)) {
     const diagram = name.replace(/\.md$/, '');
     const snap = baselines[diagram];
     if (!snap || isPlatformText(text)) continue;
     const snapFiles = Object.keys(snap.files ?? {});
+    const moved = (e) => Object.keys(now).some((f) => matches(f, e.code) && snap.files?.[f] !== now[f]) || snapFiles.some((f) => matches(f, e.code) && !(f in now));
     const built = withTracedCode(parseArch(text).elements, traced)
       .filter((e) => e.code?.length && trace[e.id]?.hash === hashElement(e))
-      .filter((e) => (snap.blocks?.[e.id] !== undefined && snap.blocks[e.id] !== hashElement(e)) || !snapFiles.some((f) => matches(f, e.code)));
+      .filter((e) => (snap.blocks?.[e.id] !== undefined && snap.blocks[e.id] !== hashElement(e)) || !snapFiles.some((f) => matches(f, e.code))
+        || (building.has(e.id) && moved(e)));
     if (!built.length) continue;
     adoptBuild(root, diagram, built);
     noteBuild(root, built.map((e) => e.id), approvedAt(root, name));
@@ -865,13 +880,13 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             // Blocks designed first: their code as Generate or a spec's tasks recorded it, and its first snapshot.
             const traced = tracedCode(root);
             try { seedBuiltSnapshots(root, traced); } catch { /* the code map answers either way */ }
-            try { adoptTracedBuilds(root, traced); } catch { /* the code map answers either way */ }
+            try { adoptTracedBuilds(root, traced, files); } catch { /* the code map answers either way */ }
             // A build (Generate's, or a spec's tasks), committed since: its version's code moves to that commit (docs/version-rules.html).
             try { settleBuilds(root, { onBuilt: adoptBuildOf(root, traced), diagramsOf: buildTargetsOf(root, traced), commitsSince: (s) => commitsSince(root, s), dirty: () => dirtyFiles(root), matches }); } catch { /* the code map answers either way */ }
             // Approved diagrams changed outside Doppelgeist, said beside their code map (docs/version-rules.html).
             let outside = [];
             try { outside = outsideEdits(root); } catch { /* the code map answers either way */ }
-            return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced });
+            return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced, building: [...buildingIds(root)] });
           }
           // Files that moved: blocks' Code and the snapshots follow them, with no one asked to redraw anything.
           if (req.url === '/api/codemap/move' && req.method === 'POST') {

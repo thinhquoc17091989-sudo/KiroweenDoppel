@@ -66,6 +66,9 @@
 :where(:root[data-theme="kiroween"]) #versionNav.older button { color: #ffbc3d; }
 :where(:root[data-theme="kiroween"]) #versionNav.older #btnVerChanges { border-left-color: #f0cd85; }
 :where(:root[data-theme="kiroween"]) #versionNav #btnVerChanges.on { background: #75c79e; color: #261e31; }
+:where(:root[data-theme="kiroween"]) #canvas .node.flashNew > .body { --flash: #67d593; }
+:where(:root[data-theme="kiroween"]) #canvas .node.flashChanged > .body { --flash: #efc05b; }
+:where(:root[data-theme="kiroween"]) #canvas .node.flashGone > .body { --flash: #9080a4; }
 :where(:root[data-theme="kiroween"]) #canvas .node.isNew > .body { filter: drop-shadow(0 0 5px #67d593cc); }
 :where(:root[data-theme="kiroween"]) #canvas .node.isChanged > .body { filter: drop-shadow(0 0 5px #efc05bcc); }
 :where(:root[data-theme="kiroween"]) #canvas .node.ghost > .body { stroke: #9080a4 !important; fill: #1d1726 !important; }
@@ -309,6 +312,9 @@
 :where(:root[data-theme="kiroween"]) .gStartText { background: #261e31; }
 :where(:root[data-theme="kiroween"]) .gStartChip { border: 1px dashed #6c5985; }
 :where(:root[data-theme="kiroween"]) .gStartGo { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .iZone.conn { --za: #739ad8; --zb: #25334b; --zbg: #241c2e; --zhead: #192334; }
+:where(:root[data-theme="kiroween"]) .iZone.code { --za: #5ddfbb; --zb: #2a463c; --zbg: #221a2b; --zhead: #1e2e28; }
+:where(:root[data-theme="kiroween"]) .iZone.shared { --za: #9286cb; --zb: #2f2848; --zbg: #241c2e; --zhead: #1f1b32; }
 :where(:root[data-theme="kiroween"]) .sharedUser { background: #261e31; }
 :where(:root[data-theme="kiroween"]) .treeItem .kindTag.state { color: #70ccb7; }
 :where(:root[data-theme="kiroween"]) .treeItem .kindTag.seq { color: #739ad8; }
@@ -353,6 +359,10 @@
 :where(:root[data-theme="kiroween"]) .cmpSvg .node.codeOod > .body { fill: #342b19 !important; }
 :where(:root[data-theme="kiroween"]) .cmpSvg .node.codeOod .codeMark { fill: #efaf4d; }
 :where(:root[data-theme="kiroween"]) .cmpSvg .node.codeUnbuilt .codeMark { fill: #8d6cd8; }
+:where(:root[data-theme="kiroween"]) .ood { --st-soft: #342a19; --st-ink: #efaf4d; }
+:where(:root[data-theme="kiroween"]) .unbuilt { --st-ink: #8d6cd8; }
+:where(:root[data-theme="kiroween"]) .outside { --st: #e76c56; --st-soft: #331f1a; --st-ink: #e76c56; }
+:where(:root[data-theme="kiroween"]) .match { --st: #9bd3b2; }
 :where(:root[data-theme="kiroween"]) .codeSum.match { border-color: #9bd3b2; }
 :where(:root[data-theme="kiroween"]) .codeWord.plus { background: #1e2e24; color: #65d791; border-color: #2a4635; }
 :where(:root[data-theme="kiroween"]) .codeWord.moved { background: #342a19; color: #efaf4d; border-color: #4d3f23; }

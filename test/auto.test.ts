@@ -228,6 +228,54 @@ describe('fewer lines on a dense diagram: stubs', () => {
     expect(chooseStubs(g, (l) => l.points).size).toBe(0);
   });
 
+  it('says whether a saved arrangement was an engine\'s, apart from its positions and connectors', async () => {
+    const { splitStubs, ENGINE_MARK } = await import('../src/core/stubs');
+    const saved = { api: { x: 1, y: 2 }, '@stub:api>db': { x: 0, y: 0 }, [ENGINE_MARK]: { x: 0, y: 0 } };
+    expect(splitStubs(saved)).toEqual({ layout: { api: { x: 1, y: 2 } }, stubs: ['@stub:api>db'], byEngine: true });
+    expect(splitStubs({ api: { x: 1, y: 2 } }).byEngine).toBe(false);
+  });
+
+  it('counts density by the lines drawn, and gives links the same way between two blocks one connector', async () => {
+    // The parcel locker's v2: three more links between blocks already joined, the same five lines.
+    const { isDense, addStubs, withoutLinks } = await import('../src/core/stubs');
+    const lockers = diagram('lockers', ['App[/Courier app/]', 'Back[Backend]', 'Mq>MQTT broker]', 'Ctl[[Locker controller]]', 'Sms[[SMS provider]]', 'Db[(Database)]',
+      'App -->|drop| Back', 'Back -->|locker id| App', 'Back -->|unlock| Mq', 'Mq -->|unlock| Ctl', 'Ctl -->|closed| Mq', 'Mq -->|closed| Back',
+      'Back -->|code| Sms', 'Back -->|rows| Db', 'App -->|overdue list| Back', 'Back -->|overdue parcels| App', 'Back -->|reminder| Sms']);
+    expect(lockers.links).toHaveLength(11);
+    expect(isDense(lockers)).toBe(false);
+    // The two links from the backend to the SMS provider, as connectors: one letter, one pair.
+    const drop = new Set([6, 10]);
+    const { model, back } = withoutLinks(lockers, drop);
+    const [best] = await candidates(model, { ports: new Set(), style: 'elbow', merge: true }, pane);
+    const g = addStubs(lockers, best!.geometry, back, drop);
+    const stubs = g.lines.filter((l) => l.stub);
+    expect(stubs.map((l) => l.stub).sort()).toEqual(['in', 'out']);
+    expect(new Set(stubs.map((l) => l.labels[0])).size).toBe(1);
+    expect([...stubs[0]!.links].sort((x, y) => x - y)).toEqual([6, 10]);
+  });
+
+  it('joins a stub\'s blocks by a line again when they end up side by side with nothing between', async () => {
+    // The haunted ride: laid out without them, the payment provider landed right beside the backend.
+    const { neighbourStubs } = await import('../src/core/stubs');
+    const m = diagram('pay', ['Back[Backend]', 'Pay[[Payment provider]]', 'Db[(Database)]', 'Far[Far away]',
+      'Back -->|charge| Pay', 'Pay -->|result| Back', 'Back --> Far']);
+    const box = (x: number, y: number) => ({ x, y, w: 160, h: 70 });
+    const g = {
+      engine: 'doppel' as const, setting: '', flow: 'LR' as const, pills: [], frames: [], buses: [], lines: [],
+      boxes: new Map([['back', box(0, 0)], ['pay', box(260, 20)], ['db', box(0, 200)], ['far', box(900, 600)]]),
+    };
+    // beside each other (100 apart): both lines back; far apart: still a connector
+    expect([...neighbourStubs(m, g, new Set([0, 1, 2]))].sort()).toEqual([0, 1]);
+    // something between them: a connector
+    g.boxes.set('db', box(180, 30));
+    expect(neighbourStubs(m, g, new Set([0, 1])).size).toBe(0);
+    g.boxes.set('db', box(0, 200));
+    // arranged by hand, only where the words fit: 30 apart they do not
+    g.boxes.set('pay', box(190, 20));
+    expect(neighbourStubs(m, g, new Set([0, 1]), { fit: true }).size).toBe(0);
+    expect(neighbourStubs(m, g, new Set([0, 1])).size).toBe(2);
+  });
+
   it('draws every line when fewer lines is off', async () => {
     const all = await candidates(mesh, { ...meshOpts, merge: false }, pane);
     expect(all.every((c) => c.geometry.lines.every((l) => !l.stub))).toBe(true);

@@ -17,6 +17,15 @@ beforeEach(() => { project = mkdtempSync(join(tmpdir(), 'doppel-init-')); });
 afterEach(() => { rmSync(project, { recursive: true, force: true }); });
 
 const readJson = (rel: string) => JSON.parse(readFileSync(join(project, rel), 'utf8'));
+/**
+ * Whether a generated command resolves. Doppelgeist sits outside every project it sets up, so
+ * commands go through the launcher setup put in the project (.kiro/doppel/run.mjs), naming the
+ * script by its path in Doppelgeist: the launcher must be in the project, the script in Doppelgeist.
+ */
+const resolves = (dir: string, command: string) => {
+  const m = /\.kiro\/doppel\/run\.mjs\s+(\S+)/.exec(command);
+  return !!m && existsSync(join(dir, '.kiro/doppel/run.mjs')) && existsSync(join(PACKAGE_DIR, m[1]!));
+};
 const MCP = '.kiro/settings/mcp.json';
 
 describe('doppel init, fresh project', () => {
@@ -30,8 +39,28 @@ describe('doppel init, fresh project', () => {
 
   it('points generated config at paths that actually exist', () => {
     runInit(project, PACKAGE_DIR);
-    const serverPath = readJson(MCP).mcpServers['doppel-drift'].args[0];
-    expect(existsSync(serverPath), `mcp.json points at ${serverPath}, which does not exist`).toBe(true);
+    const args: string[] = readJson(MCP).mcpServers['doppel-drift'].args;
+    expect(resolves(project, args.join(' ')), `mcp.json runs ${args.join(' ')}, which does not resolve`).toBe(true);
+  });
+
+  it('runs Doppelgeist\'s scripts through the launcher it puts in the project', async () => {
+    runInit(project, PACKAGE_DIR);
+    const { spawnSync } = await import('node:child_process');
+    const ok = spawnSync(process.execPath, ['.kiro/doppel/run.mjs', 'mcp/check-drift.mjs', '--brief'], { cwd: project, encoding: 'utf8' });
+    expect(ok.status, ok.stderr).toBe(0);
+    // Only Doppelgeist's own scripts, by their path in it.
+    const no = spawnSync(process.execPath, ['.kiro/doppel/run.mjs', '../../etc/passwd'], { cwd: project, encoding: 'utf8' });
+    expect(no.status).toBe(2);
+  });
+
+  it('names no install folder, so no one\'s home folder or login, in anything it writes', () => {
+    // Kiro copied the update-trace command from a hook into the spec tasks it wrote, home folder and all.
+    runInit(project, PACKAGE_DIR);
+    const all = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? all(join(d, e.name)) : [join(d, e.name)]));
+    const installed = PACKAGE_DIR.split('\\').join('/');
+    for (const file of all(join(project, '.kiro')).filter((x) => !x.endsWith('where.json'))) {
+      expect(readFileSync(file, 'utf8').split('\\').join('/'), file).not.toContain(installed);
+    }
   });
 });
 
@@ -227,8 +256,7 @@ describe('the proposal opens the review page by itself', () => {
       // A repo-relative command works only inside Doppelgeist's own checkout. Every project
       // Doppelgeist sets up lives somewhere else, so the path has to resolve from there.
       for (const command of [ide.then.command, cli.hooks[0].action.command]) {
-        const script = command.replace(/^node\s+/, '').replace(/^"|"$/g, '');
-        expect(existsSync(script), `hook command does not resolve: ${command}`).toBe(true);
+        expect(resolves(dir, command), `hook command does not resolve: ${command}`).toBe(true);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -247,7 +275,7 @@ describe('joining the spec workflow', () => {
       const stop = JSON.parse(readFileSync(join(hooks, 'draft-on-stop.kiro.hook'), 'utf8'));
       expect(stop.when.type).toBe('agentStop');
       expect(stop.then.command).toMatch(/cli-hook\.mjs"? stop$/);
-      expect(existsSync(stop.then.command.replace(/^node\s+/, '').replace(/"/g, '').replace(/ stop$/, ''))).toBe(true);
+      expect(resolves(dir, stop.then.command)).toBe(true);
       expect(existsSync(join(hooks, 'import-design-on-spec.kiro.hook'))).toBe(false);
       expect(existsSync(join(hooks, 'import-design-on-spec.json'))).toBe(false);
     } finally {
