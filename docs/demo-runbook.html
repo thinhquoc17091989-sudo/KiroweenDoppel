@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppelgeist Demo Runbook</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1b1c20; --soft: #575a63; --line: #e4e1d8;
+  --accent: #f2611b; --accent-soft: #fff1e8; --accent-ink: #b8470f;
+  --ok: #1f6f4a; --ok-soft: #e5f4e4; --note: #fdf6e7; --note-line: #ecd9a8;
+  --code: #f3f1ea; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15161a; --panel: #1e2026; --ink: #ecebe6; --soft: #a4a7b0; --line: #30333b;
+    --accent: #f2783a; --accent-soft: #3a2418; --accent-ink: #ffb48a;
+    --ok: #7fd1a3; --ok-soft: #1d3327; --note: #2e2717; --note-line: #5b4a22; --code: #262830;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 Inter, "Segoe UI", system-ui, sans-serif; }
+.page { max-width: 980px; margin: 0 auto; padding: 28px 16px 80px; }
+header h1 { font-size: 28px; margin: 0 0 4px; }
+header p { margin: 0; color: var(--soft); }
+nav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0; margin: 14px 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
+nav a { font-size: 13px; text-decoration: none; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; }
+nav a:hover { border-color: var(--accent); }
+nav .prog { margin-left: auto; font-size: 13px; color: var(--soft); align-self: center; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin: 18px 0; scroll-margin-top: 60px; }
+section > h2 { margin: 0 0 2px; font-size: 21px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.num { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 15px; font-weight: 700; }
+.time { font-size: 13px; font-weight: 500; color: var(--soft); }
+.goal { color: var(--soft); margin: 4px 0 14px; }
+h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent-ink); margin: 18px 0 8px; }
+ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 26px 30px minmax(0, 1fr); gap: 0 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+ol.steps > li:first-child { border-top: 0; }
+ol.steps > li > input { margin: 4px 0 0; width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+ol.steps > li::before { content: counter(s); grid-column: 2; grid-row: 1; font-weight: 700; color: var(--soft); text-align: right; padding-top: 1px; }
+ol.steps > li > input { grid-column: 1; grid-row: 1; }
+ol.steps > li > .body { grid-column: 3; grid-row: 1; min-width: 0; }
+ol.steps > li.done .do { text-decoration: line-through; color: var(--soft); }
+.do { font-weight: 600; }
+.see { color: var(--soft); font-size: 14px; margin-top: 2px; }
+.see::before { content: "You see: "; font-weight: 600; color: var(--ok); }
+.cut { display: inline-block; font-size: 12px; font-weight: 700; color: var(--accent-ink); background: var(--accent-soft); border-radius: 6px; padding: 0 7px; margin-left: 6px; }
+kbd, code { font-family: var(--mono); font-size: 13px; background: var(--code); border-radius: 5px; padding: 1px 5px; }
+.prompt { position: relative; margin: 8px 0 2px; background: var(--code); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 92px 10px 12px; font-family: var(--mono); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt .label { display: block; font-family: Inter, "Segoe UI", sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); margin-bottom: 4px; }
+.copy { position: absolute; top: 8px; right: 8px; font: 600 12px Inter, "Segoe UI", sans-serif; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.copy.ok { color: var(--ok); border-color: var(--ok); }
+.say { margin: 6px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--ok-soft); font-style: italic; }
+.say b { font-style: normal; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ok); margin-right: 6px; }
+.card { margin: 6px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--accent-soft); font-weight: 600; }
+.card b { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-ink); margin-right: 6px; }
+.note { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--note); border: 1px solid var(--note-line); font-size: 14px; }
+.note b:first-child { margin-right: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-top: 1px solid var(--line); }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--soft); border-top: 0; }
+.scroll { overflow-x: auto; }
+.reset { font: inherit; font-size: 13px; color: var(--soft); background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 0; }
+@media (max-width: 640px) { section { padding: 16px 14px; } .prompt { padding-right: 12px; padding-top: 40px; } }
+@media print { nav, .copy, .reset { display: none; } section { break-inside: avoid; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <h1>Doppelgeist demo: recording runbook</h1>
+  <p>Four scenes. Each has what to prepare, the steps in order, what you should see, the prompts to paste, and one voice-over line. Tick steps as you go: ticks are kept in this browser.</p>
+</header>
+
+<nav>
+  <a href="#prep">0 · Prepare</a>
+  <a href="#s1">1 · Pain point</a>
+  <a href="#s2">2 · Spec mode, fresh project</a>
+  <a href="#s2more">2 · More apps to try</a>
+  <a href="#s3">3 · First use, drone</a>
+  <a href="#s4">4 · Code drift</a>
+  <a href="#trouble">If something goes wrong</a>
+  <span class="prog" id="prog"></span>
+</nav>
+
+<section id="prep">
+  <h2><span class="num">0</span> Prepare, once before recording</h2>
+  <p class="goal">Three projects ready, Doppelgeist up to date, nothing that pops up on camera.</p>
+  <h3>Make the three projects</h3>
+  <p>In a terminal (PowerShell or Git Bash), from the DoppelEval folder:</p>
+  <div class="prompt"><span class="label">Terminal</span><button class="copy">Copy</button>cd C:\Workspace\12_VCCU\05_Analysis\Hackathon\DoppelEval
+
+# Scene 2: an empty project (already made: demo-midnight-manor)
+mkdir demo-midnight-manor
+cd demo-midnight-manor
+git init
+git config user.name "Thinh Lam"
+cd ..
+
+# Scene 3: the drone as Kiro built it, no Doppelgeist yet
+git clone 18-drone-flight-rust demo-drone-map
+git -C demo-drone-map config user.name "Thinh Lam"
+
+# Scene 4: the drone at v2 (designed, approved, built), then 3 commits by Mai and Leo made without Doppelgeist
+git clone 18-drone-flight-rust-selftest demo-drone-drift
+cd demo-drone-drift
+git config user.name "Thinh Lam"
+git checkout d315542 -- architecture/drone-flight.md
+git commit -m "Back to the approved design (v2)"
+cd ..</div>
+  <div class="note"><b>Why the git name:</b> your global git name is your corporate login, and Doppelgeist shows the git name as the approver. Setting it per project keeps it “Thinh Lam” on screen.</div>
+
+  <h3>Before each recording session</h3>
+  <ol class="steps" data-scene="prep">
+    <li><div class="body"><div class="do">Doppelgeist 0.1.78 is installed; reload any open Doppelgeist window.</div><div class="see">No “Doppelgeist was updated while this page was open” notice.</div></div></li>
+    <li><div class="body"><div class="do">Open <code>demo-drone-drift</code> in Kiro once and run <kbd>Ctrl+Shift+P</kbd> → <b>Doppelgeist: Set up this project</b>.</div><div class="see">Doppelgeist says it updated the steering rules (to v30). Already done for the drone projects.</div></div></li>
+    <li><div class="body"><div class="do">Dry-run scene 2 once in a throwaway folder.</div><div class="see">The review opens by itself after Kiro writes the spec’s design. This path has not been run since the last changes: if it does not open, see <a href="#trouble">If something goes wrong</a>.</div></div></li>
+    <li><div class="body"><div class="do">Window 1920×1080, editor zoom so code reads at 1080p, notifications off (Windows Focus), no music.</div></div></li>
+    <li><div class="body"><div class="do">Open <code>docs/demo-slides.html</code> in a browser for scene 1.</div></div></li>
+  </ol>
+</section>
+
+<section id="s1">
+  <h2><span class="num">1</span> Pain point and Doppelgeist introduction <span class="time">≈ 20 s</span></h2>
+  <p class="goal">Why Doppelgeist exists, in two slides.</p>
+  <ol class="steps" data-scene="s1">
+    <li><div class="body"><div class="do">Slides full screen: press <kbd>F</kbd>, start on slide 1 (the problem).</div><div class="see">“AI writes code fast. The design falls behind.” with its two figures.</div></div></li>
+    <li><div class="body"><div class="do">Hold 8 s, then <kbd>→</kbd> to slide 2 (the title card with the Doppelgeist icon). Hold 8 s.</div></div></li>
+  </ol>
+  <p class="say"><b>Voice</b>AI writes code fast, and the design falls behind. The code gets patched, the design quietly goes wrong, and it gets hard to see which part serves which requirement.</p>
+  <p class="say"><b>Voice</b>Doppelgeist keeps me in charge of the design while Kiro writes the code. It is not tied to a technical domain or a programming language.</p>
+</section>
+
+<section id="s2">
+  <h2><span class="num">2</span> Doppelgeist with Kiro’s Spec mode, on a fresh project <span class="time">≈ 80 s</span></h2>
+  <p class="goal">A different idea from the drone, and a Kiroween one: the <b>virtual queue for a theme park’s haunted ride, The Midnight Manor</b>. A guest app, an operator console, ride sensors, push notifications, an outside payment provider, a database and a message queue: about 8 to 10 blocks with real requirements. Set up, design it in Spec mode, change it, compare the two designs. Project: <code>demo-midnight-manor</code> (ready, empty).</p>
+  <div class="note"><b>Or the technical one:</b> a <b>webhook relay service</b> (receives GitHub and Stripe webhooks, checks signatures, retries deliveries, a dashboard to replay). Closer to everyday app development; developers recognise the pain at once. Project: <code>demo-webhook-relay</code> (ready, empty). Its prompts are under each step, marked <b>Technical</b>. Pick one app and keep to it for the whole scene.</div>
+  <h3>Steps</h3>
+  <ol class="steps" data-scene="s2">
+    <li><div class="body"><div class="do">Kiro: <b>File → Open Folder…</b> → <code>DoppelEval\demo-midnight-manor</code>.</div><div class="see">An empty project.</div></div></li>
+    <li><div class="body"><div class="do"><kbd>Ctrl+Shift+P</kbd> → <b>Doppelgeist: Set up this project</b>.</div><div class="see">A <code>.kiro</code> folder appears: steering, hooks, an agent and the MCP server.</div></div></li>
+    <li><div class="body"><div class="do">Show the plug-in: Kiro’s panel → <b>Agent Hooks</b>, then <b>MCP Servers</b>.</div><div class="see">Hooks: <b>Review what Kiro designed</b>, <b>Open review on proposal</b>, <b>On architecture change</b>. MCP server: <b>doppel-drift</b>. Hold 4 s on each.</div></div></li>
+    <li><div class="body"><div class="do"><kbd>Ctrl+Shift+P</kbd> → <b>Doppelgeist: Open architecture review</b>.</div><div class="see">An empty review beside the editor.</div></div></li>
+    <li><div class="body"><div class="do">Kiro chat → switch to <b>Spec</b> → paste prompt A.</div>
+      <div class="prompt"><span class="label">Prompt A · Spec mode</span><button class="copy">Copy</button>Build a virtual queue for our theme park's haunted ride, The Midnight Manor. Guests join the queue from a mobile web app and get a time to come back; the app shows their place in the line and sends a push notification 10 minutes before their slot. Ride operators use a console at the entrance to scan each guest's QR code and dispatch the cars, six riders per car. A sensor gateway at the ride counts the riders in each car and reports when the ride stops. Guests can buy a Fast Pass, paid by card through an outside payment provider. Keep the queue fair: one active booking per guest, and no slot more than two hours ahead. One TypeScript backend with a database, and a message queue between the ride's sensors and the backend.</div>
+      <div class="prompt"><span class="label">Prompt A · Technical (webhook relay)</span><button class="copy">Copy</button>Build a webhook relay service in TypeScript. It receives webhooks from GitHub and Stripe on one HTTPS endpoint, checks each request's signature with that sender's secret, rejects bad ones, and stores every accepted event. Teams register subscriber URLs for the event types they care about. A delivery worker forwards each event to its subscribers and retries failed deliveries with exponential backoff, up to 8 attempts. A small web dashboard lists recent events with their delivery attempts and status, and lets a team replay an event. Use PostgreSQL for events and subscriptions, and a Redis queue between receiving and delivering.</div>
+      <div class="see">Kiro writes <code>requirements.md</code> (about 8 to 10 requirements) and asks to continue.</div></div></li>
+    <li><div class="body"><div class="do">Reply to move on to the design.</div>
+      <div class="prompt"><span class="label">Reply</span><button class="copy">Copy</button>Looks good, go on to the design.</div>
+      <div class="see">Kiro writes <code>design.md</code>. When its turn ends, the hook <b>Review what Kiro designed</b> asks it for the architecture, and the review opens with the diagram (new blocks dashed purple). <span class="cut">cut the wait</span></div></div></li>
+    <li><div class="body"><div class="do">Click a block, then the <b>Requirements</b> panel: pick one requirement.</div><div class="see">The blocks serving it light up; the rest fade. Try the one-booking-per-guest requirement: the queue service and the guest app light up. Technical: try the signature check, and the receiving endpoint lights up.</div></div></li>
+    <li><div class="body"><div class="do"><b>Approve</b> (top right) → in the sheet, <b>Approve</b> only.</div><div class="see">The diagram turns solid: this is <b>v1</b>.</div></div></li>
+    <li><div class="body"><div class="do">Same spec chat: paste prompt B.</div>
+      <div class="prompt"><span class="label">Prompt B · change the design</span><button class="copy">Copy</button>Update the requirements and the design: when the ride breaks down, the queue pauses and every guest in it gets a push notification with their new time; when it runs again, the slots move up in order. If the delay is over 30 minutes, Fast Pass holders get their money back through the payment provider, automatically.</div>
+      <div class="prompt"><span class="label">Prompt B · Technical (webhook relay)</span><button class="copy">Copy</button>Update the requirements and the design: after the last failed attempt, move the event to a dead-letter queue and alert the subscriber's team on Slack; and limit deliveries to each subscriber to 20 per second, so one slow subscriber cannot hold the others back.</div>
+      <div class="see">The update comes back as a proposal: the queue, notification and payment parts amber (changed), perhaps a new breakdown block dashed, and the new requirements. Technical: a dead-letter queue and Slack dashed (new), the delivery worker amber (changed), and the new requirements. <span class="cut">cut the wait</span></div></div></li>
+    <li><div class="body"><div class="do"><b>Compare</b> → From <b>v1</b>, To <b>v2 · proposed</b>.</div><div class="see">Requirements card: the new ones (breakdown pause, new times, refunds); Design card: the blocks that changed. Open <b>Show the wording</b>.</div></div></li>
+    <li><div class="body"><div class="do"><b>Side by side</b> → <b>Both</b>: zoom once, both sides follow.</div></div></li>
+    <li><div class="body"><div class="do">Close Compare → <b>Approve</b> → <b>Approve</b>.</div><div class="see">v2.</div></div></li>
+  </ol>
+  <p class="card"><b>On screen</b>Start in Kiro’s Spec mode. Every change is a version you can compare.</p>
+  <p class="say"><b>Voice</b>A fresh project in Kiro’s Spec mode: a virtual queue for a haunted ride. Doppelgeist plugs in with hooks and one MCP server; when Kiro writes the design, it lands here as a diagram I review against the requirements. Then the ride breaks down — a new requirement — and Compare shows exactly what moved.</p>
+</section>
+
+<section id="s2more">
+  <h2><span class="num">2</span> More apps to try in scene 2</h2>
+  <p class="goal">Three small apps for the same steps as scene 2: Prompt A in Spec mode, approve v1, Prompt B, Compare, approve v2, then “run all tasks”. Each is a small first version, so its design comes out at about six blocks and fits on screen. Each Prompt B is built to be easy to show: one new block, two new requirements and one reworded (a number from Prompt A changes). (A bigger brief, The Séance Room with bookings, payments and a leaderboard, came out at 41 blocks over several diagrams: too much to show.)</p>
+  <div class="note"><b>Before you start each one:</b> a new empty folder with <code>git init</code> and <code>git config user.name "Thinh Lam"</code>, then <b>Doppelgeist: Set up this project</b>. Before committing the built code, check <code>.gitignore</code> has <code>node_modules/</code> and <code>dist/</code>: Kiro does not always add them, and the first commit is the version’s code.</div>
+
+  <h3>A · The Séance Room: a haunted escape room (Kiroween)</h3>
+  <p class="goal">Three puzzle props, a game controller, a game master console. Project folder: <code>demo-seance-room</code>.</p>
+  <div class="prompt"><span class="label">Prompt A · Spec mode</span><button class="copy">Copy</button>Build a small control system for our haunted escape room, The Séance Room. Three puzzle props report over MQTT when they are solved, and a game controller then opens the next one, in order. A game master console in the browser shows which puzzles are solved and a 60-minute timer, and can reset the room. Keep the first version simple: one TypeScript backend with a database, and only what is described here.</div>
+  <div class="prompt"><span class="label">Prompt B · change the design</span><button class="copy">Copy</button>Update the requirements and the design: add a hint screen in the room that shows the hints the game master types on the console, at most three hints per game; an emergency button on the console opens every prop at once and each press is logged; and a game now lasts 45 minutes instead of 60.</div>
+  <div class="see">Pick the solve-in-order requirement: the game controller and the props light up. After Prompt B: <b>Hint screen</b> dashed (new block); the hints and the emergency button as new requirements, the game time reworded (60 → 45 minutes); the console and the game controller amber.</div>
+
+  <h3>B · A feature flag service (technical)</h3>
+  <p class="goal">An admin page, a flag API, an SDK, a database. Every developer knows what it is for. Project folder: <code>demo-feature-flags</code>.</p>
+  <div class="prompt"><span class="label">Prompt A · Spec mode</span><button class="copy">Copy</button>Build a small feature flag service in TypeScript. Developers turn flags on or off for each environment (development, staging, production) in an admin web page. Applications read the flags through a small SDK that keeps a copy and refreshes it every 30 seconds. Store the flags in PostgreSQL. Keep the first version simple: only what is described here.</div>
+  <div class="prompt"><span class="label">Prompt B · change the design</span><button class="copy">Copy</button>Update the requirements and the design: turning a flag on or off in production posts a message to the team's Slack channel; every change to a flag is kept in a history saying who changed it and when, shown in the admin page; and the SDK now refreshes every 10 seconds instead of 30.</div>
+  <div class="see">Pick the 30-second refresh requirement: the SDK and the flag API light up. After Prompt B: <b>Slack</b> dashed (new block); the Slack message and the change history as new requirements, the refresh reworded (30 → 10 seconds); the flag API, the admin page and the SDK amber.</div>
+
+  <h3>C · A parcel locker (devices and text messages)</h3>
+  <p class="goal">A courier app, a locker controller, codes by text message. Project folder: <code>demo-parcel-lockers</code>.</p>
+  <div class="prompt"><span class="label">Prompt A · Spec mode</span><button class="copy">Copy</button>Build a small parcel locker system for one apartment building. A courier drops a parcel into a free locker using a web app; the locker controller reports over MQTT when the door is closed. The resident then gets a one-time code by text message, through an outside SMS provider, and opens the locker with it. One TypeScript backend with PostgreSQL. Keep the first version simple: only what is described here.</div>
+  <div class="prompt"><span class="label">Prompt B · change the design</span><button class="copy">Copy</button>Update the requirements and the design: a parcel not collected within 3 days costs the resident a late fee, paid by card through an outside payment provider before the locker opens; the resident gets a reminder text after 2 days; and the one-time code now expires after 7 days.</div>
+  <div class="see">Pick the one-time code requirement: the backend, the SMS provider and the locker controller light up. After Prompt B: <b>Payment provider</b> dashed (new block); the late fee and the reminder as new requirements, the one-time code reworded (it now expires after 7 days); the backend amber.</div>
+  <div class="note"><b>Kiro decides the blocks:</b> the names and the count differ from take to take. Say what you see, not the words here.</div>
+</section>
+
+<section id="s3">
+  <h2><span class="num">3</span> First use on an on-going project: the drone <span class="time">≈ 45 s</span></h2>
+  <p class="goal">A Rust flight controller Kiro wrote without Doppelgeist. Doppelgeist maps its architecture and its code.</p>
+  <h3>Steps</h3>
+  <ol class="steps" data-scene="s3">
+    <li><div class="body"><div class="do">Open folder <code>DoppelEval\demo-drone-map</code>.</div><div class="see">Rust code in <code>src/</code>, no architecture.</div></div></li>
+    <li><div class="body"><div class="do"><kbd>Ctrl+Shift+P</kbd> → <b>Doppelgeist: Set up this project</b>, then <b>Doppelgeist: Open architecture review</b>.</div><div class="see">“This project has code, but no architecture yet”, with how many code files.</div></div></li>
+    <li><div class="body"><div class="do">Click <b>✦ Map it with Kiro</b>.</div><div class="see">“Kiro is reading the code. The review opens here when its map is published.” <span class="cut">cut ≈ 2 min</span></div></div></li>
+    <li><div class="body"><div class="do">The map arrives: the <b>quadflight</b> diagram and the <b>platform</b> tab.</div><div class="see">About 9 blocks; each lists its files in Code. The side panel: <b>Code map · 53 of 53 code files are in a block (100%)</b>.</div></div></li>
+    <li><div class="body"><div class="do">Click <b>Sensing and estimation</b> (or any block).</div><div class="see">Its requirements, and the files it owns in its Code row.</div></div></li>
+    <li><div class="body"><div class="do"><b>Approve</b> (top right).</div><div class="see">The sheet: “Its 9 block(s) already have their code, mapped from it: nothing to generate afterwards.” Only <b>Approve</b>. Click it: v1, the baseline.</div></div></li>
+  </ol>
+  <div class="note"><b>Kiro decides the blocks:</b> the names and the count may differ from take to take. Say what you see, not the numbers here.</div>
+  <p class="card"><b>On screen</b>Already have code? Doppelgeist maps it: every file in a block.</p>
+  <p class="say"><b>Voice</b>An existing project Kiro built without Doppelgeist. One click, and Kiro maps what is there today: every code file lands in a block, and that map becomes my approved baseline.</p>
+</section>
+
+<section id="s4">
+  <h2><span class="num">4</span> How Doppelgeist keeps track of code changes <span class="time">≈ 70 s</span></h2>
+  <p class="goal">The drone at v2 (designed, approved, built). Since then, three quick changes were vibe-coded with a plain Kiro CLI and committed: no spec, no Doppelgeist. Doppelgeist notices, Kiro redraws the design, and Compare shows what moved. Project: <code>demo-drone-vibe</code>, ready. (<code>demo-drone-drift</code> tells the same story with two teammates, Mai and Leo.)</p>
+  <h3>Before recording this scene</h3>
+  <ol class="steps" data-scene="s4prep">
+    <li><div class="body"><div class="do">Open folder <code>DoppelEval\demo-drone-vibe</code>; open a Kiro terminal and start the Kiro CLI with Doppelgeist’s agent:</div>
+      <div class="prompt"><span class="label">Terminal</span><button class="copy">Copy</button>kiro-cli chat --agent doppel</div></div></li>
+  </ol>
+  <h3>Steps</h3>
+  <ol class="steps" data-scene="s4">
+    <li><div class="body"><div class="do">Show the commits made outside Doppelgeist, in the terminal:</div>
+      <div class="prompt"><span class="label">Terminal</span><button class="copy">Copy</button>git log --format="%h %an  %s" -3</div>
+      <div class="see">Three commits: the rangefinder filter, a battery-temperature pre-arm check, obstacle telemetry. Vibe-coded in a plain Kiro CLI: no spec, no Doppelgeist.</div></div></li>
+    <li><div class="body"><div class="do"><b>Doppelgeist: Open architecture review</b>.</div><div class="see">The amber card: <b>Code changed since approved · 6 blocks · approved … · 3 commits by Thinh Lam</b>.</div></div></li>
+    <li><div class="body"><div class="do">Click <b>▸ Show details</b>.</div><div class="see">Each changed block with the commits behind it and who made them.</div></div></li>
+    <li><div class="body"><div class="do">Click <b>Ask Kiro to update the diagram</b>.</div><div class="see">The request appears in the Kiro CLI, with the commits. <span class="cut">cut the wait</span></div></div></li>
+    <li><div class="body"><div class="do">The proposal arrives in the review.</div><div class="see">The blocks the code changed are amber, with Kiro’s reason for each, citing the commits.</div></div></li>
+    <li><div class="body"><div class="do"><b>Compare</b> → From <b>v2</b>, To <b>v3 · proposed</b>.</div><div class="see">① Commits: the three vibe commits. ③ Design: the blocks that changed. ④ Code: the files, now matching the design.</div></div></li>
+    <li><div class="body"><div class="do"><b>Side by side</b> → <b>Code</b> tab → click <b>Sensor drivers</b> on the diagram.</div><div class="see">The diagram large, the block’s files, commits and first diff in the panel beside it.</div></div></li>
+    <li><div class="body"><div class="do">Close Compare → <b>Approve</b> → <b>Approve</b>.</div><div class="see">v3. The drift card is gone: design and code agree again.</div></div></li>
+    <li><div class="body"><div class="do"><b>Compare</b> once more: the timeline on the left.</div><div class="see">v1 mapped from the code · v2 designed first, then built (its 2 drafts folded) · v3 found in the code, then drawn. Each with who approved it.</div></div></li>
+  </ol>
+  <p class="card"><b>On screen</b>The code changed, the design didn’t. Doppelgeist noticed.</p>
+  <p class="say"><b>Voice</b>Here I vibe-coded three quick fixes in a plain Kiro CLI: no spec, no design step. Doppelgeist noticed, showed who changed what, and Kiro redrew the design from the code. I decide whether it stands, and Compare keeps every version.</p>
+</section>
+
+<section id="trouble">
+  <h2>If something goes wrong</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>What you see</th><th>Do</th></tr></thead>
+    <tbody>
+      <tr><td>“Doppelgeist was updated while this page was open”</td><td>Click <b>Reload</b> on the notice.</td></tr>
+      <tr><td>Scene 2: the spec’s design is written, but no review opens</td><td>Paste in the same chat: <div class="prompt"><span class="label">Fallback</span><button class="copy">Copy</button>Propose the architecture of this spec's design in Doppelgeist, following .kiro/steering/architecture.md, and publish it with publish_proposal.</div></td></tr>
+      <tr><td>The approver shows your corporate login</td><td>In that project: <code>git config user.name "Thinh Lam"</code>, then redo the step.</td></tr>
+      <tr><td>Scene 4: the card says “No Kiro CLI running”</td><td>Open <b>Show details</b> → <b>Start</b>, or start <code>kiro-cli chat --agent doppel</code> in a terminal, then ask again.</td></tr>
+            <tr><td>A scene needs a clean start</td><td>Delete its <code>demo-…</code> folder and run its lines from <a href="#prep">Prepare</a> again.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><button class="reset" id="reset" type="button">Clear all ticks</button></p>
+</section>
+</div>
+
+<script>
+// Ticks per step, kept in this browser only; the page works without them.
+const KEY = 'doppel-demo-runbook';
+let ticks = {};
+try { ticks = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { ticks = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(ticks)); } catch {} };
+const all = [...document.querySelectorAll('ol.steps > li')];
+function progress() {
+  const done = all.filter((li) => li.classList.contains('done')).length;
+  document.getElementById('prog').textContent = `${done} of ${all.length} steps done`;
+}
+document.querySelectorAll('ol.steps').forEach((ol) => {
+  [...ol.children].forEach((li, i) => {
+    const id = `${ol.dataset.scene}-${i}`;
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.setAttribute('aria-label', `Step ${i + 1} done`);
+    box.checked = !!ticks[id];
+    li.classList.toggle('done', box.checked);
+    box.addEventListener('change', () => { ticks[id] = box.checked; li.classList.toggle('done', box.checked); save(); progress(); });
+    li.prepend(box);
+  });
+});
+progress();
+document.getElementById('reset').addEventListener('click', () => {
+  ticks = {}; save();
+  all.forEach((li) => { li.classList.remove('done'); const b = li.querySelector('input'); if (b) b.checked = false; });
+  progress();
+});
+// Copy a prompt or a command, without its label or the button's own text.
+document.querySelectorAll('.copy').forEach((btn) => {
+  btn.type = 'button';
+  btn.addEventListener('click', async () => {
+    const box = btn.parentElement;
+    const text = [...box.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim();
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select();
+      try { document.execCommand('copy'); } catch {}
+      t.remove();
+    }
+    btn.textContent = 'Copied'; btn.classList.add('ok');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('ok'); }, 1400);
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppelgeist demo slides</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+html, body { margin: 0; height: 100%; background: #0E0F12; overflow: hidden; }
+#stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; }
+#stage > section { position: absolute; inset: 0; width: 1920px; height: 1080px; display: none; overflow: hidden; }
+#stage > section.on { display: flex; }
+#stage > section aside { display: none; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 8px; font: 14px Inter, Arial, sans-serif; color: #C9CCD3; background: rgba(14,15,18,.85); opacity: 0; transition: opacity .2s; }
+body:hover #bar, #bar:focus-within { opacity: 1; }
+#bar button { font: inherit; color: inherit; background: #23262D; border: 1px solid #3A3E47; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+#notes { position: fixed; left: 0; right: 0; bottom: 44px; max-height: 30vh; overflow: auto; padding: 12px 20px; font: 16px/1.5 Inter, Arial, sans-serif; color: #E6E7EA; background: rgba(20,22,27,.95); border-top: 1px solid #3A3E47; display: none; }
+body.notes #notes { display: block; }
+@media print { html, body { overflow: visible; height: auto; background: none; } #bar, #notes { display: none !important; } #stage { position: static; transform: none !important; } #stage > section { position: relative; display: flex !important; page-break-after: always; } @page { size: 1920px 1080px; margin: 0; } }
+/* The deck's own styles */
+:root {
+  --ink: #1B1C20;
+  --soft: #575A63;
+  --paper: #F6F5F1;
+  --night: #14161B;
+  --mist: #F3F1EA;
+  --haze: #B4B8C2;
+  --orange: #F2611B;
+  --orange-ink: #B8470F;
+}
+body { font-family: 'Inter', Arial, sans-serif; }
+section { padding: 128px; box-sizing: border-box; }
+h1, h2 { font-family: 'Space Grotesk', Arial, sans-serif; margin: 0; }
+p { margin: 0; }
+
+/* A, Paper */
+.paper { background: var(--paper); color: var(--ink); display: flex; flex-direction: column; justify-content: space-between; }
+.paper .eyebrow { font-size: 28px; font-weight: 600; letter-spacing: 4px; color: var(--orange-ink); }
+.paper .body { display: flex; flex-direction: column; gap: 32px; }
+.paper h1 { font-size: 120px; font-weight: 600; line-height: 1.05; letter-spacing: -2px; }
+.paper h2 { font-size: 104px; font-weight: 600; line-height: 1.08; letter-spacing: -1.5px; }
+.paper .sub { font-size: 40px; color: var(--soft); line-height: 1.35; }
+.paper .steps { display: flex; gap: 12px; }
+.paper .step { flex: 1; height: 10px; border-radius: 5px; background: #DEDBD2; }
+.paper .step.done { background: #F5B38F; }
+.paper .step.now { background: var(--orange); }
+.paper .foot { display: flex; justify-content: space-between; align-items: center; gap: 48px; }
+.paper .foot p { font-size: 28px; color: var(--soft); }
+
+/* B, Ghost */
+.ghost { background: var(--night); color: var(--mist); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.ghost .eyebrow { font-size: 28px; font-weight: 600; letter-spacing: 4px; color: var(--orange); margin-bottom: 40px; }
+.ghost .frame { border: 4px dashed var(--orange); border-radius: 28px; padding: 56px 72px; display: flex; flex-direction: column; gap: 28px; max-width: 1500px; }
+.ghost .tag { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 26px; color: var(--orange); letter-spacing: 2px; }
+.ghost h1 { font-size: 112px; font-weight: 600; line-height: 1.05; letter-spacing: -2px; }
+.ghost h2 { font-size: 96px; font-weight: 600; line-height: 1.08; letter-spacing: -1.5px; }
+.ghost .sub { font-size: 40px; color: var(--haze); line-height: 1.35; }
+
+/* C, Band */
+.band { background: #FBFAF7; color: var(--ink); padding: 0; display: flex; }
+.band .side { width: 600px; background: var(--orange); display: flex; flex-direction: column; justify-content: space-between; padding: 128px 72px; box-sizing: border-box; }
+.band .num { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 320px; font-weight: 700; line-height: 0.9; color: #FBF4EE; }
+.band .label { font-size: 30px; font-weight: 600; letter-spacing: 4px; color: #FBF4EE; }
+.band .main { flex: 1; padding: 128px 128px 128px 112px; display: flex; flex-direction: column; justify-content: center; gap: 36px; }
+.band h1 { font-size: 112px; font-weight: 600; line-height: 1.05; letter-spacing: -2px; }
+.band h2 { font-size: 88px; font-weight: 600; line-height: 1.08; letter-spacing: -1.5px; }
+.band .sub { font-size: 38px; color: var(--soft); line-height: 1.35; }
+.band .agenda { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+.band .agenda p { font-size: 28px; color: #8C8F98; }
+.band .agenda .here { color: var(--orange-ink); font-weight: 600; }
+
+/* Arrival: the slide settles in, quickly. */
+.rise { animation: rise 600ms ease-out both; }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Storyboard: a simple drawing of what each step shows, played in order. */
+.mock { background: var(--paper); color: var(--ink); padding: 88px 120px; display: flex; flex-direction: column; gap: 32px; }
+.mock .cap { display: flex; flex-direction: column; gap: 8px; }
+.mock .eyebrow { font-size: 26px; font-weight: 600; letter-spacing: 4px; color: var(--orange-ink); }
+.mock h2 { font-size: 56px; font-weight: 600; line-height: 1.1; letter-spacing: -1px; }
+.mock .row { display: flex; gap: 32px; flex: 1; min-height: 0; }
+.win { background: #FFFFFF; border: 2px solid #E2DFD6; border-radius: 22px; box-shadow: 0 12px 32px #1B1C2014; display: flex; flex-direction: column; overflow: hidden; flex: 1; min-width: 0; }
+.win .bar { background: #F1EFE9; border-bottom: 2px solid #E2DFD6; padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+.win .bar p { font-size: 24px; font-weight: 600; color: var(--soft); }
+.win .body { padding: 28px; display: flex; flex-direction: column; gap: 18px; flex: 1; }
+.term { background: #1B1C20; }
+.term .bar { background: #26282E; border-bottom: 2px solid #34363D; }
+.term .bar p { color: #A7AAB3; }
+.term .body p { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 26px; color: #E8E6DF; line-height: 1.4; }
+.term .body .ok { color: #7FD3A0; }
+.term .body .dim { color: #8A8D96; }
+.blocks { display: flex; flex-wrap: wrap; gap: 18px; align-content: flex-start; }
+.blocks.col { flex-direction: column; flex-wrap: nowrap; }
+.blk { border: 3px solid #1F6F4A; border-radius: 14px; background: #FFFFFF; padding: 14px 20px; display: flex; flex-direction: column; gap: 6px; }
+.blk p { font-size: 26px; font-weight: 600; }
+.blk .what { font-size: 24px; font-weight: 400; color: var(--soft); }
+.blk.new { border: 3px dashed #7A4BD6; background: #FBF9FF; }
+.blk.new p { color: #5B33B0; }
+.blk.chg { border-color: #C98A12; background: #FBE9C4; }
+.blk.fresh { border-color: #2F9E5B; background: #D9F2E2; }
+.blk.lit { box-shadow: 0 0 0 6px #F2611B55; }
+.blk.faint { opacity: .4; }
+.shared { border: 2px solid #D8DBE6; background: #EEF0F5; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.shared .tiny { font-size: 24px; font-weight: 600; letter-spacing: 2px; color: #5F646B; }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 24px; font-weight: 600; padding: 4px 12px; border-radius: 10px; background: #E4EEFC; color: #2A5BB8; }
+.chip.new { background: #D9F2E2; color: #1E7A45; }
+.chip.hot { background: var(--orange); color: #FFFFFF; }
+.panel { width: 520px; background: #FFFFFF; border-left: 2px solid #E2DFD6; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+.panel .head { font-size: 28px; font-weight: 600; }
+.panel .line { font-size: 24px; color: var(--soft); }
+.req { border: 2px solid #E2DFD6; border-radius: 12px; padding: 10px 14px; display: flex; gap: 12px; align-items: baseline; }
+.req p { font-size: 24px; }
+.req.open { border-color: #F5C3A2; background: #FFF8F2; }
+.alert { border: 2px solid #F0DCAE; border-left: 8px solid #B7791F; background: #FDF7EA; border-radius: 14px; padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; }
+.alert .head { font-size: 28px; font-weight: 600; color: #7A4F0E; }
+.alert .line { font-size: 24px; color: var(--soft); }
+.btn { align-self: flex-start; background: var(--orange); color: #FFFFFF; font-size: 26px; font-weight: 600; padding: 12px 22px; border-radius: 12px; }
+.btn.purple { background: #7A4BD6; }
+.done { align-self: flex-start; background: #E3F1E8; color: #1E6B3E; font-size: 26px; font-weight: 600; padding: 10px 20px; border-radius: 999px; }
+.big { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 64px; font-weight: 600; color: var(--orange-ink); }
+.code p { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 24px; color: #3D4048; line-height: 1.45; }
+.code .add { color: #1E7A45; }
+.tl { display: flex; flex-direction: column; gap: 22px; width: 520px; }
+.tl .v { display: flex; gap: 16px; align-items: center; }
+.tl .dot { width: 52px; height: 52px; border-radius: 26px; background: #FFFFFF; border: 3px solid #C9C7BF; display: flex; align-items: center; justify-content: center; }
+.tl .dot.from { background: #2F7D4F; border-color: #2F7D4F; }
+.tl .dot.to { background: var(--orange); border-color: var(--orange); }
+.tl .v p { font-size: 26px; }
+.tl .v .meta { font-size: 24px; color: var(--soft); }
+.morph { position: relative; width: 360px; height: 110px; }
+.morph .blk { position: absolute; left: 0; top: 0; width: 360px; height: 110px; box-sizing: border-box; }
+
+/* Motion: the plain rule is the finished look; each class says where it starts. */
+.in { animation: rise 500ms ease-out both; }
+.pop { animation: pop 450ms ease-out both; }
+.slide { animation: slide 600ms ease-out both; }
+.gone { opacity: 0; animation: gone 400ms ease-in both; }
+@keyframes pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+@keyframes slide { from { opacity: 0; transform: translateX(80px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes gone { from { opacity: 1; } to { opacity: 0; } }
+.d1 { animation-delay: 300ms; }
+.d2 { animation-delay: 650ms; }
+.d3 { animation-delay: 1000ms; }
+.d4 { animation-delay: 1400ms; }
+.d5 { animation-delay: 1800ms; }
+.d6 { animation-delay: 2200ms; }
+.d7 { animation-delay: 2600ms; }
+.d8 { animation-delay: 3000ms; }
+.blk.new .what { color: var(--soft); }
+
+/* The languages Doppel has been used with, as a row of pills. */
+.langs { display: flex; flex-wrap: wrap; gap: 14px; }
+.langs p { font-size: 28px; font-weight: 600; color: var(--orange-ink); background: #FDEBDD; padding: 8px 20px; border-radius: 999px; }
+/* Storyboard: four small systems side by side. */
+.quad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; flex: 1; }
+.quad .win .body { gap: 12px; padding: 20px; }
+.lang { align-self: flex-start; font-size: 24px; font-weight: 600; color: var(--orange-ink); background: #FDEBDD; padding: 4px 14px; border-radius: 999px; }
+
+/* Storyboard: a requirement opened, the blocks that do not serve it step back, the ones that do light up. */
+.dimlater { opacity: .35; animation: dimto 500ms ease-out both; }
+@keyframes dimto { from { opacity: 1; } to { opacity: .35; } }
+.litlater { box-shadow: 0 0 0 6px #F2611B66; animation: ringto 500ms ease-out both; }
+@keyframes ringto { from { box-shadow: 0 0 0 0 #F2611B00; } to { box-shadow: 0 0 0 6px #F2611B66; } }
+.stats { display: flex; gap: 12px; }
+.stats div { flex: 1; border: 2px solid #E2DFD6; border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; }
+.stats .n { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 40px; font-weight: 600; }
+.stats .l { font-size: 24px; color: var(--soft); }
+
+/* The opening problem: dark, the design going stale while the code moves on. */
+.hook { background: var(--night); color: var(--mist); padding: 96px 128px; display: flex; flex-direction: column; gap: 32px; }
+.hook .eyebrow { font-size: 28px; font-weight: 600; letter-spacing: 4px; color: var(--orange); }
+.hook h1 { font-size: 96px; font-weight: 600; line-height: 1.05; letter-spacing: -2px; }
+.hook h2 { font-size: 64px; font-weight: 600; line-height: 1.1; letter-spacing: -1px; color: var(--orange); }
+.hook .pair { display: flex; gap: 32px; flex: 1; min-height: 0; }
+.win.dark { background: #1E2027; border-color: #34363D; box-shadow: none; }
+.win.dark .bar { background: #26282E; border-bottom-color: #34363D; }
+.win.dark .bar p { color: #A7AAB3; }
+.win.dark .blk { background: #1E2027; border-color: #7FD3A0; }
+.win.dark .blk p { color: var(--mist); }
+.win.dark .code p { color: #C9CCD4; font-size: 28px; }
+.win.dark .code .add { color: #7FD3A0; }
+.win.dark .code .del { color: #F09A8A; }
+.stale { opacity: .3; filter: grayscale(1) blur(1.5px); animation: stale 1600ms ease-in both; }
+@keyframes stale { from { opacity: 1; filter: none; } to { opacity: .3; filter: grayscale(1) blur(1.5px); } }
+.stamp { align-self: flex-start; font-family: 'Space Grotesk', Arial, sans-serif; font-size: 40px; font-weight: 700; color: var(--orange); border: 4px solid var(--orange); border-radius: 12px; padding: 6px 18px; transform: rotate(-4deg); }
+.code p.stamp.light { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 30px; color: var(--orange-ink); border-color: var(--orange); margin-top: 12px; background: #FFF4EC; }
+
+/* Step 5, the key moment: the band goes dark so the card stands apart. */
+.band.key .side { background: var(--night); }
+.band.key .num { color: var(--orange); }
+.band.key .label { color: var(--haze); }
+.band .flag { font-size: 28px; font-weight: 600; letter-spacing: 4px; color: var(--orange-ink); }
+
+/* The closing proof: three numbers from the test runs. */
+.proof { display: flex; gap: 20px; }
+.proof div { flex: 1; border: 2px solid #E9E5DB; border-radius: 16px; padding: 16px 22px; display: flex; flex-direction: column; gap: 4px; }
+.proof .n { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 72px; font-weight: 700; color: var(--orange-ink); line-height: 1; }
+.proof .l { font-size: 26px; color: var(--soft); line-height: 1.3; }
+
+/* The problem card: the band of the step cards, with its two problems numbered. */
+.band .problems { display: flex; flex-direction: column; gap: 28px; margin-top: 16px; }
+.band .problem { display: flex; gap: 28px; align-items: flex-start; border-left: 6px solid var(--orange); padding: 8px 0 8px 28px; }
+.band .problem .pn { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 56px; font-weight: 700; color: var(--orange-ink); line-height: 1; }
+.band .problem .pt { font-size: 38px; color: var(--ink); line-height: 1.35; }
+
+/* The problem card's two figures: versions drifting apart, and requirements with no clear line to the blocks. */
+.band .figs { display: flex; gap: 28px; margin-top: 8px; }
+.band .fig { flex: 1; min-width: 0; background: #F3F1EA; border-radius: 18px; padding: 32px; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; }
+.band .fig .cap { font-size: 32px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.band .tracks { display: flex; flex-direction: column; gap: 28px; padding-top: 24px; }
+.band .track { display: flex; align-items: center; gap: 16px; }
+.band .track .who { width: 120px; font-size: 30px; font-weight: 600; color: var(--soft); }
+.band .dot { width: 34px; height: 34px; border-radius: 17px; box-sizing: border-box; background: var(--orange); }
+.band .dot.kept { background: #2F7D4F; }
+.band .dot.off { background: #F3F1EA; border: 3px dashed #B4B8C2; }
+.band .trace { display: flex; align-items: center; gap: 12px; }
+.band .rq { display: flex; flex-direction: column; gap: 16px; }
+.band .rq p { height: 44px; box-sizing: border-box; padding: 6px 12px; border-radius: 10px; background: #E4EEFC; color: #2A5BB8; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 24px; font-weight: 600; }
+.band .tangle { position: relative; width: 140px; height: 224px; }
+.band .tangle .qm { position: absolute; left: 40px; top: 76px; width: 60px; height: 72px; text-align: center; font-family: 'Space Grotesk', Arial, sans-serif; font-size: 60px; font-weight: 700; line-height: 72px; color: var(--orange-ink); background: #F3F1EA; border-radius: 30px; }
+.band .bk { display: flex; flex-direction: column; gap: 16px; }
+.band .bk p { height: 64px; box-sizing: border-box; padding: 14px 18px; border: 3px solid #1F6F4A; border-radius: 12px; background: #FFFFFF; font-size: 24px; font-weight: 600; }
+.band .track .axis { width: 236px; height: 0; border-top: 3px solid #B4B8C2; }
+.band .track .time { font-size: 24px; color: var(--soft); }
+
+/* The problem card: who decides what, from the ask to the check. */
+.band .chain { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; background: #F3F1EA; border-radius: 18px; padding: 32px 28px; }
+.band .chain .arr { margin-top: 48px; }
+.band .node { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.band .node .lab { font-size: 24px; color: var(--soft); text-align: center; line-height: 1.3; max-width: 260px; }
+.band .you { width: 112px; height: 112px; border-radius: 56px; box-sizing: border-box; background: var(--orange); color: #FBF4EE; font-family: 'Space Grotesk', Arial, sans-serif; font-size: 32px; font-weight: 700; text-align: center; line-height: 112px; }
+.band .ai { border: 3px solid #2A5BB8; border-radius: 16px; background: #FFFFFF; padding: 12px 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.band .ai .ain { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 30px; font-weight: 700; color: #2A5BB8; }
+.band .ai .inner { display: flex; gap: 10px; }
+.band .ai .hid { font-size: 24px; color: #8C8F98; border: 2px dashed #B4B8C2; border-radius: 10px; padding: 2px 12px; }
+.band .ai .cd { font-size: 24px; font-weight: 600; color: var(--ink); background: #E4EEFC; border-radius: 10px; padding: 4px 12px; }
+.band .diff { width: 190px; height: 112px; box-sizing: border-box; background: #FFFFFF; border: 2px solid #E2DFD6; border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; justify-content: space-between; }
+.band .diff .dl { height: 8px; border-radius: 4px; }
+.band .diff .a { background: #7FD3A0; }
+.band .diff .r { background: #F09A8A; }
+.band .cons { display: flex; gap: 24px; }
+.band .con { flex: 1; border-left: 6px solid var(--orange); padding: 6px 0 6px 24px; }
+.band .con p { font-size: 32px; color: var(--ink); line-height: 1.3; }
+
+/* The title card: the Doppel icon beside the name. */
+.band .brand { display: flex; align-items: center; gap: 40px; }
+
+/* Step 5: Kiro's answer, a line per block citing the commits. */
+.kiro { border: 2px solid #CFE3D6; background: #EEF6F1; border-radius: 12px; padding: 12px 16px; }
+.kiro p { font-size: 24px; line-height: 1.4; color: #1F4D36; }
+/* Step 6: the report's three views and the code said in words. */
+.tabs { display: flex; gap: 18px; border-bottom: 2px solid #E2DFD6; padding-bottom: 8px; }
+.tabs p { font-size: 24px; font-weight: 600; color: #8C8F98; }
+.tabs .on { color: #1B1C20; border-bottom: 4px solid #F2611B; padding-bottom: 4px; }
+.sumline { font-size: 26px; font-weight: 600; }
+.srow { display: flex; gap: 16px; align-items: baseline; border-top: 1px solid #ECEAE3; padding-top: 10px; }
+.srow .bn { flex: 1; font-size: 24px; font-weight: 600; }
+.srow .st { font-size: 24px; font-weight: 600; }
+.srow .cm { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 24px; color: #575A63; }
+.note { font-size: 24px; color: #575A63; }
+/* "for Kiro" under the name on the title card: its own line, lighter, so the name stays the mark. */
+.band .brand .name { display: flex; flex-direction: column; gap: 4px; }
+.band .brand .for { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 48px; font-weight: 500; color: var(--soft); }
+
+</style>
+</head>
+<body>
+<div id="stage">
+<section id="c-problem" class="band" data-transition="fade">
+<div class="side">
+<p class="label">THE PROBLEM</p>
+<p class="num">00</p>
+</div>
+<div class="main rise">
+<h2>AI writes code fast. The design falls behind.</h2>
+<div class="figs">
+<div class="fig in d1">
+<div class="tracks">
+<div class="track"><p class="who">Code</p><div class="dot pop d2"></div><div class="dot pop d3"></div><div class="dot pop d4"></div><div class="dot pop d5"></div><div class="dot pop d6"></div><div class="dot pop d7"></div></div>
+<div class="track"><p class="who">Design</p><div class="dot kept"></div><div class="dot off"></div><div class="dot off"></div><div class="dot off"></div><div class="dot off"></div><div class="dot off"></div></div>
+<div class="track"><p class="who"></p><div class="axis"></div><p class="time">time</p></div>
+</div>
+<p class="cap">The code gets patched. The design quietly goes wrong.</p>
+</div>
+<div class="fig in d3">
+<div class="trace">
+<div class="rq"><p>R3</p><p>R7</p><p>R12</p><p>R16</p></div>
+<div class="tangle">
+<svg class="in d5" width="140" height="224" viewBox="0 0 140 224" aria-label="Requirements tangled with blocks"><g stroke="#B4B8C2" stroke-width="3" stroke-dasharray="6 6" fill="none"><path d="M0 22 L140 192"/><path d="M0 82 L140 32"/><path d="M0 82 L140 192"/><path d="M0 142 L140 112"/><path d="M0 202 L140 32"/><path d="M0 202 L140 112"/></g></svg>
+<p class="qm pop d7">?</p>
+</div>
+<div class="bk"><p>Sensing</p><p>Control</p><p>Safety</p></div>
+</div>
+<p class="cap">Which part serves which requirement?</p>
+</div>
+</div>
+</div>
+<aside>The first card the viewer sees, in the same band as the step cards. About 8 seconds. Left: the code keeps getting new versions while the design stays at its first one; it is not updated because nobody is asked to, and it goes quietly wrong. Right: requirements and blocks with no clear line between them. Voice-over: “AI writes code fast, and the design falls behind. The code gets patched, the design quietly goes wrong, and it gets hard to see which part serves which requirement.” Step 5 answers the left figure, step 3 the right one.</aside>
+</section>
+<section id="c-title" class="band" data-transition="fade">
+<div class="side">
+<p class="label">KIROWEEN 2026</p>
+<p class="num">01</p>
+</div>
+<div class="main rise">
+<div class="brand"><svg class="logo pop d1" width="168" height="168" viewBox="0 0 256 256" aria-label="Doppelgeist icon: a ghost whose eyes are two blocks joined by a link"><rect width="256" height="256" rx="56" fill="#F26A1B"/><path d="M62 118A66 66 0 0 1 194 118L194 180A22 22 0 0 1 150 180A22 22 0 0 1 106 180A22 22 0 0 1 62 180Z" fill="#FFFFFF"/><path d="M98 112H158" stroke="#1F232C" stroke-width="4" stroke-linecap="round"/><rect x="72" y="99" width="26" height="26" rx="7" fill="#1F232C"/><rect x="158" y="99" width="26" height="26" rx="7" fill="#1F232C"/></svg><div class="name"><h1>Doppelgeist</h1><p class="for">for Kiro</p></div></div>
+<p class="sub">Kiro writes the code. Doppelgeist keeps you in charge of the design.</p>
+<p class="sub" style="font-size: 30px">Not tied to Technical domain or Programming language.</p>
+</div>
+<aside>Straight after the problem, the answer: step 1, the idea. Doppelgeist keeps the requirements, the design and the code together as all three change.</aside>
+</section>
+<section id="m1" class="mock" data-transition="fade">
+<div class="cap in">
+<p class="eyebrow">WHAT YOU’LL SEE · STEP 1</p>
+<h2>Different systems, different languages</h2>
+</div>
+<div class="quad">
+<div class="win in d1">
+<div class="bar"><p>Hotel operations</p></div>
+<div class="body">
+<p class="lang">Python</p>
+<div class="blk"><p>Reservations</p></div>
+<div class="blk"><p>Housekeeping</p></div>
+<div class="blk"><p>Billing</p></div>
+</div>
+</div>
+<div class="win in d2">
+<div class="bar"><p>Airport baggage</p></div>
+<div class="body">
+<p class="lang">Java</p>
+<div class="blk"><p>Screening</p></div>
+<div class="blk"><p>Routing</p></div>
+<div class="blk"><p>Bag tracking</p></div>
+</div>
+</div>
+<div class="win in d3">
+<div class="bar"><p>EV battery</p></div>
+<div class="body">
+<p class="lang">C</p>
+<div class="blk"><p>Cell measurement</p></div>
+<div class="blk"><p>Contactors</p></div>
+<div class="blk"><p>Diagnostics</p></div>
+</div>
+</div>
+<div class="win in d4">
+<div class="bar"><p>Drone flight</p></div>
+<div class="body">
+<p class="lang">Rust</p>
+<div class="blk"><p>Sensing</p></div>
+<div class="blk"><p>Control</p></div>
+<div class="blk"><p>Safety</p></div>
+</div>
+</div>
+</div>
+<p class="big in d6" style="align-self: center; font-size: 52px">Same Doppelgeist. Design first, kept true to the code.</p>
+<aside>A montage of about 8 seconds: four real systems Kiro built in the test runs, two seconds each, each with its language on screen. Hotel operations in Python, airport baggage handling in Java, EV battery management in C, then the drone flight controller in Rust, which the rest of the video follows.</aside>
+</section>
+<section id="step-2" class="band" data-transition="fade">
+<div class="side">
+<p class="label">STEP</p>
+<p class="num">02</p>
+</div>
+<div class="main rise">
+<h2>Start in Kiro’s Spec mode, in the CLI, or in Doppelgeist.</h2>
+<p class="sub">A spec’s design, the doppel agent, or Ghost mode: all of it lands in the same review.</p>
+<div class="agenda">
+<p>1 · The idea</p>
+<p class="here">2 · Start anywhere</p>
+<p>3 · Review and trace</p>
+<p>4 · A requirement changes</p>
+<p>5 · The code changes</p>
+<p>6 · Compare versions</p>
+<p>7 · Built with Kiro</p>
+</div>
+</div>
+<aside>Card shown before step 2, start anywhere. The list marks where the video is.</aside>
+</section>
+<section id="m2" class="mock" data-transition="fade">
+<div class="cap in">
+<p class="eyebrow">WHAT YOU’LL SEE · STEP 2</p>
+<h2>Three ways in, three systems, one review</h2>
+</div>
+<div class="row">
+<div class="win in d1">
+<div class="bar"><p>Kiro IDE · Spec mode · hotel booking</p></div>
+<div class="body">
+<p style="font-size: 26px; font-weight: 600">requirements.md → design.md</p>
+<div style="height: 14px; width: 90%; background: #E6E3DA; border-radius: 7px"></div>
+<div style="height: 14px; width: 75%; background: #E6E3DA; border-radius: 7px"></div>
+<p class="big pop d2" style="font-size: 40px">→ Doppelgeist</p>
+<div class="blocks pop d2"><div class="blk new"><p>Reservations</p></div><div class="blk new"><p>Billing</p></div></div>
+</div>
+</div>
+<div class="win term in d3">
+<div class="bar"><p>Kiro CLI · baggage handling</p></div>
+<div class="body">
+<p class="dim">$ kiro-cli chat --agent doppel</p>
+<p>&gt; Map the architecture of this project</p>
+<p class="ok in d4">Proposed in Doppelgeist</p>
+<div class="blocks pop d4"><div class="blk new"><p>Screening</p></div><div class="blk new"><p>Routing</p></div></div>
+</div>
+</div>
+<div class="win in d5">
+<div class="bar"><p>Doppelgeist · Ghost mode · drone</p></div>
+<div class="body">
+<p style="font-size: 24px; font-style: italic; color: #575A63">“A quadcopter flight controller: sensors, estimation, control loops…”</p>
+<div class="blocks">
+<div class="blk new pop d5"><p>Sensing</p></div>
+<div class="blk new pop d6"><p>Control</p></div>
+<div class="blk new pop d6"><p>Black box</p></div>
+</div>
+</div>
+</div>
+</div>
+<p class="big in d7" style="align-self: center">Same review.</p>
+<aside>Three clips of about 15 seconds, each on a different system. Kiro IDE, Spec mode, on a hotel booking service: requirements.md then design.md, and Doppelgeist opens with the design as dashed blocks. Kiro CLI on the airport baggage system: kiro-cli chat --agent doppel, the proposal opens in Doppelgeist. Doppelgeist itself: Ghost mode sketches the drone from a one-line brief.</aside>
+</section>
+<section id="step-3" class="band" data-transition="fade">
+<div class="side">
+<p class="label">STEP</p>
+<p class="num">03</p>
+</div>
+<div class="main rise">
+<h2>Review the design against the requirements.</h2>
+<p class="sub">Each requirement traced to the blocks that serve it, before anything is approved. One example from here on: a drone flight controller in Rust.</p>
+<div class="agenda">
+<p>1 · The idea</p>
+<p>2 · Start anywhere</p>
+<p class="here">3 · Review and trace</p>
+<p>4 · A requirement changes</p>
+<p>5 · The code changes</p>
+<p>6 · Compare versions</p>
+<p>7 · Built with Kiro</p>
+</div>
+</div>
+<aside>Card shown before step 3, review and approve. The list marks where the video is.</aside>
+</section>
+<section id="m3" class="mock" data-transition="fade">
+<div class="cap in">
+<p class="eyebrow">WHAT YOU’LL SEE · STEP 3</p>
+<h2>Trace a requirement to the design, then approve</h2>
+</div>
+<div class="win in d1">
+<div class="bar"><p>Doppelgeist · quadflight · Requirements</p></div>
+<div class="row" style="gap: 0">
+<div class="body" style="flex-direction: row; gap: 28px; align-items: flex-start">
+<div class="blocks col" style="width: 380px">
+<div class="blk dimlater d4"><p>Flight application</p></div>
+<div class="blk dimlater d4"><p>Sensing and estimation</p></div>
+<div class="blk chg dimlater d4"><p>Radio and telemetry</p></div>
+</div>
+<div class="blocks col" style="width: 380px">
+<div class="blk litlater d4"><div class="chips"><p class="chip hot">R12</p><p class="chip">R5</p></div><p>Safety and navigation</p></div>
+<div class="blk new litlater d4"><div class="chips"><p class="chip hot">R12</p><p class="chip new">R11</p></div><p>GCS command link</p><p class="what">proposed</p></div>
+<div class="blk dimlater d4"><p>Black box log</p></div>
+</div>
+</div>
+<div class="panel slide d2">
+<div class="stats">
+<div><p class="n">16</p><p class="l">requirements</p></div>
+<div><p class="n">16</p><p class="l">covered</p></div>
+<div><p class="n">0</p><p class="l">no block</p></div>
+</div>
+<div class="req open pop d3"><p class="chip hot">R12</p><p>A command authority check decides whether a command may run now</p></div>
+<p class="line in d5">Served by Safety and navigation, GCS command link</p>
+<p class="btn purple pop d7">Approve</p>
+</div>
+</div>
+</div>
+<aside>Open the Requirements panel: 16 requirements, all covered, none without a block. Click R12, the command authority check: the blocks that serve it light up (Safety and navigation, and the proposed GCS command link), the rest fade. Click the GCS command link block to see its requirements, R11 and R12. Every requirement traced to the design: approve.</aside>
+</section>
+<section id="step-4" class="band" data-transition="fade">
+<div class="side">
+<p class="label">STEP</p>
+<p class="num">04</p>
+</div>
+<div class="main rise">
+<h2>A new requirement: designed first, then built.</h2>
+<p class="sub">Requirement → design → code: asked in the Kiro CLI, brainstormed as drafts in Doppelgeist, approved, then generated.</p>
+<div class="agenda">
+<p>1 · The idea</p>
+<p>2 · Start anywhere</p>
+<p>3 · Review and trace</p>
+<p class="here">4 · A requirement changes</p>
+<p>5 · The code changes</p>
+<p>6 · Compare versions</p>
+<p>7 · Built with Kiro</p>
+</div>
+</div>
+<aside>Card shown before step 4, a requirement changes. The list marks where the video is.</aside>
+</section>
+<section id="m4" class="mock" data-transition="fade">
+<div class="cap in">
+<p class="eyebrow">WHAT YOU’LL SEE · STEP 4</p>
+<h2>Asked in the CLI, designed in Doppelgeist, then built</h2>
+</div>
+<div class="row">
+<div class="win term in d1" style="flex: 0.9">
+<div class="bar"><p>Kiro CLI</p></div>
+<div class="body">
+<p>&gt; Add a ground control station (GCS) command link to the flight controller.</p>
+<p class="ok in d2">Proposed in Doppelgeist: v2 · draft 1, then draft 2</p>
+<p class="dim in d6">Generate · cargo test</p>
+<p class="ok in d7">272 passed, 0 failed</p>
+</div>
+</div>
+<div class="win in d3" style="flex: 1.1">
+<div class="bar"><p>Doppelgeist · proposal</p></div>
+<div class="body">
+<div class="blocks">
+<div class="blk new pop d3"><p>GCS command link</p></div>
+<div class="blk new pop d4"><p>Command authority</p></div>
+<div class="blk new pop d4"><p>Mission upload validator</p></div>
+</div>
+<div class="chips">
+<p class="chip new pop d5">R11</p><p class="chip new pop d5">R12</p><p class="chip new pop d5">R13</p>
+<p class="chip new pop d6">R14</p><p class="chip new pop d6">R15</p><p class="chip new pop d6">R16</p>
+</div>
+<p class="done in d8">Code unchanged since approved</p>
+</div>
+</div>
+</div>
+<aside>In the terminal, paste: Add a ground control station command link to the flight controller. Kiro answers that it proposed in Doppelgeist. Doppelgeist shows the new dashed blocks and requirements R11 to R16 in green. Approve, Generate, cut to the end of the run: cargo test, 272 passed.</aside>
+</section>
+<section id="step-5" class="band key" data-transition="fade">
+<div class="side">
+<p class="label">STEP</p>
+<p class="num">05</p>
+</div>
+<div class="main rise">
+<p class="flag">THE MOMENT TO REMEMBER</p>
+<h2>The code changed, the design didn’t. Doppelgeist noticed.</h2>
+<p class="sub">Code changed with no spec and no prompt. Doppelgeist finds it, shows who changed what from the commits, and Kiro redraws the design citing them. You decide.</p>
+<div class="agenda">
+<p>1 · The idea</p>
+<p>2 · Start anywhere</p>
+<p>3 · Review and trace</p>
+<p>4 · A requirement changes</p>
+<p class="here">5 · The code changes</p>
+<p>6 · Compare versions</p>
+<p>7 · Built with Kiro</p>
+</div>
+</div>
+<aside>Card before step 5, the climax of the video: the answer to the problem in the opening. Dark band so it stands apart from the other steps. Hold it a beat longer.</aside>
+</section>
+<section id="m5" class="mock" data-transition="fade">
+<div class="cap in">
+<p class="eyebrow">WHAT YOU’LL SEE · STEP 5</p>
+<h2>The code moved. Doppelgeist says who changed what, and Kiro redraws it.</h2>
+</div>
+<div class="row">
+<div class="win term in d1" style="flex: 0.8">
+<div class="bar"><p>git log · since v2 was approved</p></div>
+<div class="body">
+<p class="in d1">a1c3e9f  Mai   Rangefinder driver, median of 3</p>
+<p class="in d2">7e20b4d  Mai   Braking distance from speed</p>
+<p class="in d2">PR #12   Leo   Obstacle stop near waypoints</p>
+<p class="dim in d3">no spec, no prompt, no Doppelgeist</p>
+</div>
+</div>
+<div class="win in d3" style="flex: 1.2">
+<div class="bar"><p>Doppelgeist · quadflight</p></div>
+<div class="body">
+<div class="alert slide d3">
+<p class="head">Code changed since approved</p>
+<p class="line">Sensing and estimation · a1c3e9f Mai</p>
+<p class="line">Safety and navigation · 7e20b4d Mai · PR #12 Leo</p>
+<p class="btn pop d4">Ask Kiro to update the diagram</p>
+</div>
+<div class="kiro pop d5"><p><b>Kiro</b> Sensing: rangefinder driver with a median filter (a1c3e9f). Safety: stops before an obstacle at braking distance (7e20b4d, PR #12).</p></div>
+<div class="blocks">
+<div class="blk new pop d6"><p>Rangefinder driver</p></div>
+<div class="blk new pop d6"><p>Obstacle avoidance</p></div>
+</div>
+<p class="done in d8">Approved · v3, found in the code</p>
+</div>
+</div>
+</div>
+<aside>Before recording: commit the obstacle-avoidance change as two or three commits under different names, one merged as a pull request, so the card has real commits to show. A plain editor or CLI changes the code. Back in Doppelgeist, the amber card: Code changed since approved, each block with the commits behind it and who made them. Ask Kiro to update the diagram: Kiro answers a line per block, citing the commits. New blocks appear dashed; approve. That makes v3, found in the code. This is the climax; give it the most time.</aside>
+</section>
+<section id="step-6" class="band" data-transition="fade">
+<div class="side">
+<p class="label">STEP</p>
+<p class="num">06</p>
+</div>
+<div class="main rise">
+<h2>Every version: its design, its requirements, and its code.</h2>
+<p class="sub">A version is the design and its requirements. Compare shows what the code did for it, in words: matches, not built yet, or design out of date.</p>
+<div class="agenda">
+<p>1 · The idea</p>
+<p>2 · Start anywhere</p>
+<p>3 · Review and trace</p>
+<p>4 · A requirement changes</p>
+<p>5 · The code changes</p>
+<p class="here">6 · Compare versions</p>
+<p>7 · Built with Kiro</p>
+</div>
+</div>
+<aside>Card shown before step 6, compare versions. The list marks where the video is.</aside>
+</section>
+<section id="m6" class="mock" data-transition="fade">
+<div class="cap in">
+<p class="eyebrow">WHAT YOU’LL SEE · STEP 6</p>
+<h2>Compare: each version’s design, requirements and code</h2>
+</div>
+<div class="row">
+<div class="tl" style="width: 440px">
+<div class="v in d1">
+<div class="dot"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#575A63" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Mapped"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/></svg></div>
+<div><p><b>v1</b> Mapped from the code</p><p class="meta">the drone as Kiro built it</p></div>
+</div>
+<div class="v in d2">
+<div class="dot from"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="Designed first"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div>
+<div><p><b>v2</b> Designed first, then built</p><p class="meta">GCS command link · 2 drafts</p></div>
+</div>
+<div class="v in d3">
+<div class="dot to"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="Found in the code"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></div>
+<div><p><b>v3</b> Found in the code, then drawn</p><p class="meta">obstacle avoidance · Mai, Leo</p></div>
+</div>
+</div>
+<div class="win in d4">
+<div class="bar"><p>Compare v2 → v3 · Design · Requirements · <b>Code</b></p></div>
+<div class="body">
+<div class="tabs"><p>Design 2</p><p>Requirements 2</p><p class="on">Code 6</p></div>
+<p class="sumline pop d5">⚠ 0 design out of date · ✎ 0 not built yet · ✓ 3 match</p>
+<div class="srow in d6"><p class="bn">Sensing and estimation</p><p class="st">✓ Matches</p><p class="cm">a1c3e9f · Mai</p></div>
+<div class="srow in d6"><p class="bn">Safety and navigation</p><p class="st">✓ Matches</p><p class="cm">7e20b4d · PR #12</p></div>
+<div class="srow in d7"><p class="bn">Rangefinder driver</p><p class="st">✓ Matches · new</p><p class="cm">a1c3e9f · Mai</p></div>
+<p class="note in d8">A version is the design and its requirements. The code is a state inside it, said in words, not colour.</p>
+</div>
+</div>
+</div>
+<aside>Compare opens on the timeline: v1 mapped, v2 designed first (its two drafts folded under it), v3 found in the code. The report has three views of the same two versions: Design, Requirements and Code. On Code, every block says in words whether its design and its code moved together; click a file for its diff, or Open in editor. Then Side by side on Sensing, the Code view: each block carries its lines and commits.</aside>
+</section>
+<section id="step-7" class="band" data-transition="fade">
+<div class="side">
+<p class="label">STEP</p>
+<p class="num">07</p>
+</div>
+<div class="main rise">
+<h2>Built with Kiro.</h2>
+<div class="proof">
+<div><p class="n">6</p><p class="l">systems Kiro built, mapped in C, Python, Java and Rust</p></div>
+<div><p class="n">2</p><p class="l">changes: one asked for, one found in the code</p></div>
+<div><p class="n">331</p><p class="l">tests passing, the design still true to the code</p></div>
+</div>
+<p class="sub" style="font-size: 30px">Elevator, hotel, infusion pump, EV battery, baggage handling, drone.</p>
+<p class="sub" style="font-size: 30px">Steering, hooks, MCP, specs, a custom agent and the Kiro CLI. Open source, MIT.</p>
+<p class="sub">github.com/thinhquoc17091989-sudo/KiroweenDoppel</p>
+</div>
+<aside>Closing card with the proof: six test systems Kiro built, in four languages; on the drone, two changes (the GCS link asked for in the CLI, obstacle avoidance found in the code), 331 tests passing at the end. Then the repository address.</aside>
+</section>
+</div>
+<div id="notes" aria-live="polite"></div>
+<div id="bar"><button id="prev" type="button" aria-label="Previous slide">‹ Prev</button><span id="count"></span><button id="next" type="button" aria-label="Next slide">Next ›</button><button id="toggleNotes" type="button">Notes (N)</button><button id="full" type="button">Full screen (F)</button></div>
+<script>
+const stage = document.getElementById('stage');
+const slides = [...stage.children];
+let i = 0;
+function fit() { const s = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = 'scale(' + s + ') translate(-50%, -50%)'; }
+function show(n) {
+  i = Math.max(0, Math.min(slides.length - 1, n));
+  slides.forEach((s, k) => s.classList.toggle('on', k === i));
+  document.getElementById('count').textContent = (i + 1) + ' / ' + slides.length;
+  document.getElementById('notes').textContent = slides[i].querySelector('aside')?.textContent ?? '';
+  try { history.replaceState(null, '', '#slide-' + (i + 1)); } catch {}
+}
+addEventListener('resize', fit);
+addEventListener('keydown', (e) => {
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) show(i + 1);
+  else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) show(i - 1);
+  else if (e.key === 'Home') show(0);
+  else if (e.key === 'End') show(slides.length - 1);
+  else if (e.key === 'n' || e.key === 'N') document.body.classList.toggle('notes');
+  else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  else return;
+  e.preventDefault();
+});
+stage.addEventListener('click', () => show(i + 1));
+document.getElementById('prev').onclick = () => show(i - 1);
+document.getElementById('next').onclick = () => show(i + 1);
+document.getElementById('toggleNotes').onclick = () => document.body.classList.toggle('notes');
+document.getElementById('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+fit();
+show((Number((location.hash.match(/slide-([0-9]+)/) || [])[1]) || 1) - 1);
+</script>
+</body>
+</html>
