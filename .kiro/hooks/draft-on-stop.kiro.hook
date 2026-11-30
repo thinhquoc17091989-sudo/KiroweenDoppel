@@ -8,6 +8,6 @@
   },
   "then": {
     "type": "runCommand",
-    "command": "node bin/cli-hook.mjs stop"
+    "command": "node .kiro/doppel/run.mjs bin/cli-hook.mjs stop"
   }
 }

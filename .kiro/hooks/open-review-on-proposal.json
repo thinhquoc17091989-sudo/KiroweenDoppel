@@ -9,7 +9,7 @@
       "matcher": "(^|/)(doppel/)?proposals\\.md$",
       "action": {
         "type": "command",
-        "command": "node bin/open-review.mjs"
+        "command": "node .kiro/doppel/run.mjs bin/open-review.mjs"
       },
       "timeout": 20
     }

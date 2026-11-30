@@ -15,18 +15,18 @@
   "hooks": {
     "userPromptSubmit": [
       {
-        "command": "node \"bin/cli-hook.mjs\" prompt"
+        "command": "node .kiro/doppel/run.mjs bin/cli-hook.mjs prompt"
       }
     ],
     "postToolUse": [
       {
         "matcher": "*",
-        "command": "node \"bin/cli-hook.mjs\" after-tool"
+        "command": "node .kiro/doppel/run.mjs bin/cli-hook.mjs after-tool"
       }
     ],
     "stop": [
       {
-        "command": "node \"bin/cli-hook.mjs\" stop"
+        "command": "node .kiro/doppel/run.mjs bin/cli-hook.mjs stop"
       }
     ]
   }

@@ -12,6 +12,6 @@
   },
   "then": {
     "type": "runCommand",
-    "command": "node bin/open-review.mjs"
+    "command": "node .kiro/doppel/run.mjs bin/open-review.mjs"
   }
 }

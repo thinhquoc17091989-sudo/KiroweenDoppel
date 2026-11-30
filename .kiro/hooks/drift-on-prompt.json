@@ -8,7 +8,7 @@
       "trigger": "UserPromptSubmit",
       "action": {
         "type": "command",
-        "command": "node mcp/check-drift.mjs --brief"
+        "command": "node .kiro/doppel/run.mjs mcp/check-drift.mjs --brief"
       },
       "timeout": 20
     }

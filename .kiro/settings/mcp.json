@@ -3,6 +3,7 @@
     "doppel-drift": {
       "command": "node",
       "args": [
+        ".kiro/doppel/run.mjs",
         "mcp/server.mjs"
       ],
       "disabled": false,
