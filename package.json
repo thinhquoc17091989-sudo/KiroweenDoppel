@@ -19,7 +19,8 @@
     "sync-kiro": "node bin/sync-own-kiro.mjs",
     "check-kiro": "node bin/sync-own-kiro.mjs --check",
     "prepare": "npm run build:node",
-    "prepack": "npm run build:node"
+    "prepack": "npm run build:node",
+    "gen-theme": "npm run build:node && node bin/gen-theme.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

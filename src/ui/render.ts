@@ -19,6 +19,7 @@ import { MAX_SCALE, MIN_VIEW, VIEW_MARGIN } from '../core/fit.ts';
 import { NODE_H_DESC, NOTE_GAP, nodeWidth, noteWidth, type Layout, type Pos } from '../core/layout.ts';
 import { extentOfGeometry, labelShown, seatPills, settleLinks, wrapFor, wrapLabel, type Geometry } from '../core/geometry.ts';
 import { doppelThinned } from '../core/auto.ts';
+import { SPOOKY } from '../core/theme.ts';
 import { keepRoutes } from '../core/keep-routes.ts';
 import { connectionPoints, endsOf, snapToPoints, type Face } from '../core/connect-points.ts';
 import { stubbedIn } from '../core/stubs.ts';
@@ -989,8 +990,12 @@ export function render(
         parts.open = open;
       }
       // While Kiro draws the inside, the pill says so; it opens the inner diagram once that is there.
-      const pillW = inside === 'drawing' ? 132 : inside === 'queued' ? 108 : 58;
-      setText(parts.open.lastElementChild as SVGTextElement, inside === 'drawing' ? '✦ Kiro drawing inside…' : inside === 'queued' ? '✦ inside: queued' : 'open ▸');
+      // Kiroween Night says it in its own words (src/core/theme.ts), unless Plain words is on.
+      const night = document.documentElement.dataset['theme'] === 'kiroween' && document.documentElement.dataset['plainWords'] !== '1';
+      const said = inside === 'drawing' ? (night ? SPOOKY.insideDrawing : '✦ Kiro drawing inside…')
+        : inside === 'queued' ? (night ? SPOOKY.insideQueued : '✦ inside: queued') : 'open ▸';
+      const pillW = inside ? Math.ceil(said.length * 5.9) + 14 : 58;
+      setText(parts.open.lastElementChild as SVGTextElement, said);
       attr(parts.open, 'class', inside ? `openDetail busy ${inside}` : 'openDetail');
       attr(parts.open, 'data-path', e.detail ?? '');
       attr(parts.open, 'transform', `translate(${b.w - pillW - 8},${b.h - 9})`);

@@ -1,0 +1,397 @@
+/* Kiroween Night, the dark theme. Written by bin/gen-theme.mjs from style.css and src/core/theme.ts: do not edit by hand. */
+:root[data-theme="kiroween"] {
+  --bg: #120f19;
+  --panel: #1c1726;
+  --line: #322a44;
+  --line-2: #271f35;
+  --text: #f1ecf8;
+  --muted: #ab9fc0;
+  --faint: #7d7192;
+  --hover: #251e33;
+  --accent: #ff7a1a;
+  --accent-soft: #3d2210;
+  --accent-ink: #1a0d05;
+  --ink: #f1ecf8;
+  --proposed: #c39bff;
+  --proposed-soft: #2e2147;
+  --modified: #f0b44c;
+  --approved: #6fd3a0;
+  --iface: #7ab8ff;
+  --note: #3a3214;
+  --note-line: #6b5a1e;
+  --approve: #9b7bf5;
+  --approve-soft: #2a2040;
+  --gen: #5aa2f0;
+  --gen-soft: #16263b;
+  --done: #6fd3a0;
+  --done-soft: #1a3326;
+  color-scheme: dark;
+}
+:where(:root[data-theme="kiroween"]) .brand .logo { background: linear-gradient(135deg, #ff9e5f, #fa8a53); color: #261e31; }
+:where(:root[data-theme="kiroween"]) button:hover { background: #221b2c; border-color: #463f2a; }
+:where(:root[data-theme="kiroween"]) button.primary { box-shadow: 0 1px 2px #f9925655; }
+:where(:root[data-theme="kiroween"]) button.primary .n { background: #261e3133; }
+:where(:root[data-theme="kiroween"]) button.ok { color: #5be195; background: #1e2f25; border-color: #2a4634; }
+:where(:root[data-theme="kiroween"]) button.warn { color: #db6e68; border-color: #4b2925; }
+:where(:root[data-theme="kiroween"]) button.ghost.on { border-color: #f5b184; }
+:where(:root[data-theme="kiroween"]) .seg { background: #1f1828; }
+:where(:root[data-theme="kiroween"]) .seg button.on { box-shadow: 0 1px 2px #0000001a; }
+:where(:root[data-theme="kiroween"]) .switch .track { background: #0f0c13; }
+:where(:root[data-theme="kiroween"]) .switch .track::after { background: #261e31; box-shadow: 0 1px 2px #0003; }
+:where(:root[data-theme="kiroween"]) #proposalBanner { border-bottom: 1px solid #30234d; }
+:where(:root[data-theme="kiroween"]) .codeFile.changed { color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) .codeFile.new { color: #70cc96; }
+:where(:root[data-theme="kiroween"]) .codeFile.gone { color: #e75f57; }
+:where(:root[data-theme="kiroween"]) .codeSince.ok { color: #70cc96; }
+:where(:root[data-theme="kiroween"]) .codeSince.changed { background: #342b19; border: 1px solid #4f4121; }
+:where(:root[data-theme="kiroween"]) .codeSinceHead { color: #efaf4d; }
+:where(:root[data-theme="kiroween"]) .codeSinceDot { box-shadow: 0 0 0 3px #e7ad582e; }
+:where(:root[data-theme="kiroween"]) .codeSinceCount { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .codeSinceList { border: 1px solid #4b4025; }
+:where(:root[data-theme="kiroween"]) .codeChip.changed { color: #ffbc3d; background: #342b19; }
+:where(:root[data-theme="kiroween"]) .codeChip.new { color: #65d7a2; background: #1f2e25; }
+:where(:root[data-theme="kiroween"]) .codeChip.gone { color: #e75f57; background: #341c19; }
+:where(:root[data-theme="kiroween"]) .commitHash { color: #e7b156; background: #342c19; }
+:where(:root[data-theme="kiroween"]) button.commitLink { background: #1f2e24; }
+:where(:root[data-theme="kiroween"]) button.commitLink:hover { background: #1f2e24; }
+:where(:root[data-theme="kiroween"]) .codeSince.changed button.ghost { border-color: #e3ca94; color: #e7b156; }
+:where(:root[data-theme="kiroween"]) .codeSince.changed button.ghost:hover { background: #261e31; }
+:where(:root[data-theme="kiroween"]) .wsDest.compact.codeDest { border-color: #4b4025; }
+:where(:root[data-theme="kiroween"]) .codeFiles { background: #221b2c; }
+:where(:root[data-theme="kiroween"]) #workSheet .wsGenToggle { color: var(--muted, #a89cb7); }
+:where(:root[data-theme="kiroween"]) #workSheet .wsGenToggle:hover { color: var(--ink, #d5d7dd); }
+:where(:root[data-theme="kiroween"]) .wsDestStart { color: #261e31; }
+:where(:root[data-theme="kiroween"]) #versionNav button:hover:not(:disabled) { color: var(--ink, #d5d7dd); }
+:where(:root[data-theme="kiroween"]) #versionNav.older { border-color: #f0cd85; background: #342a19; color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) #versionNav.older button { color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) #versionNav.older #btnVerChanges { border-left-color: #f0cd85; }
+:where(:root[data-theme="kiroween"]) #versionNav #btnVerChanges.on { background: #75c79e; color: #261e31; }
+:where(:root[data-theme="kiroween"]) #canvas .node.isNew > .body { filter: drop-shadow(0 0 5px #67d593cc); }
+:where(:root[data-theme="kiroween"]) #canvas .node.isChanged > .body { filter: drop-shadow(0 0 5px #efc05bcc); }
+:where(:root[data-theme="kiroween"]) #canvas .node.ghost > .body { stroke: #9080a4 !important; fill: #1d1726 !important; }
+:where(:root[data-theme="kiroween"]) #canvas path.link.ghost { stroke: #84739b !important; }
+:where(:root[data-theme="kiroween"]) #canvas path.link.isNew { stroke: #67d593 !important; }
+:where(:root[data-theme="kiroween"]) #versionNav #btnVerUse { border-left: 1px solid #f0cd85; }
+:where(:root[data-theme="kiroween"]) #draftBanner { background: #342a19; border-bottom: 1px solid #f0cd85; }
+:where(:root[data-theme="kiroween"]) #draftBanner .dot { background: #edb359; }
+:where(:root[data-theme="kiroween"]) #draftNote { color: #ffbc3d; background: #342b19; border-color: #f0cd85; }
+:where(:root[data-theme="kiroween"]) #draftNote::before { background: #edb359; }
+:where(:root[data-theme="kiroween"]) .crumbBar { border: 1px dashed #483628; }
+:where(:root[data-theme="kiroween"]) .crumbBar .lbl { color: #d59772; }
+:where(:root[data-theme="kiroween"]) .treeItem { color: #ccc3d7; }
+:where(:root[data-theme="kiroween"]) .treeItem .tag.pending { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .treeItem.on .kindTag { color: #9e89e0; }
+:where(:root[data-theme="kiroween"]) .ghostRow { color: #de8b63; }
+:where(:root[data-theme="kiroween"]) .ghostRow .tag.writing { color: #d2a382; }
+:where(:root[data-theme="kiroween"]) .tab:hover { background: #261e3180; }
+:where(:root[data-theme="kiroween"]) #readonlyNote { background: #342b19; border: 1px solid #eaca8d; color: #ecb450; }
+:where(:root[data-theme="kiroween"]) .paneLabel { color: #c0c2c7; }
+:where(:root[data-theme="kiroween"]) .paneEmpty { color: #9789a8; }
+:where(:root[data-theme="kiroween"]) #legend { background: #261e31e6; }
+:where(:root[data-theme="kiroween"]) .zoomBar { box-shadow: 0 4px 16px -6px #0000002a; }
+:where(:root[data-theme="kiroween"]) .zoomBar button { color: #c6c7ca; }
+:where(:root[data-theme="kiroween"]) #paneMermaid { background: #261e31; }
+:where(:root[data-theme="kiroween"]) .mmNote { color: #c1c2c7; border: 1px solid #271f51; }
+:where(:root[data-theme="kiroween"]) .badge.modified { background: #342b19; color: #f1b04c; }
+:where(:root[data-theme="kiroween"]) .badge.approved { background: #1e2f25; color: #5be195; }
+:where(:root[data-theme="kiroween"]) .iReq span { background: #1c1624; color: #b4aac1; }
+:where(:root[data-theme="kiroween"]) .descBox { background: #231b2d; }
+:where(:root[data-theme="kiroween"]) .descBox:focus { box-shadow: 0 0 0 3px #f9925622; }
+:where(:root[data-theme="kiroween"]) .descText { color: #ccc3d7; }
+:where(:root[data-theme="kiroween"]) .linkHead.in .linkIcon { color: #70cc96; background: #1f2e1e; }
+:where(:root[data-theme="kiroween"]) .linkHead.out .linkIcon { color: #56a4e8; background: #192634; }
+:where(:root[data-theme="kiroween"]) .searchWrap input { background: #231b2d; }
+:where(:root[data-theme="kiroween"]) .searchWrap input:focus { box-shadow: 0 0 0 3px #f9925622; }
+:where(:root[data-theme="kiroween"]) .pill:hover:not(:disabled) { border-color: #463f2a; }
+:where(:root[data-theme="kiroween"]) .pill.on { border-color: #f5b184; }
+:where(:root[data-theme="kiroween"]) .row .hasDesc { background: #6d5c82; }
+:where(:root[data-theme="kiroween"]) #sourceText { background: #231b2d; color: #d0c8db; }
+:where(:root[data-theme="kiroween"]) .node rect.body { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .node.proposed rect.body { fill: #241c2e; }
+:where(:root[data-theme="kiroween"]) .node.removed .body { stroke: #9080a4 !important; fill: #1d1726 !important; }
+:where(:root[data-theme="kiroween"]) .sw.removed { border: 1.5px dashed #9080a4; background: #1d1726; }
+:where(:root[data-theme="kiroween"]) .badge.removed, :where(:root[data-theme="kiroween"]) .wsState.removed { background: #191320; color: #b2a7bf; }
+:where(:root[data-theme="kiroween"]) .row .dot.removed, :where(:root[data-theme="kiroween"]) .reqDot.removed { background: #6e5e84; }
+:where(:root[data-theme="kiroween"]) .node.modified rect.body { fill: #342b19; }
+:where(:root[data-theme="kiroween"]) .node.interface.proposed rect.body { fill: #192434; }
+:where(:root[data-theme="kiroween"]) .node text.kind { fill: #9a8cae; }
+:where(:root[data-theme="kiroween"]) .node .descDot { fill: #8975a3; }
+:where(:root[data-theme="kiroween"]) .frame { fill: #211a2a; stroke: #2a3146; }
+:where(:root[data-theme="kiroween"]) .framelabel { fill: #9a89b0; }
+:where(:root[data-theme="kiroween"]) .bus { stroke: #c0c2c7; }
+:where(:root[data-theme="kiroween"]) .busjoint { fill: #c0c2c7; }
+:where(:root[data-theme="kiroween"]) .link { stroke: #c0c2c7; }
+:where(:root[data-theme="kiroween"]) .linklabel { fill: #c0c2c7; }
+:where(:root[data-theme="kiroween"]) .note.draggable:hover rect { stroke: #d6c472; }
+:where(:root[data-theme="kiroween"]) .note text { fill: #d7d7ca; }
+:where(:root[data-theme="kiroween"]) #toast { background: #ded8e5; color: #261e31; box-shadow: 0 8px 24px -8px #0006; }
+:where(:root[data-theme="kiroween"]) .ghostNote { background: #ded8e5; color: #261e31; box-shadow: 0 8px 24px -8px #0006; }
+:where(:root[data-theme="kiroween"]) .ghostNote b { color: #ffab73; }
+:where(:root[data-theme="kiroween"]) #runBanner.failed .dot { background: #d47e7c; }
+:where(:root[data-theme="kiroween"]) #runOutput { background: #231b2d; color: #d0c8db; }
+:where(:root[data-theme="kiroween"]) .dynNode .dynBody { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .dynNode .dynBody.decision { fill: #342b19; }
+:where(:root[data-theme="kiroween"]) .dynNode .dynBody.proposed { fill: #231934; }
+:where(:root[data-theme="kiroween"]) .dynNode .dynBody.modified { fill: #342b19; }
+:where(:root[data-theme="kiroween"]) .dynEdge { stroke: #c0c2c7; }
+:where(:root[data-theme="kiroween"]) .dynLabel { fill: #cacdd2; }
+:where(:root[data-theme="kiroween"]) .lifeline { stroke: #796395; }
+:where(:root[data-theme="kiroween"]) .node .body.shaped { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .node.proposed .body.shaped { fill: #241c2e; }
+:where(:root[data-theme="kiroween"]) .node.modified .body.shaped { fill: #342b19; }
+:where(:root[data-theme="kiroween"]) .node.store rect.body, :where(:root[data-theme="kiroween"]) .node.store .body.shaped { fill: #192534; }
+:where(:root[data-theme="kiroween"]) .node.ui rect.body { fill: #342b19; }
+:where(:root[data-theme="kiroween"]) .node.external rect.body { fill: #1f1928; }
+:where(:root[data-theme="kiroween"]) .node.queue .body.shaped { fill: #211a2a; }
+:where(:root[data-theme="kiroween"]) .node text.desc { fill: #b1a4c2; }
+:where(:root[data-theme="kiroween"]) .node.proposed text.desc { fill: #a99abc; }
+:where(:root[data-theme="kiroween"]) .reqStat.bad { border-color: #4b2525; background: #341919; }
+:where(:root[data-theme="kiroween"]) .reqStat.bad .n { color: #d87373; }
+:where(:root[data-theme="kiroween"]) .req.gap { border-color: #4b2525; }
+:where(:root[data-theme="kiroween"]) .req.open .reqId { background: #261e31; }
+:where(:root[data-theme="kiroween"]) .req.gap .reqId { color: #d87373; background: #341919; }
+:where(:root[data-theme="kiroween"]) .req.gap .reqCount { color: #d87373; }
+:where(:root[data-theme="kiroween"]) #sizeNote.bad { background: #341d19; border-bottom-color: #4b2c25; }
+:where(:root[data-theme="kiroween"]) #sizeNote.bad .levelChip { color: #e66e58; background: #341d19; }
+:where(:root[data-theme="kiroween"]) .sizeIssue.must { color: #e76c56; }
+:where(:root[data-theme="kiroween"]) .openDetail rect { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .openDetail:hover text { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .iDetail button { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .frame.context { fill: #221b2b; stroke: #6b5884; }
+:where(:root[data-theme="kiroween"]) .framelabel.context { fill: #9f8fb4; }
+:where(:root[data-theme="kiroween"]) .node.port rect.body { fill: #261e31; stroke: #cdae7e; }
+:where(:root[data-theme="kiroween"]) .node.port.proposed rect.body { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .node.port text.label { fill: #d2a96b; }
+:where(:root[data-theme="kiroween"]) .link.port { stroke: #c9ac7f; }
+:where(:root[data-theme="kiroween"]) body.treeOpen .filesBtn { border-color: #f5b184; }
+:where(:root[data-theme="kiroween"]) #navCard { background: #261e31eb; box-shadow: 0 6px 22px -10px #00000033; }
+:where(:root[data-theme="kiroween"]) #navCard #sizeNote.bad { background: #341d19; }
+:where(:root[data-theme="kiroween"]) #navCard .sizeIssue.must { background: #341d19; color: #e76c56; }
+:where(:root[data-theme="kiroween"]) #changeBox { background: #241c2e; }
+:where(:root[data-theme="kiroween"]) #changeBox .chgWhy { background: #1d1726; color: #73c99e; }
+:where(:root[data-theme="kiroween"]) #changeBox .chgAsk { color: var(--ink-2, #cac1d6); }
+:where(:root[data-theme="kiroween"]) #changeBox .chgReq { background: #192434; color: #648edf; }
+:where(:root[data-theme="kiroween"]) #changeBox .chgDrop .chgReq { background: #341d19; color: #e76c56; }
+:where(:root[data-theme="kiroween"]) #changeBox .chgReqText { color: var(--ink-2, #cac1d6); }
+:where(:root[data-theme="kiroween"]) #changeBox .chgTag.new { background: #1e2f25; color: #61dc95; }
+:where(:root[data-theme="kiroween"]) #changeBox .chgTag.changed { background: #342c19; color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) #changeBox .chgTag.gone { background: #191320; color: #b2a7bf; }
+:where(:root[data-theme="kiroween"]) #changeBox .chgWas { color: #e76c56; text-decoration-color: #e09d91; }
+:where(:root[data-theme="kiroween"]) #changeBox .chgNow { color: #65d791; }
+:where(:root[data-theme="kiroween"]) #runOutput { box-shadow: 0 18px 50px -12px #0000004d; }
+:where(:root[data-theme="kiroween"]) body.panelsHidden.drawerOpen aside { box-shadow: 0 20px 60px -16px #00000055; }
+:where(:root[data-theme="kiroween"]) body.panelsHidden.treeOpen nav#tree { box-shadow: 0 20px 60px -16px #00000055; }
+:where(:root[data-theme="kiroween"]) .menu { box-shadow: 0 16px 40px -10px #0004; }
+:where(:root[data-theme="kiroween"]) .linklabel.stub { fill: #c9cfcc; }
+:where(:root[data-theme="kiroween"]) .betterLayout { color: #e3945a; }
+:where(:root[data-theme="kiroween"]) .stubtag { fill: #261e31; stroke: #7b6598; }
+:where(:root[data-theme="kiroween"]) .stubtag.port { stroke: #d3b88d; }
+:where(:root[data-theme="kiroween"]) .linklabel.stub { fill: #cad4cf; }
+:where(:root[data-theme="kiroween"]) circle.stubtag { fill: #261e31; stroke: #8c75e2; }
+:where(:root[data-theme="kiroween"]) circle.stubtag.port { stroke: #cdae7e; }
+:where(:root[data-theme="kiroween"]) .linklabel.stub { fill: #7d6dcf; }
+:where(:root[data-theme="kiroween"]) .connectorKey b { border: 1.3px solid #8c75e2; color: #7d6dcf; }
+:where(:root[data-theme="kiroween"]) .framehandle:hover { fill: #0000000a; }
+:where(:root[data-theme="kiroween"]) body[data-blocks="outline"] .node.approved rect.body, :where(:root[data-theme="kiroween"]) body[data-blocks="outline"] .node.approved .body.shaped { fill: var(--block-fill, #261e31); }
+:where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved rect.body, :where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved .body.shaped { stroke: var(--mono-stroke, #b0a3c1); fill: var(--block-fill, #261e31); }
+:where(:root[data-theme="kiroween"]) .node .uibar line, :where(:root[data-theme="kiroween"]) .node .uibar circle { stroke: var(--mono-stroke, #b0a3c1); fill: var(--mono-stroke, #b0a3c1); }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] { --block-fill: #2d2537; --mono-stroke: #9886af; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node rect.body, :where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node .body.shaped { fill: #2d2537; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node text.label { fill: #f1eef5; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node text.desc { fill: #ab9dbe; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node text.kind { fill: #9886af; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node text.req { fill: #8bb8ef; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .link.approved, :where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .bus.approved { stroke: #7fc8a4; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .linklabel { fill: #d1c9dc; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .frame { fill: #2a2234; stroke: #433753; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .frame.context { fill: #261f2f; stroke: #3e334d; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .framelabel { fill: #ab9dbe; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane #arrow-approved path { fill: #7fc8a4; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane circle.stubtag { fill: #2d2537; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .linklabel.stub { fill: #c9b8ff; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node.port rect.body { fill: #2d2537; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node.port text.label { fill: #e6c48f; }
+:where(:root[data-theme="kiroween"]) #appearancePanel { box-shadow: 0 20px 60px -16px #00000055; }
+:where(:root[data-theme="kiroween"]) #appearancePanel .bgsw button { border: 1px solid #46402a; }
+:where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.ui rect.body, :where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.ui .body.shaped { stroke: var(--mono-stroke, #b0a3c1); }
+:where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.component rect.body, :where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.component .body.shaped { stroke: var(--mono-stroke, #b0a3c1); }
+:where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.interface rect.body, :where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.interface .body.shaped { stroke: var(--mono-stroke, #b0a3c1); }
+:where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.store rect.body, :where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.store .body.shaped { stroke: var(--mono-stroke, #b0a3c1); }
+:where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.queue rect.body, :where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.queue .body.shaped { stroke: var(--mono-stroke, #b0a3c1); }
+:where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.external rect.body, :where(:root[data-theme="kiroween"]) body[data-blocks="mono"] .node.approved.external .body.shaped { stroke: var(--mono-stroke, #b0a3c1); }
+:where(:root[data-theme="kiroween"]) #appearancePanel .apSw label.custom { background: conic-gradient(#ee6c70, #fbbd58, #7ccb8a, #4cf0dd, #6b89e9, #ac7bd7, #ee6c70); box-shadow: inset 0 0 0 1.5px #261e31; }
+:where(:root[data-theme="kiroween"]) .node .reqchip rect { fill: #192434; }
+:where(:root[data-theme="kiroween"]) .node .reqchip text { fill: #64a0df; }
+:where(:root[data-theme="kiroween"]) .node .reqchip:hover rect { fill: #64a0df; }
+:where(:root[data-theme="kiroween"]) .node .reqchip:hover text { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .node .reqchip.more rect { fill: #17121e; }
+:where(:root[data-theme="kiroween"]) .node .reqchip.more text { fill: #a89cb7; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node .reqchip rect { fill: #34234a; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node .reqchip text { fill: #8bb8ef; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node .reqchip.more rect { fill: #362c43; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node .reqchip:hover rect { fill: #8bb8ef; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] .diagramPane .node .reqchip:hover text { fill: #10203a; }
+:where(:root[data-theme="kiroween"]) button.workBtn { color: #261e31; }
+:where(:root[data-theme="kiroween"]) button.workBtn:disabled { color: var(--muted, #9182a4); }
+:where(:root[data-theme="kiroween"]) button.workBtn .n { background: #261e3133; }
+:where(:root[data-theme="kiroween"]) #workSheet { box-shadow: 0 20px 50px -14px #0005; }
+:where(:root[data-theme="kiroween"]) #workSheet .wsLbl { color: var(--faint, #827296); }
+:where(:root[data-theme="kiroween"]) #workSheet .wsPath { color: var(--muted, #a89cb7); }
+:where(:root[data-theme="kiroween"]) #workSheet .wreq { background: #192434; color: #64a0df; }
+:where(:root[data-theme="kiroween"]) #workSheet .wsFiles { color: var(--muted, #a89cb7); }
+:where(:root[data-theme="kiroween"]) #workSheet .wsNote { color: var(--muted, #a89cb7); }
+:where(:root[data-theme="kiroween"]) #workSheet .wsWarn { background: #342819; color: #ffa73d; }
+:where(:root[data-theme="kiroween"]) #workSheet .wsCmd { background: #d7d9de; color: #18131f; }
+:where(:root[data-theme="kiroween"]) #workSheet .wsCode { background: #1f1828; color: #ccc3d7; }
+:where(:root[data-theme="kiroween"]) body[data-bg="dark"] #workSheet .wsCode { background: #2b2435; color: #d1c9dc; }
+:where(:root[data-theme="kiroween"]) #platformPanel { box-shadow: 0 20px 50px -14px #0005; }
+:where(:root[data-theme="kiroween"]) #platformPanel .ppSub { color: var(--muted, #a89cb7); }
+:where(:root[data-theme="kiroween"]) #platformPanel .ppTag { background: #342819; color: #ffb03d; }
+:where(:root[data-theme="kiroween"]) #platformPanel .ppLbl { color: var(--faint, #827296); }
+:where(:root[data-theme="kiroween"]) #platformPanel .ppOpt.on { background: #241c2e; }
+:where(:root[data-theme="kiroween"]) #platformPanel .ppHint { color: var(--faint, #827296); }
+:where(:root[data-theme="kiroween"]) #platformPanel .ppNote { color: #c2c3c6; }
+:where(:root[data-theme="kiroween"]) #platformPanel .ppImpact { background: #342819; color: #ffb43d; }
+:where(:root[data-theme="kiroween"]) .cmpPick.from { border-color: #2a4634; background: #1d1726; }
+:where(:root[data-theme="kiroween"]) .cmpPick.to { border-color: #f5b184; }
+:where(:root[data-theme="kiroween"]) .cmpPick.to span { color: #f58949; }
+:where(:root[data-theme="kiroween"]) .cmpVersion.from { border-color: #2a4634; background: #1d1726; }
+:where(:root[data-theme="kiroween"]) .cmpVersion.to { border-color: #f5b184; }
+:where(:root[data-theme="kiroween"]) .cmpMark.to { color: #f58949; }
+:where(:root[data-theme="kiroween"]) .cmpReason.kiro { background: #1d1726; color: #73c99e; }
+:where(:root[data-theme="kiroween"]) .cmpChip.changed, :where(:root[data-theme="kiroween"]) .cmpTag.changed { background: #342c19; color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) .cmpChip.new, :where(:root[data-theme="kiroween"]) .cmpTag.new { background: #1e2f25; color: #65d791; }
+:where(:root[data-theme="kiroween"]) .cmpChip.gone, :where(:root[data-theme="kiroween"]) .cmpTag.gone { background: #341d19; color: #e76c56; }
+:where(:root[data-theme="kiroween"]) .cmpChip.same, :where(:root[data-theme="kiroween"]) .cmpTag.same { background: #191320; color: #b2a7bf; }
+:where(:root[data-theme="kiroween"]) .cmpReq { background: #192434; color: #648edf; }
+:where(:root[data-theme="kiroween"]) .cmpText del { background: #341d19; color: #e76c56; text-decoration-color: #db8573; }
+:where(:root[data-theme="kiroween"]) .cmpText ins { background: #1e2f25; color: #65d791; }
+:where(:root[data-theme="kiroween"]) .cmpMore { background: #221b2c; }
+:where(:root[data-theme="kiroween"]) .cmpMatrix td.none { color: #67577b; }
+:where(:root[data-theme="kiroween"]) .cmpMatrix td.new { color: #65d791; }
+:where(:root[data-theme="kiroween"]) .cmpMatrix td.gone { color: #e76c56; }
+:where(:root[data-theme="kiroween"]) .cmpMatrix td.changed { color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .node.isNew > .body { fill: #1d3024 !important; stroke: #67d593 !important; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .node.isChanged > .body { fill: #342b19 !important; stroke: #f3ba4d !important; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .node.isGone > .body { fill: #321f1a !important; }
+:where(:root[data-theme="kiroween"]) .cmpSvg path.link.isNew { stroke: #67d593 !important; }
+:where(:root[data-theme="kiroween"]) .cmpSideTable th.to { color: #f58949; }
+:where(:root[data-theme="kiroween"]) .cmpSideTable tr.diff td.now { background: #342b19; }
+:where(:root[data-theme="kiroween"]) .cmpSideTable tr.lit td { box-shadow: inset 0 0 0 9999px #f9925610; }
+:where(:root[data-theme="kiroween"]) .cmpBy .plus { color: #65d791; }
+:where(:root[data-theme="kiroween"]) .cmpBy .minus { color: #e76c56; }
+:where(:root[data-theme="kiroween"]) .cmpWhatRow.lit { background: #f9925610; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .node.isChanged.isGone > .body { fill: #321f1a !important; }
+:where(:root[data-theme="kiroween"]) .gSw { border: 2px solid var(--k, #9080a4); background: var(--kt, #261e31); }
+:where(:root[data-theme="kiroween"]) #btnNewDiagram:hover { background: #201934; }
+:where(:root[data-theme="kiroween"]) .lTab.on { box-shadow: 0 1px 2px #0000001f; }
+:where(:root[data-theme="kiroween"]) .lTabN { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .gSeg button[aria-checked="true"] { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .gMoreMenu { box-shadow: 0 12px 32px -12px #00000040; }
+:where(:root[data-theme="kiroween"]) .gMoreMenu .gMenuItem.danger { color: #e75f57; }
+:where(:root[data-theme="kiroween"]) .tab .tabSaved.err { color: #e75f57; }
+:where(:root[data-theme="kiroween"]) #ghostHud { box-shadow: 0 4px 16px -8px #0000002e; }
+:where(:root[data-theme="kiroween"]) .gPill { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .ghostEditor { box-shadow: 0 12px 32px -8px #00000040; }
+:where(:root[data-theme="kiroween"]) .gEdBtns .primary { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .gHole { box-shadow: 0 10px 30px -10px #00000040; }
+:where(:root[data-theme="kiroween"]) .gRb { box-shadow: 0 4px 14px -6px #00000040; }
+:where(:root[data-theme="kiroween"]) .gDel:hover { border-color: #e75f57; color: #e75f57; }
+:where(:root[data-theme="kiroween"]) .gDel.sure { background: #e75f57; border-color: #e75f57; color: #261e31; }
+:where(:root[data-theme="kiroween"]) .ghostMenu { box-shadow: 0 12px 32px -8px #00000040; }
+:where(:root[data-theme="kiroween"]) .gPick { box-shadow: 0 16px 40px -10px #00000045; }
+:where(:root[data-theme="kiroween"]) .gPickGo { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .openDetail.busy text { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .openDetail.busy.queued rect { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .gBrief { border: 1px solid #ebd68b; background: #342f19; }
+:where(:root[data-theme="kiroween"]) .mapStart { box-shadow: 0 18px 40px -24px #00000059; }
+:where(:root[data-theme="kiroween"]) .gStartCard { box-shadow: 0 18px 40px -24px #00000059; }
+:where(:root[data-theme="kiroween"]) .gStartText { background: #261e31; }
+:where(:root[data-theme="kiroween"]) .gStartChip { border: 1px dashed #6c5985; }
+:where(:root[data-theme="kiroween"]) .gStartGo { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .sharedUser { background: #261e31; }
+:where(:root[data-theme="kiroween"]) .treeItem .kindTag.state { color: #70ccb7; }
+:where(:root[data-theme="kiroween"]) .treeItem .kindTag.seq { color: #739ad8; }
+:where(:root[data-theme="kiroween"]) .treeItem .kindTag.activity { color: #db9f63; }
+:where(:root[data-theme="kiroween"]) .treeItem .treeDel:hover { color: #e07165; }
+:where(:root[data-theme="kiroween"]) .dynNode .dynBody.state { fill: #1e2e28; stroke: #70ccb7; }
+:where(:root[data-theme="kiroween"]) .dynNode .dynBody.state.proposed { fill: #201929; stroke: #70ccb7; }
+:where(:root[data-theme="kiroween"]) .dynNode .dynBody.state.modified { fill: #342b19; }
+:where(:root[data-theme="kiroween"]) .dynFrame { stroke: #70ccb7; }
+:where(:root[data-theme="kiroween"]) .dynFrameLabel { fill: #70ccb7; }
+:where(:root[data-theme="kiroween"]) .dynExitStart { fill: #70ccb7; stroke: #362c44; }
+:where(:root[data-theme="kiroween"]) .seqFrame { stroke: #9e91cc; }
+:where(:root[data-theme="kiroween"]) .seqFrameTab { fill: #201933; stroke: #9e91cc; }
+:where(:root[data-theme="kiroween"]) .seqFrameKind { fill: #8474c8; }
+:where(:root[data-theme="kiroween"]) .seqFrameCond { fill: #8474c8; }
+:where(:root[data-theme="kiroween"]) .seqFrameSplit { stroke: #9e91cc; }
+:where(:root[data-theme="kiroween"]) .cmpTimeline .cmpVersion.from .cmpDot { border-color: #70cc96; background: #70cc96; }
+:where(:root[data-theme="kiroween"]) .cmpVerMeta .cmpMark.from { background: #1f2e24; color: #70cc96; }
+:where(:root[data-theme="kiroween"]) .cmpVerMeta .cmpMark.to { color: #f78945; }
+:where(:root[data-theme="kiroween"]) .cmpDiaName { text-decoration: underline dotted #0004; }
+:where(:root[data-theme="kiroween"]) .cmpPeek { box-shadow: 0 12px 32px #0002; }
+:where(:root[data-theme="kiroween"]) .cmpTimeline .cmpVersion.from .cmpDotIcon, :where(:root[data-theme="kiroween"]) .cmpTimeline .cmpVersion.to .cmpDotIcon { stroke: #362c44; }
+:where(:root[data-theme="kiroween"]) .cmpOrigin b { color: #70cc96; }
+:where(:root[data-theme="kiroween"]) .cmpOrigin.code b, :where(:root[data-theme="kiroween"]) .cmpOrigin.outside b { color: #f48c48; }
+:where(:root[data-theme="kiroween"]) .cmpOriginIcon { stroke: #70cc96; }
+:where(:root[data-theme="kiroween"]) .cmpOrigin.code .cmpOriginIcon { stroke: #f48c48; }
+:where(:root[data-theme="kiroween"]) .dlgBtn.primary.danger { background: #e07165; border-color: #e07165; color: #261e31; }
+:where(:root[data-theme="kiroween"]) .dlgBtn.primary.danger:hover { background: #df6a5e; }
+:where(:root[data-theme="kiroween"]) .codeTag.new { color: #65d791; }
+:where(:root[data-theme="kiroween"]) .codeTag.changed { color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) .codeTag.gone { color: #e76c56; }
+:where(:root[data-theme="kiroween"]) .codeTag.code { color: #efaf4d; }
+:where(:root[data-theme="kiroween"]) button.codeTabFile.since .codePath { color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) .codeLines .add { color: #65d791; }
+:where(:root[data-theme="kiroween"]) .codeLines .del { color: #e76c56; }
+:where(:root[data-theme="kiroween"]) .codeLines.since .add, :where(:root[data-theme="kiroween"]) .codeLines.since .del { color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) .codeDiffHead { background: #1e1827; }
+:where(:root[data-theme="kiroween"]) .codeLine { color: #b2a7bf; }
+:where(:root[data-theme="kiroween"]) .codeLine.add { background: #1e2e24; color: #65d791; }
+:where(:root[data-theme="kiroween"]) .codeLine.del { background: #341e19; color: #e76c56; }
+:where(:root[data-theme="kiroween"]) .codeLine.hunk { color: #a99eb7; background: #1c1624; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .node.codeOod > .body { fill: #342b19 !important; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .node.codeOod .codeMark { fill: #efaf4d; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .node.codeUnbuilt .codeMark { fill: #8d6cd8; }
+:where(:root[data-theme="kiroween"]) .codeSum.match { border-color: #9bd3b2; }
+:where(:root[data-theme="kiroween"]) .codeWord.plus { background: #1e2e24; color: #65d791; border-color: #2a4635; }
+:where(:root[data-theme="kiroween"]) .codeWord.moved { background: #342a19; color: #efaf4d; border-color: #4d3f23; }
+:where(:root[data-theme="kiroween"]) .codeWord.minus { background: #331f1a; color: #e76c56; border-color: #4b2c25; }
+:where(:root[data-theme="kiroween"]) .cmpVerHead .cmpMark.from { background: #1f2e24; color: #70cc96; }
+:where(:root[data-theme="kiroween"]) .cmpVerHead .cmpMark.to { color: #f78945; }
+:where(:root[data-theme="kiroween"]) .cmpVerFig i { background: #15101a; }
+:where(:root[data-theme="kiroween"]) .cmpVerFig i.new { background: #67d593; }
+:where(:root[data-theme="kiroween"]) .cmpVerFig i.chg { background: #f3ba4d; }
+:where(:root[data-theme="kiroween"]) .cmpVerFig i.gone { background: #db8573; }
+:where(:root[data-theme="kiroween"]) .cmpKiroMore summary { color: #65d7a2; }
+:where(:root[data-theme="kiroween"]) .cmpKiroLine { border-top: 1px solid #2a4634; }
+:where(:root[data-theme="kiroween"]) .cmpCell.on { border-color: #f5b184; box-shadow: 0 0 0 2px #f9925622; }
+:where(:root[data-theme="kiroween"]) .cmpNum { color: #261e31; }
+:where(:root[data-theme="kiroween"]) button.cmpCellMore { color: #f58949; }
+:where(:root[data-theme="kiroween"]) button.cmpCellMore:hover { background: #221b2c; }
+:where(:root[data-theme="kiroween"]) .cmpSq i { background: #15101a; }
+:where(:root[data-theme="kiroween"]) .cmpSq i.chg, :where(:root[data-theme="kiroween"]) .cmpLegend i.chg { background: #f3ba4d; color: #261e31; }
+:where(:root[data-theme="kiroween"]) .cmpSq i.new, :where(:root[data-theme="kiroween"]) .cmpLegend i.new { background: #67d593; color: #261e31; }
+:where(:root[data-theme="kiroween"]) .cmpSq i.gone, :where(:root[data-theme="kiroween"]) .cmpLegend i.gone { background: #db8573; color: #261e31; }
+:where(:root[data-theme="kiroween"]) .cmpSq i.look, :where(:root[data-theme="kiroween"]) .cmpLegend i.look { background: #261e31; box-shadow: inset 0 0 0 2.5px #f3ba4d; }
+:where(:root[data-theme="kiroween"]) .cmpSq i.step, :where(:root[data-theme="kiroween"]) .cmpLegend i.step { background: #9dd0af; }
+:where(:root[data-theme="kiroween"]) .cmpLegend i.now { background: repeating-linear-gradient(90deg, #dcc48e 0 3px, transparent 3px 5px); }
+:where(:root[data-theme="kiroween"]) .cmpNames span.chg { background: #342c19; color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) .cmpNames span.new { background: #1e2f25; color: #65d791; }
+:where(:root[data-theme="kiroween"]) .cmpNames span.gone { background: #341d19; color: #e76c56; }
+:where(:root[data-theme="kiroween"]) .cmpKinds .look b { color: #ffbc3d; }
+:where(:root[data-theme="kiroween"]) .cmpLegend i { background: #15101a; }
+:where(:root[data-theme="kiroween"]) button.cmpLink { color: #f58949; }
+:where(:root[data-theme="kiroween"]) .cmpVerPin { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .cmpVerPin.from { background: #65d7a2; }
+:where(:root[data-theme="kiroween"]) .cmpVerPin.now { background: #261e31; color: #efaf4d; border: 1.5px dashed #e7ad58; }
+:where(:root[data-theme="kiroween"]) .cmpTrack i.new { background: #67d593; }
+:where(:root[data-theme="kiroween"]) .cmpTrack i.chg { background: #f3ba4d; }
+:where(:root[data-theme="kiroween"]) .cmpNowLine { border-top: 2px dashed #dcc48e; }
+:where(:root[data-theme="kiroween"]) .cmpWho2 i { background: #2e2a1f; }
+:where(:root[data-theme="kiroween"]) .outsideBar { background: #342b19; border: 1px solid #4f4121; }
+:where(:root[data-theme="kiroween"]) .outsideBarText b { color: #efaf4d; }
+:where(:root[data-theme="kiroween"]) .codeSinceMore > summary { color: #efaf4d; }
+:where(:root[data-theme="kiroween"]) .cmpCell.on { box-shadow: 0 0 0 2px #f9925622; }
+:where(:root[data-theme="kiroween"]) .cmpDetailHead { border: 1px solid #f5b184; }
+:where(:root[data-theme="kiroween"]) .updatedBar { color: #f2904b; border: 1px solid #f5b184; box-shadow: 0 8px 24px -10px #0004; }

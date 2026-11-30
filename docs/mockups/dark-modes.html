@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dark Mode Options</title>
+<style>
+/* The page around the three previews: neutral, so none of the options is favoured. */
+:root { --page: #0c0d10; --page-ink: #e9e8e4; --page-soft: #9a9ca3; --page-line: #26282e; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--page-ink); font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+.page { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; }
+.lead { color: var(--page-soft); margin: 0 0 18px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; position: sticky; top: 0; padding: 10px 0; background: var(--page); z-index: 3; border-bottom: 1px solid var(--page-line); }
+.pick button { font: 600 13px Inter, "Segoe UI", sans-serif; color: var(--page-ink); background: #17181d; border: 1px solid var(--page-line); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.pick button.on { border-color: #f2783a; box-shadow: 0 0 0 2px #f2783a44; }
+.option { margin: 0 0 34px; scroll-margin-top: 64px; }
+.option > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 10px; }
+.option h2 { font-size: 20px; margin: 0; }
+.option .why { color: var(--page-soft); flex: 1 1 380px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.sw { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--page-soft); background: #15161a; border: 1px solid var(--page-line); border-radius: 8px; padding: 4px 9px 4px 5px; }
+.sw i { width: 18px; height: 18px; border-radius: 5px; border: 1px solid #ffffff22; }
+
+/* ---------- One app, three palettes: every colour comes from these tokens ---------- */
+.app {
+  --sans: Inter, "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, Consolas, monospace;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  font-family: var(--sans); font-size: 13px;
+}
+.graphite {
+  --bg: #17181c; --panel: #1f2126; --line: #31343c; --text: #ecebe6; --muted: #a3a6ae; --hover: #272a30;
+  --accent: #f2783a; --accent-soft: #3a2418; --accent-ink: #ffb48a;
+  --canvas: #1a1b1f; --grid: #2c2f36; --block: #24272d; --block-text: #ecebe6; --block-soft: #a3a6ae;
+  --approved: #5ccf8f; --proposed: #a98bf5; --proposed-soft: #2a2140; --modified: #e0a94a; --modified-soft: #3a2e16; --iface: #6aa8f0; --link: #8c919b;
+}
+.kiroween {
+  --bg: #120f19; --panel: #1c1726; --line: #322a44; --text: #f1ecf8; --muted: #ab9fc0; --hover: #251e33;
+  --accent: #ff7a1a; --accent-soft: #3d2210; --accent-ink: #ffb57a;
+  --canvas: #16121f; --grid: #2b2339; --block: #221b30; --block-text: #f1ecf8; --block-soft: #ab9fc0;
+  --approved: #6fd3a0; --proposed: #c39bff; --proposed-soft: #2e2147; --modified: #f0b44c; --modified-soft: #3d2d12; --iface: #7ab8ff; --link: #8f84a6;
+}
+.blueprint {
+  --bg: #0e1520; --panel: #15202f; --line: #283a52; --text: #e7eef8; --muted: #9db0c8; --hover: #1c2a3d;
+  --accent: #f2783a; --accent-soft: #3a2418; --accent-ink: #ffb48a;
+  --canvas: #0f1b2b; --grid: #1c2c42; --block: #172538; --block-text: #e7eef8; --block-soft: #9db0c8;
+  --approved: #5fd39b; --proposed: #a990ff; --proposed-soft: #251f45; --modified: #e8b04f; --modified-soft: #392c14; --iface: #6cb6ff; --link: #7f93ad;
+}
+
+.bar { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 50px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
+.bar b { font-size: 15px; }
+.crumb { color: var(--muted); font-size: 12.5px; }
+.crumb span { color: var(--text); font-weight: 600; }
+.sp { flex: 1; }
+.btn { font: 600 12px var(--sans); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #1a0d05; }
+.btn.approve { background: var(--proposed); border-color: var(--proposed); color: #160d2a; }
+.btn .n { margin-left: 5px; background: #0003; border-radius: 9px; padding: 0 6px; }
+
+.body { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 380px; }
+.side { background: var(--panel); border-right: 1px solid var(--line); padding: 14px; display: grid; gap: 10px; align-content: start; }
+.side h4 { margin: 0; font-size: 13.5px; }
+.chip { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 9px; background: var(--hover); color: var(--muted); }
+.cov { font-size: 12px; color: var(--muted); }
+.cov b { color: var(--text); }
+.drift { border: 1px solid color-mix(in srgb, var(--modified) 40%, transparent); border-left: 3px solid var(--modified); background: var(--modified-soft); border-radius: 8px; padding: 9px 10px; display: grid; gap: 6px; }
+.drift .h { display: flex; align-items: center; gap: 7px; color: var(--modified); font-weight: 700; font-size: 12.5px; }
+.drift .h i { width: 8px; height: 8px; border-radius: 50%; background: var(--modified); }
+.drift .h em { margin-left: auto; font-style: normal; background: var(--modified); color: #1a1205; border-radius: 9px; padding: 0 7px; font-size: 11px; }
+.drift .w { color: var(--muted); font-size: 11.5px; }
+.drift .btn { text-align: center; }
+.commit { display: flex; gap: 6px; font-size: 11.5px; align-items: baseline; }
+.commit code { font: 600 10.5px var(--mono); color: var(--modified); background: #0004; border-radius: 4px; padding: 0 4px; }
+.commit span:last-child { margin-left: auto; color: var(--muted); }
+
+.canvas { position: relative; background-color: var(--canvas); background-image: radial-gradient(var(--grid) 1.2px, transparent 1.3px); background-size: 18px 18px; }
+.blueprint .canvas { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+.canvas svg { width: 100%; height: 100%; display: block; }
+.legend { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 12px; font-size: 11.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
+.legend i { display: inline-block; width: 14px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+.strip { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; background: var(--panel); border-top: 1px solid var(--line); }
+.pill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 11px; border: 1.5px solid; }
+.pill.ood { color: var(--modified); border-color: var(--modified); background: var(--modified-soft); }
+.pill.unbuilt { color: var(--proposed); border-color: var(--proposed); border-style: dashed; background: var(--proposed-soft); }
+.pill.match { color: var(--approved); border-color: color-mix(in srgb, var(--approved) 55%, transparent); }
+.pill.req { color: var(--iface); border-color: color-mix(in srgb, var(--iface) 55%, transparent); font-family: var(--mono); font-weight: 600; }
+@media (max-width: 760px) { .body { grid-template-columns: minmax(0, 1fr); } .side { border-right: 0; border-bottom: 1px solid var(--line); } .canvas { height: 320px; } .bar .btn:not(.approve) { display: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Doppelgeist: three dark modes</h1>
+  <p class="lead">The same slice of the review in each palette: the header, the side panel with the drift card, a diagram with an approved, a proposed (new), a changed and an external block, and the Code tab’s status pills. Every state keeps its shape too (dashed for proposed, the ⚠ ✎ ✓ symbols), so it reads without colour.</p>
+  <div class="pick" role="tablist">
+    <button type="button" data-go="a" class="on">A · Graphite</button>
+    <button type="button" data-go="b">B · Kiroween Night</button>
+    <button type="button" data-go="c">C · Blueprint Ink</button>
+  </div>
+
+  <section class="option" id="a">
+    <header><h2>A · Graphite</h2><span class="why">Neutral dark grey. The calmest: the diagram’s state colours stand out most, and it sits well beside Kiro’s own dark theme.</span></header>
+    <div class="app graphite"></div>
+    <div class="swatches" data-for="graphite"></div>
+  </section>
+
+  <section class="option" id="b">
+    <header><h2>B · Kiroween Night</h2><span class="why">Deep purple-black with pumpkin orange: on theme for Kiroween, and the ghost logo glows on it. The most character; purple “proposed” blends a little more with the background.</span></header>
+    <div class="app kiroween"></div>
+    <div class="swatches" data-for="kiroween"></div>
+  </section>
+
+  <section class="option" id="c">
+    <header><h2>C · Blueprint Ink</h2><span class="why">Dark navy with a faint blueprint grid: reads as an architecture drawing. Cool and technical; orange accents pop against the blue.</span></header>
+    <div class="app blueprint"></div>
+    <div class="swatches" data-for="blueprint"></div>
+  </section>
+</div>
+
+<template id="app">
+  <div class="bar">
+    <span class="logo"><svg width="18" height="18" viewBox="0 0 256 256" aria-hidden="true"><path d="M62 118A66 66 0 0 1 194 118L194 180A22 22 0 0 1 150 180A22 22 0 0 1 106 180A22 22 0 0 1 62 180Z" fill="#fff"/><rect x="72" y="99" width="26" height="26" rx="7" fill="#1F232C"/><rect x="158" y="99" width="26" height="26" rx="7" fill="#1F232C"/><path d="M98 112H158" stroke="#1F232C" stroke-width="6"/></svg></span>
+    <b>Doppelgeist</b>
+    <span class="crumb">project demo-drone-vibe / <span>drone-flight</span></span>
+    <span class="sp"></span>
+    <span class="btn">✣ Doppelgeist layout</span>
+    <span class="btn">⇆ Compare</span>
+    <span class="btn approve">Approve <span class="n">2</span></span>
+    <span class="btn">▶ Generate</span>
+  </div>
+  <div class="body">
+    <div class="side">
+      <h4>drone-flight</h4>
+      <span class="chip">10 blocks</span>
+      <div class="cov"><b>Code map</b> · 57 of 57 code files are in a block (100%)</div>
+      <div class="drift">
+        <div class="h"><i></i>Code changed since approved<em>6</em></div>
+        <div class="w">6 blocks · approved Nov 29, 02:39 PM · 3 commits by Thinh Lam</div>
+        <div class="commit"><code>2df0094</code><span>Filter rangefinder readings</span><span>Thinh</span></div>
+        <div class="commit"><code>3e8ddd4</code><span>Refuse to arm outside 0–60 °C</span><span>Thinh</span></div>
+        <span class="btn primary">Ask Kiro to update the diagram</span>
+        <span class="btn">Looks the same</span>
+      </div>
+    </div>
+    <div class="canvas">
+      <svg viewBox="0 0 720 330" role="img" aria-label="A diagram: Flight application linked to Sensor drivers, Safety, Obstacle avoidance and a ground station">
+        <defs><marker id="ARROW" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill: var(--link)"/></marker></defs>
+        <g style="stroke: var(--link); stroke-width: 1.6; fill: none">
+          <path d="M230 165 H330 V75 H420" marker-end="url(#ARROW)"/>
+          <path d="M230 165 H420" marker-end="url(#ARROW)"/>
+          <path d="M230 175 H330 V255 H420" marker-end="url(#ARROW)" style="stroke: var(--proposed); stroke-dasharray: 6 4"/>
+          <path d="M560 165 H620" marker-end="url(#ARROW)"/>
+        </g>
+        <g style="font: 11px var(--sans); fill: var(--block-soft)">
+          <text x="250" y="68">readings</text><text x="250" y="158">mode, arm</text><text x="250" y="250" style="fill: var(--proposed)">obstacle hold</text>
+        </g>
+        <!-- approved -->
+        <rect x="70" y="130" width="160" height="70" rx="8" style="fill: var(--block); stroke: var(--approved); stroke-width: 1.8"/>
+        <text x="150" y="160" text-anchor="middle" style="font: 600 13px var(--sans); fill: var(--block-text)">Flight application</text>
+        <text x="150" y="180" text-anchor="middle" style="font: 11px var(--sans); fill: var(--block-soft)">schedules every task</text>
+        <!-- changed -->
+        <rect x="420" y="40" width="140" height="70" rx="8" style="fill: var(--modified-soft); stroke: var(--modified); stroke-width: 2"/>
+        <text x="490" y="70" text-anchor="middle" style="font: 600 13px var(--sans); fill: var(--block-text)">Sensor drivers</text>
+        <text x="490" y="90" text-anchor="middle" style="font: 11px var(--sans); fill: var(--modified)">⚠ out of date</text>
+        <!-- approved -->
+        <rect x="420" y="130" width="140" height="70" rx="8" style="fill: var(--block); stroke: var(--approved); stroke-width: 1.8"/>
+        <text x="490" y="160" text-anchor="middle" style="font: 600 13px var(--sans); fill: var(--block-text)">Safety</text>
+        <text x="490" y="180" text-anchor="middle" style="font: 11px var(--sans); fill: var(--block-soft)">pre-arm, failsafe</text>
+        <!-- proposed -->
+        <rect x="420" y="220" width="140" height="70" rx="8" style="fill: var(--proposed-soft); stroke: var(--proposed); stroke-width: 2; stroke-dasharray: 6 4"/>
+        <text x="490" y="250" text-anchor="middle" style="font: 600 13px var(--sans); fill: var(--block-text)">Obstacle avoidance</text>
+        <text x="490" y="270" text-anchor="middle" style="font: 11px var(--sans); fill: var(--proposed)">✎ new · R9 R10</text>
+        <!-- external -->
+        <rect x="620" y="140" width="92" height="50" rx="8" style="fill: none; stroke: var(--block-soft); stroke-width: 1.4; stroke-dasharray: 2 3"/>
+        <text x="666" y="170" text-anchor="middle" style="font: 12px var(--sans); fill: var(--block-soft)">Ground station</text>
+      </svg>
+      <div class="legend"><span><i style="border: 2px dashed var(--proposed)"></i>proposed</span><span><i style="border: 2px solid var(--approved)"></i>approved</span><span><i style="border: 2px solid var(--modified)"></i>changed</span><span><i style="border: 2px solid var(--iface); border-radius: 50%; width: 9px"></i>interface</span></div>
+    </div>
+  </div>
+  <div class="strip">
+    <span class="pill ood">⚠ 1 design out of date</span>
+    <span class="pill unbuilt">✎ 1 not built yet</span>
+    <span class="pill match">✓ 4 match</span>
+    <span class="pill req">R9</span><span class="pill req">R10</span>
+  </div>
+</template>
+
+<script>
+const tpl = document.getElementById('app');
+document.querySelectorAll('.app').forEach((box, i) => {
+  const copy = tpl.content.cloneNode(true);
+  // Each preview its own arrowhead id, so one palette's marker never paints another's.
+  copy.querySelectorAll('marker').forEach((m) => { m.id = `arrow${i}`; });
+  copy.querySelectorAll('[marker-end]').forEach((p) => p.setAttribute('marker-end', `url(#arrow${i})`));
+  box.append(copy);
+});
+// The palette under each preview, read from its own tokens.
+const names = [['--bg', 'background'], ['--panel', 'panel'], ['--canvas', 'canvas'], ['--text', 'text'], ['--accent', 'accent'], ['--approved', 'approved'], ['--proposed', 'proposed'], ['--modified', 'changed'], ['--iface', 'interface']];
+document.querySelectorAll('.swatches').forEach((row) => {
+  const app = row.parentElement.querySelector('.app');
+  const cs = getComputedStyle(app);
+  for (const [v, label] of names) {
+    const hex = cs.getPropertyValue(v).trim();
+    const s = document.createElement('span');
+    s.className = 'sw';
+    const i = document.createElement('i');
+    i.style.background = hex;
+    s.append(i, `${label} ${hex}`);
+    row.append(s);
+  }
+});
+// The chips jump to an option and say which is in view.
+const buttons = [...document.querySelectorAll('.pick button')];
+buttons.forEach((b) => b.addEventListener('click', () => document.getElementById(b.dataset.go).scrollIntoView({ behavior: 'smooth' })));
+const seen = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) buttons.forEach((b) => b.classList.toggle('on', b.dataset.go === e.target.id)); }), { rootMargin: '-40% 0px -55% 0px' });
+document.querySelectorAll('.option').forEach((o) => seen.observe(o));
+</script>
+</body>
+</html>

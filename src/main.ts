@@ -16,6 +16,8 @@ import { acceptAll, addElement, addLink, approvedOnly, clearDetail, movedOut, ov
 import { isShared, usersOf, withSharedBlocks } from './core/shared-blocks.ts';
 import { BEHAVIOUR_VIEW, innerKindOf, innerSkeleton, innerTarget, modulesOf, type InnerKind } from './core/inner.ts';
 import { describeChange, type VersionChange } from './core/changes.ts';
+import { NIGHT_CANVAS, SPOOKY, nightColor } from './core/theme.ts';
+import { startBoo, type BooTarget } from './ui/boo.ts';
 import { compareDesign, designAt, moments, wordDiff, type BlockCommits, type CommitRef, type DiagramChange, type Moment, type Recorded, type RequirementRow, type VersionCommits } from './core/compare.ts';
 import { hashElement, isApprovedArchitectureFile } from './core/trace.ts';
 import { archPath, levelOfTarget, defaultTarget, normaliseTarget, slug, type Dialect } from './core/paths.ts';
@@ -586,7 +588,7 @@ async function deleteDiagram(f: OpenFile): Promise<void> {
   if (proposal) goes.push(`Its proposal in ${f.proposedBy}`);
   const kept = [...new Set(opens.map((x) => x.label))];
   const ok = await askConfirm({
-    title: `Delete “${f.label}”?`,
+    title: say(`Delete “${f.label}”?`, SPOOKY.banish(f.label)),
     sections: [
       { head: 'This removes', items: goes },
       { head: 'Blocks that open into it', items: parents.map((p) => `${p.label}: the block stops opening into it, and can be asked for an inner diagram again`) },
@@ -2725,7 +2727,9 @@ async function drawMermaid(): Promise<void> {
       mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict', suppressErrorRendering: true });
       return mermaid;
     });
-    const { svg: drawn } = await (await mermaidLib).render(`doppelMermaid${seq}`, src);
+    const lib = await mermaidLib;
+    lib.initialize({ startOnLoad: false, theme: theme === 'kiroween' ? 'dark' : 'default', securityLevel: 'strict', suppressErrorRendering: true });
+    const { svg: drawn } = await lib.render(`doppelMermaid${seq}`, src);
     if (seq === mermaidSeq) { out.innerHTML = drawn; mermaidFit(); }
   } catch (err) {
     if (isStaleBuild(err)) { mermaidLib = null; sayUpdated(); if (seq === mermaidSeq) out.textContent = 'Doppelgeist was updated while this page was open: reload it to draw this file.'; return; }
@@ -2749,7 +2753,7 @@ function sayUpdated(): void {
   const reload = elt('button', 'small', 'Reload');
   reload.type = 'button';
   reload.addEventListener('click', () => location.reload());
-  bar.append(elt('span', '', 'Doppelgeist was updated while this page was open. Reload to use the new version.'), reload);
+  bar.append(elt('span', '', say('Doppelgeist was updated while this page was open. Reload to use the new version.', SPOOKY.updated)), reload);
   document.body.append(bar);
 }
 // Not prevented: the import still fails, so the part that asked for it says what happened in its place.
@@ -3685,7 +3689,7 @@ function listenForProposals() {
     // Nothing changed in the page: show the new proposal straight away, on its own diagram.
     // Reloading is only held back when it would throw away the reviewer's unapproved edits.
     const edited = state.files.filter((f) => f.edited);
-    if (!edited.length) { void reloadProject(false, true); return; }
+    if (!edited.length) { void reloadProject(false, true); if (theme === 'kiroween' && !plainWords) toast(SPOOKY.proposalArrives); return; }
     // Edits to a diagram go to its draft first, then the project reloads and reads them back: nothing is
     // lost, so there is nothing to ask. Only what cannot be a draft (the platform) is held and asked about.
     if (edited.every((f) => f.editable && !f.platform && f.dialect === 'static')) {
@@ -4081,11 +4085,43 @@ function chooseAppearance(): void {
   applyAppearance();
 }
 
+/**
+ * The theme, Light or Kiroween Night (src/core/theme.ts), and whether Kiroween Night speaks in its own
+ * words: a choice of this browser's, like where the panels are, not the project's.
+ */
+type Theme = 'light' | 'kiroween';
+const readPref = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
+const writePref = (k: string, v: string): void => { try { localStorage.setItem(k, v); } catch { /* private window: this visit only */ } };
+let theme: Theme = readPref('doppelgeist.theme') === 'kiroween' ? 'kiroween' : 'light';
+let plainWords = readPref('doppelgeist.plainWords') === '1';
+/** Boo, Kiroween Night's little ghost: on unless switched off. */
+let booOn = readPref('doppelgeist.boo') !== '0';
+/** Kiroween Night's words where they are only telling (a headline, a wait, a toast); the plain ones otherwise. */
+const say = (plain: string, spooky: string): string => (theme === 'kiroween' && !plainWords ? spooky : plain);
+function setTheme(next: Theme, plain = plainWords): void {
+  theme = next;
+  plainWords = plain;
+  writePref('doppelgeist.theme', next);
+  writePref('doppelgeist.plainWords', plain ? '1' : '0');
+  applyAppearance();
+  draw();
+}
+
 /** Puts a look on the page: CSS custom properties and a few body attributes the stylesheet reads. */
 function applyAppearance(): void {
-  for (const [k, v] of Object.entries(appearanceVars(appearance))) document.documentElement.style.setProperty(k, v);
+  const night = theme === 'kiroween';
+  if (night) document.documentElement.dataset['theme'] = 'kiroween'; else delete document.documentElement.dataset['theme'];
+  // For the drawing code, which reads the page rather than these settings.
+  document.documentElement.dataset['plainWords'] = plainWords ? '1' : '0';
+  // Kiroween Night draws on the night canvas, the kinds' colours brightened to hold up on it.
+  const vars = appearanceVars(night ? { ...appearance, background: 'dark' } : appearance);
+  if (night) {
+    Object.assign(vars, NIGHT_CANVAS);
+    for (const k of KINDS) vars[`--k-${k}`] = nightColor(appearance.kinds[k].color);
+  }
+  for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
   document.body.dataset['blocks'] = appearance.blocks;
-  document.body.dataset['bg'] = appearance.background;
+  document.body.dataset['bg'] = theme === 'kiroween' ? 'dark' : appearance.background;
   document.body.dataset['grid'] = appearance.grid;
   for (const k of KINDS) document.body.setAttribute(`data-dash-${k}`, appearance.kinds[k].dashed ? '1' : '0');
   setBlockStyle(appearance.blocks);
@@ -4163,6 +4199,27 @@ function drawAppearancePanel(): void {
   tools.append(reset, ' ', close);
   head.append(title, tools);
   panel.append(head);
+
+  // The theme, and Kiroween Night's words: this browser's own, whoever the rest is saved for.
+  panel.append(row('Theme', seg([['light', 'Light'], ['kiroween', 'Kiroween Night']], theme, (v) => setTheme(v))));
+  if (theme === 'kiroween') {
+    const plain = document.createElement('label');
+    plain.className = 'apCheck';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = plainWords;
+    box.addEventListener('change', () => setTheme('kiroween', box.checked));
+    plain.append(box, ' Plain words (no spooky headlines)');
+    panel.append(row('', plain));
+    const booRow = document.createElement('label');
+    booRow.className = 'apCheck';
+    const booBox = document.createElement('input');
+    booBox.type = 'checkbox';
+    booBox.checked = booOn;
+    booBox.addEventListener('change', () => { booOn = booBox.checked; writePref('doppelgeist.boo', booOn ? '1' : '0'); });
+    booRow.append(booBox, ' Boo, the little ghost (chase it at your own risk)');
+    panel.append(row('', booRow));
+  }
 
   panel.append(row('Block style', seg([['outline', 'Outlined'], ['tinted', 'Tinted'], ['mono', 'Mono']], appearance.blocks, (v) => changeAppearance((a) => { a.blocks = v; }))));
 
@@ -4750,7 +4807,7 @@ function drawOutsideEdit(note: HTMLElement, f: OpenFile): void {
   if (!e) return;
   const card = elt('div', 'codeSince changed outsideEdit');
   const head = elt('div', 'codeSinceHead');
-  head.append(elt('i', 'codeSinceDot'), elt('b', '', 'Design changed outside Doppelgeist'));
+  head.append(elt('i', 'codeSinceDot'), elt('b', '', say('Design changed outside Doppelgeist', SPOOKY.outsideHead)));
   card.append(head, elt('div', 'codeSinceWhen', outsideSummary(e)));
   const review = elt('button', 'small codeAsk', 'Review in Compare →');
   review.type = 'button';
@@ -4834,7 +4891,7 @@ function outsideBar(e: OutsideEdit, ms: Moment[]): HTMLElement {
       await reloadProject(false);
       await refreshCodeMap();
       openCompare();
-      toast(`approved: ${next}`);
+      toast(`${say('approved', SPOOKY.sealed)}: ${next}`);
     } catch { toast('no project server: it cannot be approved here'); }
   });
   const back = elt('button', 'ghost', `Put ${label} back`);
@@ -4842,7 +4899,7 @@ function outsideBar(e: OutsideEdit, ms: Moment[]): HTMLElement {
   back.title = `The file says ${label} again; the code is not changed`;
   back.addEventListener('click', async () => {
     const ok = await askConfirm({
-      title: `Put ${label} back?`,
+      title: say(`Put ${label} back?`, SPOOKY.exorcise(label)),
       sections: [
         { head: 'This undoes the edit made outside Doppelgeist', items: [outsideSummary(e)] },
         { head: 'Kept', items: [`${label}${e.by ? `, as ${e.by} approved it` : ''}`, 'Every commit: the edit stays in git’s history'] },
@@ -4868,7 +4925,8 @@ function outsideBar(e: OutsideEdit, ms: Moment[]): HTMLElement {
 
 /**
  * The open diagram's drift, as its card last found it: each block whose code changed since approved,
- * with what its ⚠ says on hover; and new code no block covers. Marked on the drawing (markDrift).
+ * with what its ⚠ says on hover; and new code no block covers. Marked on the drawing (markDrift), and
+ * what Nosy Boo pokes first.
  */
 let driftIds = new Map<string, string>();
 let driftNew: { files: string[]; when: string; target: string } | null = null;
@@ -4941,7 +4999,7 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   const sharedIds = new Set(allBlocks.filter((e) => isShared(e)).map((e) => e.id));
   const uses = newDependencies(own, allBlocks, snap, codeMap.refs, (a, b) => linked.has(`${a}>${b}`) || sharedIds.has(a) || sharedIds.has(b));
   if (!ch.size && !fresh.length && !moves.length && !uses.length) {
-    box.append(elt('div', 'codeSince ok', `✓ Its code is unchanged since approved, ${when}`));
+    box.append(elt('div', 'codeSince ok', say(`✓ Its code is unchanged since approved, ${when}`, `✓ ${SPOOKY.driftQuiet}, ${when}`)));
     note.append(box);
     return;
   }
@@ -4956,7 +5014,7 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   driftNew = fresh.length ? { files: fresh, when, target } : null;
   markDrift(f);
   const head = elt('div', 'codeSinceHead');
-  head.append(elt('i', 'codeSinceDot'), elt('b', '', 'Code changed since approved'), elt('span', 'codeSinceCount', `${touched}`));
+  head.append(elt('i', 'codeSinceDot'), elt('b', '', say('Code changed since approved', SPOOKY.driftHead)), elt('span', 'codeSinceCount', `${touched}`));
   const whoLine = elt('span', 'codeSinceWho');
   const sum = elt('div', 'codeSinceWhen');
   sum.append(`${ch.size ? `${ch.size} block${ch.size === 1 ? '' : 's'}` : `${touched} change${touched === 1 ? '' : 's'}`} · approved ${when}`, whoLine);
@@ -5390,7 +5448,7 @@ function drawCodeTab(main: HTMLElement, c: ReturnType<typeof compareDesign>, ms:
       : `Both versions stand for the same code (${from.slice(0, 7)}): only the design changed between them.`));
     return;
   }
-  box.append(elt('div', 'cmpMuted codeLoading', 'Reading the code from git…'));
+  box.append(elt('div', 'cmpMuted codeLoading', say('Reading the code from git…', SPOOKY.loading)));
   const round = cmp.round;
   void loadCodeRange(from, to, latest).then((range) => {
     if (round !== cmp.round || !box.isConnected) return;
@@ -5556,12 +5614,12 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
     else { const k = kiroLineFor(b.name); rows.push({ b, look: OUT_OF_DATE, why: 'its code changed, its design did not', ...(k ? { note: `Kiro: “${k}”` } : {}) }); }
   }
   for (const id of [...designIds].filter((x) => !touched.some((b) => b.id === x))) {
-    const why = moves.added.has(id) ? 'new in the design, no code yet' : moves.gone.has(id) ? 'gone from the design, its code still there' : 'its design changed, its code did not';
+    const why = moves.added.has(id) ? 'new in the design, no code yet' : moves.gone.has(id) ? 'gone from the design, its code still there' : say('its design changed, its code did not', SPOOKY.phantom);
     rows.push({ b: { id, name: nm(id), diagram: diagramOf.get(id) ?? '', files: [], since: [], commits: [] }, look: NOT_BUILT, why });
   }
   if (!only && (v.outside.length || v.outsideSince.length)) {
     const commits = (r.commits ?? []).filter((c) => (c.files ?? []).some((f) => v.outside.some((o) => o.path === f)));
-    rows.push({ b: { id: '', name: 'Code no block names', diagram: '', files: v.outside, since: v.outsideSince, commits }, look: NOT_IN_DESIGN, why: 'add these files to a block’s Code' });
+    rows.push({ b: { id: '', name: say('Code no block names', SPOOKY.wandering), diagram: '', files: v.outside, since: v.outsideSince, commits }, look: NOT_IN_DESIGN, why: 'add these files to a block’s Code' });
   }
   return rows;
 }
@@ -6730,7 +6788,7 @@ const versionMoves = new Map<string, DesignMoves>();
 function cmpRail(ms: Moment[]): HTMLElement {
   const rail = elt('div', 'cmpRail');
   const list = elt('div', 'cmpCard cmpVersions cmpTimeline');
-  list.append(elt('div', 'cmpLabel', 'Versions'));
+  list.append(elt('div', 'cmpLabel', say('Versions', SPOOKY.versionsHead)));
   const vs = cmpHistory();
   ms.forEach((m, i) => {
     const inRange = m.at > cmp.from && m.at <= cmp.to;
@@ -7022,7 +7080,7 @@ function drawCompareSide(ms: Moment[]): void {
       ? `its code since ${cmpLabel(ms, cmp.from)} · amber: design out of date · purple dashed: not built yet · faded: no code change · click a block`
       : 'amber: changed · green: new');
   const codePanelBox = cmp.tab === 'code' ? elt('div', 'cmpCard codePanel') : null;
-  if (codePanelBox) { codePanelBox.append(elt('div', 'cmpMuted codeLoading', 'Reading the code from git…')); panes.append(codePanelBox); }
+  if (codePanelBox) { codePanelBox.append(elt('div', 'cmpMuted codeLoading', say('Reading the code from git…', SPOOKY.loading))); panes.append(codePanelBox); }
   body.append(panes);
   if (cmp.tab !== 'req') {
     const gone = new Set(ch?.removed.map((e) => e.id) ?? []);
@@ -7059,7 +7117,7 @@ function drawCompareSide(ms: Moment[]): void {
         box.append(codeNote(`${!codeFrom ? cmpLabel(ms, cmp.from) : cmpLabel(ms, cmp.to)} was recorded before Doppelgeist kept the commit its code was at, so its code cannot be compared. Versions from now on keep it.`));
         codePanelBox?.replaceChildren(codeNote('No code to compare for these versions.'));
       } else {
-        box.append(elt('div', 'cmpMuted codeLoading', 'Reading the code from git…'));
+        box.append(elt('div', 'cmpMuted codeLoading', say('Reading the code from git…', SPOOKY.loading)));
         const round = cmp.round;
         void codeLater!.then(({ r, v }) => {
           if (round !== cmp.round || !box.isConnected) return;
@@ -8001,7 +8059,7 @@ async function approveTicked(thenGenerate: boolean): Promise<void> {
     else toast(`could not write ${f.label}: no project server`);
     return;
   }
-  toast(`wrote ${written.map((w) => `architecture/${w}`).join(', ')}`);
+  toast(`${say('wrote', `${SPOOKY.sealed}: wrote`)} ${written.map((w) => `architecture/${w}`).join(', ')}`);
   await reloadProject(false);
   if (state.compareOn) await refreshCompare();
   if (thenGenerate && needsCode()) openWorkSheet('generate');
@@ -8015,7 +8073,7 @@ async function sendGeneration(ids: string[]): Promise<void> {
     if (!data.ok) { toast(data.hint ?? 'could not send the request'); return; }
     closeWorkSheet();
     $('#runOutput').textContent = '';
-    awaitReceipt(data.request ?? '', data.where ?? 'the Kiro CLI', 'Watch it there and approve each step; press ⟳ here when it is done.');
+    awaitReceipt(data.request ?? '', data.where ?? 'the Kiro CLI', say('Watch it there and approve each step; press ⟳ here when it is done.', `${SPOOKY.conjuring} watch Kiro there and approve each step; press ⟳ here when it is done.`));
   } catch {
     toast('could not reach the project server');
   }
@@ -8105,7 +8163,7 @@ function drawMapStart(): void {
   card.id = 'mapStart';
   const where = folders.slice(0, 4).join(', ') + (folders.length > 4 ? ` and ${folders.length - 4} more` : '');
   card.append(
-    elt('h2', '', 'This project has code, but no architecture yet'),
+    elt('h2', '', say('This project has code, but no architecture yet', SPOOKY.emptyProject)),
     elt('div', 'mapStartFacts', `${files} code file${files === 1 ? '' : 's'} in ${where}`),
     elt('p', '', 'Kiro reads the code and proposes what is there today: the platform, what runs where and what it is built with, '
       + 'and the top level of the architecture, each block with its responsibility, the requirements it finds in the README or docs, and its code files. '
@@ -8122,7 +8180,7 @@ function drawMapStart(): void {
       const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
       if (!data.ok) { toast(data.hint ?? 'could not ask Kiro'); map.removeAttribute('disabled'); return; }
       awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its map comes back here as a proposal to review.');
-      acts.replaceChildren(elt('span', 'mapStartBusy', 'Kiro is reading the code. The review opens here when its map is published.'));
+      acts.replaceChildren(elt('span', 'mapStartBusy', say('Kiro is reading the code. The review opens here when its map is published.', `${SPOOKY.kiroWorking} The review opens here when its map is published.`)));
     } catch { toast('could not reach the project server'); map.removeAttribute('disabled'); }
   });
   const draft = elt('button', 'ghost', 'Draw it myself in Ghost mode');
@@ -8155,5 +8213,37 @@ async function init() {
   const first = active();
   if (first) ghostFollows(first);
 }
+
+// Boo, Kiroween Night's little ghost (src/ui/boo.ts): out only in that theme with its switch on and
+// motion not reduced; still while another view is open, so it never wanders over Compare.
+startBoo($('#canvasWrap'), {
+  enabled: () => theme === 'kiroween' && booOn && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  paused: () => document.hidden || $('#cmpView').hidden !== true || $('#paneProposal').hidden === true,
+  canvas: () => ($('#paneProposal').hidden === true ? null : $('#canvas') as unknown as SVGSVGElement),
+  // What needs a look, most pressing first: code drift, a waiting proposal, a block not built yet;
+  // with no map at all, the button that maps it.
+  targets: () => {
+    const out: BooTarget[] = [];
+    const svg = $('#canvas');
+    const block = (kind: BooTarget['kind'], id: string) => { const el = svg.querySelector(`g.node[data-id="${CSS.escape(id)}"]`); if (el) out.push({ kind, el, id }); };
+    const map = document.querySelector('#mapStart button.primary');
+    if (map) out.push({ kind: 'map', el: map });
+    // Ghost mode: the brief waiting to be written, or Kiro's sketch waiting to be kept or dropped.
+    // The visible one: a hidden copy of the brief has no size to circle.
+    const brief = [...document.querySelectorAll<HTMLElement>('.gStartGo')].find((e) => e.offsetWidth > 0);
+    if (brief) out.push({ kind: 'brief', el: brief });
+    for (const g of [...svg.querySelectorAll('g.node.ghosted')].slice(0, 3)) out.push({ kind: 'sketch', el: g, id: g.getAttribute('data-id') ?? undefined });
+    const f = active();
+    if (!f || f.dialect !== 'static') return out;
+    for (const id of driftIds.keys()) block('drift', id);
+    const lone = document.getElementById('driftNew');
+    if (lone) out.push({ kind: 'stranger', el: lone });
+    if (f.editable) for (const e of f.model.elements) if (e.status === 'proposed' || e.status === 'modified') block('proposal', e.id);
+    for (const it of toGenerate()) if (it.file === f) block('unbuilt', it.id);
+    return out;
+  },
+  focus: (t) => { if (t.id) selectElement(t.id); else (t.el as HTMLElement).focus?.(); },
+  say: toast,
+});
 
 void init();
