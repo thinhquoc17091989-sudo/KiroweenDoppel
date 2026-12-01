@@ -24,11 +24,11 @@ import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
-import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, setBaselineMark, setCurrent } from './history.mjs';
+import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, setBaselineMark, setCurrent } from './history.mjs';
 import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileDiff, isCommit, isProjectPath, noteCommits } from './commits.mjs';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
-import { askForProposal, designPending } from '../bin/import-design.mjs';
+import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
 import { cleanArchitecture } from '../bin/clean-architecture.mjs';
 import { PROPOSALS_SCRATCHPAD } from '../bin/proposals-template.mjs';
@@ -518,6 +518,13 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       // The proposal as it stands when Doppelgeist starts is its first version, if nothing is recorded yet.
       try { if (lastSeen) recordVersions(root, lastSeen); } catch { /* history is a convenience */ }
       let settle = null;
+      // A spec design Kiro wrote and did not send for review: offered to the reviewer, who asks Kiro
+      // (/api/spec-offer/ask), never sent on Doppelgeist's own. Gone when a proposal arrives.
+      let specOffer = null;
+      const sayOffer = () => {
+        const payload = `data: ${JSON.stringify({ type: 'spec-offer', offer: specOffer })}\n\n`;
+        for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+      };
 
       const notify = () => {
         const current = loadProposals();
@@ -527,6 +534,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
 
         const payload = `data: ${JSON.stringify({ type: 'proposals-changed', file: current.name })}\n\n`;
         for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+        if (specOffer) { specOffer = null; sayOffer(); }
 
         if (clients.size === 0 && !autoOpen) {
           // Started with --no-open: respect that later too, rather than springing a window
@@ -604,9 +612,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
 
       // A spec design Kiro wrote and did not publish. The steering asks Kiro to publish its
       // architecture in the same turn; when that has not happened once the spec, the draft and
-      // the proposals file have all been quiet a while, Kiro is asked, once per change of the
-      // design. Watched here rather than by a Kiro hook: the IDE runs a hook in a session of its
-      // own per save, and does not run end-of-turn hooks at all.
+      // the proposals file have all been quiet a while, the reviewer is offered to ask Kiro for it,
+      // once per change of the design (specOffer): the reviewer asks, Doppelgeist does not. Watched
+      // here rather than by a Kiro hook: the IDE runs a hook in a session of its own per save, and
+      // does not run end-of-turn hooks at all.
       const SPEC_QUIET_MS = 90_000;
       let specTimer = null;
       const checkSpec = () => {
@@ -618,7 +627,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           const latest = Math.max(statSync(design).mtimeMs, existsSync(draft) ? statSync(draft).mtimeMs : 0);
           const quiet = Date.now() - latest;
           if (quiet < SPEC_QUIET_MS) { specTimer = setTimeout(checkSpec, SPEC_QUIET_MS - quiet + 1000); return; }
-          askForProposal(root, design);
+          specOffer = { ...offerProposal(root, design), at: new Date().toISOString() };
+          sayOffer();
         } catch { /* the person can still ask Kiro in the chat */ }
       };
       let specWatcher = null;
@@ -704,6 +714,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       // written there is Approve's, and the page reloads after it anyway.
       let viewsWatcher = null;
       let viewsSettle = null;
+      // A view Kiro changed while no review server was running is recorded now.
+      try { recordViews(root); } catch { /* history is a convenience */ }
       try {
         if (existsSync(archDir)) {
           viewsWatcher = watch(archDir, { recursive: true }, (_event, filename) => {
@@ -711,6 +723,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             clearTimeout(viewsSettle);
             viewsSettle = setTimeout(() => {
               const file = `architecture/${String(filename).replace(/\\/g, '/')}`;
+              // Kept as a version, so the view can be stepped back through like a diagram (dev/history.mjs).
+              try { recordView(root, file.slice('architecture/'.length).replace(/\.md$/i, ''), readFileSync(join(root, file), 'utf8')); } catch { /* history is a convenience */ }
               const payload = `data: ${JSON.stringify({ type: 'proposals-changed', file })}\n\n`;
               for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
             }, 400);
@@ -974,7 +988,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns, and a requirement the changed code no longer does as worded, reworded to what it does now with the commit as its reason), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.'
               + askWithCommits(commits);
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
-            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };
+            // Through a Kiro CLI, never Kiro's chat, as a map is (`cli`, extension/extension.js): the reviewer watches it work.
+            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined, cli: true };
             try {
               const r = await deliver(plan);
               return sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
@@ -1263,13 +1278,24 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               + 'A link goes from the caller to what it calls; where the caller uses what comes back, add a link the other way labelled with what is returned. '
               + 'Do not change any code. Write the draft in small steps, then publish it with publish_proposal.';
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
-            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined };
+            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined, cli: true };
             try {
               const r = await deliver(plan);
               return sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
             } catch (err) {
               return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
             }
+          }
+          // The spec design Kiro did not send for review: whether there is one, and the reviewer's
+          // answer to it, asking Kiro for its architecture or letting it be.
+          if (req.url === '/api/spec-offer' && req.method === 'GET') return sendJson(res, 200, { ok: true, offer: specOffer });
+          if ((req.url === '/api/spec-offer/ask' || req.url === '/api/spec-offer/dismiss') && req.method === 'POST') {
+            const offer = specOffer;
+            specOffer = null;
+            sayOffer();
+            if (!offer || req.url.endsWith('/dismiss')) return sendJson(res, 200, { ok: true });
+            try { return sendJson(res, 200, { ok: true, ...(await deliver({ ids: [], request: offer.request })) }); }
+            catch (err) { return sendJson(res, 500, { ok: false, error: String(err && err.message ? err.message : err) }); }
           }
           if (req.url === '/api/ask-kiro' && req.method === 'POST') {
             // The reviewer's own words about the platform, handed to Kiro in the visible

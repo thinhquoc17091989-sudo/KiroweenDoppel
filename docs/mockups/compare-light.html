@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare Light Options</title>
+<style>
+/* The page around the previews: neutral, so no option is favoured. */
+:root { --page: #e7e8ec; --page-ink: #15171c; --page-soft: #5d616b; --page-line: #cdd0d7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--page-ink); font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
+.page { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2.part { font-size: 21px; margin: 34px 0 4px; padding-top: 14px; border-top: 1px solid var(--page-line); }
+.lead { color: var(--page-soft); margin: 0 0 16px; }
+.option { margin: 0 0 30px; }
+.option > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 10px; }
+.option h3 { font-size: 18px; margin: 0; }
+.option .why { color: var(--page-soft); flex: 1 1 380px; }
+
+/* ---------- The Compare view: every colour comes from these tokens ---------- */
+.cmp {
+  --sans: Inter, "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, Consolas, monospace;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font: 13px var(--sans);
+}
+.today { --bg: #f6f6f3; --panel: #ffffff; --line: #e6e4dd; --line2: #f0eee8; --text: #1b1c20; --muted: #6c6f78; --accent: #f26a1b;
+  --paper: #f5f3ec; --grid: #e6e2d6; --block: #fff; --approved: #1f6f4a; --modified: #b7791f; --modified-soft: #fbf0d9; --new: #2f9e5b; --new-soft: #dff3e7;
+  --from: #1f6f4a; --to: #c4520f; --row-now: #fffbf2; --del: #fbe4df; --del-ink: #9a2d1c; --ins: #def3e6; --ins-ink: #1f6f4a; --link: #8a8d94; --shadow: none; }
+.crisp { --bg: #f4f5f7; --panel: #ffffff; --line: #d5d9e0; --line2: #e9ecf1; --text: #0f1419; --muted: #556070; --accent: #f26a1b;
+  --paper: #ffffff; --grid: #e2e6ed; --block: #fff; --approved: #15803d; --modified: #b45309; --modified-soft: #fff1db; --new: #15803d; --new-soft: #dcf5e4;
+  --from: #15803d; --to: #c2410c; --row-now: #fff8ec; --del: #fde1dc; --del-ink: #b42318; --ins: #d9f4e2; --ins-ink: #166534; --link: #64748b; --shadow: drop-shadow(0 1px 2px rgb(16 24 40 / .14)); }
+.paper { --bg: #f1eee6; --panel: #fffdf8; --line: #d6cfbe; --line2: #ebe5d8; --text: #1c1a16; --muted: #5f594d; --accent: #e85d0c;
+  --paper: #faf7f0; --grid: #e2dac7; --block: #fffefb; --approved: #17663f; --modified: #a35a00; --modified-soft: #fae9cc; --new: #17663f; --new-soft: #dcefe1;
+  --from: #17663f; --to: #b4450a; --row-now: #fdf4e3; --del: #f8ddd5; --del-ink: #962d14; --ins: #d8eedd; --ins-ink: #17663f; --link: #77705f; --shadow: none; }
+.slate { --bg: #e9edf2; --panel: #ffffff; --line: #d3d9e2; --line2: #e6eaf0; --text: #101828; --muted: #4f5b6b; --accent: #f26a1b;
+  --paper: #f8fafc; --grid: #e3e8ef; --block: #fff; --approved: #0f766e; --modified: #c26a06; --modified-soft: #fff3df; --new: #0f766e; --new-soft: #d8f3ee;
+  --from: #0f766e; --to: #c2410c; --row-now: #fff8ec; --del: #fde4e1; --del-ink: #b42318; --ins: #d6f2ec; --ins-ink: #0f6b63; --link: #6b7785; --shadow: drop-shadow(0 1px 1.5px rgb(16 24 40 / .10)); }
+
+.top { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.top b { font-size: 15px; }
+.top .crumb { color: var(--muted); font-size: 12px; }
+.sel { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-weight: 600; font-size: 12px; }
+.sel.from { color: var(--from); background: color-mix(in srgb, var(--from) 8%, var(--panel)); }
+.sel.to { color: var(--to); background: color-mix(in srgb, var(--to) 8%, var(--panel)); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg span { padding: 4px 10px; font-size: 12px; color: var(--muted); }
+.seg span.on { background: var(--bg); color: var(--text); font-weight: 700; }
+.sp { flex: 1; }
+
+/* the diagram tabs: three designs, one class each */
+.tabsrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; background: var(--bg); border-bottom: 1px solid var(--line2); }
+.why { font-size: 12px; color: var(--muted); flex: 1 1 300px; }
+.why b { color: var(--text); font-size: 10.5px; letter-spacing: .05em; }
+.more { color: var(--muted); font-size: 12px; border: 1px dashed var(--line); border-radius: 8px; padding: 4px 9px; }
+/* T1 underline */
+.t1 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.t1 .tab { padding: 6px 12px 8px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.t1 .tab.on { color: var(--text); border-bottom-color: var(--accent); }
+.t1 .tab small { margin-left: 6px; font-weight: 600; }
+.t1 .tab small.chg { color: var(--modified); } .t1 .tab small.new { color: var(--new); }
+/* T2 segmented */
+.t2 .tabs { display: inline-flex; gap: 2px; padding: 3px; background: color-mix(in srgb, var(--text) 6%, var(--bg)); border-radius: 10px; }
+.t2 .tab { padding: 5px 12px; border-radius: 8px; font-weight: 600; color: var(--muted); display: inline-flex; gap: 7px; align-items: center; }
+.t2 .tab.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.t2 .tab small { font-size: 11px; padding: 0 6px; border-radius: 99px; background: var(--line2); }
+.t2 .tab small.chg { background: var(--modified-soft); color: var(--modified); } .t2 .tab small.new { background: var(--new-soft); color: var(--new); }
+/* T3 status cards */
+.t3 .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.t3 .tab { min-width: 150px; padding: 6px 12px 6px 10px; border: 1px solid var(--line); border-left: 4px solid var(--modified); border-radius: 8px; background: var(--panel); line-height: 1.25; }
+.t3 .tab.new { border-left-color: var(--new); }
+.t3 .tab.on { border-color: var(--accent); border-left-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+.t3 .tab b { display: block; font-size: 13px; }
+.t3 .tab small { color: var(--muted); font-size: 11.5px; }
+
+.panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 14px; }
+.pane { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.pane h4 { margin: 0; padding: 8px 12px; font-size: 13px; display: flex; justify-content: space-between; color: var(--text); }
+.pane h4 span { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.pane svg { display: block; width: 100%; height: 210px; background-image: radial-gradient(var(--grid) 1.2px, transparent 1.3px); background-size: 16px 16px; }
+.slate .pane svg { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 20px 20px; }
+.reqs { margin: 0 14px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.reqs table { width: 100%; border-collapse: collapse; }
+.reqs th { text-align: left; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.reqs th.from { color: var(--from); } .reqs th.to { color: var(--to); }
+.reqs td { padding: 9px 12px; border-bottom: 1px solid var(--line2); vertical-align: top; line-height: 1.5; }
+.reqs td.now { background: var(--row-now); }
+.reqs .id { font: 600 11px var(--mono); color: #2a5bb8; background: #e4eefc; border-radius: 99px; padding: 1px 7px; }
+del { background: var(--del); color: var(--del-ink); text-decoration: line-through; border-radius: 3px; padding: 0 2px; }
+ins { background: var(--ins); color: var(--ins-ink); text-decoration: none; border-radius: 3px; padding: 0 2px; font-weight: 600; }
+@media (max-width: 760px) { .panes { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Compare, light: tab designs and palettes</h1>
+  <p class="lead">Two choices, only for the Compare view: how the diagram tabs look (part 1, all on today’s colours), and the colours of Compare itself (part 2, all with tabs T2). Pick one of each, for example “T2 with A”.</p>
+
+  <h2 class="part">Part 1 · Diagram tabs</h2>
+  <p class="lead">The changed diagrams as tabs, each with how much changed; unchanged ones folded into “+ 2 unchanged”.</p>
+  <section class="option"><header><h3>T1 · Underline</h3><span class="why">Plain tabs on a line, the open one underlined in orange, the count as coloured text. The quietest: reads like the browser’s or the IDE’s tabs.</span></header><div class="cmp today" data-tabs="t1"></div></section>
+  <section class="option"><header><h3>T2 · Segmented</h3><span class="why">One rounded control, the open diagram raised as a white key, counts as small badges. Clearly a switch between views, compact, and it sits well beside Compare’s Architecture · Both · Requirements · Code control.</span></header><div class="cmp today" data-tabs="t2"></div></section>
+  <section class="option"><header><h3>T3 · Status cards</h3><span class="why">A small card per diagram, a coloured edge for its state (amber changed, green new) and the count under the name. The most visible: nobody misses a changed diagram, at the cost of more height.</span></header><div class="cmp today" data-tabs="t3"></div></section>
+
+  <h2 class="part">Part 2 · Compare’s colours</h2>
+  <p class="lead">The same view in each palette, for Compare only: the review keeps its own look.</p>
+  <section class="option"><header><h3>Today</h3><span class="why">For comparison: warm paper panes, soft lines, pastel marks.</span></header><div class="cmp today" data-tabs="t2"></div></section>
+  <section class="option"><header><h3>A · Crisp White</h3><span class="why">White panes, cool greys, darker text, stronger green, amber and red, a hairline shadow under each block. The sharpest, best for the video and slides.</span></header><div class="cmp crisp" data-tabs="t2"></div></section>
+  <section class="option"><header><h3>B · Paper, sharpened</h3><span class="why">Today’s warmth, with darker lines and text and deeper marks. The smallest step.</span></header><div class="cmp paper" data-tabs="t2"></div></section>
+  <section class="option"><header><h3>C · Slate Studio</h3><span class="why">Cool slate around near-white panes with a fine grid, teal for kept and new. Calm and technical; the amber changes stand out most.</span></header><div class="cmp slate" data-tabs="t2"></div></section>
+</div>
+
+<template id="view">
+  <div class="top">
+    <b>Compare</b><span class="crumb">project demo-seance-room / seance-room-control</span>
+    <span class="sel from">FROM v1 · Nov 30, 02:42 PM ▾</span><span class="sel to">TO v2 · Nov 30, 03:51 PM · latest ▾</span>
+    <span class="seg"><span>Architecture</span><span class="on">Both</span><span>Requirements</span><span>Code</span></span>
+    <span class="sp"></span><span class="sel">← Report</span>
+  </div>
+  <div class="tabsrow">
+    <div class="tabs">
+      <span class="tab on chg"><b>seance-room-control</b><small class="chg">23 changes</small></span>
+      <span class="tab chg"><b>platform</b><small class="chg">3 changes</small></span>
+      <span class="tab new"><b>hints</b><small class="new">new</small></span>
+    </div>
+    <span class="more">+ 2 unchanged ▾</span>
+    <span class="why"><b>KIRO</b> Adds hints (R6) with a new Hints block and a Hint screen in the room, and emergency open (R7)…</span>
+  </div>
+  <div class="panes">
+    <div class="pane"><h4>v1 · Nov 30, 02:42 PM <span>Ctrl+scroll to zoom</span></h4><svg viewBox="0 0 420 210"></svg></div>
+    <div class="pane"><h4>v2 · Nov 30, 03:51 PM <span>amber: changed · green: new</span></h4><svg viewBox="0 0 420 210"></svg></div>
+  </div>
+  <div class="reqs"><table>
+    <tr><th>ID</th><th class="from">v1</th><th class="to">v2</th></tr>
+    <tr><td><span class="id">R4</span></td><td>A <del>60-minute</del> countdown timer, stops at 0 or when the room is completed.</td><td class="now">A <ins>45-minute</ins> countdown timer, stops at 0 or when the room is completed.</td></tr>
+    <tr><td><span class="id">R6</span></td><td>—</td><td class="now"><ins>The game master types hints on the console; at most three per game.</ins></td></tr>
+  </table></div>
+</template>
+
+<script>
+// One drawing per pane: v1 (three blocks), v2 (a changed block, a new one). Built here so every option draws the same.
+const block = (x, y, w, name, kind) => {
+  const fill = kind === 'new' ? 'var(--new-soft)' : kind === 'chg' ? 'var(--modified-soft)' : 'var(--block)';
+  const stroke = kind === 'new' ? 'var(--new)' : kind === 'chg' ? 'var(--modified)' : 'var(--approved)';
+  return `<rect x="${x}" y="${y}" width="${w}" height="42" rx="7" style="fill:${fill};stroke:${stroke};stroke-width:1.8;filter:var(--shadow)"/>
+    <text x="${x + w / 2}" y="${y + 25}" text-anchor="middle" style="font:600 12px var(--sans);fill:var(--text)">${name}</text>`;
+};
+const line = (d) => `<path d="${d}" style="fill:none;stroke:var(--link);stroke-width:1.5" marker-end="url(#a)"/>`;
+const defs = '<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--link)"/></marker></defs>';
+const v1 = defs + line('M210 58V82') + line('M210 124V148') + block(150, 16, 120, 'Game master console') + block(150, 82, 120, 'Console API') + block(150, 148, 120, 'Game controller');
+const v2 = defs + line('M210 58V82') + line('M210 124V148') + line('M270 103H300') + block(150, 16, 120, 'Game master console', 'chg') + block(150, 82, 120, 'Console API', 'chg') + block(150, 148, 120, 'Game controller') + block(300, 82, 100, 'Hints', 'new');
+const tpl = document.getElementById('view');
+document.querySelectorAll('.cmp').forEach((box, i) => {
+  const copy = tpl.content.cloneNode(true);
+  const [a, b] = copy.querySelectorAll('svg');
+  a.innerHTML = v1.replaceAll('id="a"', `id="a${i}"`).replaceAll('url(#a)', `url(#a${i})`);
+  b.innerHTML = v2.replaceAll('id="a"', `id="b${i}"`).replaceAll('url(#a)', `url(#b${i})`);
+  copy.querySelector('.tabsrow').classList.add(box.dataset.tabs);
+  // T3 puts the count under the name; T1 and T2 beside it.
+  box.append(copy);
+});
+</script>
+</body>
+</html>

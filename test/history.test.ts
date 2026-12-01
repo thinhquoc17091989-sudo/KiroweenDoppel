@@ -3,11 +3,12 @@
  * and forth between them and make an earlier one the proposal again.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { noteRequest, noteWhy, outsideEdits, readHistory, recordApproved, recordVersions, replaceProposal } from '../dev/history.mjs';
+import { noteRequest, noteWhy, outsideEdits, readHistory, recordApproved, recordVersions, recordView, recordViews, replaceProposal } from '../dev/history.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { startDoppel } from '../bin/serve.mjs';
 
@@ -206,5 +207,40 @@ describe('putting the version in effect back over an edit made outside Doppelgei
     expect(r.ok).toBe(true);
     expect(readFileSync(join(root, 'architecture', 'shop.md'), 'utf8')).toContain('1 h');
     expect(readBaselines(root)['shop']).toEqual(before);
+  });
+});
+
+describe('a behaviour view’s versions', () => {
+  // Kiro redrew the attitude estimator's activity view straight into architecture/ during a drift
+  // update, and the review had no version of it to step back to: only git knew the old flow.
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'ignore' });
+  const title = 'quadflight/sensors/attitude-estimator.activity';
+  const before = '```mermaid\nflowchart TD\n  start((start)) --> Init{Initialised?}\n```\n';
+  const after = '```mermaid\nflowchart TD\n  start((start)) --> Init{Initialised?}\n  Init --> Sat{Any gyro axis saturated?}\n```\n';
+  let root = '';
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'doppel-views-'));
+    mkdirSync(join(root, 'architecture', 'quadflight', 'sensors'), { recursive: true });
+    writeFileSync(join(root, 'architecture', `${title}.md`), before);
+    git(root, 'init', '-q');
+    git(root, '-c', 'user.name=T', '-c', 'user.email=t@e', 'add', '-A');
+    git(root, '-c', 'user.name=T', '-c', 'user.email=t@e', 'commit', '-q', '-m', 'views');
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('records nothing for a view still as committed', () => {
+    expect(recordViews(root)).toEqual([]);
+    expect(readHistory(root)[title]).toBeUndefined();
+  });
+
+  it('keeps the committed view first, then the one Kiro drew, both in effect', () => {
+    writeFileSync(join(root, 'architecture', `${title}.md`), after);
+    expect(recordViews(root)).toEqual([`${title}.md`]);
+    const vs = readHistory(root)[title]!;
+    expect(vs.map((v: { text: string }) => v.text)).toEqual([before, after]);
+    expect(vs.every((v: { approved?: unknown }) => !!v.approved)).toBe(true);
+    // Written again unchanged: nothing more.
+    expect(recordView(root, title, after)).toBe(false);
+    expect(readHistory(root)[title]).toHaveLength(2);
   });
 });

@@ -133,11 +133,19 @@ try {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
-      else for (const m of readFileSync(full, 'utf8').matchAll(/[A-Za-z]:[^"\s]*?\.mjs|\/[^"\s]*?\.mjs/g)) named.add(m[0]);
+      else {
+        const text = readFileSync(full, 'utf8');
+        for (const m of text.matchAll(/[A-Za-z]:[^"\s]*?\.mjs/g)) named.add(m[0]);
+        // Through the launcher (node .kiro/doppel/run.mjs bin/x.mjs): the script is looked up in
+        // the folder where.json names, which is the packed copy.
+        for (const m of text.matchAll(/\b(?:bin|mcp)\/[\w-]+\.mjs/g)) named.add(join(launchedFrom, m[0]));
+        if (text.includes('.kiro/doppel/run.mjs')) named.add(join(scratch, '.kiro', 'doppel', 'run.mjs'));
+      }
     }
   };
+  const launchedFrom = JSON.parse(readFileSync(join(scratch, '.kiro', 'doppel', 'where.json'), 'utf8')).dir;
   walk(join(scratch, '.kiro'));
-  const absent = [...named].filter((p) => p.includes('/doppel/') && !existsSync(p));
+  const absent = [...named].filter((p) => !existsSync(p));
   if (!named.size) throw new Error('setup wrote no script paths, so there is nothing to verify');
   if (absent.length) {
     console.error('Setup points at scripts the extension does not contain:');

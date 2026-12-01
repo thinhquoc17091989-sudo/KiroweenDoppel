@@ -2,7 +2,7 @@
   "name": "doppel",
   "displayName": "Doppelgeist for Kiro",
   "description": "Review the architecture Kiro proposes, approve it, and keep the code in sync with it.",
-  "version": "0.1.79",
+  "version": "0.1.80",
   "publisher": "doppel",
   "icon": "icon.png",
   "license": "MIT",
@@ -94,16 +94,14 @@
         "doppel.windowMode": {
           "type": "string",
           "enum": [
-            "maximized",
-            "fullscreen",
-            "normal"
+            "window",
+            "fullscreen"
           ],
-          "default": "maximized",
-          "description": "How big the review window opens when Doppelgeist uses its own window (Windows).",
+          "default": "window",
+          "description": "How the review window opens when Doppelgeist uses its own window (Windows).",
           "enumDescriptions": [
-            "Fills the screen, with the title bar and taskbar still visible.",
-            "True full screen, with nothing else showing. F11 leaves it.",
-            "Whatever size Edge chooses."
+            "A window of exactly 1920 × 1080, the size a screen recording wants: centred the first time, then where you last left it.",
+            "True full screen, with nothing else showing. F11 leaves it."
           ]
         }
       }

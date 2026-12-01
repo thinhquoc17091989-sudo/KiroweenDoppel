@@ -10,7 +10,7 @@ import { arrangeAll, changedALot, mergeLayout, type Layout, type Pos } from './c
 import { ENGINE_MARK, splitStubs, stubEntries, stubsIn } from './core/stubs.ts';
 import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
-import { candidates, doppelThinned, matchSaved, measure, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
+import { candidates, doppelThinned, matchSaved, measure, sameArrangement, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, addLink, approvedOnly, clearDetail, movedOut, overlay, rename, setDescription, setDetail } from './core/review.ts';
 import { isShared, usersOf, withSharedBlocks } from './core/shared-blocks.ts';
@@ -26,7 +26,7 @@ import { createGhostMode } from './ui/ghost.ts';
 import { endEntry, endKey } from './core/connect-points.ts';
 import { DEFAULT_APPEARANCE, KINDS, KIND_NAMES, KIND_SHAPES, SWATCHES, appearanceVars, mix, normaliseAppearance, type Appearance } from './core/appearance.ts';
 import { renderDynamic } from './ui/render-dynamic.ts';
-import { approvePlatform, changeBox, isPlatformText, parsePlatform, pendingBoxes, placeOf, platformModel, printPlatform, suggestionsFor, type Platform, type PlatformBox } from './core/platform.ts';
+import { approvePlatform, changeBox, comparePlatforms, isPlatformText, parsePlatform, pendingBoxes, placeOf, platformModel, printPlatform, suggestionsFor, type Platform, type PlatformBox, type PlatformChange } from './core/platform.ts';
 import type { RouteStyle } from './core/route.ts';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -939,9 +939,6 @@ function linkLevels(files: OpenFile[], before?: ReadonlyMap<string, Model>): voi
     f.pending = f.model.elements.length > 0;
     const stale = [...f.ports].some((id) => f.layout[id]);
     const reworked = f.layoutDirty && !stale && reworkedSince(withoutPorts(f.model, f.ports), f.layout, before?.get(f.name));
-    // An arrangement an engine made, not a hand, is made again when Kiro's update adds blocks to it.
-    const grown = f.layoutDirty && !stale && !reworked && !!f.byEngine && withoutPorts(f.model, f.ports).elements.some((e) => !f.layout[e.id]);
-    if (grown) { f.layoutDirty = false; f.byEngine = false; saveLayoutFor(f.name, {}); f.layout = arrangeFor(f.model, paneSize(), f.ports).layout; continue; }
     if (!f.layoutDirty || stale || reworked) {
       f.layout = arrangeFor(f.model, paneSize(), f.ports).layout;
       if (stale || reworked) f.layoutDirty = false;
@@ -959,12 +956,17 @@ function linkLevels(files: OpenFile[], before?: ReadonlyMap<string, Model>): voi
  * changes, so it is laid out, routed and drawn exactly as every other diagram is. Held ids are
  * named from the component diagrams of `files`, which during a reload are not open yet.
  */
-function syncPlatform(f: OpenFile, files: readonly OpenFile[] = state.files, previous?: Model): void {
-  if (!f.platform) return;
+/** A platform as it is drawn, its held blocks named from the component diagrams: the review and Compare alike. */
+function platformDrawing(p: Platform, files: readonly OpenFile[] = state.files): Model {
   const names = new Map<string, string>();
   for (const g of files) if (g.dialect === 'static') for (const e of g.model.elements) { names.set(e.id, e.name); names.set(norm(e.name), e.name); }
+  return platformModel(p, (ref) => names.get(ref) ?? names.get(norm(ref)) ?? ref);
+}
+
+function syncPlatform(f: OpenFile, files: readonly OpenFile[] = state.files, previous?: Model): void {
+  if (!f.platform) return;
   const before = f.model;
-  f.model = platformModel(f.platform, (ref) => names.get(ref) ?? names.get(norm(ref)) ?? ref);
+  f.model = platformDrawing(f.platform, files);
   f.ports = new Set();
   const same = before.elements.map((e) => e.id).join() === f.model.elements.map((e) => e.id).join()
     && before.links.map((l) => `${l.from}>${l.to}`).join() === f.model.links.map((l) => `${l.from}>${l.to}`).join();
@@ -1036,6 +1038,9 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       // as an engine's drawing would have them.
       f.geometry = hit?.geometry ?? doppelThinned(drawn, f.layout, { ...o, selected: null }, stubsIn(model, f.savedStubs));
       f.laidOutBy = hit ? hit.geometry.setting : 'arranged by hand';
+      // Found exactly as an engine drew it: the engine's, whatever its file says. Marked now, so a
+      // later change of labels that moves its blocks a little still finds it the engine's.
+      if (hit && !f.byEngine && state.files.includes(f) && f !== ghostFile()) persistLayout(f, { byEngine: true });
       // A saved layout is the reviewer's and is kept. But one saved before the engines got
       // better can be far worse than what they draw now, and nothing on screen would say so:
       // it is measured, and when Auto's best is clearly clearer the card offers it.
@@ -1043,10 +1048,41 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       f.metrics = own;
       f.better = undefined;
       if (!hit) {
-        const [best] = await candidates(drawn, o, pane, state.engine, state.direction);
+        const all = await candidates(drawn, o, pane, state.engine, state.direction);
         if (round !== layoutRound || f.model !== model) return;
+        // An engine's arrangement whose drawing a change of labels made unfindable: the engine's
+        // drawing that keeps every block where it was is the same picture with its own lines.
+        // One saved before arrangements were marked (ENGINE_MARK) is the engine's if its positions are
+        // exactly an engine's drawing of the approved diagram, the proposal not laid over it.
+        let engineMade = !!f.byEngine;
+        if (!engineMade && f.base) {
+          engineMade = !!(await matchSaved(withSharedBlocks(f.base, f.ports, f !== ghostFile()), f.layout, o, pane));
+          if (round !== layoutRound || f.model !== model) return;
+        }
+        const again = engineMade ? sameArrangement(drawn, f.ports, f.layout, all) : null;
+        if (again) {
+          f.layout = again.layout;
+          f.geometry = again.geometry;
+          f.laidOutBy = again.geometry.setting;
+          f.metrics = again.metrics;
+          if (state.files.includes(f) && f !== ghostFile()) persistLayout(f, { byEngine: true });
+          f.pending = false;
+          if (f.name === state.activeName) draw();
+          return;
+        }
+        const [best] = all;
         const gains = best && best.score > scoreOf(own) + 0.05 ? clearerBy(own, best.metrics) : [];
-        if (gains.length) f.better = { gains, setting: best!.geometry.setting };
+        // An arrangement an engine made, kept for a small change so the versions compare by eye, gives
+        // way when the change made it messy: Auto's drawing clearly better (no worse in any way, and
+        // two crossings or a line round the outside fewer) is taken instead. One arranged by hand is
+        // the reviewer's: it is only offered.
+        if (f.byEngine && best && gains.length && best.score > scoreOf(own) + 0.1) {
+          f.layout = best.layout;
+          f.geometry = best.geometry;
+          f.laidOutBy = best.geometry.setting;
+          f.metrics = best.metrics;
+          if (state.files.includes(f) && f !== ghostFile()) persistLayout(f, { byEngine: true });
+        } else if (gains.length) f.better = { gains, setting: best!.geometry.setting };
       }
     } else {
       const [best] = await candidates(drawn, o, pane, state.engine, state.direction);
@@ -1058,6 +1094,10 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       f.laidOutBy = best.geometry.setting;
       f.metrics = best.metrics;
       f.better = undefined;
+      // Kept as Arrange's is: Kiro's next small change is drawn on it, its new blocks beside the rest,
+      // so a version and the one before it are compared by eye. Laid out afresh each time, the
+      // Séance Room's platform moved every box for one box added. Not a version shown, nor a sketch.
+      if (state.files.includes(f) && f !== ghostFile()) { f.layoutDirty = true; persistLayout(f, { byEngine: true }); }
     }
   } catch (err) {
     // An engine that fails leaves the diagram exactly as Doppelgeist's own engine drew it.
@@ -2575,7 +2615,8 @@ function draw() {
     // what greys the canvas out, and a drag handler on every node.
     svg.classList.remove('readonly');
     try {
-      drawDynamicView(f);
+      // An earlier version of the view, while one is shown (the version picker), drawn from its own text.
+      drawDynamicView(versionView?.name === f.name ? versionView.file : f);
       empty.hidden = true;
     } catch (err) {
       // A view that does not parse means the agent wrote something wrong, not a crash here.
@@ -2755,6 +2796,34 @@ async function drawMermaid(): Promise<void> {
 let updatedSaid = false;
 const isStaleBuild = (err: unknown): boolean =>
   /dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(String((err as Error)?.message ?? err));
+/**
+ * A spec design Kiro wrote and did not send for review (dev/api-plugin.mjs, specOffer), said once at
+ * the top: the reviewer asks Kiro for its architecture, or lets it be. Doppelgeist used to type the
+ * request into Kiro's chat by itself, and did so while Kiro was still drafting the proposal.
+ */
+interface SpecOffer { feature: string }
+function showSpecOffer(offer: SpecOffer | null): void {
+  document.getElementById('specOfferBar')?.remove();
+  if (!offer) return;
+  const bar = elt('div', 'updatedBar specOfferBar');
+  bar.id = 'specOfferBar';
+  const ask = elt('button', 'primary small', 'Ask Kiro for it') as HTMLButtonElement;
+  ask.type = 'button';
+  ask.addEventListener('click', async () => {
+    ask.disabled = true;
+    try {
+      const r = await (await fetch('/api/spec-offer/ask', { method: 'POST' })).json() as { where?: string; hint?: string };
+      toast(r.where ? `asked ${r.where} for the architecture` : r.hint ?? 'asked Kiro for the architecture');
+    } catch { toast('could not reach the project server'); }
+    bar.remove();
+  });
+  const no = elt('button', 'small', 'Dismiss') as HTMLButtonElement;
+  no.type = 'button';
+  no.addEventListener('click', () => { void fetch('/api/spec-offer/dismiss', { method: 'POST' }).catch(() => undefined); bar.remove(); });
+  bar.append(elt('span', '', `Kiro wrote the spec design for ${offer.feature} but did not send its architecture for review.`), ask, no);
+  document.body.append(bar);
+}
+
 function sayUpdated(): void {
   if (updatedSaid) return;
   updatedSaid = true;
@@ -3631,10 +3700,18 @@ async function reloadProject(announce = true, showChanged = false) {
   if (plat && !state.openTabs.includes(plat.name)) state.openTabs.unshift(plat.name);
   const wasOn = state.activeName && files.some((f) => f.name === state.activeName) ? state.activeName : null;
   if (!state.activeName || !files.some((f) => f.name === state.activeName)) {
-    // Open where the decisions are, if there are any.
-    const first = files.find((f) => f.proposedBy) ?? files[0];
+    // Open where the decisions are, if there are any; otherwise on the architecture, not the platform
+    // (which sorts first), and its top diagram rather than one inside it. Code that changed since
+    // approved is only known once the code map arrives: refreshCodeMap moves there then.
+    const depth = (f: OpenFile) => archPath(f.name).rel.split('/').length;
+    const top = files.filter((f) => f.dialect === 'static').sort((a, b) => depth(a) - depth(b))[0];
+    // A proposal is where the decisions are only while something in it waits: the platform, kept in
+    // proposals.md, stays Kiro's proposal after every box in it is approved.
+    const waiting = files.find((f) => f.proposedBy && pendingOf(f) > 0);
+    const first = waiting ?? top ?? files[0];
     state.activeName = first?.name ?? null;
     if (first && !state.openTabs.includes(first.name)) state.openTabs.push(first.name);
+    openedBySelf = first && !waiting ? first.name : null;
   }
   state.selected = null;
   versionView = null;
@@ -3648,12 +3725,15 @@ async function reloadProject(announce = true, showChanged = false) {
   const arrived = showChanged
     ? [...new Set([...changed, ...files.filter((f) => !before.has(f.name)).map((f) => f.name)])].filter((n) => files.some((f) => f.name === n))
     : [];
+  if (arrived.length) answeredByKiro();
   const here = files.find((f) => f.name === state.activeName);
-  const stay = !!here && (here.dialect === 'platform' ? !!here.platform?.boxes.length : here.model.elements.length > 0);
+  const stay =!!here && (here.dialect === 'platform' ? !!here.platform?.boxes.length : here.model.elements.length > 0);
   const show = stay ? undefined : arrived.find((n) => files.find((f) => f.name === n)?.dialect !== 'platform') ?? arrived[0];
   for (const n of arrived) if (n !== show && n !== state.activeName) markArrived(n);
   if (show) openFile(show); // draws
   else draw();
+  // The code map can arrive before the diagrams it is about: then the move to drift is made here.
+  if (codeMap) moveToDrift();
   const named = (ns: string[]) => ns.map((n) => files.find((f) => f.name === n)?.label ?? n).join(', ');
   const tabbed = arrived.filter((n) => n !== show && n !== state.activeName);
   // Opened just now, because nothing was open before it (an empty project mapped).
@@ -3677,11 +3757,14 @@ function listenForProposals() {
   if (typeof EventSource === 'undefined') return; // static hosting: nothing to listen to
   let es: EventSource;
   try { es = new EventSource('/api/events'); } catch { return; }
+  // A spec design waiting for its architecture already, when the review opens.
+  void fetch('/api/spec-offer').then((r) => r.json()).then((j: { offer?: SpecOffer | null }) => showSpecOffer(j.offer ?? null)).catch(() => undefined);
 
   es.onmessage = (ev) => {
     let data: { type?: string; file?: string } & Partial<DraftStatus>;
     try { data = JSON.parse(ev.data); } catch { return; }
     if (data.type === 'draft') { showDraft({ exists: !!data.exists, waiting: !!data.waiting }); return; }
+    if (data.type === 'spec-offer') { showSpecOffer((data as { offer?: SpecOffer | null }).offer ?? null); return; }
     if (data.type === 'reveal') { revealFile(String((data as { path?: string }).path ?? '')); return; }
     if (data.type === 'asked') {
       // Kiro's turn ended with a spec design changed, and Doppelgeist asked Kiro for its proposal.
@@ -4790,9 +4873,47 @@ async function refreshCodeMap(): Promise<void> {
       commitsAsked.clear();
       for (const k of commitsDone.keys()) commitsStale.add(k);
       codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {}, outside: r.outside ?? [], traced: r.traced ?? {}, building: r.building ?? [] };
+      if (moveToDrift()) return; // draws
       draw();
     }
   } catch { /* no server: no map */ }
+}
+
+/**
+ * The diagram the page opened on by itself, with no proposal to show, until the code map first
+ * arrives: if its code is unchanged and another diagram's changed since approved, the page goes
+ * there, as the first thing to check. Once only, and never once the reviewer has moved.
+ */
+let openedBySelf: string | null = null;
+
+function moveToDrift(): boolean {
+  const was = openedBySelf;
+  openedBySelf = null;
+  const here = active();
+  if (!was || here?.name !== was || codeChangedSince(here)) return false;
+  const depth = (f: OpenFile) => archPath(f.name).rel.split('/').length;
+  const there = state.files.filter((f) => f.dialect === 'static' && codeChangedSince(f)).sort((a, b) => depth(a) - depth(b))[0];
+  if (!there) return false;
+  openFile(there.name);
+  return true;
+}
+
+/** A diagram's blocks still getting their code, so not drifting (drawCodeMap says why). */
+function stillBuilding(own: ArchElement[], snap: Snapshot): Set<string> {
+  const snapFiles = Object.keys(snap.files);
+  const beingBuilt = new Set(codeMap?.building ?? []);
+  const awaitingBuild = (e: ArchElement) => beingBuilt.has(e.id) || (snap.blocks?.[e.id] !== undefined && snap.blocks[e.id] !== hashElement(e)) || !filesOf(e, snapFiles).length;
+  return new Set(own.filter(awaitingBuild).map((e) => e.id));
+}
+
+/** Whether a block of this diagram has code changed since it was approved, as its drift card counts it. */
+function codeChangedSince(f: OpenFile): boolean {
+  if (!codeMap || f.dialect !== 'static') return false;
+  const snap = codeMap.baselines[archPath(f.name).rel.replace(/\.md$/i, '')];
+  const own = ownMapped(f);
+  if (!snap || !own.length) return false;
+  const building = stillBuilding(own, snap);
+  return [...changesSince(own, snap, codeMap.files)].some(([id, c]) => !building.has(id) && (c.changed.length > 0 || c.added.length > 0 || c.removed.length > 0));
 }
 
 const ownMapped = (f: OpenFile) => withBuiltCode(innerOf(f).elements).filter((e) => e.code?.length);
@@ -4855,7 +4976,8 @@ function outsideSummary(e: OutsideEdit): string {
  */
 const outsideWhen = new Map<string, string>();
 function historyForCompare(): Record<string, Recorded[]> {
-  const out: Record<string, Recorded[]> = { ...projectHistory };
+  // A behaviour view's versions (dev/history.mjs, recordView) are stepped through in its own tab, not compared here.
+  const out: Record<string, Recorded[]> = Object.fromEntries(Object.entries(projectHistory).filter(([t]) => !isViewTitle(t)));
   for (const e of codeMap?.outside ?? []) {
     const vs = out[e.title];
     if (!vs?.length) continue;
@@ -5004,10 +5126,8 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   // A build takes several tasks, so one stays a build until it is committed (the server's
   // `building`): Kiro adds files to a block whose first ones were taken, and writes a file before it
   // records it, which until then belongs to no block.
-  const snapFiles = Object.keys(snap.files);
   const beingBuilt = new Set(codeMap.building ?? []);
-  const awaitingBuild = (e: ArchElement) => beingBuilt.has(e.id) || (snap.blocks?.[e.id] !== undefined && snap.blocks[e.id] !== hashElement(e)) || !filesOf(e, snapFiles).length;
-  const building = new Set(own.filter(awaitingBuild).map((e) => e.id));
+  const building = stillBuilding(own, snap);
   const ch = new Map([...changesSince(own, snap, codeMap.files)].map(([id, c]) => [id, { ...c, removed: c.removed.filter((x) => !movedFrom.has(x)) }] as const)
     .filter(([id, c]) => !building.has(id) && (c.changed.length || c.added.length || c.removed.length)));
   const fresh = (levelOfTarget(target) === 1 && !beingBuilt.size ? newOutside(allBlocks, snap, codeMap.files) : []).filter((x) => !movedTo.has(x));
@@ -5028,7 +5148,13 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   const since = elt('div', 'codeSince changed');
   const touched = ch.size + (fresh.length ? 1 : 0) + uses.length + (moves.length ? 1 : 0);
   const filesSaid = (xs: string[], mark: string) => xs.slice(0, 4).map((x) => `${mark} ${x}`).concat(xs.length > 4 ? [`… and ${xs.length - 4} more`] : []);
-  driftIds = new Map([...ch].map(([id, c]) => [id, [`Code changed since approved, ${when}:`, ...filesSaid(c.changed, '~'), ...filesSaid(c.added, '+'), ...filesSaid(c.removed, '−'),
+  // While Kiro's update waits, every changed block is answered by it: the ones it changes or adds,
+  // and the ones it read and left as they are (IMU driver, whose file only gained the line declaring
+  // a new sensor). Approving it records their code as it is now (snapshotDiagram, keepChanged), so
+  // nothing is left to mark: no ⚠ on them meanwhile; the card still counts them and says the update is here.
+  const kiroUpdate = pending && !!f.proposedBy;
+  const answered = new Set(own.filter((e) => kiroUpdate || e.status === 'modified' || e.status === 'proposed').map((e) => e.id));
+  driftIds = new Map([...ch].filter(([id]) => !answered.has(id)).map(([id, c]) => [id, [`Code changed since approved, ${when}:`, ...filesSaid(c.changed, '~'), ...filesSaid(c.added, '+'), ...filesSaid(c.removed, '−'),
     'Ask Kiro to update the diagram, or Looks the same, in the drift card.'].join('\n')] as const));
   driftNew = fresh.length ? { files: fresh, when, target } : null;
   markDrift(f);
@@ -5119,6 +5245,16 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
     } catch { toast('could not reach the project server'); }
   });
   acts.append(ask, same);
+  // Kiro's update is already here, waiting in this diagram: asking again would only send the same
+  // request. The card says so and leads to the update; approving it makes this card go quiet.
+  if (pending) {
+    since.classList.add('answered');
+    const review = elt('button', 'small codeAsk', 'Review Kiro’s update');
+    review.title = 'What the proposal changes and why, beside the approved version; then Approve';
+    review.addEventListener('click', () => { if (!changesOpen) $('#btnVerChanges').click(); });
+    acts.replaceChildren(review);
+    since.append(elt('div', 'codeSinceWhen', 'Kiro’s update for this code is waiting below: review it, then Approve. A block it left as it is counts as still matching.'));
+  }
   // Which Kiro CLI the request is typed into, said before it is pressed, as in Ghost mode: the
   // one found running here (Show brings it forward), or Start when there is none. Sent, that CLI
   // comes to the front, so the person watches Kiro take it.
@@ -5432,19 +5568,23 @@ function kiroLineFor(name: string): string | undefined {
 }
 
 /** What the design said changed about a block between the two moments, for the diff it goes with. */
-type DesignMoves = { added: Set<string>; changed: Map<string, string[]>; gone: Map<string, string> };
+// `linked`: blocks whose links the version added, removed or reworded, the block itself unchanged. Kiro
+// often says a block's new work on its links ("telemetry state, rangefinder height"): that is its design
+// moving with its code, not a design out of date.
+type DesignMoves = { added: Set<string>; changed: Map<string, string[]>; gone: Map<string, string>; linked: Set<string> };
 function designMovesOf(c: ReturnType<typeof compareDesign>, to = cmpModels(cmp.to)): DesignMoves {
-  const added = new Set<string>(), changed = new Map<string, string[]>(), gone = new Map<string, string>();
+  const added = new Set<string>(), changed = new Map<string, string[]>(), gone = new Map<string, string>(), linked = new Set<string>();
   for (const d of c.diagrams) {
+    for (const l of [...(d.change?.linksAdded ?? []), ...(d.change?.linksRemoved ?? []), ...(d.change?.linksReworded ?? [])]) { linked.add(l.from); linked.add(l.to); }
     // A new diagram is new throughout, unless its blocks were drawn elsewhere before (compareDesign).
     if (d.kind === 'new' && !d.change) for (const e of to.get(d.title)?.elements ?? []) added.add(e.id);
     for (const id of d.change?.added ?? []) added.add(id);
     for (const x of d.change?.changed ?? []) changed.set(x.id, x.what);
     for (const e of d.change?.removed ?? []) gone.set(e.id, e.name);
   }
-  return { added, changed, gone };
+  return { added, changed, gone, linked };
 }
-const movedInDesign = (m: DesignMoves, id: string) => m.added.has(id) || m.changed.has(id) || m.gone.has(id);
+const movedInDesign = (m: DesignMoves, id: string) => m.added.has(id) || m.changed.has(id) || m.gone.has(id) || m.linked.has(id);
 
 /**
  * The Code tab: what the code did between the two moments, block by block, beside what the design
@@ -5625,14 +5765,24 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
   // Said in words and symbols, and grouped, never by colour alone: a reviewer who cannot tell amber
   // from green reads the same thing.
   const rows: CodeRowItem[] = [];
+  // A version found in the code and then drawn (Doppelgeist saw the code change and Kiro brought the
+  // diagrams up to date) was drawn from that code: a block it left as it was is one Kiro read and kept
+  // (IMU driver, whose file only gained the line declaring a new sensor), and one whose wording it
+  // changed with no code of its own changing describes code already there (Barometer driver, whose
+  // filter the new rangefinder reuses). Neither is out of date, nor still to be built.
+  const toMoment = moments(cmpHistory()).find((m) => m.at === cmp.to);
+  const drawnFromCode = !!toMoment && originOf(versionsAt(toMoment)) === 'code';
   for (const b of touched) {
     // Code a block had none of before is its first build (a design approved before any code, built
     // since), not code that moved past its design.
     const firstBuild = b.files.length > 0 && b.files.every((f) => f.status === 'A');
     if (movedInDesign(moves, b.id) || firstBuild) rows.push({ b, look: null });
+    else if (drawnFromCode) rows.push({ b, look: null, why: 'Kiro read its code and kept its design' });
     else { const k = kiroLineFor(b.name); rows.push({ b, look: OUT_OF_DATE, why: 'its code changed, its design did not', ...(k ? { note: `Kiro: “${k}”` } : {}) }); }
   }
   for (const id of [...designIds].filter((x) => !touched.some((b) => b.id === x))) {
+    // Drawn from the code: a block reworded or added to describe code already there is built.
+    if (drawnFromCode && !moves.gone.has(id)) continue;
     const why = moves.added.has(id) ? 'new in the design, no code yet' : moves.gone.has(id) ? 'gone from the design, its code still there' : say('its design changed, its code did not', SPOOKY.phantom);
     rows.push({ b: { id, name: nm(id), diagram: diagramOf.get(id) ?? '', files: [], since: [], commits: [] }, look: NOT_BUILT, why });
   }
@@ -5905,7 +6055,11 @@ function codeOfBlock(e: Model['elements'][number]): string[] {
 }
 
 /** What version `index` changed from the one before it; nothing for the first. */
+/** A behaviour view's history title: its path, ending in .activity, .seq or .state. */
+const isViewTitle = (t: string): boolean => /.(state|seq|activity)$/i.test(t);
+
 function changeAt(f: OpenFile, index: number, now?: Model): VersionChange | null {
+  if (!isDiagram(f)) return null; // a behaviour view's steps are no blocks
   const versions = versionsOf(f);
   if (index <= 0 || index >= versions.length) return null;
   return describeChange(versionModel(f, versions[index - 1]!.text), now ?? versionModel(f, versions[index]!.text), codeOfBlock);
@@ -5955,7 +6109,7 @@ function drawnAsReviewed(f: OpenFile, moment: string, model: Model): Promise<{ m
   const v = [...vs].reverse().find((x) => x.at <= moment);
   const live = !v || vs[liveIndex(f)]?.at === v.at;
   const shape = (m: Model) => `${m.elements.map((e) => e.id).sort().join(',')}|${m.links.map((l) => `${l.from}>${l.to}:${l.label ?? ''}`).sort().join(';')}`;
-  const drawn = withSharedBlocks(model, f.ports, true);
+  const drawn = f.platform ? model : withSharedBlocks(model, f.ports, true);
   if (live && f.geometry && !f.pending && shape(model) === shape(f.model)) return Promise.resolve({ model: drawn, layout: f.layout, geometry: f.geometry });
   const key = `${f.name}|${v?.at ?? 'live'}|${layoutRound}|${shape(model)}|${JSON.stringify(f.layout)}|${v ? JSON.stringify(savedVersionLayout(f.name, v.at)) : ''}`;
   const hit = reviewDrawings.get(key);
@@ -5982,6 +6136,9 @@ function showVersion(f: OpenFile, index: number): void {
   if (f.platform) {
     view.platform = parsePlatform(text);
     syncPlatform(view);
+  } else if (!isDiagram(f)) {
+    // A behaviour view is drawn from its text, as it was then.
+    view.text = text;
   } else {
     // A version is the whole diagram as it was proposed (dev/history.mjs), so it is drawn by
     // itself: laid over today's approved diagram, it would show blocks of two designs at once.
@@ -6040,6 +6197,10 @@ function drawVersionNav(f: OpenFile | undefined): void {
   ($('#btnVerNext') as HTMLButtonElement).disabled = index === versions.length - 1;
   $('#btnVerChanges').classList.toggle('on', changesOpen);
   $('#btnVerUse').hidden = !older;
+  // A behaviour view's versions are only stepped through: it has no blocks for Changes to list, and
+  // Kiro draws it from the code, so Restore would only be undone by the next drawing.
+  if (!isDiagram(f!)) { $('#btnVerChanges').hidden = true; $('#btnVerUse').hidden = true; }
+  else $('#btnVerChanges').hidden = false;
 }
 
 $('#btnVerPrev').addEventListener('click', () => {
@@ -6278,6 +6439,8 @@ type CmpPart = 'commits' | 'req' | 'design' | 'code';
 type CmpDrawn = { model: Model; layout: Layout; geometry?: Geometry; ctx: Context | null; svg: SVGSVGElement; marks: () => void; fitted?: { x: number; y: number; w: number; h: number } };
 const cmp = {
   mode: 'report' as 'report' | 'side', from: '', to: '', diagram: '', tab: 'both' as 'arch' | 'both' | 'req' | 'code',
+  /** The parts of What changed folded away (blocks, links), kept while Compare is open. */
+  whatFolded: new Set<string>(),
   onlyChanged: true, showSame: false, reqScope: 'diagram' as 'diagram' | 'all', lit: null as string | null, round: 0, drawn: [] as CmpDrawn[],
   /** The report's four parts, each a summary in the grid; the one opened full width under it, or none. */
   reportTab: null as CmpPart | null,
@@ -6505,6 +6668,9 @@ function closeCompare(): void {
   cmp.drawn = [];
 }
 
+/** The tab chosen before the platform was compared (it has only Architecture), back with a component diagram. */
+let platformTabWas: typeof cmp.tab | null = null;
+
 function drawCompare(): void {
   const ms = moments(cmpHistory());
   indexDrafts(ms);
@@ -6526,8 +6692,18 @@ function drawCompare(): void {
     }));
   }
   $('#cmpWhere').textContent = `project ${state.source}${cmp.mode === 'side' && cmp.diagram ? ` / ${cmp.diagram}` : ' · whole design'}`;
+  $('#cmpWhere').title = $('#cmpWhere').textContent ?? '';
   $('#cmpTabs').hidden = cmp.mode !== 'side';
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#cmpTabs button')) b.classList.toggle('on', b.dataset['tab'] === cmp.tab);
+  // The platform has no requirements and no code of its own: only its architecture is compared, the
+  // other tabs greyed out, and the tab chosen before comes back with a component diagram.
+  const platform = cmp.mode === 'side' && cmp.diagram === 'platform';
+  if (platform && cmp.tab !== 'arch') { platformTabWas = cmp.tab; cmp.tab = 'arch'; }
+  else if (!platform && platformTabWas) { cmp.tab = platformTabWas; platformTabWas = null; }
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#cmpTabs button')) {
+    b.classList.toggle('on', b.dataset['tab'] === cmp.tab);
+    b.disabled = platform && b.dataset['tab'] !== 'arch';
+    b.title = b.disabled ? 'The platform has no requirements or code of its own: only its architecture is compared' : '';
+  }
   $('#cmpMode').textContent = cmp.mode === 'side' ? '← Report' : 'Side by side';
   $('#cmpCopy').hidden = cmp.mode !== 'report';
   cmp.round++;
@@ -6554,6 +6730,14 @@ const cmpReqChip = (id: string) => elt('span', 'cmpReq', id);
 const cmpKindTag: Record<RequirementRow['kind'], [string, string]> = { reworded: ['changed', 'Reworded'], new: ['new', 'New'], dropped: ['gone', 'Dropped'], same: ['same', 'Same'] };
 
 /** Why the design moved between the two moments: what was asked and Kiro's reasons, from the versions in between. */
+/** Kiro's reason in the sticky strip: two lines, all of it on a click and short again on another. */
+function stripWhy(): HTMLElement {
+  const k = elt('span', 'cmpStripWhy');
+  k.title = 'Click to read all of it';
+  k.addEventListener('click', (ev) => { if ((ev.target as HTMLElement).closest('a, button')) return; k.classList.toggle('open'); k.title = k.classList.contains('open') ? 'Click to make it short again' : 'Click to read all of it'; });
+  return k;
+}
+
 function cmpReasons(): Array<{ who: string; text: string }> {
   const out: Array<{ who: string; text: string }> = [];
   const seen = new Set<string>();
@@ -6589,10 +6773,13 @@ function drawCompareReport(ms: Moment[]): void {
   main.append(cmpLead(ms, main));
 
   const grid = elt('div', 'cmpGrid');
+  // Each part side by side, on its own tab: the diagram that changed, else the one shown last, else the first.
+  const sideDiagram = c.diagrams.find((d) => d.kind === 'changed')?.title ?? (cmp.diagram && to.has(cmp.diagram) ? cmp.diagram : [...to.keys()][0]);
+  const sideBy = (tab: typeof cmp.tab) => sideDiagram ? () => { cmp.mode = 'side'; cmp.tab = tab; cmp.diagram = sideDiagram; cmp.lit = null; drawCompare(); } : undefined;
   const com = cmpCell('commits', 1, 'Commits', 'the commits');
-  const req = cmpCell('req', 2, 'Requirements', 'the wording');
-  const des = cmpCell('design', 3, 'Design', 'what changed');
-  const code = cmpCell('code', 4, 'Code', 'the files and diffs');
+  const req = cmpCell('req', 2, 'Requirements', 'the wording', sideBy('req'));
+  const des = cmpCell('design', 3, 'Design', 'what changed', sideBy('arch'));
+  const code = cmpCell('code', 4, 'Code', 'the files and diffs', sideBy('code'));
   grid.append(com.box, req.box, des.box, code.box);
   main.append(grid);
 
@@ -6628,13 +6815,6 @@ function drawCompareReport(ms: Moment[]): void {
     }
     if (moved.length) des.fig.append(cmpNames(moved.map((id) => ({ text: blocks.get(id) ?? id, cls: status(id) }))));
     const legend = cmpLegend([['new', 'new'], ['chg', 'changed'], ...(moves.gone.size ? [['gone', 'gone'] as [string, string]] : []), ['', 'unchanged']]);
-    const changedDia = c.diagrams.find((d) => d.kind === 'changed');
-    if (changedDia) {
-      const side = elt('button', 'cmpLink', 'Diagrams side by side →');
-      side.type = 'button';
-      side.addEventListener('click', () => { cmp.mode = 'side'; cmp.diagram = changedDia.title; cmp.lit = null; drawCompare(); });
-      legend.append(side);
-    }
     des.fig.append(legend);
   } else des.fig.append(elt('span', 'cmpMuted', 'No blocks in these versions.'));
 
@@ -6687,7 +6867,7 @@ function drawCompareReport(ms: Moment[]): void {
 
 /** One of the four parts: its number and name, one number large, a figure, and the link that opens it. */
 const CMP_PARTS: Record<CmpPart, [number, string, string]> = { commits: [1, 'Commits', 'the commits'], req: [2, 'Requirements', 'the wording'], design: [3, 'Design', 'what changed'], code: [4, 'Code', 'the files and diffs'] };
-function cmpCell(part: CmpPart, n: number, title: string, what: string): { box: HTMLElement; big: HTMLElement; fig: HTMLElement } {
+function cmpCell(part: CmpPart, n: number, title: string, what: string, side?: () => void): { box: HTMLElement; big: HTMLElement; fig: HTMLElement } {
   const open = cmp.reportTab === part;
   const box = elt('section', `cmpCell${open ? ' on' : ''}${open && cmp.pulse === part ? ' pulse' : ''}`);
   const head = elt('div', 'cmpCellHead');
@@ -6703,7 +6883,16 @@ function cmpCell(part: CmpPart, n: number, title: string, what: string): { box: 
     drawCompare();
     if (!open) requestAnimationFrame(() => document.querySelector('#cmpBody .cmpDetail')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   });
-  box.append(head, fig, more);
+  // Beside "Show …": the same part side by side, on its own tab (Architecture, Requirements, Code).
+  if (side) {
+    const foot = elt('div', 'cmpCellFoot');
+    const go = elt('button', 'cmpCellSide', 'Side by side →');
+    go.type = 'button';
+    go.title = `${title} of both versions side by side`;
+    go.addEventListener('click', side);
+    foot.append(more, go);
+    box.append(head, fig, foot);
+  } else box.append(head, fig, more);
   return { box, big, fig };
 }
 const cmpBig = (el: HTMLElement, n: number | string, rest: string) => el.replaceChildren(String(n), elt('small', '', rest));
@@ -7032,6 +7221,28 @@ function drawReqDetail(main: HTMLElement, c: ReturnType<typeof compareDesign>, n
 }
 
 /** 3 · design, opened: what each diagram changed, each opening side by side. */
+/**
+ * What changed in one diagram, at a glance: a line per kind (blocks, links, requirements), a chip per
+ * thing, green new, amber changed, red and struck gone, the detail on hover. Kinds with nothing are left out.
+ */
+function cmpChangeGrid(rows: Array<[string, Array<{ kind: string; text: string; tip: string; mono?: boolean }>]>): HTMLElement {
+  const grid = elt('div', 'cmpChangeGrid');
+  for (const [label, chips] of rows) {
+    if (!chips.length) continue;
+    const line = elt('div', 'cmpChangeLine');
+    line.append(elt('span', 'cmpChangeLabel', label));
+    const set = elt('span', 'cmpChangeChips');
+    for (const c of chips) {
+      const chip = elt('span', `cmpChangeChip ${c.kind}${c.mono ? ' mono' : ''}`, c.text);
+      chip.title = c.tip;
+      set.append(chip);
+    }
+    line.append(set);
+    grid.append(line);
+  }
+  return grid;
+}
+
 function drawDesignDetail(main: HTMLElement, c: ReturnType<typeof compareDesign>, name: (id: string) => string): void {
   const dia = elt('div', 'cmpCard');
   const dh = elt('div', 'cmpCardHead');
@@ -7053,18 +7264,24 @@ function drawDesignDetail(main: HTMLElement, c: ReturnType<typeof compareDesign>
     left.append(title, elt('span', `cmpTag ${d.kind === 'changed' ? 'changed' : d.kind === 'new' ? 'new' : 'gone'}`, d.kind === 'changed' ? 'Changed' : d.kind === 'new' ? 'New' : 'Removed'));
     const ch = d.change;
     if (ch) {
-      const lines: string[] = [
-        ...ch.changed.map((x) => `${name(x.id)}: ${x.what.join(', ')}`),
-        ...(ch.added.length ? [`new: ${ch.added.map(name).join(', ')}`] : []),
-        ...(ch.removed.length ? [`gone: ${ch.removed.map((e) => e.name).join(', ')}`] : []),
-        ...ch.linksAdded.map((l) => `new link: ${name(l.from)} → ${name(l.to)}${l.label ? ` (${l.label})` : ''}`),
-        ...(ch.linksRemoved.length ? [`${ch.linksRemoved.length} link(s) gone`] : []),
-        ...ch.linksReworded.map((l) => `link reworded: ${name(l.from)} → ${name(l.to)} (${l.now})`),
-      ];
-      const ul = elt('ul', 'cmpList');
-      for (const t of lines.slice(0, 8)) ul.append(elt('li', '', t));
-      if (lines.length > 8) ul.append(elt('li', 'cmpMuted', `and ${lines.length - 8} more`));
-      left.append(ul);
+      // A chip per block and per link, coloured by what happened to it (what changed on hover), and the
+      // requirements it now serves or no longer does: a list of "Backend: responsibility, +R8 +R9"
+      // lines mixed the three and ran past eight.
+      const reqs = new Map<string, '+' | '−'>();
+      for (const x of ch.changed) for (const w of x.what) if (/^[+−]/.test(w)) for (const r of w.split(' ')) reqs.set(r.slice(1), r[0] as '+' | '−');
+      left.append(cmpChangeGrid([
+        ['Blocks', [
+          ...ch.added.map((id) => ({ kind: 'new', text: name(id), tip: 'new' })),
+          ...ch.changed.map((x) => ({ kind: 'chg', text: name(x.id), tip: x.what.join(', ') })),
+          ...ch.removed.map((e) => ({ kind: 'gone', text: e.name, tip: 'gone' })),
+        ]],
+        ['Links', [
+          ...ch.linksAdded.map((l) => ({ kind: 'new', text: `${name(l.from)} → ${name(l.to)}`, tip: `new${l.label ? `: ${l.label}` : ''}` })),
+          ...ch.linksReworded.map((l) => ({ kind: 'chg', text: `${name(l.from)} → ${name(l.to)}`, tip: `was: ${l.was}\nnow: ${l.now}` })),
+          ...ch.linksRemoved.map((l) => ({ kind: 'gone', text: `${name(l.from)} → ${name(l.to)}`, tip: 'gone' })),
+        ]],
+        ['Requirements', [...reqs].map(([r, sign]) => ({ kind: sign === '+' ? 'new' : 'gone', text: `${sign}${r}`, tip: sign === '+' ? 'now served here' : 'no longer served here', mono: true }))],
+      ]));
     }
     const open = elt('button', 'small', 'Side by side');
     open.type = 'button';
@@ -7073,8 +7290,222 @@ function drawDesignDetail(main: HTMLElement, c: ReturnType<typeof compareDesign>
     row.append(left, open);
     dia.append(row);
   }
-  if (!c.diagrams.some((x) => x.kind !== 'same')) dia.append(elt('div', 'cmpRow cmpMuted', 'No diagram changed.'));
+  // The platform too: what changed in where the blocks run, opening side by side like a diagram.
+  const was = cmpPlatformAt(cmp.from), now = cmpPlatformAt(cmp.to);
+  const pc = was || now ? comparePlatforms(was ?? NO_PLATFORM, now ?? NO_PLATFORM) : null;
+  const boxNames = new Map([...(was?.boxes ?? []), ...(now?.boxes ?? [])].map((b) => [b.id, b.name] as const));
+  const platformLines = pc ? platformChangeLines(pc, (id) => boxNames.get(id) ?? id) : [];
+  if (platformLines.length) {
+    const row = elt('div', 'cmpDiaRow');
+    const left = elt('div', 'cmpDiaWhat');
+    const title = elt('button', 'cmpDiaName', 'platform');
+    title.type = 'button';
+    const file = state.files.find((x) => !!x.platform);
+    title.disabled = !file;
+    title.title = file ? 'Open the platform' : 'Not in the design any more';
+    if (file) title.addEventListener('click', () => { hideCmpPeek(); closeCompare(); openFile(file.name); });
+    left.append(title, elt('span', `cmpTag ${was ? 'changed' : 'new'}`, was ? 'Changed' : 'New'));
+    const named = (id: string) => boxNames.get(id) ?? id;
+    left.append(cmpChangeGrid([
+      ['Boxes', [
+        ...pc!.added.map((b) => ({ kind: 'new', text: b.name, tip: `new: ${boxSaid(b)}` })),
+        ...pc!.changed.map((x) => ({ kind: 'chg', text: x.box.name, tip: x.fields.map((f) => (f.field === 'holds' ? `${f.field}: ${[...(f.plus ?? []).map((p) => `+${p}`), ...(f.minus ?? []).map((m) => `−${m}`)].join(' ')}` : `${f.field}: ${f.was} → ${f.now}`)).join('\n') })),
+        ...pc!.removed.map((b) => ({ kind: 'gone', text: b.name, tip: 'gone' })),
+      ]],
+      ['Links', [
+        ...pc!.linksAdded.map((l) => ({ kind: 'new', text: `${named(l.from)} → ${named(l.to)}`, tip: `new${l.label ? `: ${l.label}` : ''}` })),
+        ...pc!.linksRemoved.map((l) => ({ kind: 'gone', text: `${named(l.from)} → ${named(l.to)}`, tip: 'gone' })),
+      ]],
+    ]));
+    const open = elt('button', 'small', 'Side by side');
+    open.type = 'button';
+    open.addEventListener('click', () => { cmp.mode = 'side'; cmp.diagram = 'platform'; cmp.lit = null; drawCompare(); });
+    row.append(left, open);
+    dia.append(row);
+  }
+  if (!c.diagrams.some((x) => x.kind !== 'same') && !platformLines.length) dia.append(elt('div', 'cmpRow cmpMuted', 'No diagram changed.'));
   main.append(dia);
+}
+
+/** The platform at a moment: at a draft, as drafted then; at a version, as approved (or proposed, the latest). */
+function cmpPlatformAt(at: string): Platform | null {
+  const vs = historyForCompare()['platform'];
+  if (!vs?.length || !at) return null;
+  const v = designAt({ platform: isDraft(at) ? vs : approvedVersions(vs) }, at).get('platform');
+  return v ? parsePlatform(v.text) : null;
+}
+
+/** Which diagram the side by side shows: the component diagrams, then the platform. */
+/** How much one diagram changed between the two moments: new, gone, a count of its changes, or none. */
+function cmpDiagramChange(title: string, fromAll: Map<string, Model>, toAll: Map<string, Model>): { state: 'new' | 'gone' | 'changed' | 'same'; n: number } {
+  if (title === 'platform') {
+    const was = cmpPlatformAt(cmp.from), now = cmpPlatformAt(cmp.to);
+    if (!was) return { state: now ? 'new' : 'same', n: 0 };
+    if (!now) return { state: 'gone', n: 0 };
+    const c = comparePlatforms(was, now);
+    const n = c.added.length + c.removed.length + c.changed.length + c.linksAdded.length + c.linksRemoved.length;
+    return { state: n ? 'changed' : 'same', n };
+  }
+  const a = fromAll.get(title), b = toAll.get(title);
+  if (!a) return { state: b ? 'new' : 'same', n: 0 };
+  if (!b) return { state: 'gone', n: 0 };
+  const c = compareDesign(new Map([[title, acceptAll(a)]]), new Map([[title, acceptAll(b)]]), codeOfBlock);
+  const ch = c.diagrams[0]?.change;
+  const n = (ch ? ch.added.length + ch.removed.length + ch.changed.length + ch.linksAdded.length + ch.linksRemoved.length + ch.linksReworded.length : 0)
+    + c.requirements.filter((r) => r.kind !== 'same').length;
+  return { state: n ? 'changed' : 'same', n };
+}
+
+/**
+ * Which diagram the side by side shows, as a row of tabs: the ones that changed first, each saying
+ * how much, so none is missed; the unchanged ones folded into one menu. A dropdown hid which of a
+ * project's diagrams had changed, and a reviewer opening them one by one could miss one.
+ */
+function cmpPicker(titles: readonly string[]): HTMLElement {
+  const fromAll = cmpModels(cmp.from), toAll = cmpModels(cmp.to);
+  const row = elt('div', 'cmpDiaTabs');
+  row.setAttribute('role', 'tablist');
+  row.setAttribute('aria-label', 'Diagram');
+  const go = (t: string) => { cmp.diagram = t; cmp.lit = null; drawCompare(); };
+  const said = { new: 'new', gone: 'gone', changed: '', same: 'no change' } as const;
+  const changes = titles.map((t) => ({ t, ...cmpDiagramChange(t, fromAll, toAll) }));
+  // The tabs in one segmented control, as Compare's Architecture · Both · Requirements · Code.
+  const seg = elt('div', 'cmpDiaSeg');
+  row.append(seg);
+  const shown = changes.filter((x) => x.state !== 'same' || x.t === cmp.diagram).sort((a, b) => Number(a.state === 'same') - Number(b.state === 'same'));
+  for (const x of shown) {
+    const tab = elt('button', `cmpDiaTab ${x.state}${x.t === cmp.diagram ? ' on' : ''}`) as HTMLButtonElement;
+    tab.type = 'button';
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(x.t === cmp.diagram));
+    tab.append(elt('span', 'name', x.t), elt('span', `count ${x.state}`, x.state === 'changed' ? `${x.n} change${x.n === 1 ? '' : 's'}` : said[x.state]));
+    tab.addEventListener('click', () => go(x.t));
+    seg.append(tab);
+  }
+  const quiet = changes.filter((x) => x.state === 'same' && x.t !== cmp.diagram);
+  if (quiet.length) {
+    const more = elt('select', 'cmpDiaMore') as HTMLSelectElement;
+    more.setAttribute('aria-label', 'Unchanged diagrams');
+    const label = elt('option', '', `+ ${quiet.length} unchanged`) as HTMLOptionElement;
+    label.value = '';
+    more.append(label);
+    for (const x of quiet) { const o = elt('option', '', x.t); o.value = x.t; more.append(o); }
+    more.addEventListener('change', () => { if (more.value) go(more.value); });
+    row.append(more);
+  }
+  return row;
+}
+
+const NO_PLATFORM: Platform = { title: 'platform', boxes: [], links: [], rules: [] };
+
+/** A box in a few words: what it is, what it is built with, what it runs. */
+const boxSaid = (b: PlatformBox) => [b.kind, b.tech, b.holds.length ? `${b.kind === 'store' || b.kind === 'queue' ? 'keeps' : 'runs'} ${b.holds.join(', ')}` : ''].filter(Boolean).join(' · ');
+
+/** What changed in the platform, line by line: the report's list, and the side by side's card. */
+function platformChangeLines(c: PlatformChange, named: (id: string) => string): Array<{ text: string; was?: string; now?: string }> {
+  return [
+    ...c.added.map((b) => ({ text: `new: ${b.name} (${boxSaid(b)})` })),
+    ...c.changed.flatMap(({ box, fields }) => fields.map((f) => (f.field === 'holds'
+      ? { text: `${box.name}: holds ${[...(f.plus ?? []).map((x) => `+${x}`), ...(f.minus ?? []).map((x) => `−${x}`)].join(' ')}` }
+      : { text: `${box.name}: ${f.field}`, was: f.was, now: f.now }))),
+    ...c.removed.map((b) => ({ text: `gone: ${b.name}` })),
+    ...c.linksAdded.map((l) => ({ text: `new link: ${named(l.from)} → ${named(l.to)}${l.label ? ` (${l.label})` : ''}` })),
+    ...c.linksRemoved.map((l) => ({ text: `link gone: ${named(l.from)} → ${named(l.to)}` })),
+  ];
+}
+
+/**
+ * The platform at both moments, side by side: where the blocks run and on what, drawn as the review
+ * draws it (drawnAsReviewed), its new boxes green and changed ones amber, and what changed in each
+ * box, field by field. It has no requirements and no code of its own, which those tabs say.
+ */
+function drawPlatformSide(ms: Moment[], titles: readonly string[]): void {
+  const body = $('#cmpBody');
+  const was = cmpPlatformAt(cmp.from) ?? NO_PLATFORM, now = cmpPlatformAt(cmp.to) ?? NO_PLATFORM;
+  const c = comparePlatforms(was, now);
+  const names = new Map([...was.boxes, ...now.boxes].map((b) => [b.id, b.name] as const));
+  const named = (id: string) => names.get(id) ?? id;
+  const strip = elt('div', 'cmpStrip');
+  strip.append(cmpPicker(titles));
+  const whyV = (historyForCompare()['platform'] ?? []).filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop();
+  if (whyV?.why) { const k = stripWhy(); k.append(elt('span', 'cmpWho', whyV.outside ? 'Doppelgeist' : 'Kiro'), whyV.why); strip.append(k); }
+  body.append(strip);
+
+  if (cmp.tab === 'req' || cmp.tab === 'code') {
+    body.append(elt('div', 'cmpCard cmpRow cmpMuted', cmp.tab === 'req'
+      ? 'The platform states no requirements: the blocks it runs serve them, and they are compared in the component diagrams.'
+      : 'The platform has no code of its own: the code of the blocks it runs is compared in the component diagrams.'));
+  } else {
+    const panes = elt('div', `cmpPanes${cmp.tab === 'arch' ? ' tall' : ''}`);
+    const pane = (label: string, cls: string, legend: string) => {
+      const p = elt('div', `cmpPane ${cls}`);
+      const h = elt('div', 'cmpPaneHead');
+      h.append(elt('b', '', label), elt('span', 'cmpMuted', legend));
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'cmpSvg');
+      p.append(h, svg);
+      panes.append(p);
+      return svg;
+    };
+    const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, 'from', `faded: gone in the other · ${ZOOM_KEY}+scroll to zoom, drag to move: both follow`);
+    const svgTo = pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', 'amber: changed · green: new');
+    body.append(panes);
+    const added = new Set(c.added.map((b) => b.id)), gone = new Set(c.removed.map((b) => b.id)), changed = new Set(c.changed.map((x) => x.box.id));
+    const mark = (svg: SVGSVGElement, side: 'from' | 'to') => {
+      for (const g of svg.querySelectorAll<SVGGElement>('.node[data-id]')) {
+        const id = g.getAttribute('data-id')!;
+        g.classList.toggle('isGone', side === 'from' && gone.has(id));
+        g.classList.toggle('isNew', side === 'to' && added.has(id));
+        g.classList.toggle('isChanged', changed.has(id));
+      }
+    };
+    // Each version as it reads, not as it was then being reviewed (no dashed proposed boxes).
+    void drawCmpPair(svgFrom, platformDrawing(approvePlatform(was)), () => mark(svgFrom, 'from'), svgTo, platformDrawing(approvePlatform(now)), () => mark(svgTo, 'to'));
+  }
+
+  // What changed, a row per change: the box, what about it, and how it read at each version. A list
+  // of "Backend: why: <struck><new>" left a reviewer asking what it meant.
+  const card = elt('div', 'cmpCard');
+  const head = elt('div', 'cmpCardHead');
+  head.append(elt('b', '', 'What changed in the platform'), elt('span', 'cmpMuted', 'where the blocks run, and on what'));
+  card.append(head);
+  const rows: Array<[string, string, string | Node, string | Node]> = [];
+  for (const b of c.added) rows.push([b.name, 'new box', '—', boxSaid(b)]);
+  for (const { box, fields } of c.changed) {
+    for (const f of fields) {
+      if (f.field === 'holds') {
+        const now = elt('span', 'cmpText');
+        for (const [i, x] of box.holds.entries()) { if (i) now.append(', '); now.append((f.plus ?? []).includes(x) ? elt('ins', '', x) : x); }
+        const was = elt('span', 'cmpText');
+        const before = f.was.split(', ').filter(Boolean);
+        for (const [i, x] of before.entries()) { if (i) was.append(', '); was.append((f.minus ?? []).includes(x) ? elt('del', '', x) : x); }
+        rows.push([box.name, box.kind === 'store' || box.kind === 'queue' ? 'what it keeps' : 'what it runs', before.length ? was : '—', now]);
+      } else {
+        const what = f.field === 'why' ? 'why it was chosen' : f.field;
+        rows.push([box.name, what, f.was ? wording(f.was, f.now, 'del') : '—', f.now ? wording(f.was, f.now, 'ins') : '—']);
+      }
+    }
+  }
+  for (const b of c.removed) rows.push([b.name, 'box gone', boxSaid(b), '—']);
+  for (const l of c.linksAdded) rows.push([`${named(l.from)} → ${named(l.to)}`, 'new link', '—', l.label || 'a link']);
+  for (const l of c.linksRemoved) rows.push([`${named(l.from)} → ${named(l.to)}`, 'link gone', l.label || 'a link', '—']);
+  if (!rows.length) card.append(elt('div', 'cmpRow cmpMuted', 'No box or link changed.'));
+  else {
+    const wrap = elt('div', 'cmpScroll');
+    const table = elt('table', 'cmpSideTable cmpPlatformTable');
+    const hr = elt('tr');
+    hr.append(elt('th', '', 'Box'), elt('th', '', 'What changed'), elt('th', 'from', cmpLabel(ms, cmp.from)), elt('th', 'to', cmpLabel(ms, cmp.to)));
+    table.append(hr);
+    for (const [boxName, what, was, now] of rows) {
+      const tr = elt('tr', 'diff');
+      const cell = (cls: string, v: string | Node) => { const td = elt('td', cls); td.append(v); return td; };
+      tr.append(cell('box', boxName), cell('what', what), cell('was', was), cell('now', now));
+      table.append(tr);
+    }
+    wrap.append(table);
+    card.append(wrap);
+  }
+  body.append(card);
 }
 
 function drawCompareSide(ms: Moment[]): void {
@@ -7082,7 +7513,10 @@ function drawCompareSide(ms: Moment[]): void {
   body.replaceChildren();
   const fromAll = cmpModels(cmp.from), toAll = cmpModels(cmp.to);
   const titles = [...new Set([...fromAll.keys(), ...toAll.keys()])].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+  // The platform too, when it has versions: where the blocks run, and on what, compared box by box.
+  if (cmpPlatformAt(cmp.from) || cmpPlatformAt(cmp.to)) titles.push('platform');
   if (!titles.includes(cmp.diagram)) cmp.diagram = titles[0] ?? '';
+  if (cmp.diagram === 'platform') { drawPlatformSide(ms, titles); return; }
   // Each version as it reads, not as it was then being reviewed: a version recorded while proposed
   // drew dashed and purple, which looked like a difference and was none.
   const a = acceptAll(fromAll.get(cmp.diagram) ?? emptyModel()), b = acceptAll(toAll.get(cmp.diagram) ?? emptyModel());
@@ -7101,26 +7535,10 @@ function drawCompareSide(ms: Moment[]): void {
 
   // Which diagram, and what changed in it.
   const strip = elt('div', 'cmpStrip');
-  const pick = elt('select', 'cmpDiagram') as HTMLSelectElement;
-  pick.id = 'cmpDiagram';
-  pick.setAttribute('aria-label', 'Diagram');
-  for (const t of titles) { const o = elt('option', '', t); o.value = t; o.selected = t === cmp.diagram; pick.append(o); }
-  pick.addEventListener('change', () => { cmp.diagram = pick.value; cmp.lit = null; drawCompare(); });
-  strip.append(pick);
-  const chip = (n: number, text: string, kind: string) => { if (n) strip.append(elt('span', `cmpChip ${kind}`, `${n} ${text}`)); };
-  const count = (k: RequirementRow['kind']) => scoped.filter((r) => r.kind === k).length;
-  chip(count('reworded'), 'requirement(s) reworded', 'changed');
-  chip(count('new'), 'requirement(s) new', 'new');
-  chip(count('dropped'), 'requirement(s) dropped', 'gone');
-  chip(ch?.changed.length ?? 0, 'block(s) changed', 'changed');
-  chip(ch?.added.length ?? 0, 'block(s) new', 'new');
-  chip(ch?.removed.length ?? 0, 'block(s) gone', 'gone');
-  chip(ch?.linksAdded.length ?? 0, 'link(s) new', 'new');
-  chip(ch?.linksRemoved.length ?? 0, 'link(s) gone', 'gone');
-  chip(ch?.linksReworded.length ?? 0, 'link(s) reworded', 'changed');
+  strip.append(cmpPicker(titles));
   const whyV = cmpHistory()[cmp.diagram]?.filter((v) => v.at > cmp.from && v.at <= cmp.to && v.why).pop();
   const why = whyV?.why;
-  if (why) { const k = elt('span', 'cmpStripWhy'); k.append(elt('span', 'cmpWho', whyV?.outside ? 'Doppelgeist' : 'Kiro'), why); strip.append(k); }
+  if (why) { const k = stripWhy(); k.append(elt('span', 'cmpWho', whyV?.outside ? 'Doppelgeist' : 'Kiro'), why); strip.append(k); }
   body.append(strip);
   // The Code tab: each changed block's lines and commits on it, from the report's reading of git,
   // and this diagram's blocks' code under the drawings, each file opening its diff.
@@ -7147,9 +7565,9 @@ function drawCompareSide(ms: Moment[]): void {
   // picture twice, so the newer one is drawn alone, the words that changed listed under it.
   const sameShape = !!ch && !ch.added.length && !ch.removed.length && !ch.linksAdded.length && !ch.linksRemoved.length;
   // The Code tab asks whether the code matches the newer design: that one alone, large, its code beside it.
-  const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, `from${sameShape || cmp.tab === 'code' ? ' hidden' : ''}`, 'faded: gone in the other · scroll to zoom, drag to move: both follow');
+  const svgFrom = pane(`${cmpLabel(ms, cmp.from)} · ${cmpWhen(cmp.from)}`, `from${sameShape || cmp.tab === 'code' ? ' hidden' : ''}`, `faded: gone in the other · ${ZOOM_KEY}+scroll to zoom, drag to move: both follow`);
   const svgTo = sameShape && cmp.tab !== 'code'
-    ? pane(`${cmpLabel(ms, cmp.from)} → ${cmpLabel(ms, cmp.to)} · same blocks and links`, 'to', 'only words changed: amber background, listed below · scroll to zoom, drag to move')
+    ? pane(`${cmpLabel(ms, cmp.from)} → ${cmpLabel(ms, cmp.to)} · same blocks and links`, 'to', `only words changed: amber background, listed below · ${ZOOM_KEY}+scroll to zoom, drag to move`)
     : pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', cmp.tab === 'code'
       ? `its code since ${cmpLabel(ms, cmp.from)} · amber: design out of date · purple dashed: not built yet · faded: no code change · click a block`
       : 'amber: changed · green: new');
@@ -7202,7 +7620,10 @@ function drawCompareSide(ms: Moment[]): void {
           const pick = codePanelBox ? codePanel(codePanelBox, v, codeMoves, ms, here, svgTo) : null;
           svgTo.addEventListener('click', (e) => {
             if (cmpDragged || !pick) return;
-            const id = (e.target as Element).closest('.node[data-id]')?.getAttribute('data-id');
+            // The block under the pointer, not the event's target: the drag to pan captures the pointer
+            // on the drawing (cmpPanZoom), and a click then lands on the drawing itself, never a block.
+            const under = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element);
+            const id = under.closest('.node[data-id]')?.getAttribute('data-id');
             if (id) pick(id);
           });
         });
@@ -7215,40 +7636,90 @@ function drawCompareSide(ms: Moment[]): void {
     const wh = elt('div', 'cmpCardHead');
     wh.append(elt('b', '', 'What changed'), elt('span', 'cmpMuted', 'click one to light the block on both sides'));
     what.append(wh);
-    const row = (tag: [string, string], label: string, detail: HTMLElement | string | null, lightId?: string) => {
-      const r = elt('div', `cmpWhatRow${lightId && cmp.lit === `block:${lightId}` ? ' lit' : ''}`);
-      r.append(elt('span', `cmpTag ${tag[0]}`, tag[1]), elt('b', '', label));
-      if (detail) r.append(typeof detail === 'string' ? elt('span', 'cmpMuted', detail) : detail);
-      if (lightId) {
-        r.title = 'Light it on both sides';
-        r.addEventListener('click', () => {
-          cmp.lit = cmp.lit === `block:${lightId}` ? null : `block:${lightId}`;
-          relightCompare();
-          for (const x of what.querySelectorAll('.cmpWhatRow')) x.classList.remove('lit');
-          if (cmp.lit) r.classList.add('lit');
-        });
-      }
-      what.append(r);
+    // Two tables, one per kind of change, each column one kind of fact: a list mixing a block's
+    // description, its requirements and its links in one line left a reviewer to sort them out.
+    const table = (cls: string, heads: string[]) => {
+      const tb = elt('table', `cmpSideTable cmpWhatTable ${cls}`);
+      const hr = elt('tr');
+      for (const h of heads) hr.append(elt('th', '', h));
+      tb.append(hr);
+      return tb;
     };
+    const cell = (v: string | Node | null, cls = '') => { const td = elt('td', cls); if (v !== null) td.append(v); return td; };
+    const muted = (s: string) => elt('span', 'cmpMuted', s);
+    const reqChips = (plus: string[], minus: string[]) => {
+      const s = elt('span', 'cmpReqDelta');
+      for (const r of plus) s.append(elt('ins', '', `+${r}`));
+      for (const r of minus) s.append(elt('del', '', `−${r}`));
+      return plus.length || minus.length ? s : muted('—');
+    };
+    const blocks = table('blocks', ['Block', 'Change', 'What it does', 'Requirements served']);
+    const blockRow = (tag: [string, string], label: string, does: string | Node, reqs: Node, id: string) => {
+      const tr = elt('tr', `${cmp.lit === `block:${id}` ? 'lit' : ''}`);
+      tr.append(cell(elt('b', '', label), 'name'), cell(elt('span', `cmpTag ${tag[0]}`, tag[1]), 'kind'), cell(does), cell(reqs, 'reqs'));
+      tr.title = 'Light it on both sides';
+      tr.addEventListener('click', () => {
+        cmp.lit = cmp.lit === `block:${id}` ? null : `block:${id}`;
+        relightCompare();
+        for (const x of what.querySelectorAll('tr.lit')) x.classList.remove('lit');
+        if (cmp.lit) tr.classList.add('lit');
+      });
+      blocks.append(tr);
+    };
+    for (const id of ch?.added ?? []) {
+      const e = b.elements.find((x) => x.id === id);
+      blockRow(['new', 'New'], name(id), e?.desc ? elt('span', 'cmpText', e.desc) : muted('—'), reqChips(e?.req ?? [], []), id);
+    }
     for (const x of ch?.changed ?? []) {
       const was = a.elements.find((e) => e.id === x.id), now = b.elements.find((e) => e.id === x.id);
-      const said = was && now && was.desc !== now.desc ? wording(was.desc, now.desc, 'both') : null;
-      const rest = x.what.filter((w) => w !== 'responsibility').join(', ');
-      const detail = elt('span', 'cmpWhatDetail');
-      if (said) detail.append(said);
-      if (rest) detail.append(elt('span', 'cmpMuted', `${said ? ' · ' : ''}${rest}`));
-      row(['changed', 'Changed'], name(x.id), detail, x.id);
+      const does = elt('span', 'cmpWhatDetail');
+      if (was && now && was.desc !== now.desc) does.append(wording(was.desc, now.desc, 'both'));
+      else does.append(muted('unchanged'));
+      // Anything else about the block (renamed, now a store, opens into a diagram, its code), said after it.
+      const rest = x.what.filter((w) => w !== 'responsibility' && !/^[+−]/.test(w));
+      if (rest.length) does.append(muted(` · ${rest.join(', ')}`));
+      // describeChange says them as "+R8 +R9" and "−R2".
+      const ids = (sign: string) => x.what.filter((w) => w.startsWith(sign)).flatMap((w) => w.split(' ')).map((s) => s.replace(/^[+−]/, '')).filter(Boolean);
+      const plus = ids('+'), minus = ids('−');
+      blockRow(['changed', 'Changed'], name(x.id), does, reqChips(plus, minus), x.id);
     }
-    for (const id of ch?.added ?? []) row(['new', 'New'], name(id), b.elements.find((e) => e.id === id)?.desc ?? null, id);
-    for (const e of ch?.removed ?? []) row(['gone', 'Gone'], e.name, e.desc || null, e.id);
-    for (const l of ch?.linksAdded ?? []) row(['new', 'New link'], `${name(l.from)} → ${name(l.to)}`, l.label || null);
-    for (const l of ch?.linksRemoved ?? []) row(['gone', 'Link gone'], `${name(l.from)} → ${name(l.to)}`, l.label || null);
-    for (const l of ch?.linksReworded ?? []) {
-      const detail = elt('span', 'cmpWhatDetail');
-      detail.append(wording(l.was, l.now, 'both'));
-      row(['changed', 'Link reworded'], `${name(l.from)} → ${name(l.to)}`, detail);
-    }
-    if (!what.querySelector('.cmpWhatRow')) what.append(elt('div', 'cmpRow cmpMuted', 'Nothing changed in this diagram between these two versions.'));
+    for (const e of ch?.removed ?? []) blockRow(['gone', 'Gone'], e.name, e.desc ? elt('del', '', e.desc) : muted('—'), reqChips([], e.req), e.id);
+    const links = table('links', ['Link', 'Change', 'What it carries']);
+    const linkRow = (tag: [string, string], label: string, carries: string | Node) => {
+      const tr = elt('tr');
+      tr.append(cell(elt('b', '', label), 'name'), cell(elt('span', `cmpTag ${tag[0]}`, tag[1]), 'kind'), cell(carries));
+      links.append(tr);
+    };
+    for (const l of ch?.linksAdded ?? []) linkRow(['new', 'New'], `${name(l.from)} → ${name(l.to)}`, l.label ? elt('span', 'cmpText', l.label) : muted('—'));
+    for (const l of ch?.linksReworded ?? []) linkRow(['changed', 'Reworded'], `${name(l.from)} → ${name(l.to)}`, wording(l.was, l.now, 'both'));
+    for (const l of ch?.linksRemoved ?? []) linkRow(['gone', 'Gone'], `${name(l.from)} → ${name(l.to)}`, l.label ? elt('del', '', l.label) : muted('—'));
+    // Each kind in a zone of its own, its colour down the edge and on its head (blocks blue, links
+    // violet) so a long table is not read as one, and each folds away.
+    const zone = (kind: 'blocks' | 'links', title: string, tb: HTMLElement) => {
+      const n = tb.querySelectorAll('tr').length - 1;
+      if (!n) return;
+      const folded = cmp.whatFolded.has(kind);
+      const z = elt('section', `cmpZone ${kind}${folded ? ' folded' : ''}`);
+      const head = elt('button', 'cmpZoneHead') as HTMLButtonElement;
+      head.type = 'button';
+      head.setAttribute('aria-expanded', String(!folded));
+      const caret = elt('span', 'caret', folded ? '▸' : '▾');
+      head.append(caret, elt('b', '', title), elt('span', 'cmpZoneCount', String(n)));
+      head.addEventListener('click', () => {
+        const now = !cmp.whatFolded.has(kind);
+        if (now) cmp.whatFolded.add(kind); else cmp.whatFolded.delete(kind);
+        z.classList.toggle('folded', now);
+        caret.textContent = now ? '▸' : '▾';
+        head.setAttribute('aria-expanded', String(!now));
+      });
+      const wrap = elt('div', 'cmpScroll cmpZoneBody');
+      wrap.append(tb);
+      z.append(head, wrap);
+      what.append(z);
+    };
+    zone('blocks', 'Blocks', blocks);
+    zone('links', 'Links', links);
+    if (!what.querySelector('table')) what.append(elt('div', 'cmpRow cmpMuted', 'Nothing changed in this diagram between these two versions.'));
     body.append(what);
   }
 
@@ -7314,7 +7785,7 @@ function drawCompareSide(ms: Moment[]): void {
  */
 async function drawCmpPair(svgFrom: SVGSVGElement, from: Model, marksFrom: () => void, svgTo: SVGSVGElement, to: Model, marksTo: () => void): Promise<void> {
   const round = cmp.round;
-  const f = state.files.find((x) => isDiagram(x) && historyKey(x) === cmp.diagram);
+  const f = state.files.find((x) => (cmp.diagram === 'platform' ? !!x.platform : isDiagram(x) && historyKey(x) === cmp.diagram));
   const ctx = f ? contextOf(f) : null;
   let sides: Array<{ model: Model; layout: Layout; geometry?: Geometry }>;
   if (f) {
@@ -7361,20 +7832,78 @@ function applyCmpView(): void {
     const vw = f.w / zoom, vh = f.h / zoom;
     d.svg.setAttribute('viewBox', `${f.x + f.w / 2 + panX - vw / 2} ${f.y + f.h / 2 + panY - vh / 2} ${vw} ${vh}`);
   }
+  for (const n of document.querySelectorAll('#cmpBody .cmpZoomBar .pct')) n.textContent = `${Math.round(zoom * 100)}%`;
+}
+
+/** Both sides fitted again to their panes as they are now, at 100%: measured afresh, not the fit of when they were drawn. */
+function refitCompare(): void {
+  cmp.view = { zoom: 1, panX: 0, panY: 0 };
+  for (const d of cmp.drawn) paintCmp(d);
+  applyCmpView();
 }
 
 /**
- * Zoom and move on either side, and the other follows: scroll zooms about the pointer, a drag
+ * Buttons to zoom a drawing in Compare, both sides together: what Ctrl and the wheel do, for a
+ * reviewer who does not know that (or has no wheel). About the drawing's middle, as far as it goes.
+ */
+function cmpZoomBar(svg: SVGSVGElement): void {
+  const pane = svg.parentElement;
+  if (!pane || pane.querySelector(':scope > .cmpZoomBar')) return;
+  const bar = elt('div', 'cmpZoomBar');
+  const step = (by: number) => {
+    const z = Math.max(1, Math.min(8, cmp.view.zoom * by));
+    // About the middle of what is shown: the pan, in diagram units, is kept as it is.
+    cmp.view.zoom = z;
+    if (z === 1) { cmp.view.panX = 0; cmp.view.panY = 0; }
+    applyCmpView();
+  };
+  const button = (text: string, title: string, run: () => void) => {
+    const b = elt('button', 'small', text) as HTMLButtonElement;
+    b.type = 'button';
+    b.title = title;
+    b.addEventListener('click', (e) => { e.stopPropagation(); run(); });
+    return b;
+  };
+  bar.append(
+    button('−', 'Zoom out (both sides)', () => step(1 / 1.25)),
+    elt('span', 'pct', `${Math.round(cmp.view.zoom * 100)}%`),
+    button('+', `Zoom in (both sides) · or hold ${ZOOM_KEY} and scroll`, () => step(1.25)),
+    button('Fit', 'Show the whole drawing again (both sides)', refitCompare),
+  );
+  // A drag that starts on the bar moves nothing.
+  bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+  pane.append(bar);
+}
+
+/**
+ * Zoom and move on either side, and the other follows: Ctrl+scroll zooms about the pointer, a drag
  * moves, a double-click fits both again. Two small drawings side by side could not be read; zoomed
  * on one, the same blocks are at the same place on the other.
  */
+/** Said over a drawing scrolled past without Ctrl, briefly: how to zoom it instead. */
+const ZOOM_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+function cmpZoomHint(svg: SVGSVGElement): void {
+  const pane = svg.parentElement;
+  if (!pane) return;
+  let hint = pane.querySelector<HTMLElement>(':scope > .cmpZoomHint');
+  if (!hint) { hint = elt('div', 'cmpZoomHint', `Hold ${ZOOM_KEY} and scroll to zoom`); pane.append(hint); }
+  hint.classList.add('on');
+  clearTimeout(Number(hint.dataset['t'] ?? 0));
+  hint.dataset['t'] = String(window.setTimeout(() => hint!.classList.remove('on'), 1200));
+}
+
 function cmpPanZoom(svg: SVGSVGElement): void {
   if (svg.dataset['panzoom']) return;
   svg.dataset['panzoom'] = '1';
+  cmpZoomBar(svg);
   const fittedOf = () => cmp.drawn.find((d) => d.svg === svg)?.fitted;
   svg.addEventListener('wheel', (e) => {
     const f = fittedOf();
     if (!f) return;
+    // The wheel scrolls the page; Ctrl (⌘ on a Mac) with it zooms, as on a map. Zooming on every
+    // wheel turned a reader scrolling down to the requirements into one zooming a drawing in. A
+    // trackpad's pinch arrives as a wheel with Ctrl, so it still zooms.
+    if (!e.ctrlKey && !e.metaKey) { cmpZoomHint(svg); return; }
     e.preventDefault();
     const r = svg.getBoundingClientRect();
     const z0 = cmp.view.zoom, z1 = Math.max(1, Math.min(8, z0 * Math.exp(-e.deltaY * 0.0015)));
@@ -7414,7 +7943,20 @@ function cmpPanZoom(svg: SVGSVGElement): void {
   };
   svg.addEventListener('pointerup', stop);
   svg.addEventListener('pointercancel', stop);
-  svg.addEventListener('dblclick', () => { cmp.view = { zoom: 1, panX: 0, panY: 0 }; applyCmpView(); });
+  svg.addEventListener('dblclick', refitCompare);
+  // Drawn into the pane as it measured then, which can be before the page around it settles (the
+  // code panel beside it, the strip above): fitted again whenever the pane changes size, so the
+  // drawing never opens small with Fit needed to make it fill its pane.
+  let was = '';
+  new ResizeObserver(() => {
+    const r = svg.getBoundingClientRect();
+    const now = `${Math.round(r.width)}x${Math.round(r.height)}`;
+    if (!r.width || !r.height || now === was) return;
+    const first = !was;
+    was = now;
+    const d = cmp.drawn.find((x) => x.svg === svg);
+    if (d && !first) paintCmp(d);
+  }).observe(svg);
 }
 const relightCompare = () => { for (const d of cmp.drawn) paintCmp(d); };
 
@@ -8060,6 +8602,7 @@ let receipt: { request: string; where: string; then: string; since: number; time
 
 function awaitReceipt(request: string, where: string, then: string): void {
   if (receipt) clearTimeout(receipt.timer);
+  askedKiro = true;
   // Only a Kiro CLI with Doppelgeist's agent says it took a request (bin/cli-hook.mjs). Kiro's chat
   // never does, so waiting for it would end in a warning about a CLI nobody used.
   if (/chat/i.test(where) && !/cli/i.test(where)) {
@@ -8079,6 +8622,17 @@ function awaitReceipt(request: string, where: string, then: string): void {
   const early = earlyReceipt;
   earlyReceipt = null;
   if (early && Date.now() - early.seen < 60_000) gotReceipt(early.prompt, early.at, early.seen);
+}
+
+/** A request went to Kiro and its banner ("Sent to Kiro's chat…") is up until Kiro's proposal arrives. */
+let askedKiro = false;
+
+/** Kiro's answer is here: the banner saying it would come back has done its job. */
+function answeredByKiro(): void {
+  if (!askedKiro) return;
+  askedKiro = false;
+  if (receipt) { clearTimeout(receipt.timer); receipt = null; }
+  $('#runBanner').hidden = true;
 }
 
 /** The last receipt that came with nothing waiting for it, and when the page heard it. */

@@ -17,7 +17,12 @@ describe('keeping an arrangement, or laying the diagram out again', () => {
 
   it('lays out again when the design was reworked', () => {
     expect(changedALot(['a', 'b', 'c', ...ids.slice(3)], at(ids))).toBe(true);
-    expect(changedALot([...ids, 'x', 'y', 'z'], at(ids))).toBe(true);
+    expect(changedALot([...ids, 'w', 'x', 'y', 'z'], at(ids))).toBe(true);
+  });
+
+  it('keeps the arrangement for one, two or three blocks added, so versions compare by eye', () => {
+    expect(changedALot([...ids, 'x'], at(ids))).toBe(false);
+    expect(changedALot([...ids, 'x', 'y', 'z'], at(ids))).toBe(false);
   });
 
   it('allows more on a big diagram: a fifth of its blocks', () => {

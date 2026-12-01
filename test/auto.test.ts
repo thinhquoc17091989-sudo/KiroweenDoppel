@@ -12,7 +12,7 @@ import { arrangeAll, nodeWidth } from '../src/core/layout';
 import { contextIds, withoutPorts } from '../src/core/ports';
 import { doppelGeometry, relationships, seatPills, type Geometry } from '../src/core/geometry';
 import { elkGeometry, ELK_SETTINGS } from '../src/core/elk';
-import { candidates, matchSaved, measure, scoreOf } from '../src/core/auto';
+import { candidates, matchSaved, measure, SAME_PICTURE, sameArrangement, scoreOf, type Candidate } from '../src/core/auto';
 import { mutualSubsystems } from '../src/core/limits';
 import { drawingFits } from '../src/ui/render';
 import type { Model } from '../src/core/model';
@@ -371,5 +371,31 @@ describe('pills on the frame', () => {
     const onBorder = (Math.abs(end.x - pill.x) < 1 || Math.abs(end.x - (pill.x + pill.w)) < 1) && end.y >= pill.y && end.y <= pill.y + pill.h
       || (Math.abs(end.y - pill.y) < 1 || Math.abs(end.y - (pill.y + pill.h)) < 1) && end.x >= pill.x && end.x <= pill.x + pill.w;
     expect(onBorder).toBe(true);
+  });
+});
+
+describe('sameArrangement', () => {
+  // Kiro's update lengthened a line's label, so ELK moved its blocks a few pixels and matchSaved no
+  // longer found the drawing Arrange had saved: the drone's diagram came back drawn with
+  // Doppelgeist's own lines on ELK's positions, tangled, and said "arranged by hand".
+  const m = diagram('drone', ['App[App]', 'Sensors[Sensors]', 'Control[Control]', 'App --> Sensors', 'App --> Control']);
+  const [A, B, C] = ['App', 'Sensors', 'Control'].map((n) => id(m, n)) as [string, string, string];
+  const at = (a: number[], b: number[], c: number[]) => ({ [A]: { x: a[0]!, y: a[1]! }, [B]: { x: b[0]!, y: b[1]! }, [C]: { x: c[0]!, y: c[1]! } });
+  const saved = at([300, 0], [100, 200], [500, 200]);
+  const cand = (layout: Record<string, { x: number; y: number }>, score = 1) => ({ layout, score, geometry: {} as Geometry, metrics: {} } as unknown as Candidate);
+
+  it('finds the engine drawing that keeps every block where it was, shifted as a whole', () => {
+    const near = cand(at([312, 14], [108, 228], [520, 226]));
+    const moved = cand(at([100, 0], [300, 200], [500, 200]), 5);
+    expect(sameArrangement(m, new Set(), saved, [moved, near])).toBe(near);
+  });
+
+  it('finds nothing when every drawing moved a block further than the same picture allows', () => {
+    const far = cand(at([300, 0], [100 + SAME_PICTURE + 40, 200], [500, 200]));
+    expect(sameArrangement(m, new Set(), saved, [far])).toBeNull();
+  });
+
+  it('finds nothing for a saved layout missing a block: a new block is a change, not the same picture', () => {
+    expect(sameArrangement(m, new Set(), { [A]: saved[A]!, [B]: saved[B]! }, [cand(saved)])).toBeNull();
   });
 });

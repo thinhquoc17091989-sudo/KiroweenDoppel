@@ -12,11 +12,11 @@
  * thing still worth protecting — somebody else's undecided proposal — is protected.
  */
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { askForProposal, designPending, designToImport, planImport } from '../bin/import-design.mjs';
+import { askForProposal, designPending, designToImport, offerProposal, planImport } from '../bin/import-design.mjs';
 import { parse, print } from '../src/core/mermaid';
 import type { Model } from '../src/core/model';
 
@@ -151,6 +151,28 @@ describe('askForProposal', () => {
       writeFileSync(join(root, 'proposals.md'), '# door-lock\n\n```mermaid\nflowchart TD\n  A[Crash Handler]\n```\n');
       utimesSync(join(root, 'proposals.md'), new Date(Date.now() + 9000), new Date(Date.now() + 9000));
       expect(designPending(root), 'published by Kiro: nothing to ask').toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('offerProposal', () => {
+  it('offers the reviewer the request for the proposal, never sending it, once per change of the design', async () => {
+    // The review server sent the request on its own while Kiro was still drafting the proposal,
+    // in a turn with a long pause: it landed in Kiro's chat, and Kiro published anyway.
+    const root = mkdtempSync(join(tmpdir(), 'doppel-offer-'));
+    try {
+      const dir = join(root, '.kiro', 'specs', 'seance-room');
+      mkdirSync(dir, { recursive: true });
+      const design = join(dir, 'design.md');
+      writeFileSync(design, '# Design');
+      const offer = offerProposal(root, design);
+      expect(offer.feature).toBe('seance-room');
+      expect(offer.request).toContain('.kiro/specs/seance-room/design.md changed');
+      // Nothing left for anyone to send: the reviewer asks.
+      expect(existsSync(join(root, '.doppel', 'ask-kiro.json'))).toBe(false);
+      expect(designPending(root), 'offered already for this design').toBeNull();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

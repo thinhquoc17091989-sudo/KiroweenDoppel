@@ -198,10 +198,14 @@ describe('keeping the CLI hooks working across upgrades', () => {
 });
 
 describe('the steering covers what no hook can', () => {
-  it('asks for a drift check at the start of a task, and says a proposal is waiting', () => {
+  it('asks for a drift check once per prompt, never on a project with nothing to check, and says a proposal is waiting', () => {
+    // Called before every task of a run, and on an empty project, it was a round trip of its own each time.
     runInit(root, PACKAGE_DIR);
     const steering = readFileSync(join(root, '.kiro/steering/architecture.md'), 'utf8');
-    expect(steering).toMatch(/Before you start a task, call the `check_drift` tool/);
+    expect(steering).toMatch(/Call the `check_drift` tool yourself only when there is no\s+such report for this prompt/);
+    expect(steering).toMatch(/not before each task of a run/);
+    expect(steering).toMatch(/With no `architecture\/\*\.md` yet there is nothing to\s+check: do not call it/);
+    expect(steering).toMatch(/Write a file longer than about 150 lines in parts/);
     expect(steering).toMatch(/End your reply by saying the proposal is waiting for review/);
   });
 });

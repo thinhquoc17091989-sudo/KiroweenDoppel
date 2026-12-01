@@ -63,6 +63,17 @@ function findBrowser() {
   return null;
 }
 
+/**
+ * The size the review window opens at: 'window' (the default), a window of exactly 1920 by 1080,
+ * the size a screen recording wants, where it was last left; or 'fullscreen'. A setting from an
+ * earlier version (maximized, normal, remember) is a window too. Putting back the size it was
+ * last left at as well was tried, and on a real machine never came back exactly.
+ */
+const windowModeNow = (mode) => (mode === 'fullscreen' ? 'fullscreen' : 'window');
+
+/** Where the review window was last left, kept in the extension's own storage. Set on activation. */
+let windowPlaceFile = null;
+
 /** True when a window was opened; false means fall back to whatever the OS does with a URL. */
 function openAppWindow(url, mode) {
   const exe = findBrowser();
@@ -81,7 +92,7 @@ function openAppWindow(url, mode) {
     return false;
   }
   // Ask Windows for the size once the window appears.
-  if (fitWindow(mode, say)) say(`app window: will ${mode === 'fullscreen' ? 'go full screen' : 'maximize'} once it appears`);
+  if (fitWindow(mode, say, windowPlaceFile)) say(`app window: will ${mode === 'fullscreen' ? 'go full screen' : 'open as a 1920×1080 window'} once it appears`);
   return true;
 }
 
@@ -190,7 +201,7 @@ function openReviewAt(url) {
     return;
   }
   if (where === 'app') {
-    if (openAppWindow(url, cfg.get('windowMode', 'maximized'))) return;
+    if (openAppWindow(url, windowModeNow(cfg.get('windowMode', 'window')))) return;
     // No Edge or Chrome on this machine: a normal browser is better than nothing.
     say('open: app window did not start, falling back to the default browser');
   }
@@ -245,7 +256,10 @@ function runningCli() {
  * for first, and a Kiro without it gets the CLI instead.
  */
 async function sendToKiro(plan, root) {
-  const prefer = vscode.workspace.getConfiguration('doppel').get('sendTo', 'auto');
+  const sendTo = vscode.workspace.getConfiguration('doppel').get('sendTo', 'auto');
+  // A request that belongs in a Kiro CLI (the drift update, the map: plan.cli) goes to one, started
+  // if none is running, unless the person pinned requests to the chat.
+  const prefer = sendTo === 'auto' && plan.cli ? 'cli' : sendTo;
   const what = plan.ids && plan.ids.length ? plan.ids.join(', ') : 'platform';
   // First the Kiro CLI the person is using in this project, in whatever window: a Command
   // Prompt of their own as much as a terminal here (bin/cli-bridge.mjs, Windows).
@@ -272,6 +286,26 @@ async function sendToKiro(plan, root) {
       say(`send: typed the request into ${took.label} (${what})`);
       return took.label;
     }
+    // None running, and the request belongs in one (the drift update, the map): the same window
+    // the review's Start Kiro CLI opens, outside the IDE, then the request typed in once it is at its
+    // prompt (the bridge waits through its start and its trust question). Before, a map went to the
+    // window the reviewer had started and the drift update to a terminal inside Kiro.
+    if (plan.cli && process.platform === 'win32') {
+      const opened = await openCliWindow(root);
+      if (opened) {
+        const t = await opened.send(String(plan.request), !plan.quiet);
+        if (t && t.notReady) {
+          const hint = opened.hint(t.label, t.notReady);
+          say(`send: ${hint}`);
+          throw new Error(hint);
+        }
+        if (t) {
+          say(`send: started a Kiro CLI window and typed the request into it (${what})`);
+          return t.label;
+        }
+        say('send: the Kiro CLI window did not appear; starting one in a terminal here instead');
+      }
+    }
   }
   const cli = runningCli();
   const chatAvailable = (await vscode.commands.getCommands(true)).includes('kiroAgent.focusChatInput');
@@ -294,6 +328,33 @@ async function sendToKiro(plan, root) {
     }
   }
   return startKiroCli(plan, root, what);
+}
+
+/**
+ * A Kiro CLI in a console window of its own for the project, as the review's Start Kiro CLI opens
+ * one (dev/api-plugin.mjs, /api/kiro-clis/start), with Doppelgeist's agent when the project has it.
+ * Returns how to type into it once it shows up among the project's CLIs, or null when it was not started.
+ */
+async function openCliWindow(root) {
+  try {
+    const bridge = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
+    const agent = require('fs').existsSync(path.join(root, '.kiro', 'agents', 'doppel.json')) ? ['--agent', 'doppel'] : [];
+    // `start` opens a new console window; its first quoted argument is the window title.
+    spawn('cmd.exe', ['/c', 'start', `Kiro CLI - ${path.basename(root)}`, '/D', root, kiroCliCommand(), 'chat', ...agent],
+      { cwd: root, detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    say('send: opened a Kiro CLI window for the project');
+    return {
+      hint: bridge.notReadyHint,
+      async send(text, raise) {
+        // Found among the project's CLIs within half a minute, then held until it is at its prompt.
+        for (let i = 0; i < 30 && !(await bridge.findClisAsync(root)).length; i++) await new Promise((r) => setTimeout(r, 1000));
+        return bridge.sendToRunningCli(root, text, undefined, raise);
+      },
+    };
+  } catch (err) {
+    say(`send: could not open a Kiro CLI window (${err && err.message ? err.message : err})`);
+    return null;
+  }
 }
 
 /** A Kiro CLI in Doppelgeist's own terminal, started with the request as its first message. */
@@ -660,6 +721,7 @@ async function offerSetup(context) {
 
 function activate(context) {
   packageDir = path.join(context.extensionPath, 'doppel');
+  windowPlaceFile = path.join(context.globalStorageUri.fsPath, 'window-place.json');
   log = vscode.window.createOutputChannel('Doppelgeist');
   context.subscriptions.push(log);
   watchDoppelLine(context);

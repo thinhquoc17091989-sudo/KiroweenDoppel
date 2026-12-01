@@ -130,6 +130,18 @@ export function proposalRequest(feature) {
  * version. The review server sends the request (dev/api-plugin.mjs). Recorded as asked for this
  * design as it is, so the end of the next turn does not ask again unless the design changed.
  */
+/**
+ * The same, offered instead of sent: the review shows "Kiro wrote the design but did not send its
+ * architecture" with a button, and the reviewer asks. Sent on its own, the request landed in Kiro's
+ * chat while Kiro was still drafting the proposal (a long pause in one turn), and Kiro then published
+ * it anyway. Recorded as offered for this design as it is, so it is offered once per change.
+ */
+export function offerProposal(projectRoot, design) {
+  const feature = basename(dirname(design));
+  recordImport(projectRoot, design, 'offered');
+  return { feature, request: proposalRequest(feature) };
+}
+
 export function askForProposal(projectRoot, design) {
   const feature = basename(dirname(design));
   mkdirSync(join(projectRoot, '.doppel'), { recursive: true });

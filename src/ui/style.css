@@ -1129,7 +1129,8 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 .cmpPane { flex: 1 1 460px; min-width: 0; background: var(--paper); border: 1px solid var(--grid); border-radius: 12px; display: flex; flex-direction: column; }
 .cmpPaneHead { display: flex; justify-content: space-between; gap: 10px; padding: 9px 14px; }
 .cmpSvg { width: 100%; height: 42vh; display: block; }
-.cmpPanes.tall .cmpSvg { height: 72vh; }
+/* One drawing alone (the Code view): the height the window leaves under the header and strip. */
+.cmpPanes.tall .cmpSvg { height: max(420px, calc(100vh - 230px)); }
 /* Changed and new blocks filled, not haloed: a glow did not show at the size two panes are drawn. */
 .cmpSvg .node.isNew > .body { fill: #d9f2e2 !important; stroke: #2f9e5b !important; }
 .cmpSvg .node.isChanged > .body { fill: #fbe9c4 !important; stroke: #c98a12 !important; }
@@ -1621,8 +1622,9 @@ button.codeTabFile.since .codePath { color: #8a5a00; }
    block that needs a decision is marked, as its row in the table is; one whose code did not change fades. */
 .cmpPanes.code { flex-wrap: nowrap; align-items: stretch; }
 .cmpPanes.code .cmpPane.to { flex: 1 1 62%; }
-.cmpPanes.code .cmpSvg { height: 68vh; }
-.codePanel { flex: 0 0 36%; min-width: 0; max-height: calc(68vh + 44px); overflow: auto; display: flex; flex-direction: column; }
+/* The height the window leaves under the header and the strip, so a tall diagram is not drawn small. */
+.cmpPanes.code .cmpSvg { height: max(420px, calc(100vh - 230px)); }
+.codePanel { flex: 0 0 36%; min-width: 0; max-height: max(464px, calc(100vh - 186px)); overflow: auto; display: flex; flex-direction: column; }
 .codePanel .cmpCardHead { position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .codePickList { display: grid; padding: 4px 8px 10px; }
 button.codePick { height: auto; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 8px 8px 6px; border: 0; border-left: 4px solid transparent; border-radius: 0; background: none; text-align: left; font-size: 13px; color: var(--text); }
@@ -1730,6 +1732,11 @@ button.cmpReportTab.empty.on { opacity: .75; }
 .cmpBig { margin-left: auto; font-size: 19px; font-weight: 700; white-space: nowrap; }
 .cmpBig small { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 5px; }
 .cmpCellFig { flex: 1; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+/* A card's foot: Show … on the left, Side by side on the right, one line between them. */
+.cmpCellFoot { display: flex; align-items: stretch; border-top: 1px solid var(--line-2); }
+.cmpCellFoot button.cmpCellMore { flex: 1; border-top: 0; border-radius: 0 0 0 12px; }
+button.cmpCellSide { height: auto; padding: 9px 16px; border: 0; border-left: 1px solid var(--line-2); border-radius: 0 0 12px 0; background: none; color: #c4520f; font-weight: 600; font-size: 12.5px; }
+button.cmpCellSide:hover { background: #fbfaf7; }
 button.cmpCellMore { height: auto; justify-content: flex-start; padding: 9px 16px; border: 0; border-top: 1px solid var(--line-2); border-radius: 0 0 12px 12px; background: none; color: #c4520f; font-weight: 600; font-size: 12.5px; }
 button.cmpCellMore:hover { background: #fbfaf7; border-color: var(--line-2); }
 button.cmpCellMore::before { content: ''; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); margin-right: 4px; transition: transform .15s; }
@@ -1850,3 +1857,99 @@ button.cmpDraft > .cmpMuted { min-width: 0; max-width: 100%; overflow: hidden; t
 #canvas .driftMark circle { fill: var(--modified); stroke: var(--panel); stroke-width: 2px; }
 #canvas .driftMark text { font: 800 11px var(--sans); fill: rgb(27 28 32); pointer-events: none; }
 .driftNew { position: absolute; top: 12px; right: 14px; z-index: 5; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid var(--panel); background: var(--modified); color: rgb(27 28 32); font: 800 14px var(--sans); cursor: help; box-shadow: 0 0 10px var(--modified); }
+
+/* Compare, the platform: a row per change, the box and what about it, then each version. Not
+   clickable rows like the requirements' table. */
+.cmpPlatformTable { min-width: 640px; }
+.cmpPlatformTable tr { cursor: default; }
+.cmpPlatformTable tr:hover td { background: none; }
+.cmpPlatformTable td.box { font-weight: 600; white-space: nowrap; }
+.cmpPlatformTable td.what { color: var(--muted); white-space: nowrap; }
+
+/* Compare: a drawing scrolled past without Ctrl says, briefly, how to zoom it. */
+.cmpPane { position: relative; }
+.cmpZoomHint { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 8px 14px; border-radius: 8px; background: rgb(20 22 28 / .78); color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 3; }
+.cmpZoomHint.on { opacity: 1; }
+/* Compare: − 100% + Fit in a drawing's corner, both sides together. */
+.cmpZoomBar { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 8px -4px #0003; }
+.cmpZoomBar .pct { min-width: 42px; text-align: center; font: 600 12px var(--mono); color: var(--muted); }
+.cmpZoomBar button.small { min-width: 28px; }
+
+/* Compare: the diagrams as tabs, the changed ones first with how much changed; unchanged ones folded. */
+.cmpDiaTabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Segmented: one rounded control, the open diagram raised as a white key, as Compare's Architecture · Both · Requirements · Code. */
+.cmpDiaSeg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: color-mix(in srgb, var(--text) 6%, var(--bg)); border-radius: 10px; }
+.cmpDiaTab { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 600 13px var(--sans); cursor: pointer; }
+.cmpDiaTab:hover:not(.on) { color: var(--text); }
+.cmpDiaTab.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.cmpDiaTab .count { font: 600 11px var(--sans); padding: 1px 7px; border-radius: 999px; background: var(--line-2); color: var(--muted); }
+.cmpDiaTab .count.changed { background: #fdf0d6; color: #8a5a0b; }
+.cmpDiaTab .count.new { background: #def3e6; color: #1f6f4a; }
+.cmpDiaTab .count.gone { background: #fbe4df; color: #9a2d1c; }
+.cmpDiaMore { padding: 6px 8px; border: 1px dashed var(--line); border-radius: 9px; background: transparent; color: var(--muted); font: 13px var(--sans); }
+/* The diagram tabs stay in sight while the requirements below are read: a diagram is picked from anywhere. */
+.cmpStrip { position: sticky; top: -16px; z-index: 4; margin: -16px -18px 0; padding: 12px 18px 10px; background: var(--bg); border-bottom: 1px solid var(--line-2); }
+/* Kept short in the sticky strip, two lines; clicked, all of it. Opened on hover it covered the
+   drawing whenever the mouse passed on its way down. */
+.cmpStrip .cmpStripWhy { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; cursor: pointer; }
+.cmpStrip .cmpStripWhy.open { -webkit-line-clamp: unset; line-clamp: unset; }
+
+/* Compare in Crisp White (docs/mockups/compare-light.html, A): white panes, cool greys, darker text,
+   stronger marks and a hairline shadow under each block, sharpest on screen and in a recording. Only
+   Compare, and only in the light theme: the review keeps its look, Kiroween Night its own. */
+:root:not([data-theme="kiroween"]) #cmpView {
+  --bg: #f4f5f7; --panel: #ffffff; --line: #d5d9e0; --line-2: #e9ecf1; --text: #0f1419; --ink: #0f1419; --muted: #556070; --faint: #8a93a1; --hover: #eef1f5;
+  --paper: #ffffff; --grid: #e2e6ed; --grid-dot: #cdd3dc; --approved: #15803d; --modified: #b45309; --proposed: #6d28d9; --iface: #1d4ed8;
+}
+:root:not([data-theme="kiroween"]) #cmpView .cmpSvg .node > .body { filter: drop-shadow(0 1px 2px rgb(16 24 40 / .14)); }
+:root:not([data-theme="kiroween"]) #cmpView .cmpSvg .node.isNew > .body { fill: #dcf5e4 !important; stroke: #15803d !important; }
+:root:not([data-theme="kiroween"]) #cmpView .cmpSvg .node.isChanged > .body { fill: #fff1db !important; stroke: #b45309 !important; }
+:root:not([data-theme="kiroween"]) #cmpView .cmpSvg path.link.isNew { stroke: #15803d !important; }
+:root:not([data-theme="kiroween"]) #cmpView .cmpText del { background: #fde1dc; color: #b42318; }
+:root:not([data-theme="kiroween"]) #cmpView .cmpText ins { background: #d9f4e2; color: #166534; }
+:root:not([data-theme="kiroween"]) #cmpView .cmpSideTable tr.diff td.now { background: #fff8ec; }
+:root:not([data-theme="kiroween"]) #cmpView .cmpDiaTab .count.changed { background: #fff1db; color: #b45309; }
+:root:not([data-theme="kiroween"]) #cmpView .cmpDiaTab .count.new { background: #dcf5e4; color: #15803d; }
+/* Compare's drawings on the grid chosen in Appearance for the review: dots, lines or none, the same size. */
+body[data-grid="dots"] .cmpSvg { background-image: radial-gradient(var(--grid-dot) 1.2px, transparent 1.5px); background-size: var(--grid-size) var(--grid-size); }
+body[data-grid="lines"] .cmpSvg { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: var(--grid-size) var(--grid-size); }
+/* A long project path gives way to the versions beside it, cut with … (all of it on hover). */
+.cmpWhere { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Compare, Architecture: what changed as two tables, blocks then links, a column per kind of fact. */
+.cmpWhatSection { padding: 12px 16px 4px; font: 700 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cmpWhatTable { min-width: 680px; }
+.cmpWhatTable td.name { white-space: nowrap; }
+.cmpWhatTable td.kind { white-space: nowrap; width: 1%; }
+.cmpWhatTable td.reqs { white-space: nowrap; width: 1%; }
+.cmpWhatTable.links tr { cursor: default; }
+.cmpWhatTable.links tr:hover td { background: none; }
+.cmpWhatTable tr.lit td { background: var(--accent-soft); }
+.cmpReqDelta { display: inline-flex; flex-wrap: wrap; gap: 4px; font: 600 11.5px var(--mono); }
+.cmpReqDelta ins { background: #def3e6; color: #1f6f4a; text-decoration: none; border-radius: 4px; padding: 0 5px; }
+.cmpReqDelta del { background: #fbe4df; color: #9a2d1c; border-radius: 4px; padding: 0 5px; }
+.cmpWhatTable td > del { color: var(--muted); }
+
+/* Compare, What changed: blocks and links each in a zone, a colour down its edge and on its head
+   (blue blocks, violet links, as the Inspector's zones), each folding away. */
+.cmpZone { margin: 10px 14px; border: 1px solid var(--zb); border-left: 4px solid var(--za); border-radius: 10px; background: var(--zbg); overflow: hidden; }
+.cmpZone.blocks { --za: #3b6fc4; --zb: #d3dff3; --zbg: #f7faff; --zhead: #e8effb; }
+.cmpZone.links { --za: #6b5bb5; --zb: #ddd8f1; --zbg: #faf9ff; --zhead: #eeebfa; }
+.cmpZoneHead { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; background: var(--zhead); border: 0; color: var(--za); font: 700 12px var(--sans); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; text-align: left; }
+.cmpZoneHead .caret { width: 12px; }
+.cmpZoneCount { background: var(--za); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; letter-spacing: 0; }
+.cmpZoneBody { background: var(--panel); }
+.cmpZone.folded .cmpZoneBody { display: none; }
+/* Compare, the report's Diagrams: a line per kind, a chip per block, link or requirement. */
+.cmpChangeGrid { display: grid; gap: 6px; margin: 8px 0 2px; }
+.cmpChangeLine { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.cmpChangeLabel { font: 700 10.5px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cmpChangeChips { display: flex; flex-wrap: wrap; gap: 5px; }
+.cmpChangeChip { font: 600 12px var(--sans); padding: 2px 9px; border-radius: 999px; border: 1px solid transparent; cursor: help; }
+.cmpChangeChip.mono { font-family: var(--mono); font-size: 11.5px; }
+.cmpChangeChip.new { background: #def3e6; color: #1f6f4a; border-color: #b9e2c8; }
+.cmpChangeChip.chg { background: #fdf0d6; color: #8a5a0b; border-color: #f2d9a6; }
+.cmpChangeChip.gone { background: #fbe4df; color: #9a2d1c; border-color: #f2c4b9; text-decoration: line-through; }
+.cmpChangeChip.gone.mono { text-decoration: none; }
+/* The chips on their own line under the diagram's name, so every diagram's labels line up. */
+.cmpDiaWhat .cmpChangeGrid { flex-basis: 100%; }

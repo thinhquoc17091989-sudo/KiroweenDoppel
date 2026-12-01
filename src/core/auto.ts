@@ -392,3 +392,29 @@ export async function matchSaved(m: Model, saved: Layout, o: GeometryOptions, pa
   const all = await candidates(m, o, pane, 'elk');
   return all.find((c) => sameLayout(m, o.ports, c.layout, saved)) ?? null;
 }
+
+/** How far a block may sit from where the saved arrangement had it and still count as the same picture, px. */
+export const SAME_PICTURE = 90;
+
+/**
+ * The engine drawing that is the saved arrangement again, after a change that moved nothing on
+ * purpose: every block of the subsystem within SAME_PICTURE of where it was, measured from the
+ * drawing's top left (a frame grown taller shifts everything alike). A change that lengthens a line's
+ * label moves ELK's blocks a few pixels, so matchSaved no longer finds its drawing, and the saved
+ * positions were drawn with Doppelgeist's own lines instead: the same picture, worse lines. Of the
+ * drawings close enough, the closest; null when none is, and the saved layout is kept as it is.
+ */
+export function sameArrangement(m: Model, ports: ReadonlySet<string>, saved: Layout, all: readonly Candidate[]): Candidate | null {
+  const ids = withoutPorts(m, ports).elements.map((e) => e.id);
+  if (!ids.length || ids.some((id) => !saved[id])) return null;
+  const corner = (l: Layout) => ({ x: Math.min(...ids.map((id) => l[id]!.x)), y: Math.min(...ids.map((id) => l[id]!.y)) });
+  const s = corner(saved);
+  let best: { c: Candidate; off: number } | null = null;
+  for (const c of all) {
+    if (ids.some((id) => !c.layout[id])) continue;
+    const k = corner(c.layout);
+    const off = Math.max(...ids.map((id) => Math.hypot((c.layout[id]!.x - k.x) - (saved[id]!.x - s.x), (c.layout[id]!.y - k.y) - (saved[id]!.y - s.y))));
+    if (off <= SAME_PICTURE && (!best || off < best.off)) best = { c, off };
+  }
+  return best?.c ?? null;
+}

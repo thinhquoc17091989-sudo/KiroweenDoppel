@@ -454,3 +454,58 @@ export function replaceProposal(fileText, title, text) {
   const after = lines.slice(end);
   return [...lines.slice(0, start), body, ...(after.length ? ['', ...after] : [''])].join('\n');
 }
+
+/** A behaviour view's file: a block's state machine, sequence or activity, under architecture/. */
+export const VIEW_FILE = /\.(state|seq|activity)\.md$/i;
+
+/**
+ * A behaviour view (activity, sequence, state machine) as it was each time its file changed. Kiro
+ * draws one from the code and writes it straight into architecture/, so it is never proposed or
+ * approved, and it had no versions: a drift update that redrew the attitude estimator's flow left
+ * nothing to step back to. Kept under its path (`quadflight/sensors/attitude-estimator.activity`),
+ * each version marked approved, since what is written there is in effect. The first time a view
+ * changes, the view as last committed goes first; a view never changed from it records nothing.
+ */
+export function recordView(root, title, text) {
+  if (!String(text ?? '').trim()) return false;
+  migrate(root, title);
+  const versions = read(root, title);
+  if (versions.length && versions[versions.length - 1].text === text) return false;
+  const head = gitHead(root);
+  const now = new Date().toISOString();
+  if (!versions.length) {
+    const path = `architecture/${title}.md`;
+    const was = head ? fileAt(root, head, path) : null;
+    if (!was || was === text) {
+      // Not committed yet: Kiro's first drawing of it. Committed and unchanged: nothing happened.
+      if (was === text) return false;
+    } else {
+      let at = '';
+      try { at = execFileSync('git', ['log', '-1', '--format=%aI', 'HEAD', '--', path], { cwd: root, encoding: 'utf8', windowsHide: true }).trim(); } catch { /* not in git */ }
+      const when = at ? new Date(at).toISOString() : new Date(Date.now() - 1000).toISOString();
+      writeVersion(root, title, { at: when, text: was, head, approved: { at: when, exact: true } });
+    }
+  }
+  writeVersion(root, title, { at: now, text, ...(head ? { head } : {}), approved: { at: now, ...(head ? { head } : {}), exact: true } });
+  prune(root, title);
+  return true;
+}
+
+/** Every behaviour view under architecture/ recorded as it is now, where it changed (the server's start). */
+export function recordViews(root) {
+  const dir = join(root, 'architecture');
+  const out = [];
+  const walk = (d, rel) => {
+    let entries = [];
+    try { entries = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(join(d, e.name), r);
+      else if (VIEW_FILE.test(e.name)) {
+        try { if (recordView(root, r.replace(/\.md$/i, ''), readFileSync(join(d, e.name), 'utf8'))) out.push(r); } catch { /* history is a convenience */ }
+      }
+    }
+  };
+  walk(dir, '');
+  return out;
+}

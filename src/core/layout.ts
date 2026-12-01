@@ -686,7 +686,10 @@ export function changedALot(ids: readonly string[], saved: Layout, links?: { bef
   const had = Object.keys(saved).filter((k) => !k.includes(':'));
   const now = new Set(ids), was = new Set(had);
   const blocks = ids.filter((id) => !was.has(id)).length + had.filter((k) => !now.has(k)).length;
-  if (blocks > Math.max(2, Math.round(ids.length * 0.2))) return true;
+  // One, two or three blocks added or taken away keep the arrangement: the rest stay where they were, so
+  // the version before and this one are compared by eye (the Séance Room's platform, one box added,
+  // was laid out afresh and the version before drawn on its places, all bends).
+  if (blocks > Math.max(3, Math.round(ids.length * 0.2))) return true;
   if (!links) return false;
   const a = new Set(links.before), b = new Set(links.after);
   // Links only added, none taken away: the blocks still sit where they belong, and the new lines
@@ -694,6 +697,7 @@ export function changedALot(ids: readonly string[], saved: Layout, links?: { bef
   // arrows (what each subsystem hands back), and the overview the reviewer had arranged was laid
   // out afresh, for a change made inside one block.
   if (links.before.every((l) => b.has(l))) return false;
-  const rewired = links.after.filter((l) => !a.has(l)).length + links.before.filter((l) => !b.has(l)).length;
-  return rewired > Math.max(2, Math.round(Math.max(links.after.length, links.before.length) * 0.25));
+  // Only links taken away count: a new one is routed between blocks that stay where they are.
+  const taken = links.before.filter((l) => !b.has(l)).length;
+  return taken > Math.max(3, Math.round(links.before.length * 0.25));
 }

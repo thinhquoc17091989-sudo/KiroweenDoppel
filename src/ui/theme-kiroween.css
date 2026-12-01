@@ -377,6 +377,8 @@
 :where(:root[data-theme="kiroween"]) .cmpKiroLine { border-top: 1px solid #2a4634; }
 :where(:root[data-theme="kiroween"]) .cmpCell.on { border-color: #f5b184; box-shadow: 0 0 0 2px #f9925622; }
 :where(:root[data-theme="kiroween"]) .cmpNum { color: #261e31; }
+:where(:root[data-theme="kiroween"]) button.cmpCellSide { color: #f58949; }
+:where(:root[data-theme="kiroween"]) button.cmpCellSide:hover { background: #221b2c; }
 :where(:root[data-theme="kiroween"]) button.cmpCellMore { color: #f58949; }
 :where(:root[data-theme="kiroween"]) button.cmpCellMore:hover { background: #221b2c; }
 :where(:root[data-theme="kiroween"]) .cmpSq i { background: #15101a; }
@@ -405,3 +407,16 @@
 :where(:root[data-theme="kiroween"]) .cmpCell.on { box-shadow: 0 0 0 2px #f9925622; }
 :where(:root[data-theme="kiroween"]) .cmpDetailHead { border: 1px solid #f5b184; }
 :where(:root[data-theme="kiroween"]) .updatedBar { color: #f2904b; border: 1px solid #f5b184; box-shadow: 0 8px 24px -10px #0004; }
+:where(:root[data-theme="kiroween"]) .cmpZoomHint { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .cmpZoomBar { box-shadow: 0 2px 8px -4px #0003; }
+:where(:root[data-theme="kiroween"]) .cmpDiaTab .count.changed { background: #342b19; color: #f5b347; }
+:where(:root[data-theme="kiroween"]) .cmpDiaTab .count.new { background: #1d2f24; color: #65d7a2; }
+:where(:root[data-theme="kiroween"]) .cmpDiaTab .count.gone { background: #341e19; color: #e56b58; }
+:where(:root[data-theme="kiroween"]) .cmpReqDelta ins { background: #1d2f24; color: #65d7a2; }
+:where(:root[data-theme="kiroween"]) .cmpReqDelta del { background: #341e19; color: #e56b58; }
+:where(:root[data-theme="kiroween"]) .cmpZone.blocks { --za: #739ad8; --zb: #25334b; --zbg: #241c2e; --zhead: #192334; }
+:where(:root[data-theme="kiroween"]) .cmpZone.links { --za: #9286cb; --zb: #2f2848; --zbg: #241c2e; --zhead: #1f1b32; }
+:where(:root[data-theme="kiroween"]) .cmpZoneCount { color: #261e31; }
+:where(:root[data-theme="kiroween"]) .cmpChangeChip.new { background: #1d2f24; color: #65d7a2; border-color: #2a4634; }
+:where(:root[data-theme="kiroween"]) .cmpChangeChip.chg { background: #342b19; color: #f5b347; border-color: #51411f; }
+:where(:root[data-theme="kiroween"]) .cmpChangeChip.gone { background: #341e19; color: #e56b58; border-color: #4f2a21; }

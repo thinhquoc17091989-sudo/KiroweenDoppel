@@ -70,8 +70,9 @@ server.registerTool(
     description:
       'Compare the approved architecture (architecture/*.md) against trace.json and report ' +
       'elements with no generated code, elements whose code is stale because the element changed ' +
-      'after generation, and orphaned trace rows whose element no longer exists. Call this before ' +
-      'claiming the code matches the design, and after generating or changing any element.',
+      'after generation, and orphaned trace rows whose element no longer exists. Call it once, when a ' +
+      'run of changes is done and before claiming the code matches the design: not after each element ' +
+      'or task, and not when there is no architecture/*.md yet.',
     inputSchema: {},
   },
   async () => {

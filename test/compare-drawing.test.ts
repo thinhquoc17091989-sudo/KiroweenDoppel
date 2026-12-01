@@ -30,6 +30,11 @@ describe('one drawing of a version, wherever it is shown', () => {
     }
     // The peek has no layout of its own at all; the sides only for a diagram no longer open.
     expect(body('showCmpPeek')).not.toMatch(/candidates\(|arrangeAll\(|mergeLayout\(/);
+    // The platform's side by side draws through the same pair, and builds its model as the review does.
+    expect(body('drawPlatformSide')).toContain('drawCmpPair(');
+    expect(body('drawPlatformSide')).toContain('platformDrawing(');
+    expect(body('drawPlatformSide')).not.toMatch(/candidates\(|arrangeAll\(|mergeLayout\(|render\(/);
+    expect(body('syncPlatform')).toContain('platformDrawing(');
   });
 
   it('arranges an earlier version the same way in the review and in Compare', () => {

@@ -1,7 +1,7 @@
 ---
 inclusion: always
 ---
-<!-- doppel-steering: 30 -->
+<!-- doppel-steering: 31 -->
 # Approved architecture
 
 The approved architecture for this project is in `architecture/*.md`. Read it before you
@@ -66,12 +66,20 @@ export class BookingService {
 - One region per block per file, never nested. Imports may sit above the first region.
 - When you change code later, keep its markers, and update `req` when the block's requirements change.
 
-## At the start of every task
+## Drift, once per prompt
 
 Approvals happen in Doppelgeist, outside this conversation, so the approved architecture may have
 changed since your last turn: an element may have been approved and now need code, or code may no
-longer match its block. **Before you start a task, call the `check_drift` tool**, unless a drift
-report ("drift: …") is already in front of you for this prompt. Act on what it reports first.
+longer match its block. Doppelgeist puts a drift report ("drift: …") in front of you when a prompt
+is sent: act on what it reports first. **Call the `check_drift` tool yourself only when there is no
+such report for this prompt**, and once per prompt, not before each task of a run: the approved
+architecture does not change while you work. With no `architecture/*.md` yet there is nothing to
+check: do not call it.
+
+## Writing long files
+
+Write a file longer than about 150 lines in parts: create it with its first part, then add the
+rest in further steps. One very long write can fail, and then the whole step is done again.
 
 ## Architecture first, without being asked
 

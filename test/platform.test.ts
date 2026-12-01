@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { approvePlatform, changeBox, isPlatformText, parsePlatform, pendingBoxes, placeOf, platformModel, printPlatform, suggestionsFor } from '../src/core/platform.ts';
+import { approvePlatform, changeBox, comparePlatforms, isPlatformText, parsePlatform, pendingBoxes, placeOf, platformModel, printPlatform, suggestionsFor, type Platform, type PlatformBox } from '../src/core/platform.ts';
 import { archPath } from '../src/core/paths.ts';
 import { isApprovedArchitectureFile } from '../src/core/trace.ts';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
@@ -184,5 +184,30 @@ describe('the platform drawn as a diagram', () => {
   it('keeps the protocols, dashing a link to a box not yet approved', () => {
     expect(m.links.find((l) => l.from === 'chargers')).toMatchObject({ to: 'gateway', label: 'OCPP · WebSocket', proposed: true });
     expect(m.links.find((l) => l.from === 'services' && l.to === 'postgres')).toMatchObject({ label: 'SQL', proposed: true });
+  });
+});
+
+describe('two versions of the platform compared', () => {
+  // The Séance Room's v1 → v2: a display for the hint screen, and the backend now also holds Hints.
+  const box = (id: string, kind: PlatformBox['kind'], tech: string, holds: string[], why = ''): PlatformBox =>
+    ({ id, name: id, kind, tech, holds, why, source: 'assumed', status: 'approved' });
+  const v1: Platform = { title: 'platform', rules: [], boxes: [box('browser', 'client', 'plain HTML', ['Console']), box('backend', 'runtime', 'Node 22', ['ConsoleApi', 'Timer'])], links: [{ from: 'browser', to: 'backend', label: 'HTTP' }] };
+  const v2: Platform = { title: 'platform', rules: [], boxes: [box('browser', 'client', 'plain HTML', ['Console']), box('roomdisplay', 'client', 'Browser on a display', ['HintScreen']), { ...box('backend', 'runtime', 'Node 24', ['ConsoleApi', 'Timer', 'Hints'], 'Also holds Hints now'), status: 'changed' }], links: [{ from: 'browser', to: 'backend', label: 'HTTP' }, { from: 'roomdisplay', to: 'backend', label: 'hints' }] };
+
+  it('says which boxes are new, gone or changed, and each change field by field', () => {
+    const c = comparePlatforms(v1, v2);
+    expect(c.added.map((b) => b.id)).toEqual(['roomdisplay']);
+    expect(c.removed).toEqual([]);
+    expect(c.changed.map((x) => x.box.id)).toEqual(['backend']);
+    const fields = c.changed[0]!.fields;
+    expect(fields.find((f) => f.field === 'built with')).toMatchObject({ was: 'Node 22', now: 'Node 24' });
+    expect(fields.find((f) => f.field === 'holds')).toMatchObject({ plus: ['Hints'], minus: [] });
+    expect(fields.some((f) => f.field === 'why')).toBe(true);
+    expect(c.linksAdded).toEqual([{ from: 'roomdisplay', to: 'backend', label: 'hints' }]);
+  });
+
+  it('does not count how a box was reviewed (its status) as a change', () => {
+    const reviewed = { ...v1, boxes: v1.boxes.map((b) => ({ ...b, status: 'changed' as const })) };
+    expect(comparePlatforms(v1, reviewed).changed).toEqual([]);
   });
 });

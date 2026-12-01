@@ -10,9 +10,12 @@
  *   - F11 goes to whichever window is in front, and the IDE has an F11 of its own.
  *   - A person's other Edge windows must never be touched.
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error - plain CommonJS module, loaded by the extension host, no types
-import { buildRaiseScript, buildScript, fitWindow, MODES, TITLE } from '../extension/window.js';
+import { buildRaiseScript, buildScript, fitWindow, MODES, savedPlace, TITLE, WINDOW_SIZE } from '../extension/window.js';
 
 describe('the resize helper', () => {
   const full: string = buildScript('fullscreen');
@@ -66,7 +69,46 @@ describe('fitWindow', () => {
 
   it('refuses a mode it does not know instead of guessing', () => {
     expect(fitWindow('sideways')).toBe(false);
-    expect(MODES).toEqual(['maximized', 'fullscreen', 'normal']);
+    expect(MODES).toEqual(['window', 'fullscreen', 'maximized', 'normal']);
+  });
+
+  it('opens a window of exactly 1920 by 1080, centred the first time, in real screen pixels, for recording', () => {
+    expect(WINDOW_SIZE).toEqual({ w: 1920, h: 1080 });
+    const win: string = buildScript('window');
+    expect(win).toContain('$rw = 1920; $rh = 1080');
+    // As seen on the screen, the invisible border added back only to move it.
+    expect(win).toContain('[Doppelgeist]::MoveTo($h, $rx, $ry, $rw, $rh)');
+    expect(win).toContain('[Doppelgeist]::PixelsAsTheyAre()');
+    expect(win).toContain('$wa = [Doppelgeist]::WorkArea()');
+    expect(win).toContain('$hasAt = $false');
+    expect(win).toContain("$saveTo = ''");
+  });
+
+  it('opens where it was last left, kept inside the screen it was on, and remembers each move', () => {
+    const win: string = buildScript('window', { at: { x: 2400.4, y: -12 }, saveTo: "C:\\O'Brien\\window-place.json" });
+    expect(win).toContain('$hasAt = $true; $atX = 2400; $atY = -12');
+    // The nearest screen's work area, so a monitor since unplugged cannot hide the window.
+    expect(win).toContain('[Doppelgeist]::WorkAreaAt(');
+    expect(win).toContain('MonitorFromPoint(p, 2)');
+    expect(win).toContain("$saveTo = 'C:\\O''Brien\\window-place.json'"); // quoted for PowerShell
+    // Watched until it closes; a maximized or minimized window says nothing about where it belongs.
+    expect(win).toContain('[Doppelgeist]::IsWindow($h)');
+    expect(win).toMatch(/IsZoomed\(\$h\) -or \[Doppelgeist\]::IsIconic\(\$h\)\) \{ continue \}/);
+  });
+
+  it('remembers nothing outside window mode', () => {
+    expect(buildScript('fullscreen', { saveTo: 'C:\\x.json' })).toContain("$saveTo = ''");
+  });
+
+  it('reads a remembered place, and nothing from a missing or broken file', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doppel-window-'));
+    const file = path.join(dir, 'window-place.json');
+    expect(savedPlace(file)).toBeNull();
+    fs.writeFileSync(file, '{"x":-1910,"y":40}\r\n');
+    expect(savedPlace(file)).toEqual({ x: -1910, y: 40 });
+    fs.writeFileSync(file, '{"x":"left"}');
+    expect(savedPlace(file)).toBeNull();
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
 

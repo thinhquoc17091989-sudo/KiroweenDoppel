@@ -285,3 +285,46 @@ export function platformModel(p: Platform, label: (ref: string) => string = (ref
     requirements: [],
   };
 }
+
+/** One field of a box that changed between two versions of the platform. */
+export interface BoxFieldChange { field: 'name' | 'kind' | 'built with' | 'holds' | 'why'; was: string; now: string; plus?: string[]; minus?: string[] }
+/** What changed in the platform between two versions: the boxes and links Compare lists. */
+export interface PlatformChange {
+  added: PlatformBox[];
+  removed: PlatformBox[];
+  changed: Array<{ box: PlatformBox; fields: BoxFieldChange[] }>;
+  linksAdded: PlatformLink[];
+  linksRemoved: PlatformLink[];
+}
+
+/**
+ * Two versions of the platform compared, box by box and field by field: what the review shows
+ * when the platform is compared (where blocks run, on what), as the component diagrams' blocks are.
+ * A box's status and source are how it was reviewed, not what it is, so they are not compared.
+ */
+export function comparePlatforms(was: Platform, now: Platform): PlatformChange {
+  const before = new Map(was.boxes.map((b) => [b.id, b] as const));
+  const after = new Map(now.boxes.map((b) => [b.id, b] as const));
+  const changed: PlatformChange['changed'] = [];
+  for (const b of now.boxes) {
+    const o = before.get(b.id);
+    if (!o) continue;
+    const fields: BoxFieldChange[] = [];
+    if (o.name !== b.name) fields.push({ field: 'name', was: o.name, now: b.name });
+    if (o.kind !== b.kind) fields.push({ field: 'kind', was: o.kind, now: b.kind });
+    if (o.tech !== b.tech) fields.push({ field: 'built with', was: o.tech, now: b.tech });
+    const plus = b.holds.filter((x) => !o.holds.includes(x)), minus = o.holds.filter((x) => !b.holds.includes(x));
+    if (plus.length || minus.length) fields.push({ field: 'holds', was: o.holds.join(', '), now: b.holds.join(', '), plus, minus });
+    if (o.why.trim() !== b.why.trim()) fields.push({ field: 'why', was: o.why, now: b.why });
+    if (fields.length) changed.push({ box: b, fields });
+  }
+  const linkKey = (l: PlatformLink) => `${l.from}>${l.to}`;
+  const linksBefore = new Set(was.links.map(linkKey)), linksAfter = new Set(now.links.map(linkKey));
+  return {
+    added: now.boxes.filter((b) => !before.has(b.id)),
+    removed: was.boxes.filter((b) => !after.has(b.id)),
+    changed,
+    linksAdded: now.links.filter((l) => !linksBefore.has(linkKey(l))),
+    linksRemoved: was.links.filter((l) => !linksAfter.has(linkKey(l))),
+  };
+}
