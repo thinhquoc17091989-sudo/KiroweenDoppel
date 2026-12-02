@@ -11,7 +11,8 @@
         "check_drift",
         "list_trace",
         "check_diagrams",
-        "publish_proposal"
+        "publish_proposal",
+        "confirm_unchanged"
       ]
     }
   }
