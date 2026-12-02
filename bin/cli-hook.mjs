@@ -23,7 +23,7 @@
  * started detached.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -112,7 +112,12 @@ async function main() {
     // Said back to Doppelgeist: a CLI here took a prompt, and which. After "Send to Kiro" this is how
     // the reviewer learns the request reached the CLI and not just some console.
     try {
-      const said = [event.prompt, event.user_prompt, event.input?.prompt, event.message].find((x) => typeof x === 'string') ?? '';
+      let said = [event.prompt, event.user_prompt, event.input?.prompt, event.message].find((x) => typeof x === 'string') ?? '';
+      // A long request is typed as a line pointing at .doppel/request.md (extension/extension.js,
+      // typedFor): the request is that file's text, for the page's receipt and the version's record.
+      if (/\.doppel[\\/]request\.md\b/.test(said)) {
+        try { said = readFileSync(join(root, '.doppel', 'request.md'), 'utf8').replace(/^# Doppelgeist's request\s*/, '').trim(); } catch { /* the line itself, then */ }
+      }
       mkdirSync(join(root, '.doppel'), { recursive: true });
       writeFileSync(join(root, '.doppel', 'cli-ack.json'), `${JSON.stringify({ at: new Date().toISOString(), prompt: said.slice(0, 300) })}\n`);
       // And kept, so the next version of a diagram can say what it was asked for (dev/history.mjs).

@@ -108,11 +108,43 @@ export function checkDiagrams(root, proposalText) {
  *
  * @returns {{ ok: true, file: string, report: string[] } | { ok: false, error: string, report?: string[] }}
  */
+/**
+ * A section titled with an approved diagram's heading (`# Holds`, as the file of the subsystem
+ * diagram ticket-holds/holds starts) instead of its path, retitled with the path. Kiro copied an
+ * approved diagram into its draft heading and all, and the section was taken for a new diagram:
+ * "Holds" and "Hold state machine" waited for review beside the updates of the diagrams they were.
+ */
+export function titlesAsPaths(root, draft) {
+  const files = readArchitectureFiles(join(root, 'architecture')).filter((f) => !/\.(state|seq|activity)\.md$/i.test(f.name) && f.name !== 'platform.md');
+  const paths = new Set(files.map((f) => f.name.replace(/\.md$/i, '')));
+  const byHeading = new Map();
+  for (const f of files) {
+    const h = /^#\s+(.+?)\s*$/m.exec(f.text)?.[1];
+    const path = f.name.replace(/\.md$/i, '');
+    if (!h || h === path) continue;
+    byHeading.set(h.toLowerCase(), byHeading.has(h.toLowerCase()) ? null : path); // a heading two diagrams share says nothing
+  }
+  const renamed = [];
+  let inFence = false;
+  const text = draft.split(/\r?\n/).map((line) => {
+    if (/^\s*```/.test(line)) inFence = !inFence;
+    const h = !inFence ? /^#\s+(.+?)\s*$/.exec(line) : null;
+    if (!h || paths.has(h[1]) || h[1].toLowerCase() === 'platform') return line;
+    const path = byHeading.get(h[1].toLowerCase());
+    if (!path) return line;
+    renamed.push([h[1], path]);
+    return `# ${path}`;
+  }).join('\n');
+  return { text, renamed };
+}
+
 export function publishDraft(root, { force = false, why = '', asked = '' } = {}) {
   const raw = readDraft(root);
   // A platform written inside a diagram's section is given a section of its own in the file, so
   // everything that finds a proposal by its heading (approve, history, Restore) finds both.
-  const draft = raw === null ? null : separatePlatform(raw.replace(/^\uFEFF/, ''));
+  // A section titled with a diagram's heading instead of its path is given its path (titlesAsPaths).
+  const titled = raw === null ? null : titlesAsPaths(root, separatePlatform(raw.replace(/^\uFEFF/, '')));
+  const draft = titled === null ? null : titled.text;
   if (draft === null) return { ok: false, error: `There is no draft at ${DRAFT_REL}. Write the proposal there first.` };
   const docs = splitProposals(draft);
   if (!docs.some((d) => isPlatformText(d.text) || parseArch(d.text).elements.length)) {
@@ -146,5 +178,5 @@ export function publishDraft(root, { force = false, why = '', asked = '' } = {})
   noteWhy(root, why);
   renameSync(tmp, target);
   try { unlinkSync(join(root, DRAFT_REL)); } catch { /* published either way */ }
-  return { ok: true, file: rel, report: check.lines };
+  return { ok: true, file: rel, report: [...titled.renamed.map(([from, to]) => `Titled "${to}", the diagram "${from}" is: a section is titled with its diagram's path.`), ...check.lines] };
 }

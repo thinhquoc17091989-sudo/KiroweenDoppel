@@ -23,6 +23,12 @@ describe('whether a Kiro CLI can take a request', () => {
     expect(cliState('\n\n', 2_000)).toEqual({ waiting: 'starting' });
     expect(cliState('\n\n', 120_000)).toEqual({ waiting: false });
   });
+  it('waits for a young CLI to show its prompt: its banner and loading lines are not one', () => {
+    const loading = ['', ' Kiro CLI', '', ' Loading MCP servers: doppel …', ''].join('\n');
+    expect(cliState(loading, 5_000)).toEqual({ waiting: 'starting' });
+    expect(cliState(PROMPT, 5_000)).toEqual({ waiting: false });
+    expect(cliState(loading, 120_000)).toEqual({ waiting: false });
+  });
   it('is ready when the console cannot be read', () => {
     expect(cliState(null)).toEqual({ waiting: false });
   });
@@ -80,6 +86,17 @@ describe('sending to a running Kiro CLI', () => {
     const r = await sendToRunningCli('/p', 'draw it', undefined, true, { waitMs: 5000, everyMs: 1, io: io([TRUST], typed, shown) });
     expect(r.notReady).toBe('trust');
     expect(typed).toEqual([]);
+  });
+
+  it('tries a window just opened again when it takes no keys yet, instead of giving up on it', async () => {
+    const typed: string[] = [], shown: number[] = [];
+    let refused = 2;
+    const base = io([PROMPT], typed, shown);
+    const took = await sendToRunningCli('/p', 'draw it', undefined, true, {
+      everyMs: 1, io: { ...base, now: () => Date.parse(cli.started) + 5000, type: (pid: number, text: string) => (refused-- > 0 ? false : base.type(pid, text)) },
+    });
+    expect(took.pid).toBe(7);
+    expect(typed).toEqual(['7:draw it']);
   });
 
   it('finds nothing when no CLI runs', async () => {

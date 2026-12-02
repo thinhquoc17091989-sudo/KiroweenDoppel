@@ -40,7 +40,11 @@ const RS = '\x1e', US = '\x1f';
  */
 export function commitsTouching(root, { head, since, files, to = 'HEAD' }) {
   if (!files?.length) return [];
-  const range = head && git(root, ['merge-base', '--is-ancestor', head, to]) !== null ? [`${head}..${to}`] : since ? [`--since=${since}`, to] : [];
+  // A commit since rewritten (amended, rebased: the bakery's "Draw the behaviour views" kept as
+  // dca6468, now 786af77) is no ancestor: counted from the commit both share, not from nothing.
+  const base = head && git(root, ['merge-base', '--is-ancestor', head, to]) === null ? git(root, ['merge-base', head, to])?.trim() : undefined;
+  const range = head && git(root, ['merge-base', '--is-ancestor', head, to]) !== null ? [`${head}..${to}`]
+    : since ? [`--since=${since}`, to] : base ? [`${base}..${to}`] : [];
   if (!range.length) return [];
   const out = git(root, ['log', '--first-parent', '-m', '--relative', '--name-only', `--format=${RS}%H${US}%an${US}%aI${US}%s${US}%b${US}`,
     ...range, '--', ...files.slice(0, 400)]);
@@ -86,6 +90,17 @@ export const isProjectPath = (x) => typeof x === 'string' && x.length > 0 && x.l
  */
 export const notCode = (path) => /^(\.doppel|\.kiro|architecture|drafts)\//.test(path) || /(^|\/)proposals\.md$/.test(path);
 
+/**
+ * Build output and caches committed by mistake (bakery/checkout/__pycache__/pricing.cpython-312.pyc):
+ * not code anyone reviews, so a code comparison counts them apart instead of listing them first,
+ * as the code map never reads them (mcp/codemap.mjs). Files the project's .gitignore names, though
+ * committed, count as the same.
+ */
+const BUILD_DIR = /(^|\/)(node_modules|dist|build|out|target|bin|obj|\.venv|venv|__pycache__|\.pytest_cache|\.mypy_cache|\.gradle|coverage|\.tox|site-packages|cmake-build-[^/]*)\//;
+const BUILD_FILE = /\.(pyc|pyo|class|o|obj|so|dll|dylib|exe|a|lib|jar|war|whl|egg|map)$/i;
+export const buildOutput = (path) => BUILD_DIR.test(path) || BUILD_FILE.test(path);
+const ignoredTracked = (root) => new Set((git(root, ['ls-files', '-ci', '--exclude-standard', '-z']) ?? '').split('\0').filter(Boolean));
+
 /** Most files and commits a code comparison lists; past these it says how many more. */
 const RANGE_FILES = 1000, RANGE_COMMITS = 300;
 
@@ -113,6 +128,8 @@ export function codeRange(root, from, to, { working = false } = {}) {
     else how.set(st[i++], { status: code[0] });
   }
   const files = [];
+  const hidden = [];
+  const ignoredNow = ignoredTracked(root);
   const ns = numstat.split('\0');
   for (let i = 0; i < ns.length - 1;) {
     const head = ns[i++];
@@ -120,12 +137,14 @@ export function codeRange(root, from, to, { working = false } = {}) {
     const [add, del, path] = head.split('\t');
     // A rename prints "add\tdel\t" then the old and new paths as their own fields.
     const now = path || (i++, ns[i++]);
-    if (!notCode(now)) files.push({ path: now, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), ...(how.get(now) ?? { status: 'M' }) });
+    if (notCode(now)) continue;
+    if (buildOutput(now) || ignoredNow.has(now)) { hidden.push(now); continue; }
+    files.push({ path: now, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), ...(how.get(now) ?? { status: 'M' }) });
   }
   const shown = files.slice(0, RANGE_FILES);
   const commits = commitsTouching(root, { head: from, to, files: shown.map((f) => f.path) }).slice(0, RANGE_COMMITS);
   return {
-    ok: true, from, to, files: shown, moreFiles: Math.max(0, files.length - shown.length), commits,
+    ok: true, from, to, files: shown, moreFiles: Math.max(0, files.length - shown.length), commits, hidden: hidden.slice(0, 200),
     // The newer version's code is `to`: what came after it is "since", committed (with its commits)
     // apart from what is not committed yet. Both were called "not committed" before.
     ...(working ? { later: laterThan(root, to), uncommitted: workingStat(root, 'HEAD') } : {}),
@@ -139,7 +158,7 @@ function laterThan(root, to) {
   const files = [];
   for (const line of (git(root, ['diff', '-M', '--relative', '--numstat', '-z', to, head]) ?? '').split('\0')) {
     const [add, del, path] = line.split('\t');
-    if (path && !notCode(path)) files.push({ path, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), status: 'M' });
+    if (path && !notCode(path) && !buildOutput(path)) files.push({ path, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), status: 'M' });
   }
   return { files, commits: commitsTouching(root, { head: to, to: head, files: files.map((f) => f.path) }) };
 }
@@ -164,9 +183,9 @@ export function dirtyFiles(root) {
 function workingStat(root, to) {
   const out = [];
   const ns = (git(root, ['diff', '--relative', '--numstat', '-z', to]) ?? '').split('\0');
-  for (const line of ns) { const [add, del, path] = line.split('\t'); if (path && !notCode(path)) out.push({ path, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), status: 'M' }); }
+  for (const line of ns) { const [add, del, path] = line.split('\t'); if (path && !notCode(path) && !buildOutput(path)) out.push({ path, add: add === '-' ? null : Number(add), del: del === '-' ? null : Number(del), status: 'M' }); }
   for (const path of (git(root, ['ls-files', '--others', '--exclude-standard', '-z']) ?? '').split('\0')) {
-    if (path && !notCode(path) && !out.some((f) => f.path === path)) out.push({ path, add: null, del: null, status: 'A' });
+    if (path && !notCode(path) && !buildOutput(path) && !out.some((f) => f.path === path)) out.push({ path, add: null, del: null, status: 'A' });
   }
   return out.slice(0, RANGE_FILES);
 }
@@ -184,6 +203,20 @@ export function fileDiff(root, from, to, path, maxLines = 300) {
   const body = lines.slice(Math.max(0, lines.findIndex((l) => l.startsWith('@@'))));
   if (body.length && body[body.length - 1] === '') body.pop();
   return { ok: true, lines: body.slice(0, maxLines), more: Math.max(0, body.length - maxLines) };
+}
+
+/**
+ * One file's change with no context lines, and its newer text: what core/code-symbols.ts reads the
+ * changed functions from. `to` null: up to the file as it is now. Null when git cannot say.
+ */
+export function fileChange(root, from, to, path) {
+  if (!isCommit(from) || (to !== null && !isCommit(to)) || !isProjectPath(path)) return null;
+  const diff = git(root, ['diff', '-U0', '-M', '--relative', '--no-color', from, ...(to ? [to] : []), '--', path]);
+  if (diff === null) return null;
+  let text = '';
+  if (to) text = git(root, ['show', `${to}:./${path}`]) ?? '';
+  else { try { text = readFileSync(join(root, ...path.split('/')), 'utf8'); } catch { /* gone */ } }
+  return { diff, text };
 }
 
 /** A file's text at a commit, for the editor's side-by-side diff: '' where it did not exist. */

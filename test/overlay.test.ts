@@ -34,6 +34,18 @@ describe('overlay (proposals shown in the diagram they change)', () => {
     expect(m.links.find((l) => l.to === byAlias(m, 'Pump').id && l.from === byAlias(m, 'Forecast').id)?.proposed).toBe(true);
   });
 
+  it('takes the Code a proposal gives a block, and keeps it when the proposal names none', () => {
+    const codeDoc = (rows: string[]) => parse([
+      '# plant-watering', '', `${FENCE}mermaid`, 'flowchart TD', '  Sensor[Moisture sensor]', '  Pump[(Pump log)]', FENCE, '',
+      '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|', ...rows, ''].join('\n'));
+    const base = codeDoc(['| Sensor | Reads soil moisture | R1 | approved | src/sensor/ |', '| Pump | Every run of the pump | R2 | approved | src/pump.py |']);
+    const m = overlay(base, codeDoc(['| Sensor | Reads soil moisture | R1 | modified | src/sensor/, test/sensor_test.py |', '| Pump | Every run of the pump | R2 | approved | - |']));
+    expect(byAlias(m, 'Sensor')).toMatchObject({ status: 'modified', code: ['src/sensor/', 'test/sensor_test.py'] });
+    expect(byAlias(m, 'Pump')).toMatchObject({ status: 'approved', code: ['src/pump.py'] });
+    // Approved, it is written with its new Code.
+    expect(approvedOnly(acceptAll(m)).elements.find((e) => e.alias === 'Sensor')?.code).toEqual(['src/sensor/', 'test/sensor_test.py']);
+  });
+
   it('marks an approved element modified when the proposal changes it, and takes the change', () => {
     const m = overlay(approvedBase(), doc('  Sensor[Moisture sensor]', ['| Sensor | Reads soil moisture every minute | R1 | modified |']));
     expect(byAlias(m, 'Sensor')).toMatchObject({ status: 'modified', desc: 'Reads soil moisture every minute' });

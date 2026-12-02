@@ -44,3 +44,20 @@ describe('one drawing of a version, wherever it is shown', () => {
     expect(body('drawnAsReviewed')).toContain('layOut(');
   });
 });
+
+describe('a behaviour view in Compare', () => {
+  // Compared side by side, the attitude estimator's flow looked laid out differently from the review:
+  // both must come from the review's own renderer, with the reviewer's arrangement, and nothing else.
+  it('is drawn by the review\'s renderer with the arrangement the review uses, and zoomed with the rest', () => {
+    const side = body('drawViewSide');
+    expect(side).toContain('paintCmp(');
+    expect(side).toContain('cmpPanZoom(');
+    expect(side).toMatch(/pinned = state\.files\.find\(.*\)\?\.layout/);
+    expect(side).not.toMatch(/layoutFlow\(|arrangeAll\(|candidates\(/);
+    const paint = body('paintCmp');
+    // The review asks for ELK's layout (onLayout); without it the renderer stops at its first, quick one.
+    expect(paint).toContain('renderDynamic(d.svg, d.view.dialect, d.view.text, { pinned: d.view.pinned, onLayout: ');
+    expect(body('drawDynamicView')).toContain('onLayout: ');
+    expect(body('drawDynamicView')).toContain('renderDynamic(svg, f.dialect, f.text, {');
+  });
+});

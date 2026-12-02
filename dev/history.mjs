@@ -11,7 +11,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { splitProposals } from '../dist-node/core/proposals.js';
 import { parse, print } from '../dist-node/core/mermaid.js';
 import { acceptAll, approvedOnly, movedOut, overlay } from '../dist-node/core/review.js';
@@ -455,6 +455,9 @@ export function replaceProposal(fileText, title, text) {
   return [...lines.slice(0, start), body, ...(after.length ? ['', ...after] : [''])].join('\n');
 }
 
+/** Writes of a view this close together are one drawing, written in parts. */
+const VIEW_BURST_MS = 15 * 60_000;
+
 /** A behaviour view's file: a block's state machine, sequence or activity, under architecture/. */
 export const VIEW_FILE = /\.(state|seq|activity)\.md$/i;
 
@@ -468,14 +471,23 @@ export const VIEW_FILE = /\.(state|seq|activity)\.md$/i;
  */
 export function recordView(root, title, text) {
   if (!String(text ?? '').trim()) return false;
+  // Compared as text, whatever the line endings: git checks a file out with CRLF on Windows and
+  // keeps LF, so a view nobody touched read as changed and was recorded each time the page opened.
+  text = String(text).replace(/\r\n/g, '\n');
   migrate(root, title);
   const versions = read(root, title);
   if (versions.length && versions[versions.length - 1].text === text) return false;
+  const dropLast = () => { rmSync(join(versionsDirOf(root, title), versionName(versions.pop().at)), { force: true }); };
+  // Back to the one before (an update cleared, the view put back as it was): the last one undone.
+  if (versions.length >= 2 && versions[versions.length - 2].text === text) { dropLast(); return true; }
+  // Kiro writes a long view in parts, minutes apart (its steering says to): one version, the last
+  // write. The first version, the view as committed, is never the one replaced.
+  if (versions.length >= 2 && Date.now() - Date.parse(versions[versions.length - 1].at) < VIEW_BURST_MS) dropLast();
   const head = gitHead(root);
   const now = new Date().toISOString();
   if (!versions.length) {
     const path = `architecture/${title}.md`;
-    const was = head ? fileAt(root, head, path) : null;
+    const was = head ? fileAt(root, head, path)?.replace(/\r\n/g, '\n') ?? null : null;
     if (!was || was === text) {
       // Not committed yet: Kiro's first drawing of it. Committed and unchanged: nothing happened.
       if (was === text) return false;
@@ -508,4 +520,72 @@ export function recordViews(root) {
   };
   walk(dir, '');
   return out;
+}
+
+/**
+ * The behaviour views drawn from these blocks' code: beside each block in its diagram's folder
+ * (`architecture/<diagram>/<id>.state.md`). Views inside a block's own folder are its parts', named
+ * by their own diagram's drift; listed here too, Kiro was asked to redraw views of code that had not
+ * changed (the parking gate's demo app, inside the gate controller), and rightly found nothing to do. A drift
+ * request that named only the blocks left every view of them as it was: the parking gate's code
+ * changed how its gate closes, and its state machine still showed the old flow, with nothing to say so.
+ */
+export function viewsOfBlocks(root, diagram, ids) {
+  const out = [];
+  const dir = join(root, 'architecture', ...String(diagram).split('/'));
+  const views = (d, prefix) => { try { return readdirSync(d).filter((n) => n.startsWith(prefix) && VIEW_FILE.test(n)).map((n) => join(d, n)); } catch { return []; } };
+  for (const id of ids) {
+    for (const f of views(dir, `${id}.`)) out.push(`architecture/${relativeTo(root, f)}`);
+  }
+  return [...new Set(out)];
+}
+const relativeTo = (root, f) => f.slice(join(root, 'architecture').length + 1).split(sep).join('/');
+
+/** The words that ask Kiro to redraw them, for a drift request; empty when there are none. */
+export function redrawViewsAsk(views) {
+  return views.length
+    ? ` Behaviour views drawn from that code: ${views.join(', ')}. Redraw each from the code as it is now, in the same file, keeping a step's id where it is the same step, and say in your reply which of them changed.`
+    : '';
+}
+
+// ---------------------------------------------------------------- diagrams Kiro found unchanged
+//
+// A drift request names a diagram; Kiro answers with a proposal where the design must change, and
+// with confirm_unchanged (mcp/server.mjs) where it read the code and the diagram still says what it
+// does. Until then that answer lived only in Kiro's chat, and the review kept its warnings as if
+// nobody had looked (the ticket-holds overview, whose changes were all inside its parts). Kept per
+// person, like the last request: .doppel/unchanged.json, and when each diagram was last asked,
+// .doppel/asked.json, so the review can also tell an update that changed other diagrams but not this one.
+
+const unchangedFile = (root) => join(root, '.doppel', 'unchanged.json');
+const askedFile = (root) => join(root, '.doppel', 'asked.json');
+const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
+const writeJson = (f, v) => { mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, `${JSON.stringify(v, null, 1)}\n`); };
+/** A diagram's key as the code map has it: its path under architecture/, no .md. */
+export const diagramKey = (d) => String(d ?? '').trim().split(sep).join('/').split('\\').join('/').replace(/^architecture\//, '').replace(/\.md$/i, '');
+
+export function recordUnchanged(root, diagram, reason) {
+  const all = readJson(unchangedFile(root));
+  all[diagramKey(diagram)] = { at: new Date().toISOString(), reason: String(reason ?? '').trim().slice(0, 600) };
+  writeJson(unchangedFile(root), all);
+}
+export const readUnchanged = (root) => readJson(unchangedFile(root));
+export function clearUnchanged(root, diagram) {
+  const all = readJson(unchangedFile(root));
+  if (!(diagramKey(diagram) in all)) return;
+  delete all[diagramKey(diagram)];
+  writeJson(unchangedFile(root), all);
+}
+/** A drift request for this diagram sent now: an earlier "unchanged" answer is no answer to it. */
+export function noteAsked(root, diagram) {
+  const all = readJson(askedFile(root));
+  all[diagramKey(diagram)] = new Date().toISOString();
+  writeJson(askedFile(root), all);
+  clearUnchanged(root, diagram);
+}
+export const readAsked = (root) => readJson(askedFile(root));
+
+/** The words that ask Kiro to say so when a diagram needs no change, for a drift request. */
+export function unchangedAsk(diagram) {
+  return ` If, having read the code, architecture/${diagramKey(diagram)}.md still says what the code does, do not publish it unchanged: call confirm_unchanged with diagram "${diagramKey(diagram)}" and one line saying why it still matches (for instance, that the changes are inside blocks that open into their own diagrams), so the reviewer sees your answer in Doppelgeist.`;
 }

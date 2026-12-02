@@ -255,6 +255,27 @@ function runningCli() {
  * how Kiro's own editor actions put text in the chat. It is not a published API, so it is looked
  * for first, and a Kiro without it gets the CLI instead.
  */
+/**
+ * What is typed into a Kiro CLI for a request. A long one (the drift update: blocks, commits, views,
+ * parts, 2,000 characters and more) is written to .doppel/request.md and a line pointing at it is
+ * typed instead: typed whole from here it timed out, while the map request, a few hundred
+ * characters, always went in. Kiro reads the file (its agent may read the project) and does it.
+ */
+const TYPED_MAX = 500;
+function typedFor(plan, root) {
+  const text = String(plan.request);
+  if (text.length <= TYPED_MAX) return text;
+  try {
+    const fs = require('fs');
+    fs.mkdirSync(path.join(root, '.doppel'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.doppel', 'request.md'), `# Doppelgeist's request\n\n${text}\n`);
+    return 'Doppelgeist\'s request is in .doppel/request.md: read that file and do what it asks.';
+  } catch (err) {
+    say(`send: could not write .doppel/request.md (${err && err.message ? err.message : err}); typing the request whole`);
+    return text;
+  }
+}
+
 async function sendToKiro(plan, root) {
   const sendTo = vscode.workspace.getConfiguration('doppel').get('sendTo', 'auto');
   // A request that belongs in a Kiro CLI (the drift update, the map: plan.cli) goes to one, started
@@ -272,7 +293,7 @@ async function sendToKiro(plan, root) {
       // A quiet request (Ghost mode's) leaves the CLI's window where it is; Generate brings it forward.
       // One still starting, asking whether to trust the folder, at work on an earlier request or
       // waiting for a step of it to be approved is waited for, not typed into.
-      took = await bridge.sendToRunningCli(root, String(plan.request), plan.cliPid, !plan.quiet);
+      took = await bridge.sendToRunningCli(root, typedFor(plan, root), plan.cliPid, !plan.quiet);
     } catch (err) {
       say(`send: could not reach a running Kiro CLI (${err && err.message ? err.message : err})`);
     }
@@ -280,6 +301,14 @@ async function sendToKiro(plan, root) {
       // Not sent anywhere else either: another Kiro would be a second one on the side.
       const hint = notReadyHint(took.label, took.notReady);
       say(`send: ${hint}`);
+      throw new Error(hint);
+    }
+    if (took && took.failed) {
+      // A CLI was there and ready but took no keys: no second CLI opened beside it. The request on
+      // the clipboard, to paste into the one the person is watching.
+      try { await vscode.env.clipboard.writeText(String(plan.request)); } catch { /* said either way */ }
+      say(`send: typing into ${took.label} failed (${took.failed})`);
+      const hint = `${took.label} did not take the request (${took.failed}). It is copied: paste it there (Ctrl+V) and press Enter.`;
       throw new Error(hint);
     }
     if (took) {
@@ -293,17 +322,23 @@ async function sendToKiro(plan, root) {
     if (plan.cli && process.platform === 'win32') {
       const opened = await openCliWindow(root);
       if (opened) {
-        const t = await opened.send(String(plan.request), !plan.quiet);
+        const t = await opened.send(typedFor(plan, root), !plan.quiet);
         if (t && t.notReady) {
           const hint = opened.hint(t.label, t.notReady);
           say(`send: ${hint}`);
           throw new Error(hint);
         }
-        if (t) {
+        if (t && !t.failed) {
           say(`send: started a Kiro CLI window and typed the request into it (${what})`);
           return t.label;
         }
-        say('send: the Kiro CLI window did not appear; starting one in a terminal here instead');
+        // The window opened but took nothing: a second CLI inside the IDE would leave two, the
+        // request in the wrong one. The request is put on the clipboard to be pasted there instead.
+        try { await vscode.env.clipboard.writeText(String(plan.request)); } catch { /* said either way */ }
+        say(`send: the window's CLI ${t && t.failed ? `took no keys (${t.failed})` : 'was not found among the project\'s CLIs'}`);
+        const hint = 'The Kiro CLI window opened, but Doppelgeist could not type into it. The request is copied: paste it there (Ctrl+V) and press Enter.';
+        say(`send: ${hint}`);
+        throw new Error(hint);
       }
     }
   }

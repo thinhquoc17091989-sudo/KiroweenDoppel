@@ -28,6 +28,10 @@ export function overlay(base: Model, proposal: Model, moved: ReadonlySet<string>
     if (!p) return moved.has(e.id) ? takeOut(e) : e;
     remap.set(p.id, e.id);
     if (p.status === 'removed') return takeOut(e);
+    const said = (p.code ?? []).map((x) => x.trim()).filter((x) => x && x !== '-');
+    // The same patterns in another order are the same Code: kept as approved, not a change to review.
+    const sameSet = (a: readonly string[], b: readonly string[]) => [...a].sort().join('\n') === [...b].sort().join('\n');
+    const proposedCode = said.length && e.code && sameSet(said, e.code.map((x) => x.trim())) ? [] : said;
     const next: Element = {
       ...e,
       name: p.name !== p.alias ? p.name : e.name,
@@ -39,8 +43,13 @@ export function overlay(base: Model, proposal: Model, moved: ReadonlySet<string>
       ...(p.detail || e.detail ? { detail: p.detail ?? e.detail } : {}),
       // Like the kind: a proposal that names no subtype says nothing about it.
       ...(p.subtype || e.subtype ? { subtype: p.subtype ?? e.subtype } : {}),
+      // Where it lives in the code. Left out of the merge, Kiro's update that added
+      // test/promo.test.js to Seating's Code was shown, counted and approved without it, and the
+      // file stayed outside any block. A proposal with no Code (or only '-') says nothing about it.
+      ...(proposedCode.length || e.code ? { code: proposedCode.length ? proposedCode : e.code } : {}),
     };
-    const changed = next.name !== e.name || next.kind !== e.kind || next.desc !== e.desc || !sameReq(next.req, e.req) || next.detail !== e.detail || next.subtype !== e.subtype;
+    const sameCode = (next.code ?? []).join('\n') === (e.code ?? []).join('\n');
+    const changed = next.name !== e.name || next.kind !== e.kind || next.desc !== e.desc || !sameReq(next.req, e.req) || next.detail !== e.detail || next.subtype !== e.subtype || !sameCode;
     return changed ? { ...next, status: e.status === 'approved' ? 'modified' : e.status } : e;
   });
   for (const p of proposal.elements) if (!remap.has(p.id) && p.status !== 'removed') elements.push({ ...p, status: 'proposed' });

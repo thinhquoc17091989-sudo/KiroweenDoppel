@@ -5,7 +5,7 @@
  * `| Box | Kind |` table under the same `# ev-bms` heading.
  */
 import { describe, expect, it } from 'vitest';
-import { separatePlatform, splitProposals } from '../src/core/proposals.ts';
+import { fencesOnTheirOwnLines, separatePlatform, splitProposals } from '../src/core/proposals.ts';
 import { isPlatformText } from '../src/core/platform.ts';
 
 const MIXED = [
@@ -38,5 +38,27 @@ describe('a platform inside a diagram\'s section', () => {
     const once = separatePlatform(MIXED);
     expect(separatePlatform(once)).toBe(once);
     expect(once).toMatch(/\n# platform\n/);
+  });
+});
+
+describe('a diagram whose fence closes at the end of its last line', () => {
+  // The ticket-holds map: Kiro wrote "Catalog -->|blocked seats| Holds```", the fence never closed,
+  // and the diagram and the platform after it were read as one document, taken for the platform.
+  const text = [
+    '# ticket-holds', '', '```mermaid', 'flowchart LR', '  Holds[Holds]', '  Catalog[Seating and pricing]',
+    '  Catalog -->|blocked seats| Holds```', '', '| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|',
+    '| Holds | Seat holds | R1 | approved | src/holds/ |', '| Catalog | Seats | R2 | approved | src/seating/ |', '',
+    '# platform', '', '```mermaid', 'flowchart TB', '  pc[Runs on · Node.js 24 process on a PC]', '```', '',
+  ].join('\n');
+
+  it('reads the diagram and the platform as two documents', () => {
+    const docs = splitProposals(text);
+    expect(docs.map((d) => d.title)).toEqual(['ticket-holds', 'platform']);
+    expect(docs[0]!.text).toContain('  Catalog -->|blocked seats| Holds\n```');
+  });
+
+  it('leaves a fence that opens a block, and text with no fence, as they are', () => {
+    expect(fencesOnTheirOwnLines('```mermaid\nflowchart LR\n```')).toBe('```mermaid\nflowchart LR\n```');
+    expect(fencesOnTheirOwnLines('plain text')).toBe('plain text');
   });
 });

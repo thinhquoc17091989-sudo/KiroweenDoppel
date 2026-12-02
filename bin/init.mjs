@@ -51,6 +51,10 @@ export const GITIGNORE_BLOCK = `${GITIGNORE_MARK} (caches, the last request, ske
 .doppel/cli-ack.json
 .doppel/cli-stopped.json
 .doppel/change-commits.json
+.doppel/unchanged.json
+.doppel/asked.json
+.doppel/request.md
+.doppel/layout-auto/
 drafts/
 .kiro/**/*.bak
 `;
@@ -739,7 +743,7 @@ export function runInit(projectRoot, packageDir) {
     command: 'node',
     args: serverJs.split(' '),
     disabled: false,
-    autoApprove: ['check_drift', 'list_trace', 'check_diagrams', 'publish_proposal'],
+    autoApprove: ['check_drift', 'list_trace', 'check_diagrams', 'publish_proposal', 'confirm_unchanged'],
   };
 
   if (!existsSync(mcpAbs)) {
@@ -832,6 +836,7 @@ export function setupStatus(projectRoot) {
     const mcp = JSON.parse(readFileSync(join(projectRoot, '.kiro', 'settings', 'mcp.json'), 'utf8'));
     const entry = mcp.mcpServers && mcp.mcpServers['doppel-drift'];
     if (entry && !(entry.autoApprove || []).includes('publish_proposal')) outdated.push('the proposal publishing tool');
+    else if (entry && !(entry.autoApprove || []).includes('confirm_unchanged')) outdated.push('the tool that says a diagram still matches');
   } catch { /* no mcp.json, or not ours to judge */ }
   return { outdated, upToDate: outdated.length === 0, version: STEERING_VERSION };
 }

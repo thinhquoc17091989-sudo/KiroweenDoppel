@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { noteRequest, noteWhy, outsideEdits, readHistory, recordApproved, recordVersions, recordView, recordViews, replaceProposal } from '../dev/history.mjs';
+import { clearUnchanged, noteAsked, noteRequest, noteWhy, outsideEdits, readAsked, readHistory, readUnchanged, recordApproved, recordUnchanged, recordVersions, recordView, recordViews, replaceProposal, unchangedAsk } from '../dev/history.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { startDoppel } from '../bin/serve.mjs';
 
@@ -233,6 +233,13 @@ describe('a behaviour view’s versions', () => {
     expect(readHistory(root)[title]).toBeUndefined();
   });
 
+  it('records nothing for a view as committed but checked out with CRLF line endings', () => {
+    // Git on Windows checks files out with CRLF and keeps LF: the view nobody touched was recorded on every open.
+    writeFileSync(join(root, 'architecture', `${title}.md`), before.replace(/\n/g, '\r\n'));
+    expect(recordViews(root)).toEqual([]);
+    expect(readHistory(root)[title]).toBeUndefined();
+  });
+
   it('keeps the committed view first, then the one Kiro drew, both in effect', () => {
     writeFileSync(join(root, 'architecture', `${title}.md`), after);
     expect(recordViews(root)).toEqual([`${title}.md`]);
@@ -242,5 +249,45 @@ describe('a behaviour view’s versions', () => {
     // Written again unchanged: nothing more.
     expect(recordView(root, title, after)).toBe(false);
     expect(readHistory(root)[title]).toHaveLength(2);
+  });
+
+  it('keeps one version for a view Kiro writes in parts, minutes apart', () => {
+    // The drone's activity view came out as four versions from one update: three writes in four minutes.
+    const part = after.replace('Any gyro axis saturated?', 'Gyro saturated?');
+    recordView(root, title, part);
+    recordView(root, title, after);
+    expect(readHistory(root)[title]!.map((v: { text: string }) => v.text)).toEqual([before, after]);
+  });
+
+  it('undoes the last version when the view goes back to the one before', () => {
+    recordView(root, title, after);
+    expect(recordView(root, title, before)).toBe(true);
+    expect(readHistory(root)[title]!.map((v: { text: string }) => v.text)).toEqual([before]);
+  });
+});
+
+describe('a diagram Kiro found unchanged', () => {
+  // The ticket-holds overview: Kiro read the code, changed only the diagrams inside it, and said in
+  // its chat that the overview still matched; the review kept warning, having heard nothing.
+  let root = '';
+  beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'doppel-unchanged-')); });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('keeps Kiro\'s reason per diagram, under its path, until it is settled', () => {
+    recordUnchanged(root, 'architecture/ticket-holds.md', 'The changes are inside Checkout, Holds and Seating.');
+    expect(readUnchanged(root)['ticket-holds']?.reason).toBe('The changes are inside Checkout, Holds and Seating.');
+    clearUnchanged(root, 'ticket-holds');
+    expect(readUnchanged(root)).toEqual({});
+  });
+
+  it('forgets an earlier answer when the diagram is asked again, and says when it was asked', () => {
+    recordUnchanged(root, 'ticket-holds', 'old answer');
+    noteAsked(root, 'ticket-holds');
+    expect(readUnchanged(root)).toEqual({});
+    expect(readAsked(root)['ticket-holds']).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+
+  it('asks Kiro to answer through confirm_unchanged, naming the diagram', () => {
+    expect(unchangedAsk('architecture/ticket-holds.md')).toContain('call confirm_unchanged with diagram "ticket-holds"');
   });
 });

@@ -80,6 +80,8 @@ export interface Coverage {
   covered: number;
   /** Folders holding code no block names, with how many such files each, most first. */
   outside: Array<{ folder: string; files: number }>;
+  /** Those files themselves, by path: what the reviewer places in a block or leaves out. */
+  outsideFiles: string[];
   /** Blocks whose patterns name no file at all: gone, renamed, or never there. */
   empty: string[];
 }
@@ -99,6 +101,7 @@ export function coverageOf(blocks: readonly Pick<Element, 'id' | 'code'>[], file
     total: code.length,
     covered: code.length - outsideFiles.length,
     outside: [...byFolder].map(([folder, n]) => ({ folder, files: n })).sort((a, b) => b.files - a.files || a.folder.localeCompare(b.folder)),
+    outsideFiles: [...outsideFiles].sort(),
     // Against every file: a block mapped to a data file (`examples/frames.txt`) names a file too.
     empty: mapped.filter((b) => !allFiles.some((f) => matches(f, b.code!))).map((b) => b.id),
   };

@@ -197,6 +197,31 @@ server.registerTool(
   },
 );
 
+server.registerTool(
+  'confirm_unchanged',
+  {
+    title: 'Tell the reviewer a diagram still matches the code',
+    description:
+      'When Doppelgeist asks you to bring a diagram up to date because its code changed, and having read ' +
+      'the code the diagram still says what it does, call this instead of publishing it unchanged. ' +
+      'The reviewer sees your reason in Doppelgeist and accepts it with the rest of your update. ' +
+      'Without it your answer is only in the chat, and the review keeps warning that the code changed.',
+    inputSchema: {
+      diagram: z.string().describe('The diagram\'s path under architecture/, without .md, e.g. "ticket-holds" or "ticket-holds/holds".'),
+      reason: z.string().describe('One line on why it still matches, e.g. "The changes are inside Checkout, Holds and Seating, '
+        + 'which open into their own diagrams and are updated there; the overview\'s blocks and links are the same."'),
+    },
+  },
+  async ({ diagram, reason }) => {
+    const { diagramKey, recordUnchanged } = await import('../dev/history.mjs');
+    const key = diagramKey(diagram);
+    if (!existsSync(join(ROOT, 'architecture', `${key}.md`))) return text(`There is no architecture/${key}.md. Give the path of an approved diagram, without .md.`);
+    if (!String(reason ?? '').trim()) return text('Give a reason: one line on why the diagram still says what the code does.');
+    recordUnchanged(ROOT, key, reason);
+    return text(`Recorded: architecture/${key}.md still matches the code. Doppelgeist shows your reason to the reviewer, who accepts it with your update.`);
+  },
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
 console.error(`doppel-drift MCP server ready (root: ${ROOT})`); // stderr: safe, stdout is the protocol

@@ -26,21 +26,29 @@ export interface BlockCommits { id: string; name: string; commits: CommitRef[]; 
 export interface VersionCommits { blocks: BlockCommits[]; uncommitted?: string[] }
 
 /** Versions recorded together, within ten minutes of each other: one approval, or one update Kiro made diagram by diagram.
- *  A second version of the same diagram always starts another: a map and the update after it are two moments. */
+ *  A second version of the same diagram always starts another: a map and the update after it are two moments.
+ *  Versions both approved go by when they were approved, within two minutes: the bakery's map, approved at 9:31,
+ *  and the diagrams drawn inside its blocks, approved at 9:39, were one moment, so v1 had diagrams the map did not. */
 export interface Moment { at: string; titles: string[] }
 
+export const APPROVED_TOGETHER_MS = 120_000;
 export function moments(history: Readonly<Record<string, readonly Recorded[]>>, gapMs = 600_000): Moment[] {
-  const all = Object.entries(history).flatMap(([title, vs]) => vs.map((v) => ({ title, at: v.at })))
+  const all = Object.entries(history).flatMap(([title, vs]) => vs.map((v) => ({ title, at: v.at, approved: v.proposed ? undefined : v.approved?.at })))
     .sort((a, b) => a.at.localeCompare(b.at));
   const out: Moment[] = [];
+  let approvedLast: string | undefined;
   for (const v of all) {
     const last = out[out.length - 1];
-    if (last && Date.parse(v.at) - Date.parse(last.at) <= gapMs && !last.titles.includes(v.title)) {
+    const near = !!last && (v.approved && approvedLast
+      ? Math.abs(Date.parse(v.approved) - Date.parse(approvedLast)) <= APPROVED_TOGETHER_MS
+      : Date.parse(v.at) - Date.parse(last.at) <= gapMs);
+    if (last && near && !last.titles.includes(v.title)) {
       last.at = v.at;
       last.titles.push(v.title);
     } else {
       out.push({ at: v.at, titles: [v.title] });
     }
+    approvedLast = v.approved;
   }
   return out;
 }

@@ -17,16 +17,17 @@
  *                            content comparison replaced it).
  */
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
-import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, setBaselineMark, setCurrent } from './history.mjs';
+import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, redrawViewsAsk, setBaselineMark, setCurrent, viewsOfBlocks, noteAsked, readAsked, readUnchanged, clearUnchanged, unchangedAsk } from './history.mjs';
 import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
-import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileDiff, isCommit, isProjectPath, noteCommits } from './commits.mjs';
+import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileChange, fileDiff, gitHead, isCommit, isProjectPath, noteCommits } from './commits.mjs';
+import { symbolsOfChange } from '../dist-node/core/code-symbols.js';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { designPending, offerProposal } from '../bin/import-design.mjs';
 import { ghostRequest } from '../bin/ghost-request.mjs';
@@ -266,6 +267,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
   // Hand-placed positions live here, committed with the repo so the whole team opens a
   // diagram arranged the same way. Never under architecture/, which steering feeds to Kiro.
   const layoutDir = join(root, '.doppel', 'layout');
+  // The arrangements an engine made on its own (a diagram opened, never arranged): each person's,
+  // not committed. Kept so Kiro's next small change is drawn on them; written to .doppel/layout,
+  // opening a project changed seven files in git with nobody having arranged anything.
+  const layoutAutoDir = join(root, '.doppel', 'layout-auto');
   // The project's shared look, when someone saved one "for this project".
   const appearancePath = join(root, '.doppel', 'appearance.json');
 
@@ -335,7 +340,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     // The project's own folder name. The page shows it to say WHOSE architecture this is,
     // which is the one thing a reviewer must never be wrong about.
     const project = basename(root);
-    return { project, draft: draftStatus(), history: readHistory(root), historyCurrent: readCurrent(root), historyBaseline: readBaselineMark(root), architectureFiles: files, drafts: loadDrafts(), proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: loadLayouts(), appearance: loadAppearance() };
+    return { project, draft: draftStatus(), history: readHistory(root), historyCurrent: readCurrent(root), historyBaseline: readBaselineMark(root), architectureFiles: files, drafts: loadDrafts(), proposalsFile: loadProposals(), entries, orphans, elementCount: elements.length, layouts: { ...loadLayouts(layoutAutoDir), ...loadLayouts() }, autoLayouts: Object.keys(loadLayouts(layoutAutoDir)).filter((k) => !(k in loadLayouts())), appearance: loadAppearance() };
   }
 
   function codeFileContents(elements) {
@@ -647,6 +652,12 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         mkdirSync(join(root, '.doppel'), { recursive: true });
         draftWatcher = watch(join(root, '.doppel'), { recursive: false }, (_event, filename) => {
           if (filename === 'ask-kiro.json') { setTimeout(() => void sendAsk(), 200); return; }
+          if (filename === 'unchanged.json') {
+            // Kiro said a diagram still matches (confirm_unchanged): the page reads the code map again.
+            const payload = `data: ${JSON.stringify({ type: 'unchanged' })}\n\n`;
+            for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
+            return;
+          }
           if (filename === 'cli-ack.json') {
             // A Kiro CLI here took a prompt (cli-hook.mjs): the page checks it against what it sent.
             setTimeout(() => {
@@ -808,13 +819,13 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const body = JSON.parse((await readBody(req)) || '{}');
             const rel = layoutPathFor(String(body.path ?? ''));
             if (!rel) { sendJson(res, 400, { ok: false, error: 'path must be a .md diagram inside the project' }); return; }
-            const abs = join(layoutDir, ...rel.split('/'));
+            const abs = join(body.auto === true ? layoutAutoDir : layoutDir, ...rel.split('/'));
             mkdirSync(dirname(abs), { recursive: true });
             // Sorted keys keep the diff small when two people arrange different boxes.
             const layout = body.layout && typeof body.layout === 'object' ? body.layout : {};
             const sorted = Object.fromEntries(Object.keys(layout).sort().map((k) => [k, layout[k]]));
             writeFileSync(abs, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8');
-            sendJson(res, 200, { ok: true, path: `.doppel/layout/${rel}` });
+            sendJson(res, 200, { ok: true, path: `.doppel/${body.auto === true ? 'layout-auto' : 'layout'}/${rel}` });
             return;
           }
           if (req.url === '/api/appearance' && req.method === 'POST') {
@@ -900,7 +911,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             // Approved diagrams changed outside Doppelgeist, said beside their code map (docs/version-rules.html).
             let outside = [];
             try { outside = outsideEdits(root); } catch { /* the code map answers either way */ }
-            return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced, building: [...buildingIds(root)] });
+            return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced, building: [...buildingIds(root)], unchanged: readUnchanged(root), asked: readAsked(root), head: gitHead(root) });
           }
           // Files that moved: blocks' Code and the snapshots follow them, with no one asked to redraw anything.
           if (req.url === '/api/codemap/move' && req.method === 'POST') {
@@ -940,6 +951,18 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const body = JSON.parse((await readBody(req)) || '{}');
             return sendJson(res, 200, fileDiff(root, String(body.from ?? ''), body.to ? String(body.to) : null, String(body.path ?? '')));
           }
+          // The functions and classes each file's change made new, changed or took out, for its row
+          // in the Code tab (core/code-symbols.ts): a block's files said without opening a diff.
+          if (req.url === '/api/code-symbols' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const from = String(body.from ?? ''), to = body.to ? String(body.to) : null;
+            const out = {};
+            for (const path of (Array.isArray(body.paths) ? body.paths : []).slice(0, 40).map(String)) {
+              const c = fileChange(root, from, to, path);
+              if (c) out[path] = symbolsOfChange(path, c.diff, c.text);
+            }
+            return sendJson(res, 200, { ok: true, symbols: out });
+          }
           // The same file at both commits in the editor's side-by-side diff: the two sides written to
           // a temporary folder (git keeps the old one only as an object), the right one the file
           // itself when it is compared as it is now.
@@ -968,6 +991,48 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           }
           // The code moved on since the diagram was approved: Kiro is asked to bring the diagram up
           // to date from what changed, as a proposal to review like any other.
+          // The reviewer settled Kiro's "still matches" for a diagram (accepted it, or asked again).
+          if (req.url === '/api/unchanged/clear' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            try { clearUnchanged(root, String(body.diagram ?? '')); } catch { /* nothing to clear */ }
+            return sendJson(res, 200, { ok: true });
+          }
+          // Code no block names, left out on purpose (a shared test helper, a script): written to
+          // .doppelignore, which the code map never reads again (mcp/codemap.mjs listFiles).
+          if (req.url === '/api/codemap/ignore' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const paths = (Array.isArray(body.paths) ? body.paths : []).map(String).filter((p) => isProjectPath(p) && !/[\r\n]/.test(p)).slice(0, 50);
+            if (!paths.length) return sendJson(res, 400, { ok: false, error: 'no project file' });
+            const file = join(root, '.doppelignore');
+            let have = '';
+            try { have = readFileSync(file, 'utf8'); } catch { have = '# Files the code map leaves out: not part of the architecture (helpers, scripts, generated code).\n'; writeFileSync(file, have); }
+            const lines = new Set(have.split(/\r?\n/).map((l) => l.trim()));
+            const add = paths.filter((p) => !lines.has(p));
+            if (add.length) appendFileSync(file, `${have.endsWith('\n') || !have ? '' : '\n'}${add.join('\n')}\n`);
+            return sendJson(res, 200, { ok: true, added: add });
+          }
+          // Code no block names, placed by Kiro: each file added to the Code of the block it belongs
+          // to, as a proposal to review, or left out in .doppelignore when it belongs to none. Asked
+          // again for the files still outside after its update (the code map card's Retry).
+          if (req.url === '/api/ask-place' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const clean = (s) => String(s ?? '').replace(/["`$\r\n]+/g, ' ').trim();
+            const files = (Array.isArray(body.files) ? body.files : []).map(clean).filter((p) => p && isProjectPath(p)).slice(0, 30);
+            if (!files.length) return sendJson(res, 400, { ok: false, error: 'no file to place' });
+            const request = (body.retry ? 'After your last update, these files are still in no block: ' : 'These code files are in no block of the architecture: ')
+              + `${files.join(', ')}. `
+              + 'For each, read it and add it to the Code of the block it belongs to, in the diagram that block is drawn in (a test file to the block it tests), following .kiro/steering/architecture.md; start your draft from the change already proposed for that diagram in proposals.md if there is one, otherwise from the approved diagram, change nothing else, and publish only the diagrams you changed with publish_proposal. '
+              + 'A file that is part of no block (a helper shared by the tests, a script, generated code) goes on a line of its own in .doppelignore at the project root instead, so the code map leaves it out; say which you left out and why.';
+            try { noteAsked(root, '(coverage)'); } catch { /* the request goes either way */ }
+            const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
+            const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined, cli: true };
+            try {
+              const r = await deliver(plan);
+              return sendJson(res, 200, { ok: !!r.where, ...plan, ...r });
+            } catch (err) {
+              return sendJson(res, 200, { ok: false, ...plan, hint: `Could not reach Kiro: ${String(err?.message ?? err)}` });
+            }
+          }
           if (req.url === '/api/ask-update' && req.method === 'POST') {
             const body = JSON.parse((await readBody(req)) || '{}');
             const clean = (s) => String(s ?? '').replace(/["`$\r\n]+/g, ' ').trim();
@@ -981,12 +1046,25 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               .map((b) => `${clean(b.name)} (${clean(b.summary)})`).join('; ');
             const outside = (Array.isArray(body.outside) ? body.outside : []).slice(0, 12).map(clean).join(', ');
             const uses = (Array.isArray(body.uses) ? body.uses : []).slice(0, 12).map(clean).join('; ');
-            const request = `The code has changed since the architecture diagram architecture/${diagram}.md was approved. `
+            // The diagrams inside its blocks whose code still differs (a retry after Kiro's update): named
+            // with their blocks and files, so they are brought up to date in the same request.
+            const parts = (Array.isArray(body.parts) ? body.parts : []).slice(0, 8)
+              .map((p) => ({ diagram: clean(p?.diagram).slice(0, 120), blocks: (Array.isArray(p?.blocks) ? p.blocks : []).slice(0, 12)
+                .map((b) => `${clean(b?.name)}: ${(Array.isArray(b?.files) ? b.files : []).slice(0, 6).map(clean).join(', ')}`) }))
+              .filter((p) => p.diagram && p.blocks.length);
+            const partsSaid = parts.map((p) => `architecture/${p.diagram}.md (${p.blocks.join('; ')})`).join('; ');
+            const request = (body.retry ? 'After your last update, the code still differs from the architecture where named below: read those files again. ' : '')
+              + `The code has changed since the architecture diagram architecture/${diagram}.md was approved. `
               + (blocks ? `Changed blocks: ${blocks}. ` : '') + (outside ? `New code no block covers: ${outside}. ` : '')
               + (uses ? `New uses between blocks that no diagram draws: ${uses}. ` : '')
+              + (partsSaid ? `Inside its blocks, their own diagrams still differ from the code: ${partsSaid}. Bring those diagrams up to date too. ` : '')
               + 'Read those files and bring the diagram up to date with what the code does now, following .kiro/steering/architecture.md: '
               + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns, and a requirement the changed code no longer does as worded, reworded to what it does now with the commit as its reason), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.'
+              // The behaviour views drawn from the changed blocks' code, redrawn too: named, they went stale unsaid.
+              + redrawViewsAsk(viewsOfBlocks(root, String(body.diagram ?? ''), (Array.isArray(body.blocks) ? body.blocks : []).map((b) => String(b?.id ?? '')).filter((id) => id && id !== '(new)')))
+              + unchangedAsk(String(body.diagram ?? '')) + parts.map((p) => unchangedAsk(p.diagram)).join('')
               + askWithCommits(commits);
+            try { for (const d of [String(body.diagram ?? ''), ...parts.map((p) => p.diagram)]) noteAsked(root, d); } catch { /* the request goes either way */ }
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
             // Through a Kiro CLI, never Kiro's chat, as a map is (`cli`, extension/extension.js): the reviewer watches it work.
             const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined, cli: true };
@@ -1078,6 +1156,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             if (had.draft) unlinkSync(draftAbs);
             const layoutAbs = join(layoutDir, ...(layoutPathFor(`architecture/${target}`) ?? '').split('/'));
             try { if (layoutAbs !== layoutDir) unlinkSync(layoutAbs); } catch { /* none kept */ }
+            try { const autoAbs = join(layoutAutoDir, ...(layoutPathFor(`architecture/${target}`) ?? '').split('/')); if (autoAbs !== layoutAutoDir) unlinkSync(autoAbs); } catch { /* none kept */ }
             draftWrites.delete(`drafts/${target}`);
             return sendJson(res, 200, { ok: true, path: `architecture/${target}`, removed: had });
           }

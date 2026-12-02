@@ -49,6 +49,8 @@ describe('matching code to blocks', () => {
     const c = coverageOf(blocks, files);
     expect(c).toMatchObject({ total: 5, covered: 3, empty: ['ghost'] });
     expect(c.outside.map((o) => o.folder).sort()).toEqual(['scripts', 'src/util']);
+    // Each by path too, for the card that places them in a block or leaves them out.
+    expect(c.outsideFiles).toEqual(['scripts/seed.py', 'src/util/log.py']);
     expect(filesOf(blocks[0]!, files)).toEqual(['src/orders/api.py', 'src/orders/db.py']);
   });
 });

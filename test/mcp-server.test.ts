@@ -231,3 +231,44 @@ describe('publish_proposal: Kiro drafts, then hands over the finished proposal o
     expect(await call('publish_proposal')).toMatch(/There is no draft/);
   });
 });
+
+describe('confirm_unchanged: Kiro says a diagram it was asked about still matches', () => {
+  // The ticket-holds overview: Kiro read the code and judged it still matched, but said so only in
+  // its chat; the review kept warning. Its answer now reaches the review through this tool.
+  const call = (args: Record<string, string>) => withServer(async (rpc) => (await rpc('tools/call', { name: 'confirm_unchanged', arguments: args })).result?.content?.[0]?.text ?? '');
+
+  it('is offered to Kiro', async () => {
+    const names = await withServer(async (rpc) => (await rpc('tools/list', {})).result?.tools?.map((t) => t.name) ?? []);
+    expect(names).toContain('confirm_unchanged');
+  });
+
+  it('records the reason for an approved diagram, under its path', async () => {
+    const out = await call({ diagram: 'architecture/demo.md', reason: 'The changes are inside Widget, which opens into its own diagram.' });
+    expect(out).toContain('Recorded: architecture/demo.md still matches the code');
+    const kept = JSON.parse(readFileSync(join(project, '.doppel', 'unchanged.json'), 'utf8'));
+    expect(kept.demo.reason).toBe('The changes are inside Widget, which opens into its own diagram.');
+  });
+
+  it('refuses a diagram that is not there, and an answer with no reason', async () => {
+    expect(await call({ diagram: 'nowhere', reason: 'x' })).toMatch(/There is no architecture\/nowhere\.md/);
+    expect(await call({ diagram: 'demo', reason: '  ' })).toMatch(/Give a reason/);
+  });
+});
+
+describe('publish_proposal: a section titled with a diagram\'s heading, not its path', () => {
+  // Kiro copied ticket-holds/holds.md into its draft heading and all ("# Holds"), and the section was
+  // taken for a new diagram, waiting beside the update of the diagram it was.
+  it('is retitled with the path, and says so', async () => {
+    mkdirSync(join(project, 'architecture', 'demo'), { recursive: true });
+    writeFileSync(join(project, 'architecture', 'demo', 'gadget.md'), ['# Gadget', '', '```mermaid', 'flowchart TD', '  Part[Part]', '```', '',
+      '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|', '| Part | a part | R1 | approved |', ''].join('\n'));
+    mkdirSync(join(project, '.doppel'), { recursive: true });
+    writeFileSync(join(project, '.doppel', 'draft.md'), ['# Gadget', '', '```mermaid', 'flowchart TD', '  Part[Part]', '  Spring[Spring]', '  Part --> Spring', '```', '',
+      '| Element | Responsibility | Requirements | Status |', '|---|---|---|---|', '| Part | a part | R1 | approved |', '| Spring | springs | R1 | proposed |', ''].join('\n'));
+    const out = await withServer(async (rpc) => (await rpc('tools/call', { name: 'publish_proposal', arguments: {} })).result?.content?.[0]?.text ?? '');
+    expect(out).toContain('Titled "demo/gadget", the diagram "Gadget" is');
+    expect(readFileSync(join(project, 'proposals.md'), 'utf8')).toMatch(/^# demo\/gadget$/m);
+    rmSync(join(project, 'proposals.md'));
+    rmSync(join(project, 'architecture', 'demo'), { recursive: true, force: true });
+  });
+});

@@ -60,10 +60,18 @@ export function separatePlatform(text: string): string {
   return out.join('\n');
 }
 
+/**
+ * A fence closed at the end of a line (`Catalog -->|blocked seats| Holds```), as Kiro once wrote
+ * one, put on a line of its own. A fence counts only at the start of a line, so the diagram never
+ * closed: every heading after it read as code, the diagram and the platform became one document,
+ * and that one was taken for the platform (the ticket-holds map approved a platform and nothing else).
+ */
+export const fencesOnTheirOwnLines = (text: string): string => text.replace(/^(?!\s*```)(.*\S)```[ \t]*$/gm, '$1\n```');
+
 export function splitProposals(text: string): ProposalDoc[] {
   // A byte-order mark (Windows tools write one) hid the first `# ` heading, and with it the
   // first diagram: an overview Kiro rewrote was dropped and the old one stayed approved.
-  text = separatePlatform(text.replace(/^\uFEFF/, ''));
+  text = separatePlatform(fencesOnTheirOwnLines(text.replace(/^\uFEFF/, '')));
   const docs: ProposalDoc[] = [];
   let current: { title: string; lines: string[] } | null = null;
   let inFence = false;

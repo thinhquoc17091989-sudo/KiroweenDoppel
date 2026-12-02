@@ -445,10 +445,13 @@ function drawFlow(
   const ends = routes.map((r) => [edges[r.edge]!.from, edges[r.edge]!.to] as [string, string]);
   routes.forEach((r, i) => {
     const proposed = proposedEdge(r.edge);
+    // Which line it is, by its ends (an end drawn apart, "end~2", is still the end): what Compare marks new or reworded.
+    const which = `${edges[r.edge]!.from}>${edges[r.edge]!.to.replace(/~\d+$/, '')}`;
     const path = el('path', {
       d: roundedPath(r.points),
       class: `dynEdge${proposed ? ' proposed' : ''}`,
       'marker-end': marker(proposed),
+      'data-edge': which,
     });
     g.append(path);
     paths.push(path);
@@ -459,7 +462,7 @@ function drawFlow(
     // A shared exit starts with a dot on the frame's edge: the frame's line, not a state's.
     if (r.fromFrame && r.points[0]) g.append(el('circle', { cx: r.points[0].x, cy: r.points[0].y, r: 4.5, class: 'dynExitStart' }));
     if (r.label) {
-      const text = el('text', { class: 'dynLabel' });
+      const text = el('text', { class: 'dynLabel', 'data-edge': which });
       for (const line of labelLines(r.label.text)) text.append(el('tspan', {}, line));
       placeLabel(text, r.label);
       g.append(text);
@@ -701,6 +704,8 @@ export function renderSequence(svg: SVGSVGElement, d: SequenceDiagram, opts: Dyn
     if (from === undefined || to === undefined) return;
     const proposed = m.status === 'proposed';
     const cls = `dynEdge${proposed ? ' proposed' : ''}`;
+    // Which message it is, by who sends what to whom: what Compare marks new.
+    const which = { 'data-msg': `${m.from}>${m.to}:${m.label}` };
     // A message is a thin line: a wide invisible one over it, and its caption, take the right-click.
     const menu = (node: SVGElement) => {
       const on = opts.handlers?.onMessageMenu;
@@ -714,10 +719,10 @@ export function renderSequence(svg: SVGSVGElement, d: SequenceDiagram, opts: Dyn
       // A message to itself is an arrow out of its own lifeline and back into it.
       g.append(el('path', {
         d: `M${from},${my} L${from + SELF_W},${my} L${from + SELF_W},${my + SELF_GAP - 14} L${from + 3},${my + SELF_GAP - 14}`,
-        class: cls, 'marker-end': marker(proposed),
+        class: cls, 'marker-end': marker(proposed), ...which,
       }));
       if (opts.handlers?.onMessageMenu) g.append(menu(el('path', { d: `M${from},${my} L${from + SELF_W},${my} L${from + SELF_W},${my + SELF_GAP - 14} L${from + 3},${my + SELF_GAP - 14}`, class: 'dynMsgHit' })));
-      g.append(menu(el('text', { x: from + SELF_W + 10, y: my + 4, class: 'dynLabel seqLabel' }, m.label)));
+      g.append(menu(el('text', { x: from + SELF_W + 10, y: my + 4, class: 'dynLabel seqLabel', ...which }, m.label)));
       if (m.req.length) g.append(el('text', { x: from + SELF_W + 10, y: my + 19, class: 'dynReq' }, m.req.join(' ')));
       return;
     }
@@ -725,9 +730,9 @@ export function renderSequence(svg: SVGSVGElement, d: SequenceDiagram, opts: Dyn
     // Stop a hair short of the target lifeline so the arrowhead sits against it rather
     // than straddling it.
     const dir = to > from ? -1 : 1;
-    g.append(el('line', { x1: from, y1: my, x2: to + dir * 2, y2: my, class: cls, 'marker-end': marker(proposed) }));
+    g.append(el('line', { x1: from, y1: my, x2: to + dir * 2, y2: my, class: cls, 'marker-end': marker(proposed), ...which }));
     if (opts.handlers?.onMessageMenu) g.append(menu(el('line', { x1: from, y1: my, x2: to, y2: my, class: 'dynMsgHit' })));
-    g.append(menu(el('text', { x: (from + to) / 2, y: my - 9, class: 'dynLabel seqLabel', 'text-anchor': 'middle' }, m.label)));
+    g.append(menu(el('text', { x: (from + to) / 2, y: my - 9, class: 'dynLabel seqLabel', 'text-anchor': 'middle', ...which }, m.label)));
     if (m.req.length) g.append(el('text', { x: (from + to) / 2, y: my + 15, class: 'dynReq', 'text-anchor': 'middle' }, m.req.join(' ')));
   });
 

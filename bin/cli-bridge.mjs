@@ -115,11 +115,23 @@ public static class KiroBridge {
         recs.Add(new KEY { Type = 1, Down = 1, Repeat = 1, Vk = vk, Ch = c });
         recs.Add(new KEY { Type = 1, Down = 0, Repeat = 1, Vk = vk, Ch = c });
       }
-      int written;
-      bool ok = WriteConsoleInput(h, recs.ToArray(), recs.Count, out written);
+      // In pieces of 200 characters, a moment apart, Enter only after the last: one write of a
+      // long request (the drift update, 2,000 characters and more) was refused by the console a
+      // Kiro CLI runs in under Windows Terminal, while the map request, a few hundred, went in.
+      int total = 0;
+      var all = recs.ToArray();
+      for (int at = 0; at < all.Length; at += 400) {
+        int n = Math.Min(400, all.Length - at);
+        var part = new KEY[n];
+        Array.Copy(all, at, part, 0, n);
+        int written;
+        if (!WriteConsoleInput(h, part, n, out written)) { int e = Marshal.GetLastWin32Error(); CloseHandle(h); return "write failed " + e + " after " + total + " of " + all.Length; }
+        total += written;
+        System.Threading.Thread.Sleep(30);
+      }
       CloseHandle(h);
-      if (ok && raise) Raise(GetConsoleWindow());
-      return ok ? "ok " + written : "write failed " + Marshal.GetLastWin32Error();
+      if (raise) Raise(GetConsoleWindow());
+      return "ok " + total;
     } finally { FreeConsole(); }
   }
 }`;
@@ -230,9 +242,13 @@ Add-Type -TypeDefinition @'
 ${CSHARP}
 '@
 $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))
-[KiroBridge]::Type(${Number(pid)}, $text, $${raise ? 'true' : 'false'})`);
-  return r.status === 0 && /^ok\b/m.test(r.stdout ?? '');
+[KiroBridge]::Type(${Number(pid)}, $text, $${raise ? 'true' : 'false'})`, 45_000);
+  const ok = r.status === 0 && /^ok\b/m.test(r.stdout ?? '');
+  lastTypeError = ok ? '' : r.status === null ? 'timed out' : String(r.stdout || r.stderr || `exit ${r.status}`).trim().slice(0, 200);
+  return ok;
 }
+/** Why the last typing failed, for the log: the bridge's own words ("write failed 8 after 400 of 4200", "timed out"). */
+export let lastTypeError = '';
 
 /** The text on the console of process `pid` right now, or null when it could not be read. */
 export async function screenOf(pid) {
@@ -262,6 +278,10 @@ export function cliState(screen, ageMs = Infinity, startupMs = 30_000) {
   const bottom = screen.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-12).join('\n');
   if (APPROVAL_ASKED.test(bottom)) return { waiting: 'approval' };
   if (WORKING.test(bottom) && !IDLE.test(bottom)) return { waiting: 'busy' };
+  // A CLI just started draws its banner and loads its tools before it reads a key: typed into then,
+  // the request was lost (the drift update sent five seconds after the window opened, the CLI left
+  // empty). While young it is ready only at its prompt; an older one keeps the lenient guess.
+  if (ageMs < startupMs && !IDLE.test(bottom)) return { waiting: 'starting' };
   return { waiting: false };
 }
 
@@ -312,12 +332,21 @@ export async function sendToRunningCli(root, text, pid, raise = true, { waitMs =
   let shown = false;
   for (;;) {
     let blocked = null;
+    let refused = null;
     for (const cli of order) {
       const age = now() - new Date(cli.started).getTime();
       const state = cliState(await read(cli.pid), Number.isFinite(age) ? age : Infinity);
-      if (!state.waiting) { if (type(cli.pid, text, raise)) return cli; } else blocked ??= { cli, why: state.waiting };
+      if (!state.waiting) {
+        if (type(cli.pid, text, raise)) return cli;
+        refused ??= cli;
+        // A window just opened may not take keys yet: tried again, not given up on (given up on, the
+        // drift update went to a second CLI started inside the IDE, the window left empty).
+        if (Number.isFinite(age) && age < 60_000) blocked ??= { cli, why: 'starting' };
+      } else blocked ??= { cli, why: state.waiting };
     }
-    if (!blocked) return null;
+    // A CLI there and ready that would not take the keys: said so (`failed`), so the caller does not
+    // open another window as if none were running (the second CLI after Start, the request in neither).
+    if (!blocked) return refused ? { ...refused, failed: lastTypeError || 'the console took no keys' } : null;
     if (now() - began >= waitMs) return { ...blocked.cli, notReady: blocked.why };
     if (!shown) { shown = true; await show(blocked.cli.pid); }
     await sleep(everyMs);

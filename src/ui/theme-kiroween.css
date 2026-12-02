@@ -255,6 +255,7 @@
 :where(:root[data-theme="kiroween"]) #platformPanel .ppHint { color: var(--faint, #827296); }
 :where(:root[data-theme="kiroween"]) #platformPanel .ppNote { color: #c2c3c6; }
 :where(:root[data-theme="kiroween"]) #platformPanel .ppImpact { background: #342819; color: #ffb43d; }
+:where(:root[data-theme="kiroween"]) #cmpView, :where(:root[data-theme="kiroween"]) #cmpPeek { --cmpNewFill: #284933; --cmpNewLine: #67d593; --cmpChgFill: #51411f; --cmpChgLine: #f3ba4d; }
 :where(:root[data-theme="kiroween"]) .cmpPick.from { border-color: #2a4634; background: #1d1726; }
 :where(:root[data-theme="kiroween"]) .cmpPick.to { border-color: #f5b184; }
 :where(:root[data-theme="kiroween"]) .cmpPick.to span { color: #f58949; }
@@ -274,10 +275,7 @@
 :where(:root[data-theme="kiroween"]) .cmpMatrix td.new { color: #65d791; }
 :where(:root[data-theme="kiroween"]) .cmpMatrix td.gone { color: #e76c56; }
 :where(:root[data-theme="kiroween"]) .cmpMatrix td.changed { color: #ffbc3d; }
-:where(:root[data-theme="kiroween"]) .cmpSvg .node.isNew > .body { fill: #1d3024 !important; stroke: #67d593 !important; }
-:where(:root[data-theme="kiroween"]) .cmpSvg .node.isChanged > .body { fill: #342b19 !important; stroke: #f3ba4d !important; }
 :where(:root[data-theme="kiroween"]) .cmpSvg .node.isGone > .body { fill: #321f1a !important; }
-:where(:root[data-theme="kiroween"]) .cmpSvg path.link.isNew { stroke: #67d593 !important; }
 :where(:root[data-theme="kiroween"]) .cmpSideTable th.to { color: #f58949; }
 :where(:root[data-theme="kiroween"]) .cmpSideTable tr.diff td.now { background: #342b19; }
 :where(:root[data-theme="kiroween"]) .cmpSideTable tr.lit td { box-shadow: inset 0 0 0 9999px #f9925610; }
@@ -356,9 +354,16 @@
 :where(:root[data-theme="kiroween"]) .codeLine.add { background: #1e2e24; color: #65d791; }
 :where(:root[data-theme="kiroween"]) .codeLine.del { background: #341e19; color: #e76c56; }
 :where(:root[data-theme="kiroween"]) .codeLine.hunk { color: #a99eb7; background: #1c1624; }
-:where(:root[data-theme="kiroween"]) .cmpSvg .node.codeOod > .body { fill: #342b19 !important; }
-:where(:root[data-theme="kiroween"]) .cmpSvg .node.codeOod .codeMark { fill: #efaf4d; }
-:where(:root[data-theme="kiroween"]) .cmpSvg .node.codeUnbuilt .codeMark { fill: #8d6cd8; }
+:where(:root[data-theme="kiroween"]) .codeSince.changed > .codeMoved { border: 1px solid #4b4025; }
+:where(:root[data-theme="kiroween"]) .codeOutside.retry { border-color: #4f4121; background: #342b19; }
+:where(:root[data-theme="kiroween"]) .codeCardFacts .del { color: #ec5b50; }
+:where(:root[data-theme="kiroween"]) .codeSym.add { background: var(--cmpNewFill, #1c3122); color: var(--cmpNewLine, #55e78c); }
+:where(:root[data-theme="kiroween"]) .codeSym.chg { background: var(--cmpChgFill, #342919); color: var(--cmpChgLine, #fa9242); }
+:where(:root[data-theme="kiroween"]) .codeSym.gone { background: #341d19; color: #ec5b50; }
+:where(:root[data-theme="kiroween"]) .codeSizeBar i.m { background: #ec5b50; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .codeBadge text { fill: #261e31; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .codeBadge.ood circle { fill: #f87945; }
+:where(:root[data-theme="kiroween"]) .cmpSvg .codeDelta .del { fill: #ec5b50; }
 :where(:root[data-theme="kiroween"]) .ood { --st-soft: #342a19; --st-ink: #efaf4d; }
 :where(:root[data-theme="kiroween"]) .unbuilt { --st-ink: #8d6cd8; }
 :where(:root[data-theme="kiroween"]) .outside { --st: #e76c56; --st-soft: #331f1a; --st-ink: #e76c56; }
@@ -412,6 +417,11 @@
 :where(:root[data-theme="kiroween"]) .cmpDiaTab .count.changed { background: #342b19; color: #f5b347; }
 :where(:root[data-theme="kiroween"]) .cmpDiaTab .count.new { background: #1d2f24; color: #65d7a2; }
 :where(:root[data-theme="kiroween"]) .cmpDiaTab .count.gone { background: #341e19; color: #e56b58; }
+:where(:root[data-theme="kiroween"]) .cmpTree { box-shadow: 0 20px 60px -16px #00000055; }
+:where(:root[data-theme="kiroween"]) .cmpTreeItem .count.changed { background: #342b19; color: #f5b347; }
+:where(:root[data-theme="kiroween"]) .cmpTreeItem .count.new { background: #1d2f24; color: #65d7a2; }
+:where(:root[data-theme="kiroween"]) .cmpTreeItem .count.gone { background: #341e19; color: #e56b58; }
+:where(:root[data-theme="kiroween"]) .cmpTreeItem .ic.gone { background: #ec5b50; }
 :where(:root[data-theme="kiroween"]) .cmpReqDelta ins { background: #1d2f24; color: #65d7a2; }
 :where(:root[data-theme="kiroween"]) .cmpReqDelta del { background: #341e19; color: #e56b58; }
 :where(:root[data-theme="kiroween"]) .cmpZone.blocks { --za: #739ad8; --zb: #25334b; --zbg: #241c2e; --zhead: #192334; }

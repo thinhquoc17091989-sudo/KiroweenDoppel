@@ -1058,6 +1058,14 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 /* ---------------------------------------------------------------- compare
    Two moments of the design, full screen: a report across every diagram, or one diagram side by side. */
 #cmpView { position: fixed; inset: 0; z-index: 90; background: var(--bg); display: flex; flex-direction: column; font-size: 13px; }
+/* Code changed only inside a block's own diagram: said, not warned, and it leads there. */
+.codeSince.inside { border-color: var(--line); background: var(--panel); }
+.codeSince.inside .codeSinceHead b { color: var(--text); }
+.codeInside button.codeName { color: var(--accent); }
+
+/* A block's state in Compare, one palette for every tab (Architecture, Code, a behaviour view), and for
+   the peek too, which hangs off the page's body: without it there, its changed blocks filled black. */
+#cmpView, #cmpPeek { --cmpNewFill: #d9f2e2; --cmpNewLine: #2f9e5b; --cmpChgFill: #fbe9c4; --cmpChgLine: #c98a12; --cmpLine: 2.2px; --cmpFaded: .4; }
 #cmpView[hidden] { display: none; }
 .cmpHead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .cmpTitle { font-weight: 700; font-size: 16px; }
@@ -1132,12 +1140,32 @@ body[data-bg="dark"] #workSheet .wsCode { background: #262b33; color: #c9d1dc; }
 /* One drawing alone (the Code view): the height the window leaves under the header and strip. */
 .cmpPanes.tall .cmpSvg { height: max(420px, calc(100vh - 230px)); }
 /* Changed and new blocks filled, not haloed: a glow did not show at the size two panes are drawn. */
-.cmpSvg .node.isNew > .body { fill: #d9f2e2 !important; stroke: #2f9e5b !important; }
-.cmpSvg .node.isChanged > .body { fill: #fbe9c4 !important; stroke: #c98a12 !important; }
+.cmpSvg .node.isNew > .body { fill: var(--cmpNewFill) !important; stroke: var(--cmpNewLine) !important; stroke-width: var(--cmpLine); }
+.cmpSvg .node.isChanged > .body { fill: var(--cmpChgFill) !important; stroke: var(--cmpChgLine) !important; stroke-width: var(--cmpLine); }
 .cmpSvg .node.isGone > .body { fill: #f6dcd6 !important; }
-.cmpSvg .node.isGone { opacity: .45; }
+.cmpSvg .node.isGone { opacity: var(--cmpFaded); }
+/* A behaviour view's steps in Compare: its shapes are drawn by render-dynamic, not as a block's body. */
+.cmpViewSvg [data-id].isNew > :is(rect, polygon, ellipse, path, circle) { fill: var(--cmpNewFill) !important; stroke: var(--cmpNewLine) !important; stroke-width: var(--cmpLine); }
+.cmpViewSvg [data-id].isChanged > :is(rect, polygon, ellipse, path, circle) { fill: var(--cmpChgFill) !important; stroke: var(--cmpChgLine) !important; stroke-width: var(--cmpLine); }
+.cmpViewSvg [data-id].isGone { opacity: var(--cmpFaded); }
+/* A view's lines and messages in Compare: new green, relabelled amber, gone faded, drawn thicker. */
+.cmpViewSvg :is(path, line)[data-edge].isNew, .cmpViewSvg :is(path, line)[data-msg].isNew { stroke: var(--cmpNewLine) !important; stroke-width: 2px; }
+.cmpViewSvg :is(path, line)[data-edge].isChanged, .cmpViewSvg :is(path, line)[data-msg].isChanged { stroke: var(--cmpChgLine) !important; stroke-width: 2px; }
+.cmpViewSvg text[data-edge].isNew, .cmpViewSvg text[data-msg].isNew { fill: var(--cmpNewLine) !important; font-weight: 700; }
+.cmpViewSvg text[data-edge].isChanged, .cmpViewSvg text[data-msg].isChanged { fill: var(--cmpChgLine) !important; font-weight: 700; }
+.cmpViewSvg :is([data-edge], [data-msg]).isGone { opacity: var(--cmpFaded); }
+/* The changed parts blink three times as the view opens, and on Show changes: a glow in their own
+   colour, so one step among thirty is found at once. Without motion: the marks alone. */
+@keyframes cmpFlashNew { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 7px var(--cmpNewLine)) drop-shadow(0 0 2px var(--cmpNewLine)); } }
+@keyframes cmpFlashChg { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 7px var(--cmpChgLine)) drop-shadow(0 0 2px var(--cmpChgLine)); } }
+@keyframes cmpFlashGone { 0%, 100% { opacity: var(--cmpFaded); } 50% { opacity: 1; filter: drop-shadow(0 0 6px #b42318); } }
+.cmpViewSvg.flashing .isNew { animation: cmpFlashNew .75s ease-in-out 3; }
+.cmpViewSvg.flashing .isChanged { animation: cmpFlashChg .75s ease-in-out 3; }
+.cmpViewSvg.flashing .isGone { animation: cmpFlashGone .75s ease-in-out 3; }
+.cmpFlashBtn { margin-left: auto; flex: none; }
+@media (prefers-reduced-motion: reduce) { .cmpViewSvg.flashing :is(.isNew, .isChanged, .isGone) { animation: none; } }
 .cmpSvg .node.isGone text.label { text-decoration: line-through; }
-.cmpSvg path.link.isNew { stroke: #2f9e5b !important; stroke-width: 2.2; }
+.cmpSvg path.link.isNew { stroke: var(--cmpNewLine) !important; stroke-width: var(--cmpLine); }
 .cmpSideReqs { flex-basis: 100%; }
 .cmpOnly { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .cmpSideTable { border-collapse: collapse; width: 100%; min-width: 820px; }
@@ -1635,6 +1663,67 @@ button.codePick.unbuilt { border-left: 4px dashed var(--proposed); }
 button.codePick .codeState { margin: 0; padding: 0; width: 22px; height: 22px; display: grid; place-items: center; }
 button.codePick .cmpMuted { font-size: 12px; white-space: nowrap; }
 button.codeBack { align-self: flex-start; margin: 10px 12px 2px; }
+/* The drift card's one line of counts; its detail is in Compare. */
+.codeSinceKinds { margin: -4px 0 6px 15px; font-size: 11.5px; color: var(--text); }
+.codeSince.changed > .codeMoved { margin: 4px 0; border: 1px solid #f0e4c8; border-radius: 7px; background: var(--panel); }
+
+/* The code no block names, file by file, with what to do about it. */
+.codeOutside { display: grid; gap: 8px; margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.codeOutside.retry { border-color: #f0dcae; border-left: 3px solid var(--modified); background: #fdf7ea; }
+.codeOutsideList { display: grid; gap: 2px; }
+.codeOutsideRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.codeOutsideRow .codeFilePath { flex: 1; min-width: 0; font-size: 12px; }
+.codeOutsideRow button { flex: none; height: 22px; padding: 0 8px; font-size: 11.5px; }
+.codeOutsideSaid { font-size: 11.5px; color: var(--muted); }
+.codeOutside .codeActs { margin-top: 0; }
+
+/* A block's code in the side panel: verdict, numbers, reason, then a row per file with its functions. */
+.codeCard { flex: none; display: grid; gap: 10px; padding: 10px 14px 14px; min-width: 0; }
+.codeCardHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.codeCardName { font-size: 15px; }
+.codeCardHead .codeState { margin: 0; }
+.codeCardWhy { margin-top: -6px; font-size: 12px; color: var(--muted); }
+.codeCardFacts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.codeCardFacts .add { color: var(--approved); font-weight: 600; }
+.codeCardFacts .del { color: #b42318; font-weight: 600; }
+.codeCardFacts .quiet { color: var(--faint); }
+.codeCardReason { padding: 8px 10px; border-radius: 8px; background: var(--hover); font-size: 12.5px; color: var(--muted);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; cursor: pointer; }
+.codeCardReason.open { -webkit-line-clamp: unset; line-clamp: unset; }
+.codeCardReason b { color: var(--text); }
+.codeCardFiles { display: grid; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; min-width: 0; }
+.codeFileItem + .codeFileItem, .codeCardFiles > .codeFileGroup, .codeFileUnder > .codeFileItem, .codeCardFiles > .codeFileHidden { border-top: 1px solid var(--line-2); }
+button.codeFileRow { width: 100%; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 0; border-radius: 0; background: none; text-align: left; color: var(--text); }
+button.codeFileRow:hover, button.codeFileRow.open { background: var(--hover); }
+.codeFileMain { display: grid; gap: 4px; min-width: 0; }
+.codeFilePath { font: 12.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.codeFilePath .dir { color: var(--faint); }
+.codeFilePath .base { font-weight: 700; }
+.codeFileItem.since .codeFilePath .base { color: var(--modified); }
+.codeSyms { display: flex; flex-wrap: wrap; gap: 4px; }
+.codeSyms:empty { display: none; }
+.codeSym { font: 11.5px var(--mono); padding: 0 6px; border-radius: 5px; background: var(--line-2); color: var(--muted); }
+.codeSym.add { background: var(--cmpNewFill, #dcf5e4); color: var(--cmpNewLine, #15803d); }
+.codeSym.chg { background: var(--cmpChgFill, #fff1db); color: var(--cmpChgLine, #b45309); }
+.codeSym.gone { background: #fde1dc; color: #b42318; }
+.codeSym.how { font-family: var(--sans); }
+.codeSym.how.since { color: var(--modified); }
+.codeFileSize { display: grid; justify-items: end; gap: 3px; }
+.codeFileSize .codeLines { margin: 0; }
+.codeSizeBar { display: flex; gap: 1px; }
+.codeSizeBar i { width: 7px; height: 7px; border-radius: 1px; background: var(--line-2); }
+.codeSizeBar i.p { background: var(--approved); }
+.codeSizeBar i.m { background: #b42318; }
+.codeFileItem > .codeDiffs { padding: 0 10px 10px; }
+.codeFileItem > .codeDiffs:empty { display: none; }
+.codeCard .codeLine { white-space: pre-wrap; overflow-wrap: anywhere; }
+.codeFileGroup { display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 12.5px; color: var(--muted); background: var(--hover); }
+.codeFileGroup button { margin-left: auto; }
+.codeFileHidden { padding: 6px 10px; font-size: 12px; color: var(--faint); }
+.codeFileHidden > summary { cursor: pointer; }
+.codeHiddenPath { font: 11.5px var(--mono); padding-left: 14px; overflow-wrap: anywhere; }
+.codeFileNone { padding: 10px; }
+.codeCardCommits > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .codeBlockWrap.inPanel { border-top: 0; }
 .inPanel .codeRow { grid-template-columns: 74px minmax(0, 1fr); gap: 8px 10px; padding: 10px 14px 12px 12px; }
 .inPanel .codeRow > .codeWho { grid-column: 1 / -1; }
@@ -1649,12 +1738,19 @@ button.codeBack { align-self: flex-start; margin: 10px 12px 2px; }
 .inPanel .codeRow > :nth-child(6)::before { content: 'Commits'; }
 .inPanel .codeCommitFold > summary { white-space: normal; }
 .inPanel .codeDiffs { padding: 0 12px; }
-.cmpSvg .node.codeQuiet { opacity: .35; }
-.cmpSvg .node.codeOod > .body { fill: #fbe9c4 !important; stroke: var(--modified) !important; stroke-width: 2.2px; }
-.cmpSvg .node.codeUnbuilt > .body { fill: var(--proposed-soft) !important; stroke: var(--proposed) !important; stroke-dasharray: 6 4 !important; stroke-width: 2px; }
-.cmpSvg .codeMark { font: 700 11px var(--sans); }
-.cmpSvg .node.codeOod .codeMark { fill: #7a4f0e; }
-.cmpSvg .node.codeUnbuilt .codeMark { fill: #5a33b0; }
+.cmpSvg .node.codeQuiet { opacity: var(--cmpFaded); }
+/* The Code tab's fill: what the code did, in the Architecture tab's colours. */
+.cmpSvg .node.codeChg > .body { fill: var(--cmpChgFill) !important; stroke: var(--cmpChgLine) !important; stroke-width: var(--cmpLine); }
+.cmpSvg .node.codeNewCode > .body { fill: var(--cmpNewFill) !important; stroke: var(--cmpNewLine) !important; stroke-width: var(--cmpLine); }
+/* Its badge: did the design keep up. */
+.cmpSvg .codeBadge circle { stroke: var(--panel); stroke-width: 2px; }
+.cmpSvg .codeBadge text { font: 700 12px var(--sans); fill: #fff; pointer-events: none; }
+.cmpSvg .codeBadge.match circle { fill: var(--approved); }
+.cmpSvg .codeBadge.ood circle { fill: #c2410c; }
+.cmpSvg .codeBadge.unbuilt circle { fill: var(--proposed); }
+.cmpSvg .codeDelta { font: 600 10.5px var(--mono); }
+.cmpSvg .codeDelta .add { fill: var(--approved); }
+.cmpSvg .codeDelta .del { fill: #b42318; }
 .cmpSvg .node.codePicked { opacity: 1; }
 .cmpSvg .node.codePicked > .body { stroke: var(--text) !important; stroke-width: 3px; }
 @media (max-width: 1100px) { .cmpPanes.code { flex-wrap: wrap; } .codePanel { flex-basis: 100%; max-height: none; } }
@@ -1856,6 +1952,8 @@ button.cmpDraft > .cmpMuted { min-width: 0; max-width: 100%; overflow: hidden; t
 #canvas .driftMark { cursor: help; }
 #canvas .driftMark circle { fill: var(--modified); stroke: var(--panel); stroke-width: 2px; }
 #canvas .driftMark text { font: 800 11px var(--sans); fill: rgb(27 28 32); pointer-events: none; }
+/* On the code map's line counting code outside any block: the size of the text, beside it. */
+.driftNew.inline { position: static; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 6px; border-width: 1px; font-size: 10px; box-shadow: none; vertical-align: -3px; }
 .driftNew { position: absolute; top: 12px; right: 14px; z-index: 5; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid var(--panel); background: var(--modified); color: rgb(27 28 32); font: 800 14px var(--sans); cursor: help; box-shadow: 0 0 10px var(--modified); }
 
 /* Compare, the platform: a row per change, the box and what about it, then each version. Not
@@ -1876,19 +1974,50 @@ button.cmpDraft > .cmpMuted { min-width: 0; max-width: 100%; overflow: hidden; t
 .cmpZoomBar button.small { min-width: 28px; }
 
 /* Compare: the diagrams as tabs, the changed ones first with how much changed; unchanged ones folded. */
-.cmpDiaTabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cmpDiaTabs { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; }
 /* Segmented: one rounded control, the open diagram raised as a white key, as Compare's Architecture · Both · Requirements · Code. */
-.cmpDiaSeg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: color-mix(in srgb, var(--text) 6%, var(--bg)); border-radius: 10px; }
-.cmpDiaTab { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 600 13px var(--sans); cursor: pointer; }
+.cmpDiaSeg { display: inline-flex; flex-wrap: nowrap; gap: 2px; padding: 3px; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; background: color-mix(in srgb, var(--text) 6%, var(--bg)); border-radius: 10px; }
+.cmpDiaSeg::-webkit-scrollbar { display: none; }
+.cmpDiaTab { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 600 13px var(--sans); cursor: pointer; }
 .cmpDiaTab:hover:not(.on) { color: var(--text); }
 .cmpDiaTab.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 .cmpDiaTab .count { font: 600 11px var(--sans); padding: 1px 7px; border-radius: 999px; background: var(--line-2); color: var(--muted); }
 .cmpDiaTab .count.changed { background: #fdf0d6; color: #8a5a0b; }
 .cmpDiaTab .count.new { background: #def3e6; color: #1f6f4a; }
 .cmpDiaTab .count.gone { background: #fbe4df; color: #9a2d1c; }
-.cmpDiaMore { padding: 6px 8px; border: 1px dashed var(--line); border-radius: 9px; background: transparent; color: var(--muted); font: 13px var(--sans); }
+/* One row: what does not fit scrolls sideways; Files opens all of them as the review's tree. */
+.cmpFilesBtn { flex: none; }
+/* Now in the Versions rail: the code ahead of the newest version, not a version (dashed). */
+.cmpVersion.now { border-top: 1px dashed var(--line); margin-top: 4px; padding-top: 8px; }
+.cmpMark.code { color: var(--modified); border: 1px dashed var(--modified); background: transparent; }
+
+/* Back (naming where it goes) and Forward, before Files: the way between the diagrams checked. */
+.cmpNav { display: inline-flex; flex: none; gap: 2px; }
+.cmpNavBtn { display: inline-flex; align-items: center; gap: 6px; }
+.cmpNavBtn.back { max-width: 190px; }
+.cmpNavBtn.back:not(:disabled) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.cmpNavBtn .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmpNavBtn .arrow { font-weight: 700; }
+.cmpNavBtn:disabled { opacity: .45; cursor: default; }
+.cmpDiaQuiet { flex: none; color: var(--faint); font-size: 12px; white-space: nowrap; }
+.cmpTree { position: absolute; left: 0; top: calc(100% + 6px); z-index: 6; width: min(460px, calc(100vw - 40px)); max-height: min(70vh, 620px); display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px -16px #00000055; overflow: hidden; }
+.cmpTreeHead { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 8px; }
+.cmpTreeHead b { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.cmpTreeHead span { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.cmpTreeBody { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 10px; }
+.cmpTreeItem .count { flex: none; font: 600 11px var(--sans); padding: 1px 7px; border-radius: 999px; background: var(--line-2); color: var(--muted); }
+.cmpTreeItem .count.changed { background: #fdf0d6; color: #8a5a0b; }
+.cmpTreeItem .count.new { background: #def3e6; color: #1f6f4a; }
+.cmpTreeItem .count.gone { background: #fbe4df; color: #9a2d1c; }
+.cmpTreeItem.same .nm { color: var(--muted); }
+.cmpTreeItem .ic.changed { background: var(--modified); }
+.cmpTreeItem .ic.new { background: var(--approved); }
+.cmpTreeItem .ic.gone { background: #b42318; }
+.cmpTreeItem .ic.same { background: var(--line); }
+.cmpTreeItem .ct { font: 500 10.5px var(--mono); color: var(--faint); }
 /* The diagram tabs stay in sight while the requirements below are read: a diagram is picked from anywhere. */
-.cmpStrip { position: sticky; top: -16px; z-index: 4; margin: -16px -18px 0; padding: 12px 18px 10px; background: var(--bg); border-bottom: 1px solid var(--line-2); }
+.cmpStrip { min-width: 0; position: sticky; top: -16px; z-index: 4; margin: -16px -18px 0; padding: 12px 18px 10px; background: var(--bg); border-bottom: 1px solid var(--line-2); }
 /* Kept short in the sticky strip, two lines; clicked, all of it. Opened on hover it covered the
    drawing whenever the mouse passed on its way down. */
 .cmpStrip .cmpStripWhy { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; cursor: pointer; }
@@ -1902,9 +2031,7 @@ button.cmpDraft > .cmpMuted { min-width: 0; max-width: 100%; overflow: hidden; t
   --paper: #ffffff; --grid: #e2e6ed; --grid-dot: #cdd3dc; --approved: #15803d; --modified: #b45309; --proposed: #6d28d9; --iface: #1d4ed8;
 }
 :root:not([data-theme="kiroween"]) #cmpView .cmpSvg .node > .body { filter: drop-shadow(0 1px 2px rgb(16 24 40 / .14)); }
-:root:not([data-theme="kiroween"]) #cmpView .cmpSvg .node.isNew > .body { fill: #dcf5e4 !important; stroke: #15803d !important; }
-:root:not([data-theme="kiroween"]) #cmpView .cmpSvg .node.isChanged > .body { fill: #fff1db !important; stroke: #b45309 !important; }
-:root:not([data-theme="kiroween"]) #cmpView .cmpSvg path.link.isNew { stroke: #15803d !important; }
+:root:not([data-theme="kiroween"]) #cmpView, :root:not([data-theme="kiroween"]) #cmpPeek { --cmpNewFill: #dcf5e4; --cmpNewLine: #15803d; --cmpChgFill: #fff1db; --cmpChgLine: #b45309; }
 :root:not([data-theme="kiroween"]) #cmpView .cmpText del { background: #fde1dc; color: #b42318; }
 :root:not([data-theme="kiroween"]) #cmpView .cmpText ins { background: #d9f4e2; color: #166534; }
 :root:not([data-theme="kiroween"]) #cmpView .cmpSideTable tr.diff td.now { background: #fff8ec; }

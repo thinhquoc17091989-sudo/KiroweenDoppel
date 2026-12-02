@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileDiff, gitHead, noteCommits, runsOf, titleOf } from '../dev/commits.mjs';
+import { buildOutput, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileChange, fileDiff, gitHead, noteCommits, runsOf, titleOf } from '../dev/commits.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { markApproved, markConfirmed, noteBuild, outsideEdits, readHistory, recordApproved, recordVersions, settleBuilds } from '../dev/history.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
@@ -159,6 +159,39 @@ describe('the code between two versions (Compare\'s Code tab)', () => {
     expect(by['src/new.c']).toMatchObject({ status: 'A', add: 2 });
     expect(r.commits.map((c: { subject: string }) => c.subject)).toEqual(['Rename cells, drop the log', 'Stop when an obstacle is near']);
     expect(r.uncommitted.map((f: { path: string }) => f.path)).toEqual(['src/brake.c']);
+  });
+
+  it('leaves build output out of the list and counts it: a committed __pycache__ is not code anyone reviews', () => {
+    startRepo();
+    write('.gitignore', 'generated/\n');
+    commit('Setup', 'Ignore generated', {});
+    const from = gitHead(project);
+    commit('Anna', 'Pricing, with its build output committed by mistake', {
+      'src/pricing.py': 'def total():\n    return 1\n',
+      'src/__pycache__/pricing.cpython-312.pyc': 'bytes',
+      'lib/app.class': 'bytes',
+    });
+    // Committed with force though .gitignore names it.
+    write('generated/table.c', 'int t;');
+    git('add', '-f', 'generated/table.c');
+    git('-c', 'user.name=Anna', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'Generated table');
+    const r = codeRange(project, from, gitHead(project));
+    expect(r.files.map((f: { path: string }) => f.path)).toEqual(['src/pricing.py']);
+    expect([...r.hidden].sort()).toEqual(['generated/table.c', 'lib/app.class', 'src/__pycache__/pricing.cpython-312.pyc']);
+    expect(buildOutput('node_modules/x/index.js')).toBe(true);
+    expect(buildOutput('src/build_order.py')).toBe(false);
+  });
+
+  it('gives a file\'s change with no context and its newer text, for the functions it touched', () => {
+    startRepo();
+    const from = gitHead(project);
+    commit('Anna', 'Stop', { 'src/brake.c': 'v1\nstop\n' });
+    const c = fileChange(project, from, gitHead(project), 'src/brake.c');
+    expect(c.diff).toMatch(/^@@ -1 \+1,2 @@/m);
+    expect(c.text).toBe('v1\nstop\n');
+    write('src/brake.c', 'v1\nstop\nwip\n');
+    expect(fileChange(project, gitHead(project), null, 'src/brake.c').text).toContain('wip');
+    expect(fileChange(project, from, gitHead(project), '../secret')).toBeNull();
   });
 
   it('shows one file\'s change from its first hunk, and its text at a commit', () => {
