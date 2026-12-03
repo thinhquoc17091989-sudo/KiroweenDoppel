@@ -355,6 +355,42 @@ export const markConfirmed = (root, target, by = approverName(root)) => markCode
 export const markBuilt = (root, target, head) => markCode(root, target, 'built', { head });
 
 /**
+ * Approved with edits not committed yet, and committed since, exactly as approved: that commit is the
+ * version's code. A version stood for the commit it was approved at, so edits it took in (its baseline
+ * holds them) read as code ahead of it, in Compare's Now and after the commit too, though its design
+ * already said what they do (Doppelgeist's own repo: three files, approved as v3, then committed).
+ * `baselines` and `files` are the code map's (readBaselines, hashCode): path → content hash.
+ * Returns the diagrams whose version moved to the commit.
+ */
+export function settleCommitted(root, baselines, files) {
+  const head = gitHead(root);
+  if (!head) return [];
+  const history = readHistory(root);
+  const current = readCurrent(root);
+  const moved = [];
+  for (const [title, b] of Object.entries(baselines ?? {})) {
+    const paths = Object.keys(b?.files ?? {});
+    if (!paths.length) continue;
+    const approved = (history[title] ?? []).filter((x) => x.approved);
+    const v = approved.find((x) => x.at === current[title]) ?? approved[approved.length - 1];
+    if (!v) continue;
+    // The commit the version stands for now: the newest of its approval, build and confirmations.
+    const marks = [v.approved, v.built, v.confirmed].filter((m) => m?.head).sort((a, c) => String(c.at ?? '').localeCompare(String(a.at ?? '')));
+    const code = marks[0]?.head ?? v.head;
+    if (!code || code === head) continue;
+    // Exactly the approved code, all of it committed: nothing drifted, nothing waits to be committed.
+    if (paths.some((p) => files?.[p] !== b.files[p])) continue;
+    if (uncommitted(root, paths).length) continue;
+    let touched = '';
+    try { touched = execFileSync('git', ['diff', '--name-only', `${code}..${head}`, '--', ...paths.slice(0, 400)], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { continue; }
+    if (!touched) continue;
+    markCode(root, defaultTarget(title), 'confirmed', { committed: true });
+    moved.push(title);
+  }
+  return moved;
+}
+
+/**
  * Generate asked for these blocks: kept until their code is committed, then that commit is the
  * code of the version they belong to (settleBuilds). Each person's own, like the last request.
  */

@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
-import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, redrawViewsAsk, setBaselineMark, setCurrent, viewsOfBlocks, noteAsked, readAsked, readUnchanged, clearUnchanged, unchangedAsk, insideNewAsk } from './history.mjs';
+import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, redrawViewsAsk, setBaselineMark, setCurrent, viewsOfBlocks, noteAsked, readAsked, readUnchanged, clearUnchanged, unchangedAsk, insideNewAsk, settleCommitted } from './history.mjs';
 import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileChange, fileDiff, gitHead, isCommit, isProjectPath, noteCommits } from './commits.mjs';
 import { symbolsOfChange } from '../dist-node/core/code-symbols.js';
@@ -908,6 +908,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             try { adoptTracedBuilds(root, traced, files); } catch { /* the code map answers either way */ }
             // A build (Generate's, or a spec's tasks), committed since: its version's code moves to that commit (docs/version-rules.html).
             try { settleBuilds(root, { onBuilt: adoptBuildOf(root, traced), diagramsOf: buildTargetsOf(root, traced), commitsSince: (s) => commitsSince(root, s), dirty: () => dirtyFiles(root), matches }); } catch { /* the code map answers either way */ }
+            // Approved with edits not committed yet, committed since as approved: that commit is the version's code.
+            try { settleCommitted(root, readBaselines(root), files); } catch { /* the code map answers either way */ }
             // Approved diagrams changed outside Doppelgeist, said beside their code map (docs/version-rules.html).
             let outside = [];
             try { outside = outsideEdits(root); } catch { /* the code map answers either way */ }

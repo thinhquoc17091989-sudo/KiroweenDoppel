@@ -123,6 +123,26 @@ describe('designPending', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('leaves alone a spec designed long before, in a project never recorded', () => {
+    // Doppelgeist's own repo: its spec from mid-November was proposed again at the end of an unrelated turn.
+    const root = mkdtempSync(join(tmpdir(), 'doppel-pending-'));
+    try {
+      const dir = join(root, '.kiro', 'specs', 'review-loop');
+      mkdirSync(dir, { recursive: true });
+      const design = join(dir, 'design.md');
+      writeFileSync(design, '# Design');
+      const weeksAgo = new Date(Date.now() - 14 * 24 * 3600_000);
+      utimesSync(design, weeksAgo, weeksAgo);
+      expect(designPending(root), 'an old design').toBeNull();
+      expect(JSON.parse(readFileSync(join(root, '.doppel', 'spec-import.json'), 'utf8')).action).toBe('seen');
+      // Written again now: Kiro is changing it, so it is asked for.
+      utimesSync(design, new Date(), new Date());
+      expect(designPending(root), 'written again').toBe(design);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 

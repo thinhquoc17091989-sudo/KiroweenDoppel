@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { clearUnchanged, noteAsked, noteRequest, noteWhy, outsideEdits, readAsked, readHistory, readUnchanged, recordApproved, recordUnchanged, recordVersions, recordView, recordViews, replaceProposal, unchangedAsk, insideNewAsk } from '../dev/history.mjs';
+import { clearUnchanged, noteAsked, noteRequest, noteWhy, outsideEdits, readAsked, readHistory, readUnchanged, recordApproved, recordUnchanged, recordVersions, recordView, recordViews, replaceProposal, unchangedAsk, insideNewAsk, settleCommitted } from '../dev/history.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { startDoppel } from '../bin/serve.mjs';
 
@@ -335,5 +335,37 @@ describe('new code inside a block that opens into its own diagram', () => {
   it('says nothing when a block in there covers every file, or the block opens into nothing', () => {
     expect(insideNewAsk(root, 'shop', [{ id: 'holds', name: 'Holds', files: ['src/holds/service.js'] }])).toBe('');
     expect(insideNewAsk(root, 'shop', [{ id: 'cli', name: 'CLI', files: ['src/app.js'] }])).toBe('');
+  });
+});
+
+describe('a version approved with edits not committed, committed since', () => {
+  const run = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e', ...args], { cwd, stdio: 'ignore' });
+  const text = (blocks: string[]) => diagram('shop', blocks).replace(/\| proposed \|/g, '| approved |');
+
+  it('takes the commit that saved exactly the approved code as the version\'s code', () => {
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src', 'cart.ts'), 'export const cart = 1;\n');
+    run(root, 'init', '-q'); run(root, 'add', '-A'); run(root, 'commit', '-q', '-m', 'first');
+    // Edited, then approved before it is committed: the baseline holds the edit.
+    writeFileSync(join(root, 'src', 'cart.ts'), 'export const cart = 2;\n');
+    recordApproved(root, 'shop.md', text(['Cart']), 'Thinh Lam');
+    const baselines = { shop: { at: new Date().toISOString(), files: { 'src/cart.ts': 'h2' } } };
+    expect(settleCommitted(root, baselines, { 'src/cart.ts': 'h2' }), 'not committed yet').toEqual([]);
+    run(root, 'add', '-A'); run(root, 'commit', '-q', '-m', 'Save the approved cart');
+    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    expect(settleCommitted(root, baselines, { 'src/cart.ts': 'h2' })).toEqual(['shop']);
+    const v = readHistory(root)['shop'].filter((x: { approved?: unknown }) => x.approved).pop();
+    expect(v.confirmed?.head).toBe(head);
+    expect(settleCommitted(root, baselines, { 'src/cart.ts': 'h2' }), 'already there').toEqual([]);
+  });
+
+  it('leaves a version alone when the code moved past what was approved', () => {
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src', 'cart.ts'), 'export const cart = 1;\n');
+    run(root, 'init', '-q'); run(root, 'add', '-A'); run(root, 'commit', '-q', '-m', 'first');
+    recordApproved(root, 'shop.md', text(['Cart']), 'Thinh Lam');
+    writeFileSync(join(root, 'src', 'cart.ts'), 'export const cart = 3;\n');
+    run(root, 'add', '-A'); run(root, 'commit', '-q', '-m', 'Change the cart');
+    expect(settleCommitted(root, { shop: { at: '', files: { 'src/cart.ts': 'h1' } } }, { 'src/cart.ts': 'h3' })).toEqual([]);
   });
 });

@@ -83,6 +83,8 @@ export function designToImport(projectRoot, given) {
 
 /** Which design was imported last, and as it was then: `.doppel/spec-import.json`. */
 const RECORD = ['.doppel', 'spec-import.json'];
+/** How recently a design with no record must have been written to be one Kiro is writing now, ms. */
+const FRESH_DESIGN_MS = 2 * 60 * 60 * 1000;
 
 /**
  * The spec design written since the last import, or null when there is none.
@@ -98,6 +100,10 @@ export function designPending(projectRoot) {
   try { last = JSON.parse(readFileSync(join(projectRoot, ...RECORD), 'utf8')); } catch { /* never imported */ }
   const at = statSync(design).mtimeMs;
   if (last && resolve(projectRoot, last.path) === design && last.at >= at) return null;
+  // Never recorded, and written long before now: a spec designed (and built) before Doppelgeist
+  // watched this project, not one Kiro just wrote. Doppelgeist's own repo, its spec from mid-November,
+  // had Kiro propose that old design's architecture at the end of an unrelated turn. Noted as seen.
+  if (!last && Date.now() - at > FRESH_DESIGN_MS) { recordImport(projectRoot, design, 'seen'); return null; }
   // Kiro published a proposal after writing the design, as the steering asks: nothing to ask for.
   const proposals = join(projectRoot, PROPOSALS_BASENAME);
   try {

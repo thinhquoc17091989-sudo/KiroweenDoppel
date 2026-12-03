@@ -1,0 +1,771 @@
+{
+ "at": "2026-12-03T07:33:19.645Z",
+ "head": "4919eab75cd2a75dade86c6f923d79f177321a27",
+ "files": {
+  "dev/api-plugin.mjs": "d1e368a680320814",
+  "dev/commits.mjs": "d24955b522656237",
+  "dev/console.ts": "3e54df852b1e8c54",
+  "dev/history.mjs": "153d755cbabd0b56",
+  "src/core/activity.ts": "572253ba438a7529",
+  "src/core/appearance.ts": "441415fa784469ac",
+  "src/core/auto.ts": "b5967d23495fc91d",
+  "src/core/boo.ts": "259d1fea2554bd23",
+  "src/core/bus.ts": "446e24dcdb4c5f33",
+  "src/core/changes.ts": "5e9d553c2361960d",
+  "src/core/code-symbols.ts": "564b1d641c1d522b",
+  "src/core/compare.ts": "281c92c8020a66d2",
+  "src/core/connect-points.ts": "6c7c35ab8c9d61da",
+  "src/core/elk.ts": "821785de93dfbcca",
+  "src/core/fit.ts": "d147bc3fab17b659",
+  "src/core/flow-elk.ts": "348ecea80095cb07",
+  "src/core/flow-route.ts": "47aaa8d82d692216",
+  "src/core/flow.ts": "544044efc0bfa760",
+  "src/core/geometry.ts": "44e05a44454f1c46",
+  "src/core/ghost.ts": "f057e4df1d36f216",
+  "src/core/inner.ts": "31bac34b52a22b51",
+  "src/core/keep-routes.ts": "e263118350a82b5e",
+  "src/core/labels.ts": "b7b81370a0ed5270",
+  "src/core/layout.ts": "e8d511f480107304",
+  "src/core/limits.ts": "d8f40601edcab617",
+  "src/core/markers.ts": "201e4e82cab3b34c",
+  "src/core/match.ts": "4b75499d99e0686e",
+  "src/core/mermaid-dsl.ts": "ce620b369dbb13dc",
+  "src/core/mermaid-edges.ts": "096e4e6a1d47f197",
+  "src/core/mermaid.ts": "98d897c268487f6c",
+  "src/core/model.ts": "f236ada96c0c63c8",
+  "src/core/packs.ts": "2f074af862a636fc",
+  "src/core/paths.ts": "c9fbe0ad0cc6a128",
+  "src/core/platform.ts": "8f51f57e36acbdab",
+  "src/core/ports.ts": "f282fdcd31cfb03f",
+  "src/core/proposals.ts": "928de32dbbb96c7e",
+  "src/core/rank.ts": "3d2b25a59832934e",
+  "src/core/review.ts": "de0b61a1731b47b9",
+  "src/core/route.ts": "3b9738d8af089df7",
+  "src/core/sequence.ts": "f332dbb3b4ca95a8",
+  "src/core/shared-blocks.ts": "144e1f8ee75538fc",
+  "src/core/spread.ts": "18d10fa05caa2467",
+  "src/core/state-fold.ts": "a2a44bc7eca05784",
+  "src/core/state.ts": "8fe5baef10ab2313",
+  "src/core/stubs.ts": "8fd5dbea5852282d",
+  "src/core/theme.ts": "19696bafbd617a13",
+  "src/core/unjog.ts": "433db604241b1d35",
+  "src/main.ts": "437f5580997579b2",
+  "src/ui/boo.ts": "6c91365403ac7344",
+  "src/ui/ghost.ts": "ffb3b70a4e2a0f9e",
+  "src/ui/render-dynamic.ts": "1733fb59f0afa7a6",
+  "src/ui/render.ts": "4c1b26fc67721161",
+  "test/activity.test.ts": "780f3f335aa3b7d9",
+  "test/appearance.test.ts": "74657d30a1980b7b",
+  "test/auto.test.ts": "0e2260cf3d924c77",
+  "test/boo.test.ts": "c68bc9d466174a7c",
+  "test/built-code.test.ts": "b1c1c9f9779b10a3",
+  "test/bus.test.ts": "ac78228c389a4c76",
+  "test/changes.test.ts": "de935478e2b6257c",
+  "test/code-anchor.test.ts": "1252bde62f4d5e56",
+  "test/code-symbols.test.ts": "32a0286a497650aa",
+  "test/commits.test.ts": "e91d1f6dbf0d1d1b",
+  "test/compare-drawing.test.ts": "d2ea79abe3c4fc2d",
+  "test/compare.test.ts": "9a69b1bd7480e1e8",
+  "test/connect-points.test.ts": "ab0acdd5ce128d2a",
+  "test/declares-only.test.ts": "50654889cfa37bd6",
+  "test/delete-diagram.test.ts": "80bcc77036e6bce4",
+  "test/draft.test.ts": "c884a8e35aa7ef17",
+  "test/flow-invariants.test.ts": "ca22310337fdbd36",
+  "test/frame-trim.test.ts": "d6b7d384880c09af",
+  "test/generate-handoff.test.ts": "673e013ab381d8c3",
+  "test/ghost-request.test.ts": "e3124823bc964a4a",
+  "test/ghost.test.ts": "2100c251dbe1084b",
+  "test/history.test.ts": "c7a0740f475d3103",
+  "test/inner-kind.test.ts": "3ab5224b95d3db10",
+  "test/inner.test.ts": "2a48550622ea03f7",
+  "test/keep-routes.test.ts": "38a48b6d0850acc0",
+  "test/layout-cases.test.ts": "27c3f5b6ae7333dc",
+  "test/layout-clinic.test.ts": "6e79c010874db353",
+  "test/limits.test.ts": "dc7bd801340fae35",
+  "test/markers.test.ts": "71798b59dd6ce946",
+  "test/mermaid.test.ts": "00d983b23aa31f3f",
+  "test/overlay.test.ts": "0e7f8e1b7978e998",
+  "test/paths.test.ts": "f02ecd85cf719e6f",
+  "test/platform.test.ts": "dddecebc6652d90e",
+  "test/ports-and-flow.test.ts": "1fcc5dbef87a6af6",
+  "test/rank.test.ts": "5ec609f5304200b9",
+  "test/rearrange.test.ts": "32266544ff11d7e5",
+  "test/removed.test.ts": "6137cd785f1206ea",
+  "test/render-dynamic.test.ts": "7e7f183359a5df67",
+  "test/render.test.ts": "4ecd9024d1f18d35",
+  "test/review.test.ts": "1179f4298d47a2a7",
+  "test/route.test.ts": "c738aa9db17d361b",
+  "test/samples.test.ts": "400c1d56558ab3e1",
+  "test/self-loops.test.ts": "afab6346c0d5b8a3",
+  "test/separate-platform.test.ts": "7d10c979de07d4a0",
+  "test/sequence-layout.test.ts": "cd08172577ad8b83",
+  "test/sequence.test.ts": "b80d5f6200c496bd",
+  "test/settle-links.test.ts": "fe1f1053e20c923e",
+  "test/shared-blocks.test.ts": "185023964367567e",
+  "test/spread.test.ts": "0e5506fe6c428f21",
+  "test/state-fold.test.ts": "81d85b6eafb24ef6",
+  "test/state.test.ts": "2d671d00c0e1e02c",
+  "test/theme.test.ts": "872856a5357def4b",
+  "test/tidy-route.test.ts": "298494e32a752704",
+  "test/unjog.test.ts": "a7524745a1c3627b",
+  "vite.config.ts": "de30977cf5f105b5"
+ },
+ "project": [
+  "dev/api-plugin.mjs",
+  "dev/commits.mjs",
+  "dev/console.ts",
+  "dev/history.mjs",
+  "extension/build.mjs",
+  "extension/extension.js",
+  "extension/notices.mjs",
+  "extension/package.json",
+  "extension/send.js",
+  "extension/setup.js",
+  "extension/window.js",
+  "mcp/arch-files.mjs",
+  "mcp/check-drift.mjs",
+  "mcp/codemap.mjs",
+  "mcp/publish.mjs",
+  "mcp/server.mjs",
+  "mcp/update-trace.mjs",
+  "package.json",
+  "src/core/activity.ts",
+  "src/core/appearance.ts",
+  "src/core/auto.ts",
+  "src/core/boo.ts",
+  "src/core/bus.ts",
+  "src/core/changes.ts",
+  "src/core/code-symbols.ts",
+  "src/core/codemap.ts",
+  "src/core/compare.ts",
+  "src/core/connect-points.ts",
+  "src/core/elk.ts",
+  "src/core/fit.ts",
+  "src/core/flow-elk.ts",
+  "src/core/flow-route.ts",
+  "src/core/flow.ts",
+  "src/core/geometry.ts",
+  "src/core/ghost.ts",
+  "src/core/inner.ts",
+  "src/core/keep-routes.ts",
+  "src/core/labels.ts",
+  "src/core/layout.ts",
+  "src/core/limits.ts",
+  "src/core/markers.ts",
+  "src/core/match.ts",
+  "src/core/mermaid-dsl.ts",
+  "src/core/mermaid-edges.ts",
+  "src/core/mermaid.ts",
+  "src/core/model.ts",
+  "src/core/packs.ts",
+  "src/core/paths.ts",
+  "src/core/platform.ts",
+  "src/core/ports.ts",
+  "src/core/proposals.ts",
+  "src/core/rank.ts",
+  "src/core/review.ts",
+  "src/core/route.ts",
+  "src/core/sequence.ts",
+  "src/core/shared-blocks.ts",
+  "src/core/spec-import.ts",
+  "src/core/spread.ts",
+  "src/core/state-fold.ts",
+  "src/core/state.ts",
+  "src/core/stubs.ts",
+  "src/core/theme.ts",
+  "src/core/trace.ts",
+  "src/core/unjog.ts",
+  "src/main.ts",
+  "src/ui/boo.ts",
+  "src/ui/ghost.ts",
+  "src/ui/render-dynamic.ts",
+  "src/ui/render.ts",
+  "test/activity.test.ts",
+  "test/appearance.test.ts",
+  "test/auto.test.ts",
+  "test/boo.test.ts",
+  "test/built-code.test.ts",
+  "test/bus.test.ts",
+  "test/changes.test.ts",
+  "test/clean-architecture.test.ts",
+  "test/cli-agent.test.ts",
+  "test/cli-bridge.test.ts",
+  "test/cli-ready.test.ts",
+  "test/code-anchor.test.ts",
+  "test/code-symbols.test.ts",
+  "test/codemap.test.ts",
+  "test/commits.test.ts",
+  "test/compare-drawing.test.ts",
+  "test/compare.test.ts",
+  "test/connect-points.test.ts",
+  "test/declares-only.test.ts",
+  "test/delete-diagram.test.ts",
+  "test/draft.test.ts",
+  "test/extension-proposal.test.ts",
+  "test/extension-send.test.ts",
+  "test/extension-setup.test.ts",
+  "test/extension-window.test.ts",
+  "test/flow-invariants.test.ts",
+  "test/frame-trim.test.ts",
+  "test/generate-handoff.test.ts",
+  "test/ghost-request.test.ts",
+  "test/ghost.test.ts",
+  "test/history.test.ts",
+  "test/hooks.test.ts",
+  "test/import-design.test.ts",
+  "test/init.test.ts",
+  "test/inner-kind.test.ts",
+  "test/inner.test.ts",
+  "test/keep-routes.test.ts",
+  "test/layout-cases.test.ts",
+  "test/layout-clinic.test.ts",
+  "test/limits.test.ts",
+  "test/markers.test.ts",
+  "test/mcp-server.test.ts",
+  "test/mermaid.test.ts",
+  "test/overlay.test.ts",
+  "test/paths.test.ts",
+  "test/platform.test.ts",
+  "test/ports-and-flow.test.ts",
+  "test/rank.test.ts",
+  "test/rearrange.test.ts",
+  "test/removed.test.ts",
+  "test/render-dynamic.test.ts",
+  "test/render.test.ts",
+  "test/review.test.ts",
+  "test/route.test.ts",
+  "test/samples.test.ts",
+  "test/self-loops.test.ts",
+  "test/separate-platform.test.ts",
+  "test/sequence-layout.test.ts",
+  "test/sequence.test.ts",
+  "test/settle-links.test.ts",
+  "test/shared-blocks.test.ts",
+  "test/spec-import.test.ts",
+  "test/spread.test.ts",
+  "test/state-fold.test.ts",
+  "test/state.test.ts",
+  "test/team-files.test.ts",
+  "test/theme.test.ts",
+  "test/tidy-route.test.ts",
+  "test/trace.test.ts",
+  "test/unjog.test.ts",
+  "test/which-cli.test.ts",
+  "tsconfig.json",
+  "tsconfig.node.json",
+  "vite.config.ts"
+ ],
+ "blocks": {
+  "review-page": "ced50f79",
+  "review-server": "4bfd0b34",
+  "diagram-model": "89b18d44",
+  "layout-engine": "eedb923e"
+ },
+ "config": true,
+ "refs": {
+  "dev/api-plugin.mjs": [
+   "dev/commits.mjs",
+   "dev/history.mjs",
+   "mcp/arch-files.mjs",
+   "mcp/codemap.mjs",
+   "mcp/publish.mjs",
+   "mcp/update-trace.mjs"
+  ],
+  "dev/commits.mjs": [],
+  "dev/console.ts": [
+   "src/core/layout.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/core/review.ts",
+   "src/ui/render.ts"
+  ],
+  "dev/history.mjs": [
+   "dev/commits.mjs"
+  ],
+  "src/core/activity.ts": [
+   "src/core/mermaid-dsl.ts"
+  ],
+  "src/core/appearance.ts": [
+   "src/core/model.ts"
+  ],
+  "src/core/auto.ts": [
+   "src/core/elk.ts",
+   "src/core/fit.ts",
+   "src/core/geometry.ts",
+   "src/core/labels.ts",
+   "src/core/layout.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts",
+   "src/core/route.ts",
+   "src/core/spread.ts",
+   "src/core/stubs.ts"
+  ],
+  "src/core/boo.ts": [],
+  "src/core/bus.ts": [
+   "src/core/layout.ts",
+   "src/core/model.ts"
+  ],
+  "src/core/changes.ts": [
+   "src/core/model.ts"
+  ],
+  "src/core/code-symbols.ts": [],
+  "src/core/compare.ts": [
+   "src/core/changes.ts",
+   "src/core/model.ts"
+  ],
+  "src/core/connect-points.ts": [
+   "src/core/geometry.ts",
+   "src/core/labels.ts",
+   "src/core/route.ts"
+  ],
+  "src/core/elk.ts": [
+   "src/core/geometry.ts",
+   "src/core/labels.ts",
+   "src/core/layout.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts",
+   "src/core/route.ts",
+   "src/core/unjog.ts"
+  ],
+  "src/core/fit.ts": [
+   "src/core/layout.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts"
+  ],
+  "src/core/flow-elk.ts": [
+   "src/core/flow-route.ts",
+   "src/core/flow.ts"
+  ],
+  "src/core/flow-route.ts": [
+   "src/core/flow.ts"
+  ],
+  "src/core/flow.ts": [
+   "src/core/flow-route.ts",
+   "src/core/rank.ts"
+  ],
+  "src/core/geometry.ts": [
+   "src/core/bus.ts",
+   "src/core/labels.ts",
+   "src/core/layout.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts",
+   "src/core/route.ts"
+  ],
+  "src/core/ghost.ts": [
+   "src/core/model.ts",
+   "src/core/packs.ts",
+   "src/core/review.ts"
+  ],
+  "src/core/inner.ts": [
+   "src/core/model.ts"
+  ],
+  "src/core/keep-routes.ts": [
+   "src/core/geometry.ts",
+   "src/core/layout.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts",
+   "src/core/route.ts"
+  ],
+  "src/core/labels.ts": [
+   "src/core/route.ts"
+  ],
+  "src/core/layout.ts": [
+   "src/core/model.ts",
+   "src/core/rank.ts"
+  ],
+  "src/core/limits.ts": [
+   "src/core/layout.ts",
+   "src/core/model.ts"
+  ],
+  "src/core/markers.ts": [],
+  "src/core/match.ts": [],
+  "src/core/mermaid-dsl.ts": [],
+  "src/core/mermaid-edges.ts": [],
+  "src/core/mermaid.ts": [
+   "src/core/match.ts",
+   "src/core/mermaid-edges.ts",
+   "src/core/model.ts"
+  ],
+  "src/core/model.ts": [],
+  "src/core/packs.ts": [
+   "src/core/model.ts"
+  ],
+  "src/core/paths.ts": [],
+  "src/core/platform.ts": [
+   "src/core/model.ts"
+  ],
+  "src/core/ports.ts": [
+   "src/core/layout.ts",
+   "src/core/model.ts"
+  ],
+  "src/core/proposals.ts": [],
+  "src/core/rank.ts": [],
+  "src/core/review.ts": [
+   "src/core/mermaid-dsl.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts"
+  ],
+  "src/core/route.ts": [],
+  "src/core/sequence.ts": [
+   "src/core/mermaid-dsl.ts"
+  ],
+  "src/core/shared-blocks.ts": [
+   "src/core/codemap.ts",
+   "src/core/model.ts"
+  ],
+  "src/core/spread.ts": [
+   "src/core/layout.ts",
+   "src/core/model.ts",
+   "src/core/rank.ts"
+  ],
+  "src/core/state-fold.ts": [],
+  "src/core/state.ts": [
+   "src/core/mermaid-dsl.ts"
+  ],
+  "src/core/stubs.ts": [
+   "src/core/geometry.ts",
+   "src/core/labels.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts",
+   "src/core/route.ts"
+  ],
+  "src/core/theme.ts": [],
+  "src/core/unjog.ts": [
+   "src/core/connect-points.ts",
+   "src/core/route.ts"
+  ],
+  "src/main.ts": [
+   "src/core/activity.ts",
+   "src/core/appearance.ts",
+   "src/core/auto.ts",
+   "src/core/changes.ts",
+   "src/core/code-symbols.ts",
+   "src/core/codemap.ts",
+   "src/core/compare.ts",
+   "src/core/connect-points.ts",
+   "src/core/fit.ts",
+   "src/core/geometry.ts",
+   "src/core/inner.ts",
+   "src/core/layout.ts",
+   "src/core/limits.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/core/paths.ts",
+   "src/core/platform.ts",
+   "src/core/ports.ts",
+   "src/core/proposals.ts",
+   "src/core/review.ts",
+   "src/core/route.ts",
+   "src/core/sequence.ts",
+   "src/core/shared-blocks.ts",
+   "src/core/state.ts",
+   "src/core/stubs.ts",
+   "src/core/theme.ts",
+   "src/core/trace.ts",
+   "src/ui/boo.ts",
+   "src/ui/ghost.ts",
+   "src/ui/render-dynamic.ts",
+   "src/ui/render.ts"
+  ],
+  "src/ui/boo.ts": [
+   "src/core/boo.ts"
+  ],
+  "src/ui/ghost.ts": [
+   "src/core/connect-points.ts",
+   "src/core/ghost.ts",
+   "src/core/inner.ts",
+   "src/core/model.ts",
+   "src/core/packs.ts",
+   "src/core/review.ts"
+  ],
+  "src/ui/render-dynamic.ts": [
+   "src/core/activity.ts",
+   "src/core/flow-elk.ts",
+   "src/core/flow-route.ts",
+   "src/core/flow.ts",
+   "src/core/paths.ts",
+   "src/core/sequence.ts",
+   "src/core/state-fold.ts",
+   "src/core/state.ts",
+   "src/ui/render.ts"
+  ],
+  "src/ui/render.ts": [
+   "src/core/appearance.ts",
+   "src/core/auto.ts",
+   "src/core/connect-points.ts",
+   "src/core/fit.ts",
+   "src/core/geometry.ts",
+   "src/core/keep-routes.ts",
+   "src/core/labels.ts",
+   "src/core/layout.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts",
+   "src/core/route.ts",
+   "src/core/stubs.ts",
+   "src/core/theme.ts"
+  ],
+  "test/activity.test.ts": [
+   "src/core/activity.ts"
+  ],
+  "test/appearance.test.ts": [
+   "src/core/appearance.ts"
+  ],
+  "test/auto.test.ts": [
+   "src/core/auto.ts",
+   "src/core/elk.ts",
+   "src/core/geometry.ts",
+   "src/core/layout.ts",
+   "src/core/limits.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts",
+   "src/core/stubs.ts",
+   "src/ui/render.ts"
+  ],
+  "test/boo.test.ts": [
+   "src/core/boo.ts"
+  ],
+  "test/built-code.test.ts": [
+   "dev/history.mjs",
+   "mcp/codemap.mjs",
+   "src/core/mermaid.ts",
+   "src/core/trace.ts"
+  ],
+  "test/bus.test.ts": [
+   "src/core/bus.ts",
+   "src/core/layout.ts",
+   "src/core/mermaid.ts"
+  ],
+  "test/changes.test.ts": [
+   "src/core/changes.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts"
+  ],
+  "test/code-anchor.test.ts": [
+   "src/core/activity.ts",
+   "src/core/codemap.ts",
+   "src/core/state.ts"
+  ],
+  "test/code-symbols.test.ts": [
+   "src/core/code-symbols.ts"
+  ],
+  "test/commits.test.ts": [
+   "dev/commits.mjs",
+   "dev/history.mjs"
+  ],
+  "test/compare-drawing.test.ts": [
+   "src/ui/render-dynamic.ts"
+  ],
+  "test/compare.test.ts": [
+   "src/core/compare.ts",
+   "src/core/mermaid.ts"
+  ],
+  "test/connect-points.test.ts": [
+   "src/core/auto.ts",
+   "src/core/connect-points.ts",
+   "src/core/geometry.ts",
+   "src/core/mermaid.ts",
+   "src/core/route.ts"
+  ],
+  "test/declares-only.test.ts": [
+   "src/core/inner.ts"
+  ],
+  "test/delete-diagram.test.ts": [
+   "src/core/model.ts",
+   "src/core/review.ts"
+  ],
+  "test/draft.test.ts": [
+   "mcp/publish.mjs"
+  ],
+  "test/flow-invariants.test.ts": [
+   "src/core/flow.ts"
+  ],
+  "test/frame-trim.test.ts": [
+   "src/core/auto.ts",
+   "src/core/geometry.ts",
+   "src/core/labels.ts",
+   "src/core/mermaid.ts",
+   "src/core/ports.ts",
+   "src/core/stubs.ts"
+  ],
+  "test/generate-handoff.test.ts": [
+   "mcp/update-trace.mjs"
+  ],
+  "test/ghost-request.test.ts": [],
+  "test/ghost.test.ts": [
+   "src/core/ghost.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/core/packs.ts",
+   "src/core/review.ts"
+  ],
+  "test/history.test.ts": [
+   "dev/history.mjs",
+   "mcp/codemap.mjs"
+  ],
+  "test/inner-kind.test.ts": [
+   "src/core/inner.ts"
+  ],
+  "test/inner.test.ts": [
+   "src/core/inner.ts",
+   "src/core/mermaid.ts",
+   "src/core/ports.ts",
+   "src/core/review.ts"
+  ],
+  "test/keep-routes.test.ts": [
+   "src/core/auto.ts",
+   "src/core/keep-routes.ts",
+   "src/core/layout.ts",
+   "src/core/mermaid.ts",
+   "src/core/review.ts",
+   "src/core/stubs.ts"
+  ],
+  "test/layout-cases.test.ts": [
+   "src/core/activity.ts",
+   "src/core/bus.ts",
+   "src/core/flow.ts",
+   "src/core/layout.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/core/sequence.ts",
+   "src/core/state.ts",
+   "src/ui/render-dynamic.ts"
+  ],
+  "test/layout-clinic.test.ts": [
+   "src/core/auto.ts",
+   "src/core/geometry.ts",
+   "src/core/mermaid.ts",
+   "src/core/route.ts",
+   "src/core/stubs.ts"
+  ],
+  "test/limits.test.ts": [
+   "src/core/limits.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/core/paths.ts",
+   "src/core/proposals.ts"
+  ],
+  "test/markers.test.ts": [
+   "src/core/markers.ts"
+  ],
+  "test/mermaid.test.ts": [
+   "src/core/mermaid.ts",
+   "src/core/model.ts"
+  ],
+  "test/overlay.test.ts": [
+   "src/core/mermaid.ts",
+   "src/core/review.ts"
+  ],
+  "test/paths.test.ts": [
+   "src/core/paths.ts",
+   "src/core/trace.ts"
+  ],
+  "test/platform.test.ts": [
+   "src/core/paths.ts",
+   "src/core/platform.ts",
+   "src/core/trace.ts"
+  ],
+  "test/ports-and-flow.test.ts": [
+   "src/core/bus.ts",
+   "src/core/fit.ts",
+   "src/core/labels.ts",
+   "src/core/layout.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/core/ports.ts",
+   "src/core/route.ts"
+  ],
+  "test/rank.test.ts": [
+   "src/core/rank.ts"
+  ],
+  "test/rearrange.test.ts": [
+   "src/core/layout.ts",
+   "src/core/model.ts",
+   "src/core/stubs.ts"
+  ],
+  "test/removed.test.ts": [
+   "src/core/limits.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/core/review.ts"
+  ],
+  "test/render-dynamic.test.ts": [
+   "src/core/activity.ts",
+   "src/core/sequence.ts",
+   "src/core/state.ts",
+   "src/ui/render-dynamic.ts"
+  ],
+  "test/render.test.ts": [
+   "src/core/auto.ts",
+   "src/core/layout.ts",
+   "src/core/mermaid.ts",
+   "src/core/model.ts",
+   "src/ui/render.ts"
+  ],
+  "test/review.test.ts": [
+   "src/core/layout.ts",
+   "src/core/mermaid.ts",
+   "src/core/review.ts"
+  ],
+  "test/route.test.ts": [
+   "src/core/route.ts"
+  ],
+  "test/samples.test.ts": [
+   "src/core/activity.ts",
+   "src/core/sequence.ts",
+   "src/core/state.ts"
+  ],
+  "test/self-loops.test.ts": [
+   "src/core/flow-elk.ts",
+   "src/core/flow.ts"
+  ],
+  "test/separate-platform.test.ts": [
+   "src/core/platform.ts",
+   "src/core/proposals.ts"
+  ],
+  "test/sequence-layout.test.ts": [
+   "src/core/sequence.ts",
+   "src/ui/render-dynamic.ts"
+  ],
+  "test/sequence.test.ts": [
+   "src/core/mermaid-dsl.ts",
+   "src/core/sequence.ts"
+  ],
+  "test/settle-links.test.ts": [
+   "src/core/geometry.ts",
+   "src/core/mermaid.ts"
+  ],
+  "test/shared-blocks.test.ts": [
+   "src/core/mermaid.ts",
+   "src/core/shared-blocks.ts"
+  ],
+  "test/spread.test.ts": [
+   "src/core/auto.ts",
+   "src/core/geometry.ts",
+   "src/core/layout.ts",
+   "src/core/mermaid.ts",
+   "src/core/spread.ts"
+  ],
+  "test/state-fold.test.ts": [
+   "src/core/state-fold.ts"
+  ],
+  "test/state.test.ts": [
+   "src/core/state.ts"
+  ],
+  "test/theme.test.ts": [
+   "src/core/theme.ts"
+  ],
+  "test/tidy-route.test.ts": [
+   "src/core/route.ts"
+  ],
+  "test/unjog.test.ts": [
+   "src/core/connect-points.ts",
+   "src/core/geometry.ts",
+   "src/core/unjog.ts"
+  ],
+  "vite.config.ts": [
+   "dev/api-plugin.mjs",
+   "extension/notices.mjs"
+  ]
+ }
+}

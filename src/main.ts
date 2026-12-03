@@ -5341,6 +5341,19 @@ function historyForCompare(): Record<string, Recorded[]> {
       why: `Changed outside Doppelgeist${who ? ` (${who})` : e.uncommitted ? ' (not committed yet)' : ''}, not approved yet.`,
       ...(e.commits[0] ? { head: e.commits[0].hash } : {}) }];
   }
+  // A diagram being drawn in Ghost mode (drafts/), as it is on screen: compared before it is published.
+  // Only in the history once approved, the Layout engine's inner diagram, drawn there, was nowhere in
+  // Compare, nor in Now. Each comes after its diagram's versions, against the code as it is.
+  for (const f of state.files) {
+    if (!f.draft || f.platform || f.dialect !== 'static' || !f.model.elements.length) continue;
+    const title = targetOf(f).replace(/\.md$/i, '');
+    const vs = out[title] ?? [];
+    // A working copy that changed nothing yet is no version of its own.
+    if (vs.length && print(parse(vs[vs.length - 1]!.text)) === print(f.model)) continue;
+    const last = vs.length ? Date.parse(vs[vs.length - 1]!.at) : 0;
+    const at = new Date(Math.max(f.draftAt ?? Date.now(), last + 1000)).toISOString();
+    out[title] = [...vs, { at, text: print(f.model), ghost: true, why: 'Drawn in Ghost mode, not published or approved yet.', ...(codeMap?.head ? { head: codeMap.head } : {}) }];
+  }
   return out;
 }
 const outsideOf = (at: string): OutsideEdit | undefined => {
@@ -5945,10 +5958,41 @@ function loadCodeRange(from: string, to: string, working: boolean): Promise<Code
   if (!p) {
     p = fetch('/api/code-compare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to, working }) })
       .then((r) => r.json() as Promise<CodeRange>)
+      .then((r) => withoutApproved(r, from, working))
       .catch(() => ({ ok: false, reason: 'no project server to read git from' }));
     codeRanges.set(key, p);
   }
   return p;
+}
+
+/**
+ * The code ahead of the newest version, less what that version already took in: a file whose content is
+ * what its approval recorded (the code map's baseline) is the version's, committed or not. Approved with
+ * edits not committed yet, Doppelgeist's own repo showed its three fixed files as "code ahead of v3" and
+ * their blocks "design out of date", though v3 had been drawn from them.
+ */
+function withoutApproved(r: CodeRange, from: string, working: boolean): CodeRange {
+  if (!r.ok || !working || !codeMap) return r;
+  const ms = moments(cmpHistory());
+  const last = [...ms].reverse().find((m) => !versionsAt(m).every((v) => v.ghost));
+  if (!last || codeAt(last.at) !== from) return r;
+  const approvedAs = (path: string): string | undefined => {
+    let best: { at: string; hash: string } | undefined;
+    for (const b of Object.values(codeMap!.baselines)) {
+      const hash = b.files[path];
+      if (hash !== undefined && (!best || b.at > best.at)) best = { at: b.at, hash };
+    }
+    return best?.hash;
+  };
+  const ahead = (path: string) => { const was = approvedAs(path); return was === undefined || codeMap!.files[path] !== was; };
+  const keep = (fs?: CodeFile[]) => fs?.filter((f) => ahead(f.path));
+  return {
+    ...r,
+    ...(r.files ? { files: keep(r.files) } : {}),
+    ...(r.uncommitted ? { uncommitted: keep(r.uncommitted) } : {}),
+    ...(r.later ? { later: { ...r.later, files: keep(r.later.files) ?? [] } } : {}),
+    ...(r.commits ? { commits: r.commits.filter((c) => !c.files?.length || c.files.some(ahead)) } : {}),
+  };
 }
 
 /** The commit a moment's code was at: its newest version's, as approved, else as recorded. None before Doppelgeist kept it. */
@@ -6300,9 +6344,15 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
       look: null, why: `its parts changed: ${changed.map((b) => b.name).join(', ')} (open it to see each)`,
     });
   }
+  // Whether a block's Code, in any diagram of the newer version, names files the project has: then it
+  // is built. The Layout engine's inner diagram, drawn from files that were all there, listed each of
+  // its parts "not built yet: Generate builds it", and the Review page it borrows as context too.
+  const project = Object.keys(codeMap?.files ?? {});
+  const hasCode = (id: string) => [...toModels.values()].some((d) => d.elements.some((e) => e.id === id && e.code?.length && filesOf(e, project).length > 0));
   for (const id of [...designIds].filter((x) => !touched.some((b) => b.id === x))) {
     // Drawn from the code: a block reworded or added to describe code already there is built.
     if (drawnFromCode && !moves.gone.has(id)) continue;
+    if (!moves.gone.has(id) && hasCode(id)) continue;
     const why = moves.added.has(id) ? 'new in the design, no code yet' : moves.gone.has(id) ? 'gone from the design, its code still there' : say('its design changed, its code did not', SPOOKY.phantom);
     rows.push({ b: { id, name: nm(id), diagram: diagramOf.get(id) ?? '', files: [], since: [], commits: [] }, look: NOT_BUILT, why });
   }
@@ -7360,7 +7410,8 @@ function openCompareCode(target: string): void {
 /** Reads whether the code moved past the newest version's; if so, Now is offered, and opened when nothing waits for approval. */
 async function findNow(ms: Moment[]): Promise<void> {
   cmpNow = null;
-  const last = ms[ms.length - 1];
+  // The code ahead is measured from the newest version, not from a Ghost draft drawn on top of it.
+  const last = [...ms].reverse().find((m) => !versionsAt(m).every((v) => v.ghost)) ?? ms[ms.length - 1];
   const from = last ? codeAt(last.at) : undefined, head = codeMap?.head;
   if (!last || !from || !head) return;
   const r = await loadCodeRange(from, head, true);
@@ -7522,7 +7573,8 @@ function drawCompare(): void {
         return o;
       });
       const proposed = versionsAt(m).every((v) => v.proposed);
-      const o = elt('option', '', `v${i + 1}${proposed ? ' · proposed' : ''} · ${cmpWhen(m.at)}${m.at === historyBaseline?.at ? ' · baseline' : ''}${i === ms.length - 1 ? ' · latest' : ''}`);
+      const ghostly = versionsAt(m).some((v) => v.ghost);
+      const o = elt('option', '', `v${i + 1}${ghostly ? ' · Ghost draft' : proposed ? ' · proposed' : ''} · ${cmpWhen(m.at)}${m.at === historyBaseline?.at ? ' · baseline' : ''}${i === ms.length - 1 ? ' · latest' : ''}`);
       o.value = m.at;
       o.selected = m.at === at;
       return [...drafts, o];
@@ -7932,8 +7984,9 @@ function cmpRail(ms: Moment[]): HTMLElement {
     const by = approverOf(versionsAt(m));
     // A draft after the last approval: shown once, to compare before approving; not a version yet.
     const proposed = versionsAt(m).every((v) => v.proposed);
-    if (proposed) { head.append(elt('span', 'cmpMark proposed', 'Proposed')); b.classList.add('proposed'); }
-    const meta = elt('span', 'cmpVerMeta', `${cmpWhen(m.at)}${proposed ? ' · not approved yet' : by ? ` · ${by}` : ''}`);
+    const ghostly = versionsAt(m).some((v) => v.ghost);
+    if (proposed || ghostly) { head.append(elt('span', 'cmpMark proposed', ghostly ? 'Ghost draft' : 'Proposed')); b.classList.add('proposed'); }
+    const meta = elt('span', 'cmpVerMeta', `${cmpWhen(m.at)}${ghostly ? ' · not published yet' : proposed ? ' · not approved yet' : by ? ` · ${by}` : ''}`);
     b.append(dot, head, title, meta);
     // What this version did to the blocks, against the one before it.
     const prev = ms[i - 1];

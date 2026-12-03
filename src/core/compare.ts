@@ -17,6 +17,7 @@ export interface Recorded {
   /** Not recorded: the approved file as edited outside Doppelgeist, shown in Compare to be reviewed. */ outsideEdit?: boolean;
   /** The commits behind a change found in the code, per block that changed (dev/commits.mjs). */ commits?: VersionCommits;
   /** Approved from an edit made to its file outside Doppelgeist (dev/history.mjs, outsideEdits). */ outside?: boolean;
+  /** Not recorded: a diagram being drawn in Ghost mode (drafts/), shown in Compare before it is published. */ ghost?: boolean;
 }
 
 /** A commit, as git has it: `files` are the block's own among those it touched. */
