@@ -23,9 +23,11 @@ export function saidDir(packageDir, home = homedir()) {
 
 /** Writes the launcher and where.json into the project where they differ; returns the files written. */
 export function installLauncher(projectRoot, packageDir, home = homedir()) {
+  // Doppelgeist's own repo runs its own code: its where.json says "." (extension/setup.js, the same).
+  const ownRepo = existsSync(join(projectRoot, 'bin', 'project-run.mjs')) && existsSync(join(projectRoot, 'extension', 'setup.js'));
   const files = [
     [RUN_REL, readFileSync(join(packageDir, 'bin', 'project-run.mjs'), 'utf8')],
-    [WHERE_REL, `${JSON.stringify({ dir: saidDir(packageDir, home) }, null, 2)}\n`],
+    ...(ownRepo ? [] : [[WHERE_REL, `${JSON.stringify({ dir: saidDir(packageDir, home) }, null, 2)}\n`]]),
   ];
   const written = [];
   for (const [rel, text] of files) {

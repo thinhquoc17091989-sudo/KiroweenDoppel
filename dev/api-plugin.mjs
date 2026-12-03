@@ -820,6 +820,14 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const rel = layoutPathFor(String(body.path ?? ''));
             if (!rel) { sendJson(res, 400, { ok: false, error: 'path must be a .md diagram inside the project' }); return; }
             const abs = join(body.auto === true ? layoutAutoDir : layoutDir, ...rel.split('/'));
+            // Emptied (the arrangement no longer fits, laid out afresh): no file, rather than `{}`. Kept
+            // as `{}`, it read as an arrangement someone saved, so the next automatic one went into the
+            // shared folder, and opening the review changed eight files in git.
+            if (!body.layout || typeof body.layout !== 'object' || !Object.keys(body.layout).length) {
+              try { unlinkSync(abs); } catch { /* there was none */ }
+              sendJson(res, 200, { ok: true, path: null });
+              return;
+            }
             mkdirSync(dirname(abs), { recursive: true });
             // Sorted keys keep the diff small when two people arrange different boxes.
             const layout = body.layout && typeof body.layout === 'object' ? body.layout : {};

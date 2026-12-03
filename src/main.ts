@@ -822,7 +822,9 @@ async function flushLayout(fileName: string, layout: Layout, auto = projectAutoL
 function persistLayout(f: OpenFile, { byEngine = false, auto = false } = {}) {
   if (!f.layoutDirty) return; // untouched: derivable from the diagram, nothing to store
   if (f === versionView?.file) { saveVersionLayout(f, versionView.at); return; }
-  const automatic = auto && (projectAutoLayouts.has(f.name) || !(f.name in projectLayouts));
+  // An empty arrangement on file (one emptied before such files were removed) is none: kept as one,
+  // every automatic layout after it went into the shared .doppel/layout and showed in git.
+  const automatic = auto && (projectAutoLayouts.has(f.name) || !Object.keys(projectLayouts[f.name] ?? {}).length);
   // The lettered connectors go with the positions, or a reopened arrangement loses them; and whether
   // an engine made it (Arrange) or a hand moved it, which decides whether Kiro's next update redoes it.
   f.byEngine = byEngine;
@@ -6216,7 +6218,8 @@ function drawCodeView(box: HTMLElement, v: CodeView, moves: DesignMoves, ms: Mom
 
   const rowOf = codeRowBuilder(v, moves, ms);
   const rows = codeRows(v, moves, only);
-  const needs = rows.filter((x) => x.look), inStep = rows.filter((x) => !x.look);
+  // A block whose parts changed is neither a match nor a mismatch here: it is decided in its own diagram.
+  const needs = rows.filter((x) => x.look), inside = rows.filter((x) => !x.look && x.inside), inStep = rows.filter((x) => !x.look && !x.inside);
   const count = (s: string) => rows.filter((x) => x.look === s).length;
 
   // The summary first: each kind of mismatch, then what matches.
@@ -6227,7 +6230,8 @@ function drawCodeView(box: HTMLElement, v: CodeView, moves: DesignMoves, ms: Mom
     part(count(OUT_OF_DATE), 'ood', `⚠ ${count(OUT_OF_DATE)} design out of date`),
     part(count(NOT_BUILT), 'unbuilt', `✎ ${count(NOT_BUILT)} not built yet`),
     ...(count(NOT_IN_DESIGN) ? [part(count(NOT_IN_DESIGN), 'outside', `⚠ ${count(NOT_IN_DESIGN)} not in the design`)] : []),
-    part(inStep.length, 'match', `✓ ${inStep.length} match${inStep.length === 1 ? 'es' : ''}`),
+    ...(inside.length ? [part(inside.length, 'match', `↘ ${inside.length} changed inside`)] : []),
+    part(inStep.length, 'match', `✓ ${inStep.length} match${inStep.length === 1 ? '' : 'es'}`),
   );
   sum.title = 'Matches: the block’s design and its code changed together. Design out of date: its code changed, its design did not. Not built yet: its design changed, its code did not.';
   table.append(sum);
@@ -6243,6 +6247,7 @@ function drawCodeView(box: HTMLElement, v: CodeView, moves: DesignMoves, ms: Mom
     }
   };
   group(`⚠ Needs your decision · ${needs.length}: the design and the code do not match`, 'look', needs);
+  group(`↘ Changed inside · ${inside.length}: open each one's diagram to see whether its design kept up`, 'step', inside);
   group(`✓ Matches · ${inStep.length}: the design and the code changed together`, 'step', inStep);
   if (!rows.length) table.append(elt('div', 'cmpRow cmpMuted', 'No code changed between these two versions.'));
   box.append(table);
@@ -6257,7 +6262,7 @@ function codeRowBuilder(v: CodeView, moves: DesignMoves, ms: Moment[]): (x: Code
     if (!b.files.length) return b.since.some((f) => f.when === 'later') ? 'changed since' : 'not committed';
     return b.files.every((x) => x.status === 'A') ? 'added' : b.files.every((x) => x.status === 'D') ? 'deleted' : 'changed';
   };
-  return (x) => codeBlockRow(x.b, v.range, moves.changed.get(x.b.id), toLabel, x.b.id ? designWord(x.b.id) : '—', codeWord(x.b), x.look, x.note, x.why);
+  return (x) => codeBlockRow(x.b, v.range, moves.changed.get(x.b.id), toLabel, x.b.id ? designWord(x.b.id) : '—', codeWord(x.b), x.look, x.note, x.why, x.inside);
 }
 
 /**
@@ -6270,7 +6275,8 @@ function codeRowBuilder(v: CodeView, moves: DesignMoves, ms: Moment[]): (x: Code
  * matches), `why` says what happened, in plain words.
  */
 const NOT_BUILT = 'Not built yet', OUT_OF_DATE = 'Design out of date', NOT_IN_DESIGN = 'Not in the design';
-type CodeRowItem = { b: CodeBlockView; look: string | null; why?: string; note?: string };
+/** `inside`: a block that opens into its own diagram, its parts' code changed: decided there, not here. */
+type CodeRowItem = { b: CodeBlockView; look: string | null; why?: string; note?: string; inside?: boolean };
 function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): CodeRowItem[] {
   const r = v.range;
   const mine = (id: string) => !only || only.has(id);
@@ -6341,7 +6347,7 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
     if (!changed.length) continue;
     rows.push({
       b: { id: e.id, name: e.name, diagram: title, files: changed.flatMap((b) => b.files), since: changed.flatMap((b) => b.since), commits: changed.flatMap((b) => b.commits), hidden: changed.flatMap((b) => b.hidden ?? []) },
-      look: null, why: `its parts changed: ${changed.map((b) => b.name).join(', ')} (open it to see each)`,
+      look: null, inside: true, why: `its parts changed: ${changed.map((b) => b.name).join(', ')} (open it to see each)`,
     });
   }
   // Whether a block's Code, in any diagram of the newer version, names files the project has: then it
@@ -6367,7 +6373,7 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
  * A block's row: what its design and its code did, in words; its files (each opens its diff below),
  * lines and commits (folded). One that needs a look carries ⚠, a bar down its edge and the reason.
  */
-function codeBlockRow(b: CodeBlockView, r: CodeRange, designWhat: string[] | undefined, toLabel: string, design: string, code: string, look: string | null, note?: string, why?: string): HTMLElement {
+function codeBlockRow(b: CodeBlockView, r: CodeRange, designWhat: string[] | undefined, toLabel: string, design: string, code: string, look: string | null, note?: string, why?: string, inside?: boolean): HTMLElement {
   const label = b.name;
   // Each state marked by its symbol, its word and the shape of the bar down its edge (solid, dashed,
   // dotted, thin), its tint only on top: read the same by a reviewer who cannot tell the colours apart.
@@ -6377,9 +6383,9 @@ function codeBlockRow(b: CodeBlockView, r: CodeRange, designWhat: string[] | und
   const row = elt('div', 'codeRow');
   const who = elt('div', 'codeWho');
   who.append(elt('b', 'codeName', label));
-  const state = elt('span', `codeState ${kind}`, `${look === NOT_BUILT ? '✎' : look ? '⚠' : '✓'} ${look ?? 'Matches'}`);
+  const state = elt('span', `codeState ${kind}`, inside ? '↘ Changed inside' : `${look === NOT_BUILT ? '✎' : look ? '⚠' : '✓'} ${look ?? 'Matches'}`);
   who.append(state);
-  if (look && why) who.append(elt('span', 'codeWhy', why));
+  if ((look || inside) && why) who.append(elt('span', 'codeWhy', why));
   if (note) who.append(elt('span', 'codeNoteKiro', note));
   const wordKind = (w: string) => (/^(new|added)$/.test(w) ? 'plus' : /^(gone|deleted)$/.test(w) ? 'minus' : w === 'same' || w === '—' ? 'same' : 'moved');
   const word = (w: string, icon: string) => elt('span', `codeWord ${wordKind(w)}`, w === 'same' || w === '—' ? '— same' : `${icon} ${w}`);
@@ -6500,13 +6506,13 @@ function codeOnDiagram(svg: SVGSVGElement, v: CodeView, moves: DesignMoves): voi
     badge.setAttribute('class', `codeBadge ${kind}`);
     badge.setAttribute('transform', `translate(${bb.x + bb.width},${bb.y})`);
     const title = document.createElementNS(NS, 'title');
-    title.textContent = x.look ? `${x.look}${x.why ? `: ${x.why}` : ''}` : 'Its design and its code changed together';
+    title.textContent = x.look ? `${x.look}${x.why ? `: ${x.why}` : ''}` : x.inside ? `Changed inside: ${x.why ?? 'open it'}` : 'Its design and its code changed together';
     const dot = document.createElementNS(NS, 'circle');
     dot.setAttribute('r', '10');
     const sym = document.createElementNS(NS, 'text');
     sym.setAttribute('text-anchor', 'middle');
     sym.setAttribute('dy', '4');
-    sym.textContent = x.look === NOT_BUILT ? '✎' : x.look ? '!' : '✓';
+    sym.textContent = x.look === NOT_BUILT ? '✎' : x.look ? '!' : x.inside ? '↘' : '✓';
     badge.append(title, dot, sym);
     g.append(badge);
     // Its lines changed, in its corner.
@@ -6552,8 +6558,8 @@ function codePanel(panel: HTMLElement, v: CodeView, moves: DesignMoves, ms: Mome
       btn.type = 'button';
       const n = x.b.files.length + x.b.since.length;
       const { add, del } = linesOf([...x.b.files, ...x.b.since]);
-      const what = x.look ? x.look.toLowerCase() : [add ? `+${add}` : '', del ? `−${del}` : '', `${n} file${n === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
-      btn.append(elt('span', `codeState ${kind}`, x.look === NOT_BUILT ? '✎' : x.look ? '⚠' : '✓'), elt('b', '', x.b.name), elt('span', 'cmpMuted', what));
+      const what = x.look ? x.look.toLowerCase() : [x.inside ? 'changed inside' : '', add ? `+${add}` : '', del ? `−${del}` : '', `${n} file${n === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+      btn.append(elt('span', `codeState ${kind}`, x.look === NOT_BUILT ? '✎' : x.look ? '⚠' : x.inside ? '↘' : '✓'), elt('b', '', x.b.name), elt('span', 'cmpMuted', what));
       btn.addEventListener('click', () => pick(x.b.id));
       list.append(btn);
     }
@@ -8779,7 +8785,7 @@ function drawCompareSide(ms: Moment[]): void {
   const svgTo = sameShape && cmp.tab !== 'code'
     ? pane(`${cmpLabel(ms, cmp.from)} → ${cmpLabel(ms, cmp.to)} · same blocks and links`, 'to', `only words changed: amber background, listed below · ${ZOOM_KEY}+scroll to zoom, drag to move`)
     : pane(`${cmpLabel(ms, cmp.to)} · ${cmpWhen(cmp.to)}`, 'to', cmp.tab === 'code'
-      ? `its code since ${cmpLabel(ms, cmp.from)} · amber: code changed · green: all new · faded: no change · ✓ design kept up · ! design out of date · ✎ not built yet · click a block`
+      ? `its code since ${cmpLabel(ms, cmp.from)} · amber: code changed · green: all new · faded: no change · ✓ design kept up · ! design out of date · ✎ not built yet · ↘ changed inside · click a block`
       : 'amber: changed · green: new');
   const codePanelBox = cmp.tab === 'code' ? elt('div', 'cmpCard codePanel') : null;
   if (codePanelBox) { codePanelBox.append(elt('div', 'cmpMuted codeLoading', say('Reading the code from git…', SPOOKY.loading))); panes.append(codePanelBox); }

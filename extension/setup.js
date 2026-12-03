@@ -102,9 +102,12 @@ function saidDir(doppelDir, home = require('os').homedir()) {
 
 /** The launcher and its where.json, written where they differ from this version's; returns those written. */
 function installLauncher(root, doppelDir, home) {
+  // Doppelgeist's own repo runs its own code: its where.json says "." and is committed so. Rewritten to
+  // the installed copy each time Kiro opened it, it showed as changed in git with nothing done.
+  const ownRepo = fs.existsSync(path.join(root, 'bin', 'project-run.mjs')) && fs.existsSync(path.join(root, 'extension', 'setup.js'));
   const files = [
     [RUN_REL, read(path.join(doppelDir, 'bin', 'project-run.mjs'))],
-    ['.kiro/doppel/where.json', `${JSON.stringify({ dir: saidDir(doppelDir, home) }, null, 2)}\n`],
+    ...(ownRepo ? [] : [['.kiro/doppel/where.json', `${JSON.stringify({ dir: saidDir(doppelDir, home) }, null, 2)}\n`]]),
   ];
   const written = [];
   for (const [rel, text] of files) {
