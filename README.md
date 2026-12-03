@@ -2,7 +2,7 @@
 
 **Kiro writes the code. Doppelgeist keeps the architecture true to it.**
 
-![Doppelgeist on a drone flight controller: the architecture, the requirements a block serves, and Compare showing what changed between two versions, side by side](docs/images/doppel.gif)
+![Doppelgeist on a ticket-holds system: the architecture and the requirements a block serves, then Compare between two versions: the report, the diagrams side by side with what changed, and the state machine and sequence each block's code is drawn as](docs/images/doppel.gif)
 
 Doppelgeist is a Kiro extension that turns architecture into something you review, approve and keep:
 a living diagram of your system that Kiro proposes, you approve block by block, and Doppelgeist keeps
@@ -29,7 +29,8 @@ developed with.
 | Kiro feature | What Doppelgeist does with it |
 |---|---|
 | **Steering** ([`.kiro/steering/architecture.md`](.kiro/steering/architecture.md)) | Teaches Kiro to propose architecture as Mermaid diagrams Doppelgeist can review: subsystems, shared blocks and who uses them, requirements per block, the code each block maps to, and how to bring a diagram up to date from the code. |
-| **Hooks** ([`.kiro/hooks/`](.kiro/hooks)) | Open the review when Kiro writes a proposal; ask Kiro to propose the architecture of a spec design it just wrote; generate code and tests for an approved diagram; report drift before a prompt. |
+| **Hooks in the Kiro IDE** ([`.kiro/hooks/`](.kiro/hooks)) | Check that the design and the code still match before every prompt; open the review when Kiro writes a proposal; ask Kiro to propose the architecture of a spec design it just wrote; generate code and tests for an approved diagram. |
+| **Hooks in the Kiro CLI** ([`.kiro/agents/doppel.json`](.kiro/agents/doppel.json)) | The same design-and-code check before every prompt, the review opened when Kiro writes a proposal, and, when Kiro's turn ends, Doppelgeist told that its request arrived and that Kiro is done. Added to any CLI agent with **Doppelgeist: Add hooks to a Kiro CLI agent…**. |
 | **MCP server** ([`mcp/server.mjs`](mcp/server.mjs)) | Gives Kiro `publish_proposal` (checks a draft and hands it to the reviewer with its reason), `check_drift`, `check_diagrams` and `list_trace`. |
 | **Specs** ([`.kiro/specs/`](.kiro/specs)) | A spec's design becomes a diagram to review. Doppelgeist's own review loop was planned as a Kiro spec. |
 | **Custom agent** ([`.kiro/agents/doppel.json`](.kiro/agents/doppel.json)) | Kiro's default agent plus Doppelgeist: a drift report before every prompt, and the review opens when Kiro proposes. |
@@ -65,15 +66,25 @@ developed with.
 
 Doppelgeist needs [Kiro](https://kiro.dev) and Node.js 22.6 or newer.
 
-1. Install the extension: in Kiro, run **Extensions: Install from VSIX…** with
-   `doppel-<version>.vsix` from this repository's
+1. Download `doppel-<version>.vsix` from this repository's
    [Releases](https://github.com/thinhquoc17091989-sudo/KiroweenDoppel/releases), or build it
-   yourself (below).
-2. Open your project and run **Doppelgeist: Set up this project**. It writes the steering, hooks, MCP
-   server and agent into `.kiro/`, merges into what is already there, and never overwrites
-   steering you wrote.
-3. Run **Doppelgeist: Open architecture review**. With code and no architecture yet, ask Kiro to map
-   it; with neither, start a diagram in Ghost mode.
+   yourself (below), and install it in Kiro by hand, one of three ways:
+   - press **Ctrl+Shift+P** (**Cmd+Shift+P** on macOS), run **Extensions: Install from VSIX…** and
+     pick the file;
+   - or open the Extensions view, click **⋯** at its top and choose **Install from VSIX…**;
+   - or from a terminal: `kiro --install-extension doppel-<version>.vsix`.
+
+   Then reload the window (**Ctrl+Shift+P** → **Developer: Reload Window**).
+2. Open your project, press **Ctrl+Shift+P** and run **Doppelgeist: Set up this project**. It writes
+   the steering, hooks, MCP server and agent into `.kiro/`, merges into what is already there, and
+   never overwrites steering you wrote.
+3. Press **Ctrl+Shift+P** and run **Doppelgeist: Open architecture review**. With code and no
+   architecture yet, ask Kiro to map it; with neither, start a diagram in Ghost mode.
+
+Every Doppelgeist command is in the command palette (**Ctrl+Shift+P**, then type `Doppelgeist`):
+open the review (in Kiro or in a browser), set up a project, add hooks to a Kiro CLI agent, show
+the current file in the architecture, clean the architecture to start over, and stop the review
+server.
 
 To build the extension from source:
 
