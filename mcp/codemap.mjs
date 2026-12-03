@@ -19,8 +19,31 @@ import { gitHead } from '../dev/commits.mjs';
 
 /** Folders that are never a project's own code. */
 const SKIP = new Set(['node_modules', '.git', '.hg', '.svn', '.doppel', '.kiro', 'architecture', 'dist', 'build', 'out', 'target',
-  'bin', 'obj', '.venv', 'venv', 'env', '__pycache__', '.pytest_cache', '.mypy_cache', '.gradle', '.idea', '.vscode', 'coverage',
+  '.venv', 'venv', 'env', '__pycache__', '.pytest_cache', '.mypy_cache', '.gradle', '.idea', '.vscode', 'coverage',
   'eval', '.tox', 'site-packages', 'vendor', 'third_party', 'external', '_deps']);
+
+/**
+ * bin/ and obj/: build output in .NET and Java (compiled files, beside a project file), a project's own
+ * scripts in Node and Python. Skipped by name, Doppelgeist's own repo had its bin/*.mjs in no block and
+ * never drifting. Skipped only when they hold what a build writes, or sit beside a .NET project.
+ */
+const MAYBE_BUILD = new Set(['bin', 'obj']);
+const BUILT = /\.(dll|exe|pdb|class|jar|war|o|obj|so|dylib|a|lib|pyc|nupkg)$/i;
+const DOTNET = /\.(csproj|fsproj|vbproj|sln)$/i;
+function buildOutput(dir) {
+  try { if (readdirSync(join(dir, '..')).some((n) => DOTNET.test(n))) return true; } catch { /* no parent to read */ }
+  let seen = 0;
+  const holds = (d, depth) => {
+    let names = [];
+    try { names = readdirSync(d, { withFileTypes: true }); } catch { return false; }
+    for (const e of names) {
+      if (++seen > 400) return false;
+      if (e.isDirectory()) { if (depth < 3 && holds(join(d, e.name), depth + 1)) return true; } else if (BUILT.test(e.name)) return true;
+    }
+    return false;
+  };
+  return holds(dir, 0);
+}
 
 /** Extra patterns from `.doppelignore`, one per line, the way a person keeps generated code out. */
 function ignored(root) {
@@ -43,6 +66,7 @@ export function listFiles(root) {
       try { st = statSync(full); } catch { continue; }
       const rel = relative(root, full).split('\\').join('/');
       if (extra.length && matches(rel, extra)) continue;
+      if (st.isDirectory() && MAYBE_BUILD.has(name) && buildOutput(full)) continue;
       if (st.isDirectory()) walk(full);
       else if (st.size < 5_000_000) out.push({ path: rel, size: st.size, mtime: Math.round(st.mtimeMs) });
     }

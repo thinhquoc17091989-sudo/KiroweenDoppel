@@ -2,6 +2,12 @@
  "at": "2026-12-03T06:55:23.255Z",
  "head": "4919eab75cd2a75dade86c6f923d79f177321a27",
  "files": {
+  "bin/clean-architecture.mjs": "17c525dbe9751abe",
+  "bin/doppel.mjs": "0f4c5ab195ae3922",
+  "bin/import-design.mjs": "47ad13216f8a16eb",
+  "bin/init.mjs": "51aff77ccab7573d",
+  "bin/proposals-template.mjs": "5175ab8b228acf5f",
+  "bin/sync-own-kiro.mjs": "769a14c442d7433a",
   "extension/build.mjs": "0535973b2e345b31",
   "extension/extension.js": "920979fd93cc4ad7",
   "extension/notices.mjs": "3cd8ebc3942618d8",

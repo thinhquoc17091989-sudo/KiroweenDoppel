@@ -54,9 +54,12 @@ export const GITIGNORE_BLOCK = `${GITIGNORE_MARK} (caches, the last request, ske
 .doppel/unchanged.json
 .doppel/asked.json
 .doppel/request.md
+.doppel/spec-import.json
+.doppel/pending-build.json
 .doppel/layout-auto/
 drafts/
 .kiro/**/*.bak
+.kiro/**/*.bak.*
 `;
 const STEERING_MARK = /<!--\s*doppel-steering:\s*(\d+)\s*-->/;
 

@@ -2,6 +2,10 @@
  "at": "2026-12-03T07:33:19.645Z",
  "head": "4919eab75cd2a75dade86c6f923d79f177321a27",
  "files": {
+  "bin/gen-theme.mjs": "99f25b0223192985",
+  "bin/open-review.mjs": "1041c576b01fb01a",
+  "bin/review-server.mjs": "f8f651be3d324567",
+  "bin/serve.mjs": "e0cfab274bb517c5",
   "dev/api-plugin.mjs": "d1e368a680320814",
   "dev/commits.mjs": "d24955b522656237",
   "dev/console.ts": "3e54df852b1e8c54",

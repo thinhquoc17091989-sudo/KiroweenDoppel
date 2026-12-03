@@ -2,6 +2,9 @@
  "at": "2026-12-03T05:10:56.696Z",
  "head": "4919eab75cd2a75dade86c6f923d79f177321a27",
  "files": {
+  "bin/cli-agent.mjs": "13a674140e41a69f",
+  "bin/cli-bridge.mjs": "1a89200b3fee1168",
+  "bin/cli-hook.mjs": "d171eab7b3aed5ee",
   "mcp/arch-files.mjs": "e8b345f71aea0313",
   "mcp/check-drift.mjs": "93384bfea2231a96",
   "mcp/codemap.mjs": "ea2e19e6eb303b38",

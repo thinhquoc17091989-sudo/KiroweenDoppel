@@ -15,13 +15,21 @@ extension/*.vsix
 # Versions of proposals the review server recorded while running here (dev/history.mjs).
 .doppel/history/
 
-# Doppel: each person's own files (caches, the last request, sketches). The design,
+# Doppelgeist: each person's own files (caches, the last request, sketches). The design,
 # its history, the code baselines and the layouts in .doppel/ are shared: commit those.
 .doppel/hashes.json
 .doppel/refs.json
 .doppel/change-note.json
 .doppel/last-request.json
-.doppel/change-commits.json
 .doppel/cli-ack.json
+.doppel/cli-stopped.json
+.doppel/change-commits.json
+.doppel/unchanged.json
+.doppel/asked.json
+.doppel/request.md
+.doppel/spec-import.json
+.doppel/pending-build.json
+.doppel/layout-auto/
 drafts/
 .kiro/**/*.bak
+.kiro/**/*.bak.*

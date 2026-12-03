@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { parse, print } from '../src/core/mermaid.ts';
 import { changesSince, coverageOf, filesOf, findDefinition, findPhrase, matches, movesSince, newDependencies, newOutside, ownerOf, refsIn, repath, symbolIn, tracked, usesOf } from '../src/core/codemap.ts';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { applyMoves, hashCode, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
+import { applyMoves, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { startDoppel } from '../bin/serve.mjs';
 
@@ -479,5 +479,35 @@ describe('findPhrase', () => {
     expect(findPhrase('IMU calibrated?', [rs], ['src/safety/'])).toEqual({ path: 'src/safety/arming/mod.rs', line: 9 });
     expect(findPhrase('Add refusal: IMU not calibrated', [rs], ['src/safety/'])).toEqual({ path: 'src/safety/arming/mod.rs', line: 9 });
     expect(findPhrase('Return Ok: arming may proceed', [rs], ['src/safety/'])).toBeNull();
+  });
+});
+
+describe('bin/ and obj/', () => {
+  // Build output in .NET and Java, a project's own scripts in Node: Doppelgeist's own bin/*.mjs were in no block.
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'doppel-bin-')); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const paths = () => listFiles(dir).map((f: { path: string }) => f.path);
+
+  it('reads a bin/ of scripts as code', () => {
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'bin', 'serve.mjs'), 'export {};\n');
+    expect(paths()).toContain('bin/serve.mjs');
+  });
+
+  it('leaves out a bin/ or obj/ that holds what a build writes', () => {
+    mkdirSync(join(dir, 'bin', 'Debug'), { recursive: true });
+    writeFileSync(join(dir, 'bin', 'Debug', 'App.dll'), '');
+    writeFileSync(join(dir, 'bin', 'Debug', 'App.deps.json'), '{}');
+    mkdirSync(join(dir, 'java', 'bin'), { recursive: true });
+    writeFileSync(join(dir, 'java', 'bin', 'Main.class'), '');
+    expect(paths().filter((p: string) => p.includes('bin/'))).toEqual([]);
+  });
+
+  it('leaves out bin/ and obj/ beside a .NET project, built or not', () => {
+    writeFileSync(join(dir, 'App.csproj'), '<Project />');
+    mkdirSync(join(dir, 'obj'));
+    writeFileSync(join(dir, 'obj', 'project.assets.json'), '{}');
+    expect(paths()).toEqual(['App.csproj']);
   });
 });
