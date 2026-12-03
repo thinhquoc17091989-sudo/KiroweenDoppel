@@ -681,6 +681,7 @@ svg.dynFocus .dynExitStart { opacity: .3; }
 .openDetail { cursor: pointer; }
 .openDetail rect { fill: #fff; stroke: var(--proposed); stroke-width: 1.2; }
 .openDetail text { font: 600 10px var(--sans); fill: var(--proposed); pointer-events: none; }
+.openDetail.compact text { font-size: 13px; }
 .openDetail:hover rect { fill: var(--proposed); }
 .openDetail:hover text { fill: #fff; }
 .node.faded .openDetail { pointer-events: none; }
@@ -1998,6 +1999,11 @@ button.cmpDraft > .cmpMuted { min-width: 0; max-width: 100%; overflow: hidden; t
 .cmpNavBtn.back:not(:disabled) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .cmpNavBtn .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmpNavBtn .arrow { font-weight: 700; }
+/* The review's Back and Forward, on the tab row: the same two buttons, kept short there. */
+.reviewNav { align-self: center; margin-right: 6px; }
+.reviewNav .cmpNavBtn { height: 28px; }
+.reviewNav .cmpNavBtn.back { max-width: 160px; }
+body.ghostOn .reviewNav { display: none; }
 .cmpNavBtn:disabled { opacity: .45; cursor: default; }
 .cmpDiaQuiet { flex: none; color: var(--faint); font-size: 12px; white-space: nowrap; }
 .cmpTree { position: absolute; left: 0; top: calc(100% + 6px); z-index: 6; width: min(460px, calc(100vw - 40px)); max-height: min(70vh, 620px); display: flex; flex-direction: column;
@@ -2080,3 +2086,16 @@ body[data-grid="lines"] .cmpSvg { background-image: linear-gradient(var(--grid) 
 .cmpChangeChip.gone.mono { text-decoration: none; }
 /* The chips on their own line under the diagram's name, so every diagram's labels line up. */
 .cmpDiaWhat .cmpChangeGrid { flex-basis: 100%; }
+
+/* What changed about a block clicked in Compare, beside it (main.ts showCmpCard). */
+.cmpBlockCard { position: fixed; z-index: 95; width: min(420px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; padding: 10px 12px 12px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .16); font-size: 12px; line-height: 1.45; }
+.cmpBlockCard .cmpCardHead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.cmpBlockCard .cmpCardClose { margin-left: auto; border: 0; background: none; font-size: 16px; line-height: 1; cursor: pointer; color: inherit; opacity: .6; }
+.cmpBlockCard .cmpCardClose:hover { opacity: 1; }
+.cmpBlockCard .cmpCardLine { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+.cmpBlockCard .cmpCardKey { color: var(--muted); font-size: 11px; padding-top: 1px; }
+.cmpBlockCard td { display: block; padding: 0; border: 0; }
+.cmpBlockCard .cmpCardLinks { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.cmpBlockCard .cmpCardLinks td { display: inline; }

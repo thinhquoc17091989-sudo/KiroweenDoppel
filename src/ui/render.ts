@@ -162,6 +162,8 @@ export interface View {
   inset?: number;
   /** The same on the right: the inspector drawer, while it is open over the canvas. */
   insetRight?: number;
+  /** How far down the pane the card reaches, px: below it the strip `inset` keeps clear is free. */
+  insetBottom?: number;
   /**
    * Keep the view exactly as it is: set while something is being dragged. Refitted on every
    * move, the view rescaled under the pointer whenever the drawing's extent changed — a pill
@@ -538,6 +540,32 @@ function setTitle(node: SVGElement, text: string): void {
 }
 
 /** A label's lines as tspans, rewritten only when the text itself changes. */
+/** The open pill when the bottom edge has no room for the full one: "▸" alone, "open" on hover. */
+const PILL_COMPACT = 24;
+
+/**
+ * Where a block's open pill sits on its bottom edge, from its left, and whether it is the full
+ * "open ▸" or the compact "▸". The pill is drawn after the layout, which knows nothing of it, so a
+ * line routed to that part of the edge came out from under the pill, and the pill read as off the
+ * block however often its own position was set right (Price quote, in the ticket-holds seating
+ * diagram, three lines leaving its bottom edge). The full pill takes the right-most stretch with
+ * no line end near it; with none wide enough, the compact one takes the right-most gap it fits in.
+ */
+function pillSeat(g: Geometry, id: string, b: { x: number; y: number; w: number; h: number }, w: number): { x: number; compact: boolean } {
+  const edge = b.y + b.h;
+  const ends: number[] = [];
+  for (const l of g.lines) {
+    const p = l.points;
+    if (p.length < 2) continue;
+    if (l.from === id && Math.abs(p[0]!.y - edge) < 3) ends.push(p[0]!.x - b.x);
+    if (l.to === id && Math.abs(p[p.length - 1]!.y - edge) < 3) ends.push(p[p.length - 1]!.x - b.x);
+  }
+  const free = (x: number, width: number, clear: number) => ends.every((at) => at < x - clear || at > x + width + clear);
+  for (let x = b.w - w - 8; x >= 8; x -= 2) if (free(x, w, 10)) return { x, compact: false };
+  for (let x = b.w - PILL_COMPACT - 6; x >= 4; x -= 2) if (free(x, PILL_COMPACT, 6)) return { x, compact: true };
+  return { x: b.w - w - 8, compact: false };
+}
+
 function setLines(text: SVGTextElement, lines: string[], x: number, y: number): void {
   const joined = lines.join('\n');
   if (text.getAttribute('data-text') !== joined) {
@@ -994,12 +1022,18 @@ export function render(
       const night = document.documentElement.dataset['theme'] === 'kiroween' && document.documentElement.dataset['plainWords'] !== '1';
       const said = inside === 'drawing' ? (night ? SPOOKY.insideDrawing : '✦ Kiro drawing inside…')
         : inside === 'queued' ? (night ? SPOOKY.insideQueued : '✦ inside: queued') : 'open ▸';
-      const pillW = inside ? Math.ceil(said.length * 5.9) + 14 : 58;
-      setText(parts.open.lastElementChild as SVGTextElement, said);
-      attr(parts.open, 'class', inside ? `openDetail busy ${inside}` : 'openDetail');
+      const fullW = inside ? Math.ceil(said.length * 5.9) + 14 : 58;
+      const seat = pillSeat(g, e.id, b, fullW);
+      const compact = seat.compact && !inside;
+      const pillW = compact ? PILL_COMPACT : fullW;
+      setText(parts.open.lastElementChild as SVGTextElement, compact ? '▸' : said);
+      let tip = parts.open.querySelector<SVGTitleElement>(':scope > title');
+      if (!tip) { const made = el('title'); parts.open.prepend(made); tip = made; }
+      tip.textContent = compact ? `open ${e.detail ?? 'its diagram'}` : '';
+      attr(parts.open, 'class', inside ? `openDetail busy ${inside}` : compact ? 'openDetail compact' : 'openDetail');
       attr(parts.open, 'data-path', e.detail ?? '');
-      attr(parts.open, 'transform', `translate(${b.w - pillW - 8},${b.h - 9})`);
-      attr(parts.open.firstElementChild!, 'width', pillW);
+      attr(parts.open, 'transform', `translate(${seat.x},${b.h - 9})`);
+      attr(parts.open.querySelector('rect')!, 'width', pillW);
       attr(parts.open.lastElementChild!, 'x', pillW / 2);
       attr(parts.open, 'display', 'inline');
     } else if (parts.open) {
@@ -1155,6 +1189,17 @@ export function render(
     const k = Math.min(free / w, (pane.height - below) / h, view?.paper ? 1 : MAX_SCALE);
     const vw = pane.width / k, vh = pane.height / k;
     fitted = { x: minX - inset / k - (free / k - w) / 2, y: minY - ((pane.height - below) / k - h) / 2, w: vw, h: vh };
+    // The card covers only the top of that strip: centred beside it, the ticket-holds overview sat
+    // well right of the middle with the whole left of the canvas empty below a short card. Centred
+    // in the pane instead, as far as the shapes level with the card stay clear of it.
+    if (inset && view?.insetBottom !== undefined && !view.paper) {
+      const level = fitted.y + (view.insetBottom + 12) / k;
+      const shapes: Box[] = [...g.boxes.values(), ...g.pills.map((p) => p.box), ...g.frames.map((f) => f.box)];
+      for (const l of g.lines) for (const p of l.points) shapes.push({ x: p.x, y: p.y, w: 0, h: 0 });
+      const beside = Math.min(...shapes.filter((b) => b.y < level).map((b) => b.x));
+      const centred = minX - ((pane.width - right) / k - w) / 2;
+      fitted.x = Math.max(fitted.x, Math.min(centred, beside - inset / k));
+    }
     if (view?.paper) st.paper = { key: view.paper, x: fitted.x, y: fitted.y, k };
   } else {
     // No laid-out pane (tests): the fixed floor.

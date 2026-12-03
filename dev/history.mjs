@@ -10,13 +10,14 @@
  * whole diagram as proposed (see wholeDiagram), so it is shown, compared and restored by itself.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { splitProposals } from '../dist-node/core/proposals.js';
 import { parse, print } from '../dist-node/core/mermaid.js';
 import { acceptAll, approvedOnly, movedOut, overlay } from '../dist-node/core/review.js';
 import { defaultTarget, normaliseTarget } from '../dist-node/core/paths.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
+import { filesOf } from '../dist-node/core/codemap.js';
 import { commitsTouching, fileAt, gitHead, inGit, readCommitsNotes, uncommitted } from './commits.mjs';
 
 const MAX = 20;
@@ -469,22 +470,30 @@ export const VIEW_FILE = /\.(state|seq|activity)\.md$/i;
  * each version marked approved, since what is written there is in effect. The first time a view
  * changes, the view as last committed goes first; a view never changed from it records nothing.
  */
-export function recordView(root, title, text) {
+/**
+ * `written`: when the view was written, for one found changed after the fact (recordViews, at the
+ * server's start); otherwise now, as the watcher records it the moment Kiro writes it.
+ */
+export function recordView(root, title, text, written) {
   if (!String(text ?? '').trim()) return false;
   // Compared as text, whatever the line endings: git checks a file out with CRLF on Windows and
   // keeps LF, so a view nobody touched read as changed and was recorded each time the page opened.
   text = String(text).replace(/\r\n/g, '\n');
   migrate(root, title);
   const versions = read(root, title);
-  if (versions.length && versions[versions.length - 1].text === text) return false;
+  // Versions recorded before line endings were evened out may still hold CRLF: compared the same way,
+  // or the view a person left alone was recorded once more as LF (the ticket-holds state machine).
+  const same = (v) => String(v?.text ?? '').replace(/\r\n/g, '\n') === text;
+  if (versions.length && same(versions[versions.length - 1])) return false;
   const dropLast = () => { rmSync(join(versionsDirOf(root, title), versionName(versions.pop().at)), { force: true }); };
   // Back to the one before (an update cleared, the view put back as it was): the last one undone.
-  if (versions.length >= 2 && versions[versions.length - 2].text === text) { dropLast(); return true; }
+  if (versions.length >= 2 && same(versions[versions.length - 2])) { dropLast(); return true; }
   // Kiro writes a long view in parts, minutes apart (its steering says to): one version, the last
   // write. The first version, the view as committed, is never the one replaced.
-  if (versions.length >= 2 && Date.now() - Date.parse(versions[versions.length - 1].at) < VIEW_BURST_MS) dropLast();
+  const writtenAt = written ? Math.max(Date.parse(written), versions.length ? Date.parse(versions[versions.length - 1].at) + 1 : 0) : Date.now();
+  if (versions.length >= 2 && writtenAt - Date.parse(versions[versions.length - 1].at) < VIEW_BURST_MS) dropLast();
   const head = gitHead(root);
-  const now = new Date().toISOString();
+  let now = new Date(writtenAt).toISOString();
   if (!versions.length) {
     const path = `architecture/${title}.md`;
     const was = head ? fileAt(root, head, path)?.replace(/\r\n/g, '\n') ?? null : null;
@@ -496,6 +505,7 @@ export function recordView(root, title, text) {
       try { at = execFileSync('git', ['log', '-1', '--format=%aI', 'HEAD', '--', path], { cwd: root, encoding: 'utf8', windowsHide: true }).trim(); } catch { /* not in git */ }
       const when = at ? new Date(at).toISOString() : new Date(Date.now() - 1000).toISOString();
       writeVersion(root, title, { at: when, text: was, head, approved: { at: when, exact: true } });
+      if (now <= when) now = new Date(Date.parse(when) + 1).toISOString(); // after the committed one, whatever the file says
     }
   }
   writeVersion(root, title, { at: now, text, ...(head ? { head } : {}), approved: { at: now, ...(head ? { head } : {}), exact: true } });
@@ -514,7 +524,10 @@ export function recordViews(root) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) walk(join(d, e.name), r);
       else if (VIEW_FILE.test(e.name)) {
-        try { if (recordView(root, r.replace(/\.md$/i, ''), readFileSync(join(d, e.name), 'utf8'))) out.push(r); } catch { /* history is a convenience */ }
+        // Stamped when it was written, not now: Kiro's update redrew the ticket-holds views at 05:52 with
+        // no review server running; recorded at the next start, 06:11, they were too far from the
+        // version they belong to (main.ts viewTextAt) and Compare showed none of them changed.
+        try { if (recordView(root, r.replace(/\.md$/i, ''), readFileSync(join(d, e.name), 'utf8'), statSync(join(d, e.name)).mtime.toISOString())) out.push(r); } catch { /* history is a convenience */ }
       }
     }
   };
@@ -545,6 +558,33 @@ const relativeTo = (root, f) => f.slice(join(root, 'architecture').length + 1).s
 export function redrawViewsAsk(views) {
   return views.length
     ? ` Behaviour views drawn from that code: ${views.join(', ')}. Redraw each from the code as it is now, in the same file, keeping a step's id where it is the same step, and say in your reply which of them changed.`
+    : '';
+}
+
+/**
+ * The words that send new code down to the diagram it belongs in, for a drift request: a changed
+ * block that opens into a diagram of its own, with files none of the blocks in there covers. Its own
+ * Code (a folder, such as Holds' src/holds/) covers them, so the code map counts them mapped and the
+ * subsystem's diagram is never told: asked about the overview, Kiro reworded the Holds row, and the
+ * waitlist, its notifier and the hold reminder got no block in the Holds diagram. `blocks` are the
+ * request's changed blocks, by id or name, with their files.
+ */
+export function insideNewAsk(root, diagram, blocks) {
+  const read = (d) => { try { return parse(readFileSync(join(root, 'architecture', ...`${diagramKey(d)}.md`.split('/')), 'utf8')); } catch { return null; } };
+  const top = read(diagram);
+  if (!top) return '';
+  const said = [];
+  for (const b of blocks ?? []) {
+    const e = top.elements.find((x) => x.id === b?.id || (b?.name && x.name === b.name));
+    if (!e?.detail || VIEW_FILE.test(`${e.detail}.md`)) continue;
+    const sub = read(e.detail);
+    if (!sub) continue;
+    const files = (Array.isArray(b.files) ? b.files : []).map(String)
+      .filter((x) => existsSync(join(root, x)) && !sub.elements.some((p) => filesOf(p, [x]).length));
+    if (files.length) said.push(`${e.name} opens into architecture/${diagramKey(e.detail)}.md, and no block there covers ${files.slice(0, 8).join(', ')}`);
+  }
+  return said.length
+    ? ` ${said.join('; ')}. Add each such file to the block in that diagram that does its work, or draw a new block there for it (with its links and Code), and publish that diagram too, starting from its pending proposal if there is one.`
     : '';
 }
 

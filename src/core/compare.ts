@@ -39,7 +39,11 @@ export function moments(history: Readonly<Record<string, readonly Recorded[]>>, 
   let approvedLast: string | undefined;
   for (const v of all) {
     const last = out[out.length - 1];
-    const near = !!last && (v.approved && approvedLast
+    // An approval and a proposal are never one moment: the ticket-holds overview, proposed three
+    // minutes after the Holds diagram was approved, joined its moment and moved it to the proposal's
+    // time, and Holds' own proposal made a second moment at that same time; Compare's From and To
+    // both landed on it, and compared the proposal with itself.
+    const near = !!last && !!v.approved === !!approvedLast && (v.approved && approvedLast
       ? Math.abs(Date.parse(v.approved) - Date.parse(approvedLast)) <= APPROVED_TOGETHER_MS
       : Date.parse(v.at) - Date.parse(last.at) <= gapMs);
     if (last && near && !last.titles.includes(v.title)) {

@@ -41,6 +41,19 @@ describe('comparing two moments of a design', () => {
     expect(moments(close)).toHaveLength(2);
   });
 
+  it('never puts a proposal in the moment of an approval minutes before it', () => {
+    // The ticket-holds round: Holds approved at 06:22, then Kiro's update proposed the overview and Holds at 06:25.
+    const ok = (at: string) => ({ by: 'T', at });
+    const history = {
+      'ticket-holds': [{ at: '2026-12-02T22:52:56Z', text: 'o5', approved: ok('2026-12-02T23:20:22Z') }, { at: '2026-12-02T23:25:06Z', text: 'o6', proposed: true }],
+      'ticket-holds/holds': [{ at: '2026-12-02T22:52:56Z', text: 'h5', approved: ok('2026-12-02T23:20:22Z') }, { at: '2026-12-02T23:22:08Z', text: 'h6', approved: ok('2026-12-02T23:22:08Z') },
+        { at: '2026-12-02T23:25:06Z', text: 'h7', proposed: true }],
+    };
+    const ms = moments(history);
+    expect(ms.map((m) => m.at)).toEqual(['2026-12-02T22:52:56Z', '2026-12-02T23:22:08Z', '2026-12-02T23:25:06Z']);
+    expect(ms[2]!.titles.sort()).toEqual(['ticket-holds', 'ticket-holds/holds']);
+  });
+
   it('says which requirements were reworded, added or dropped, and who serves them before and after', () => {
     const before = new Map([['fw', diagram('fw', [['Runtime', 'R3'], ['Door', 'R5']], [['R3', 'Control every 10 ms.'], ['R5', 'Detect over-current.'], ['R9', 'Log faults.']])]]);
     const after = new Map([['fw', diagram('fw', [['Runtime', 'R3'], ['Door', 'R5'], ['Hal', 'R5 R10']], [['R3', 'Control every 50 ms.'], ['R5', 'Detect over-current.'], ['R10', 'Report door ajar.']])]]);

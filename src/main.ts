@@ -11,7 +11,7 @@ import { arrangeAll, changedALot, mergeLayout, type Layout, type Pos } from './c
 import { ENGINE_MARK, splitStubs, stubEntries, stubsIn } from './core/stubs.ts';
 import { DEFAULT_PANE, arrangeFor, type Pane } from './core/fit.ts';
 import { contextIds, pinKey, withoutPorts } from './core/ports.ts';
-import { candidates, doppelThinned, matchSaved, measure, sameArrangement, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
+import { candidates, doppelThinned, keptPlaces, type Candidate, matchSaved, measure, sameArrangement, scoreOf, type DirectionChoice, type EngineChoice, type Metrics } from './core/auto.ts';
 import { doppelGeometry, type Geometry } from './core/geometry.ts';
 import { acceptAll, addElement, addLink, approvedOnly, clearDetail, movedOut, overlay, rename, setDescription, setDetail } from './core/review.ts';
 import { isShared, usersOf, withSharedBlocks } from './core/shared-blocks.ts';
@@ -1048,10 +1048,20 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       // A layout arranged by hand is drawn where it was left, with connectors on a dense diagram
       // as an engine's drawing would have them.
       f.geometry = hit?.geometry ?? doppelThinned(drawn, f.layout, { ...o, selected: null }, stubsIn(model, f.savedStubs));
-      f.laidOutBy = hit ? hit.geometry.setting : 'arranged by hand';
+      f.laidOutBy = hit ? hit.geometry.setting : 'arranged by hand'; 
       // Found exactly as an engine drew it: the engine's, whatever its file says. Marked now, so a
       // later change of labels that moves its blocks a little still finds it the engine's.
       if (hit && !f.byEngine && state.files.includes(f) && f !== ghostFile()) persistLayout(f, { byEngine: true, auto: true });
+      // An engine's arrangement saved with its context hung beside the frame, from before Auto put
+      // context on the frame's edge first whenever that reads clearly: kept as found, the seating
+      // diagram drew its Email, Checkout and Holds pills far off the frame on every open. Taken
+      // over once by a clear drawing with the context on the edge, if there is one; never one a
+      // person arranged.
+      if (hit && /context beside/.test(hit.geometry.setting) && f.ports.size) {
+        const all = await candidates(drawn, o, pane, state.engine, state.direction);
+        if (round !== layoutRound || f.model !== model) return;
+        if (onEdgeInstead(f, all)) return;
+      }
       // A saved layout is the reviewer's and is kept. But one saved before the engines got
       // better can be far worse than what they draw now, and nothing on screen would say so:
       // it is measured, and when Auto's best is clearly clearer the card offers it.
@@ -1070,7 +1080,10 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
           engineMade = !!(await matchSaved(withSharedBlocks(f.base, f.ports, f !== ghostFile()), f.layout, o, pane));
           if (round !== layoutRound || f.model !== model) return;
         }
-        const again = engineMade ? sameArrangement(drawn, f.ports, f.layout, all) : null;
+        const again = engineMade ? sameArrangement(drawn, f.ports, f.layout, all) : null; 
+        // The same arrangement found again (labels changed, blocks a few pixels off), its context
+        // still beside the frame: given up the same way as one found exactly.
+        if (again && /context beside/.test(again.geometry.setting) && f.ports.size && onEdgeInstead(f, all)) return;
         if (again) {
           f.layout = again.layout;
           f.geometry = again.geometry;
@@ -1081,13 +1094,35 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
           if (f.name === state.activeName) draw();
           return;
         }
+        // A small change (linkLevels keeps the arrangement only then) to one an engine made: of Auto's
+        // drawings, one where the blocks that were there keep the picture (each still above, below,
+        // left or right of the others as it was), the new ones among them, comes first when it reads
+        // clearly with the context on the edge. The reviewer compares the versions by eye.
+        if (engineMade) {
+          const had = withoutPorts(f.base ?? model, f.ports).elements.map((e) => e.id).filter((id) => f.layout[id]);
+          const [kept] = keptPlaces(all, f.layout, had);
+          if (kept && !kept.metrics.labelClash && !(kept.metrics.collide ?? 0) && !/context beside/.test(kept.geometry.setting)) {
+            f.layout = kept.layout;
+            f.geometry = kept.geometry;
+            f.laidOutBy = kept.geometry.setting;
+            f.metrics = kept.metrics;
+            f.better = undefined;
+            if (state.files.includes(f) && f !== ghostFile()) persistLayout(f, { byEngine: true, auto: true });
+            f.pending = false;
+            if (f.name === state.activeName) draw();
+            return;
+          }
+        }
         const [best] = all;
         const gains = best && best.score > scoreOf(own) + 0.05 ? clearerBy(own, best.metrics) : [];
         // An arrangement an engine made, kept for a small change so the versions compare by eye, gives
         // way when the change made it messy: Auto's drawing clearly better (no worse in any way, and
-        // two crossings or a line round the outside fewer) is taken instead. One arranged by hand is
-        // the reviewer's: it is only offered.
-        if (f.byEngine && best && gains.length && best.score > scoreOf(own) + 0.1) {
+        // two crossings or a line round the outside fewer) is taken instead; and always when kept it
+        // cannot be read (a label on another, shapes on top of each other) and Auto's can: the places
+        // are kept only while the drawing stays clean. One arranged by hand is the reviewer's: it is
+        // only offered.
+        const unreadable = (x: Metrics) => x.labelClash > 0 || (x.collide ?? 0) > 0;
+        if (f.byEngine && best && ((gains.length && best.score > scoreOf(own) + 0.1) || (unreadable(own) && !unreadable(best.metrics)))) {
           f.layout = best.layout;
           f.geometry = best.geometry;
           f.laidOutBy = best.geometry.setting;
@@ -1097,7 +1132,7 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
       }
     } else {
       const [best] = await candidates(drawn, o, pane, state.engine, state.direction);
-      if (round !== layoutRound || f.model !== model || !best) return;
+      if (round !== layoutRound || f.model !== model || !best) return; 
       f.layout = best.layout;
       // Kept whichever engine drew it: a drawing with stubs cannot be re-derived from the
       // positions alone. The renderer drops it the moment it stops matching the layout.
@@ -1116,6 +1151,24 @@ async function layOut(f: OpenFile, round: number, fresh = false): Promise<void> 
   }
   f.pending = false;
   if (f.name === state.activeName) draw();
+}
+
+/**
+ * An engine's arrangement with its context hung beside the frame, given up for Auto's best drawing
+ * when that one has the context on the frame's edge and reads clearly. Saved, so it is done once.
+ */
+function onEdgeInstead(f: OpenFile, all: readonly Candidate[]): boolean {
+  const [best] = all; 
+  if (!best || /context beside/.test(best.geometry.setting) || best.metrics.labelClash || (best.metrics.collide ?? 0)) return false;
+  f.layout = best.layout;
+  f.geometry = best.geometry;
+  f.laidOutBy = best.geometry.setting;
+  f.metrics = best.metrics;
+  f.better = undefined;
+  if (state.files.includes(f) && f !== ghostFile()) { f.layoutDirty = true; persistLayout(f, { byEngine: true, auto: true }); }
+  f.pending = false;
+  if (f.name === state.activeName) draw();
+  return true;
 }
 
 /** Every diagram, the open one first so the one being looked at is never last in line. */
@@ -1163,7 +1216,11 @@ function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
   host.base = host.model;
   // Blocks a split moves into a subsystem's own diagram leave this one (core/review.ts movedOut).
   host.model = overlay(host.model, p.model, movedOut(host.model, p.model, (t) => diagramFor(files, t, p)));
-  host.layout = mergeLayout(innerOf(host), host.layout);
+  // A saved arrangement is left as saved, as toFile leaves it: linkLevels, which both callers run
+  // next, knows which blocks are context and places only the newcomers. Merged here, the proposal's
+  // context blocks got invented places, read there as positions stale from before they were context,
+  // and Kiro adding three blocks to the ticket-holds Holds diagram moved the three that were there.
+  if (!host.layoutDirty) host.layout = mergeLayout(innerOf(host), host.layout);
   host.proposedBy = p.name;
   host.proposedTitle = p.title;
 }
@@ -1295,6 +1352,52 @@ function setModel(m: Model) {
 
 // ---------------------------------------------------------------- tree and tabs
 
+/**
+ * The diagrams looked at before and after this one, as Compare has them (cmpTrail): going down into
+ * a block's diagram and back up, or between a diagram and its views, is one click or Alt+← / Alt+→,
+ * not a hunt through the tabs or the tree.
+ */
+const reviewTrail = { back: [] as string[], fwd: [] as string[], stepping: false };
+function reviewStep(dir: 'back' | 'fwd'): void {
+  const from = dir === 'back' ? reviewTrail.back : reviewTrail.fwd, to = dir === 'back' ? reviewTrail.fwd : reviewTrail.back;
+  let next: string | undefined;
+  // A diagram since removed (approved under another name, a draft discarded) is skipped.
+  while ((next = from.pop()) !== undefined && !state.files.some((f) => f.name === next));
+  if (next === undefined) return;
+  if (state.activeName) to.push(state.activeName);
+  reviewTrail.stepping = true;
+  try { openFile(next); } finally { reviewTrail.stepping = false; }
+}
+const reviewNameOf = (name: string): string => state.files.find((f) => f.name === name)?.label ?? name.split('/').pop()!.replace(/\.md$/i, '');
+function drawReviewNav(): void {
+  const nav = document.querySelector<HTMLElement>('#reviewNav');
+  if (!nav) return;
+  const live = (xs: string[]) => [...xs].reverse().find((n) => state.files.some((f) => f.name === n));
+  const prev = live(reviewTrail.back), next = live(reviewTrail.fwd);
+  const sig = `${prev ?? ''}|${next ?? ''}|${prev ? reviewNameOf(prev) : ''}`;
+  if (nav.dataset.sig === sig) return;
+  nav.dataset.sig = sig;
+  const back = elt('button', 'small cmpNavBtn back');
+  back.type = 'button';
+  back.append(elt('span', 'arrow', '←'), elt('span', 'to', prev ? reviewNameOf(prev) : 'Back'));
+  back.disabled = !prev;
+  back.title = prev ? `Back to ${reviewNameOf(prev)} (Alt+←)` : 'Back: no diagram looked at before this one yet';
+  back.addEventListener('click', () => reviewStep('back'));
+  const fwd = elt('button', 'small cmpNavBtn fwd', '→');
+  fwd.type = 'button';
+  fwd.disabled = !next;
+  fwd.title = next ? `Forward to ${reviewNameOf(next)} (Alt+→)` : 'Forward';
+  fwd.addEventListener('click', () => reviewStep('fwd'));
+  nav.replaceChildren(back, fwd);
+}
+// Alt+← and Alt+→ in the review, as in Compare and as a browser goes back and forward.
+window.addEventListener('keydown', (ev) => {
+  if (!$('#cmpView').hidden || !ev.altKey || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return;
+  if ((ev.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
+  ev.preventDefault();
+  reviewStep(ev.key === 'ArrowLeft' ? 'back' : 'fwd');
+});
+
 function openFile(name: string) {
   const f = state.files.find((x) => x.name === name);
   if (!f) return;
@@ -1304,6 +1407,11 @@ function openFile(name: string) {
   // A draft is being drawn by hand: going to one goes into Ghost mode, which draws it. Switched off
   // while a draft is open, it stays off until another draft is opened.
   const moving = state.activeName !== name;
+  // Where the reviewer was goes on the way back, unless they are stepping along it.
+  if (moving && state.activeName && !reviewTrail.stepping) {
+    if (reviewTrail.back[reviewTrail.back.length - 1] !== state.activeName) reviewTrail.back.push(state.activeName);
+    reviewTrail.fwd = [];
+  }
   state.activeName = name;
   if (moving) ghostFollows(f);
   state.selected = null;
@@ -1689,6 +1797,7 @@ function markArrived(name: string): void {
 }
 
 function drawTabs() {
+  drawReviewNav();
   if (renamingTab) return; // typing the new name in it
   const g = ghostFile();
   const sig = [state.activeName, g ? `${g.name}|${draftBadge(g).text}|${isNewDraft(g)}` : '', ...state.openTabs.map((n) => {
@@ -3132,9 +3241,15 @@ function openReadable(min: number, target: number, anchor?: number | 'left'): bo
   // dot, at its far right, half the screen was empty and the states on the left were cut off;
   // held to the edge, the dot stays in view and the screen fills with the diagram.
   const lo = box.x - 24 + vw / 2, hi = box.x + box.w + 24 - vw / 2;
-  // With nothing to start from (a component diagram), it stays centred as fitted, which already
-  // leaves room for the card over the canvas's left.
-  state.panX = anchor === undefined ? 0 : (lo > hi ? box.x + box.w / 2 : Math.max(lo, Math.min(hi, anchor === 'left' ? lo : anchor))) - cx;
+  // With nothing to start from (a component diagram), it stays centred as fitted, which leaves room
+  // for the card over the canvas's left; but one wider than the room beside the card starts at its
+  // left edge, clear of the card. Centred, a narrow panel in the IDE drew the seating diagram's
+  // context on the frame's left edge under the card, and its right side off the canvas.
+  const card = document.querySelector<HTMLElement>('#navCard');
+  const under = card && !card.hidden ? Math.min(card.offsetWidth + 24, pane.width * 0.4) * (vw / pane.width) : 0;
+  const besideCard = box.w + 48 > vw - under ? box.x - 24 - under + vw / 2 : null;
+  state.panX = anchor === undefined ? (besideCard === null ? 0 : besideCard - cx)
+    : (lo > hi ? box.x + box.w / 2 : Math.max(lo, Math.min(hi, anchor === 'left' ? lo : anchor))) - cx;
   clampPan();
   showZoom();
   return true;
@@ -3435,6 +3550,8 @@ let holdView = false;
 const viewOf = () => {
   const card = document.querySelector<HTMLElement>('#navCard');
   const inset = card && !card.hidden ? card.offsetWidth + 24 : 0;
+  // Where the card ends, down the canvas: below it the left of the canvas is free (render.ts).
+  const insetBottom = inset ? Math.max(0, card!.getBoundingClientRect().bottom - svg.getBoundingClientRect().top) : undefined;
   // Not refitted for the inspector drawer: re-fitting on every selection moved the diagram out
   // from under the pointer mid-click. The drawer instead slides the view (showSelected).
   // The Appearance panel is different: it is opened on purpose, to watch the diagram change,
@@ -3444,7 +3561,7 @@ const viewOf = () => {
   const g = ghostFile();
   const refit = paperRefit;
   paperRefit = false;
-  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, insetRight, hold: holdView, ...(g ? { paper: g.name, refit } : {}) };
+  return { zoom: state.zoom, panX: state.panX, panY: state.panY, inset, ...(insetBottom !== undefined ? { insetBottom } : {}), insetRight, hold: holdView, ...(g ? { paper: g.name, refit } : {}) };
 };
 /** Ghost mode's sheet is fitted again on the next drawing: Fit, Arrange, or Ghost mode turned on. */
 let paperRefit = false;
@@ -7379,6 +7496,7 @@ window.addEventListener('keydown', (ev) => {
 });
 
 function closeCompare(): void {
+  closeCmpCard();
   resetCmpTrail();
   hideCmpPeek();
   $('#cmpView').hidden = true;
@@ -7390,6 +7508,7 @@ function closeCompare(): void {
 let platformTabWas: typeof cmp.tab | null = null;
 
 function drawCompare(): void {
+  closeCmpCard();
   const ms = moments(cmpHistory());
   indexDrafts(ms);
   for (const [sel, at] of [['#cmpFrom', cmp.from], ['#cmpTo', cmp.to]] as const) {
@@ -8394,11 +8513,18 @@ function viewTextAt(title: string, at: string): string | null {
   // published: dated by when its file was written, a view Kiro redrew right after publishing came
   // after that version, so Compare took the old view for it and listed no change (the bakery's
   // checkout flow and order state machine). Each counts for the newest moment up to VIEW_WITH after it.
+  // Only a version published within VIEW_WITH of the view, either side: unbounded backwards, the
+  // ticket-holds state machine redrawn on Dec 2, with no design version near it, counted for the
+  // version of the day before, and both sides of Compare showed the new view with nothing marked.
   const ms = moments(cmpHistory()).map((m) => m.at);
-  const momentOf = (v: Recorded) => { const lim = new Date(Date.parse(v.at) + VIEW_WITH).toISOString(); return ms.filter((m) => m <= lim).pop() ?? v.at; };
+  const momentOf = (v: Recorded) => {
+    const t = Date.parse(v.at);
+    return ms.filter((m) => Math.abs(Date.parse(m) - t) <= VIEW_WITH).pop() ?? v.at;
+  };
   let pick = vs[0]!;
   for (const v of vs) if (momentOf(v) <= at) pick = v;
-  return pick.text;
+  // Line endings are not a change: a view recorded with CRLF read as different from the same one in LF.
+  return pick.text.replace(/\r\n/g, '\n');
 }
 /** How long after a view is written the design version it came with may be published. */
 const VIEW_WITH = 15 * 60_000;
@@ -8689,6 +8815,7 @@ function drawCompareSide(ms: Moment[]): void {
       const tr = elt('tr', `${cmp.lit === `block:${id}` ? 'lit' : ''}`);
       tr.append(cell(elt('b', '', label), 'name'), cell(elt('span', `cmpTag ${tag[0]}`, tag[1]), 'kind'), cell(does), cell(reqs, 'reqs'));
       tr.title = 'Light it on both sides';
+      tr.dataset['block'] = id;
       tr.addEventListener('click', () => {
         cmp.lit = cmp.lit === `block:${id}` ? null : `block:${id}`;
         relightCompare();
@@ -8716,14 +8843,15 @@ function drawCompareSide(ms: Moment[]): void {
     }
     for (const e of ch?.removed ?? []) blockRow(['gone', 'Gone'], e.name, e.desc ? elt('del', '', e.desc) : muted('—'), reqChips([], e.req), e.id);
     const links = table('links', ['Link', 'Change', 'What it carries']);
-    const linkRow = (tag: [string, string], label: string, carries: string | Node) => {
+    const linkRow = (tag: [string, string], label: string, carries: string | Node, ends: { from: string; to: string }) => {
       const tr = elt('tr');
+      tr.dataset['ends'] = `${ends.from}>${ends.to}`;
       tr.append(cell(elt('b', '', label), 'name'), cell(elt('span', `cmpTag ${tag[0]}`, tag[1]), 'kind'), cell(carries));
       links.append(tr);
     };
-    for (const l of ch?.linksAdded ?? []) linkRow(['new', 'New'], `${name(l.from)} → ${name(l.to)}`, l.label ? elt('span', 'cmpText', l.label) : muted('—'));
-    for (const l of ch?.linksReworded ?? []) linkRow(['changed', 'Reworded'], `${name(l.from)} → ${name(l.to)}`, wording(l.was, l.now, 'both'));
-    for (const l of ch?.linksRemoved ?? []) linkRow(['gone', 'Gone'], `${name(l.from)} → ${name(l.to)}`, l.label ? elt('del', '', l.label) : muted('—'));
+    for (const l of ch?.linksAdded ?? []) linkRow(['new', 'New'], `${name(l.from)} → ${name(l.to)}`, l.label ? elt('span', 'cmpText', l.label) : muted('—'), l);
+    for (const l of ch?.linksReworded ?? []) linkRow(['changed', 'Reworded'], `${name(l.from)} → ${name(l.to)}`, wording(l.was, l.now, 'both'), l);
+    for (const l of ch?.linksRemoved ?? []) linkRow(['gone', 'Gone'], `${name(l.from)} → ${name(l.to)}`, l.label ? elt('del', '', l.label) : muted('—'), l);
     // Each kind in a zone of its own, its colour down the edge and on its head (blocks blue, links
     // violet) so a long table is not read as one, and each folds away.
     const zone = (kind: 'blocks' | 'links', title: string, tb: HTMLElement) => {
@@ -8871,8 +8999,78 @@ function paintCmp(d: CmpDrawn): void {
   }
   const block = cmp.lit?.startsWith('block:') ? cmp.lit.slice(6) : null;
   const lit = block ? new Set([block]) : cmp.lit ? new Set(d.model.elements.filter((e) => e.req.includes(cmp.lit!)).map((e) => e.id)) : null;
-  d.fitted = render(d.svg, d.model, d.layout, null, { ...inertHandlers, onOpenDetail: (id: string, path: string) => cmpOpenDetail(d.model, id, path) }, state.routeStyle, state.showBuses, { ...cmp.view }, lit, d.ctx, d.geometry) ?? undefined;
+  d.fitted = render(d.svg, d.model, d.layout, null, { ...inertHandlers, onDragStart: cmpPressBlock, onOpenDetail: (id: string, path: string) => cmpOpenDetail(d.model, id, path) }, state.routeStyle, state.showBuses, { ...cmp.view }, lit, d.ctx, d.geometry) ?? undefined;
   d.marks();
+}
+
+/**
+ * A block clicked in either of Compare's drawings: lit on both sides, as its row below lights it, and
+ * what changed about it said in a card beside it, from that row and the rows of its links. Read only
+ * in the table below the drawings, its change took a scroll down and back up for every block.
+ */
+function cmpPressBlock(id: string, down: PointerEvent): void {
+  window.addEventListener('pointerup', (up) => {
+    if (Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY) > 5) return; // a drag moved the view
+    cmp.lit = `block:${id}`;
+    relightCompare();
+    for (const x of document.querySelectorAll('#cmpView .lit')) x.classList.remove('lit');
+    const row = document.querySelector<HTMLElement>(`#cmpView tr[data-block="${CSS.escape(id)}"]`);
+    row?.classList.add('lit');
+    showCmpCard(id, row, up.clientX, up.clientY);
+    cmpCardOpened = performance.now();
+  }, { once: true });
+}
+
+/** When a block's card opened: the click that ends that press is not a click elsewhere. */
+let cmpCardOpened = 0;
+function closeCmpCard(): void { document.querySelector('.cmpBlockCard')?.remove(); }
+
+function showCmpCard(id: string, row: HTMLElement | null, x: number, y: number): void {
+  closeCmpCard();
+  const card = elt('div', 'cmpBlockCard');
+  const links = [...document.querySelectorAll<HTMLElement>('#cmpView tr[data-ends]')]
+    .filter((tr) => (tr.dataset['ends'] ?? '').split('>').includes(id));
+  const nameOf = (tr: HTMLElement) => tr.querySelector('td.name')?.textContent ?? '';
+  const head = elt('div', 'cmpCardHead');
+  const label = row ? nameOf(row) : (cmp.drawn.flatMap((d) => d.model.elements).find((e) => e.id === id)?.name ?? id);
+  head.append(elt('b', '', label));
+  const tag = row?.querySelector('.cmpTag');
+  if (tag) head.append(tag.cloneNode(true));
+  const close = elt('button', 'cmpCardClose', '×');
+  close.type = 'button';
+  close.title = 'Close';
+  close.addEventListener('click', closeCmpCard);
+  head.append(close);
+  card.append(head);
+  if (row) {
+    const cells = row.querySelectorAll('td');
+    const what = elt('div', 'cmpCardLine');
+    what.append(elt('span', 'cmpCardKey', 'What it does'), cells[2]!.cloneNode(true));
+    const reqs = elt('div', 'cmpCardLine');
+    reqs.append(elt('span', 'cmpCardKey', 'Requirements'), cells[3]!.cloneNode(true));
+    card.append(what, reqs);
+  }
+  if (links.length) {
+    const ls = elt('div', 'cmpCardLine');
+    ls.append(elt('span', 'cmpCardKey', `Links (${links.length})`));
+    const list = elt('ul', 'cmpCardLinks');
+    for (const tr of links.slice(0, 6)) {
+      const li = elt('li');
+      const t = tr.querySelector('.cmpTag');
+      if (t) li.append(t.cloneNode(true));
+      li.append(elt('span', '', ` ${nameOf(tr)} `), tr.querySelectorAll('td')[2]!.cloneNode(true));
+      list.append(li);
+    }
+    if (links.length > 6) list.append(elt('li', 'cmpMuted', `and ${links.length - 6} more, in the table below`));
+    ls.append(list);
+    card.append(ls);
+  }
+  if (!row && !links.length) card.append(elt('div', 'cmpMuted', 'No change to this block between these two versions.'));
+  document.body.append(card);
+  // Beside the pointer, kept on screen.
+  const r = card.getBoundingClientRect();
+  card.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - r.width - 8))}px`;
+  card.style.top = `${Math.max(8, Math.min(y + 14, innerHeight - r.height - 8))}px`;
 }
 
 /** The pointer moved the view since it went down: the click that ends that drag is not a click outside. */
@@ -9059,6 +9257,10 @@ window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('#cmp
 $('#cmpView').addEventListener('pointerdown', () => { cmpDragged = false; }, true);
 $('#cmpView').addEventListener('click', (e) => {
   if (cmpDragged) { cmpDragged = false; return; }
+  // The press on a block that opened its card: the drawing holds the pointer to pan, so the click
+  // that follows lands on the drawing, not the block, and closed the card the moment it opened.
+  if (performance.now() - cmpCardOpened < 500 || (e.target as Element).closest('#cmpView svg [data-id], .cmpBlockCard')) return;
+  closeCmpCard();
   if (!cmp.lit || (e.target as Element).closest('.cmpWhatRow, #cmpView tr')) return;
   cmp.lit = null;
   relightCompare();

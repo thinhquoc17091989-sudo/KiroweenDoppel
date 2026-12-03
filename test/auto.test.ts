@@ -399,3 +399,19 @@ describe('sameArrangement', () => {
     expect(sameArrangement(m, new Set(), { [A]: saved[A]!, [B]: saved[B]! }, [cand(saved)])).toBeNull();
   });
 });
+
+describe('orderKept', () => {
+  const saved = { a: { x: 0, y: 0 }, b: { x: 200, y: 150 }, c: { x: 20, y: 300 } };
+  it('keeps a drawing whose old blocks are still above, below, left and right of one another as they were', async () => {
+    const { orderKept } = await import('../src/core/auto.ts');
+    expect(orderKept(saved, { a: { x: 50, y: 10 }, b: { x: 400, y: 200 }, c: { x: 60, y: 500 }, d: { x: 900, y: 0 } }, ['a', 'b', 'c'])).toBe(true);
+  });
+  it('turns down one that swapped two of them', async () => {
+    const { orderKept } = await import('../src/core/auto.ts');
+    expect(orderKept(saved, { a: { x: 300, y: 10 }, b: { x: 0, y: 200 }, c: { x: 60, y: 500 } }, ['a', 'b', 'c'])).toBe(false);
+  });
+  it('ignores blocks that were side by side within the slack', async () => {
+    const { orderKept } = await import('../src/core/auto.ts');
+    expect(orderKept(saved, { a: { x: 50, y: 10 }, b: { x: 400, y: 200 }, c: { x: 0, y: 500 } }, ['a', 'b', 'c'])).toBe(true);
+  });
+});

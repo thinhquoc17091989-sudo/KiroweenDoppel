@@ -4,11 +4,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
-import { clearUnchanged, noteAsked, noteRequest, noteWhy, outsideEdits, readAsked, readHistory, readUnchanged, recordApproved, recordUnchanged, recordVersions, recordView, recordViews, replaceProposal, unchangedAsk } from '../dev/history.mjs';
+import { clearUnchanged, noteAsked, noteRequest, noteWhy, outsideEdits, readAsked, readHistory, readUnchanged, recordApproved, recordUnchanged, recordVersions, recordView, recordViews, replaceProposal, unchangedAsk, insideNewAsk } from '../dev/history.mjs';
 // @ts-expect-error - plain .mjs module, no types, deliberately kept dependency-free
 import { startDoppel } from '../bin/serve.mjs';
 
@@ -240,6 +240,25 @@ describe('a behaviour view’s versions', () => {
     expect(readHistory(root)[title]).toBeUndefined();
   });
 
+  it('records no second version when a view kept with CRLF is read again in LF', () => {
+    writeFileSync(join(root, 'architecture', `${title}.md`), after.replace(/\n/g, '\r\n'));
+    expect(recordViews(root)).toEqual([`${title}.md`]);
+    expect(recordView(root, title, after)).toBe(false);
+    expect(readHistory(root)[title]).toHaveLength(2);
+  });
+
+  it('stamps a view changed while no review server ran with when it was written, not when it is found', () => {
+    // Committed an hour before Kiro redrew it, as it would have been.
+    git(root, '-c', 'user.name=T', '-c', 'user.email=t@e', 'commit', '-q', '--amend', '--no-edit', '--date', new Date(Date.now() - 3600_000).toISOString());
+    const file = join(root, 'architecture', `${title}.md`);
+    writeFileSync(file, after);
+    const written = new Date(Date.now() - 20 * 60_000);
+    utimesSync(file, written, written);
+    expect(recordViews(root)).toEqual([`${title}.md`]);
+    const vs = readHistory(root)[title]!;
+    expect(Math.abs(Date.parse(vs[vs.length - 1]!.at) - written.getTime())).toBeLessThan(2000);
+  });
+
   it('keeps the committed view first, then the one Kiro drew, both in effect', () => {
     writeFileSync(join(root, 'architecture', `${title}.md`), after);
     expect(recordViews(root)).toEqual([`${title}.md`]);
@@ -289,5 +308,32 @@ describe('a diagram Kiro found unchanged', () => {
 
   it('asks Kiro to answer through confirm_unchanged, naming the diagram', () => {
     expect(unchangedAsk('architecture/ticket-holds.md')).toContain('call confirm_unchanged with diagram "ticket-holds"');
+  });
+});
+
+describe('new code inside a block that opens into its own diagram', () => {
+  const table = (rows: string[][]) => ['| Element | Responsibility | Requirements | Status | Code |', '|---|---|---|---|---|',
+    ...rows.map(([id, code]) => `| ${id} | does ${id} | R1 | approved | ${code} |`)].join('\n');
+  const fence = '```';
+  beforeEach(() => {
+    mkdirSync(join(root, 'architecture', 'shop'), { recursive: true });
+    mkdirSync(join(root, 'src', 'holds'), { recursive: true });
+    for (const f of ['service.js', 'waitlist.js']) writeFileSync(join(root, 'src', 'holds', f), '');
+    writeFileSync(join(root, 'architecture', 'shop.md'), ['# shop', '', `${fence}mermaid`, 'flowchart TD', '  %% detail: shop/holds', '  Holds[Holds]', '  Cli[CLI]', fence, '',
+      table([['Holds', 'src/holds/'], ['Cli', 'src/app.js']]), ''].join('\n'));
+    writeFileSync(join(root, 'architecture', 'shop', 'holds.md'), ['# holds', '', `${fence}mermaid`, 'flowchart TD', '  Service[Hold service]', fence, '',
+      table([['Service', 'src/holds/service.js']]), ''].join('\n'));
+  });
+
+  it('names the diagram the block opens into and the files no block there covers', () => {
+    const ask = insideNewAsk(root, 'shop', [{ id: 'holds', name: 'Holds', files: ['src/holds/service.js', 'src/holds/waitlist.js'] }]);
+    expect(ask).toContain('Holds opens into architecture/shop/holds.md, and no block there covers src/holds/waitlist.js.');
+    expect(ask).not.toContain('service.js');
+    expect(ask).toContain('draw a new block there');
+  });
+
+  it('says nothing when a block in there covers every file, or the block opens into nothing', () => {
+    expect(insideNewAsk(root, 'shop', [{ id: 'holds', name: 'Holds', files: ['src/holds/service.js'] }])).toBe('');
+    expect(insideNewAsk(root, 'shop', [{ id: 'cli', name: 'CLI', files: ['src/app.js'] }])).toBe('');
   });
 });

@@ -299,9 +299,14 @@ export async function candidates(m: Model, o: GeometryOptions, pane: FitPane, en
   m = settleLinks(m, o.ports);
   const all = await allCandidates(m, o, pane, engine);
   if (direction === 'auto') return all;
-  // A direction asked for is kept whenever there is a drawing that way at all.
+  // A direction asked for is kept whenever there is a drawing that way at all, unless that way
+  // hangs the context beside the frame while another reads clearly with it on the edge: top-down,
+  // the ticket-holds seating diagram put a pill on a block every time, and drew Email, Checkout and
+  // Holds far off the frame. Context on the edge comes first; the card says which way it went.
   const flow = direction === 'across' ? 'LR' : 'TD';
   const that = all.filter((c) => c.geometry.flow === flow);
+  const onEdge = (c: Candidate) => !unclear(c.metrics) && !offEdge(c.geometry);
+  if (o.ports?.size && !that.some(onEdge) && all.some(onEdge)) return all;
   return that.length ? that : all;
 }
 
@@ -319,6 +324,41 @@ async function allCandidates(m: Model, o: GeometryOptions, pane: FitPane, engine
     seen.add(key);
     return true;
   });
+  return ranked(m, o, pane, distinct);
+}
+
+/** How far apart two blocks must be, along one axis, for which comes first to be part of the picture, px. */
+const ORDER_SLACK = 40;
+
+/**
+ * Whether a drawing keeps the picture a saved arrangement had for `ids`: every two of them that
+ * were clearly one above the other (or one left of the other) still are, the same way round.
+ */
+export function orderKept(saved: Layout, layout: Layout, ids: readonly string[]): boolean {
+  const at = ids.filter((id) => saved[id] && layout[id]);
+  for (let i = 0; i < at.length; i++) {
+    for (let j = i + 1; j < at.length; j++) {
+      const a = at[i]!, b = at[j]!;
+      for (const k of ['x', 'y'] as const) {
+        const was = saved[b]![k] - saved[a]![k], now = layout[b]![k] - layout[a]![k];
+        if (Math.abs(was) > ORDER_SLACK && Math.sign(was) !== Math.sign(now)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Auto's drawings that keep a saved arrangement's picture through a small change: `ids` (the blocks
+ * it had) each stay above, below, left or right of one another as they were (orderKept), with the
+ * blocks the change added among them. Ranked as `all` was: clear first, context on the edge first.
+ */
+export function keptPlaces(all: readonly Candidate[], saved: Layout, ids: readonly string[]): Candidate[] {
+  return all.filter((c) => orderKept(saved, c.layout, ids));
+}
+
+/** Candidates measured as they will be drawn, and ranked: clear first, context on the edge first, then by score. */
+async function ranked(m: Model, o: GeometryOptions, pane: FitPane, distinct: Raw[]): Promise<Candidate[]> {
   const drawn = [];
   for (const c of distinct) drawn.push(...(await thinned(m, o, c)));
   // Measured as it will be drawn: with its pills on the frame's edge (seatPills), and also with

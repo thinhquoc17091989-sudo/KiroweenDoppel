@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
-import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, redrawViewsAsk, setBaselineMark, setCurrent, viewsOfBlocks, noteAsked, readAsked, readUnchanged, clearUnchanged, unchangedAsk } from './history.mjs';
+import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, redrawViewsAsk, setBaselineMark, setCurrent, viewsOfBlocks, noteAsked, readAsked, readUnchanged, clearUnchanged, unchangedAsk, insideNewAsk } from './history.mjs';
 import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
 import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileChange, fileDiff, gitHead, isCommit, isProjectPath, noteCommits } from './commits.mjs';
 import { symbolsOfChange } from '../dist-node/core/code-symbols.js';
@@ -1062,6 +1062,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns, and a requirement the changed code no longer does as worded, reworded to what it does now with the commit as its reason), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.'
               // The behaviour views drawn from the changed blocks' code, redrawn too: named, they went stale unsaid.
               + redrawViewsAsk(viewsOfBlocks(root, String(body.diagram ?? ''), (Array.isArray(body.blocks) ? body.blocks : []).map((b) => String(b?.id ?? '')).filter((id) => id && id !== '(new)')))
+              // New code in a block that opens into its own diagram, which no block in there covers: sent down there.
+              + insideNewAsk(root, String(body.diagram ?? ''), Array.isArray(body.blocks) ? body.blocks : [])
               + unchangedAsk(String(body.diagram ?? '')) + parts.map((p) => unchangedAsk(p.diagram)).join('')
               + askWithCommits(commits);
             try { for (const d of [String(body.diagram ?? ''), ...parts.map((p) => p.diagram)]) noteAsked(root, d); } catch { /* the request goes either way */ }
