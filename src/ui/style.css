@@ -2099,3 +2099,7 @@ body[data-grid="lines"] .cmpSvg { background-image: linear-gradient(var(--grid) 
 .cmpBlockCard td { display: block; padding: 0; border: 0; }
 .cmpBlockCard .cmpCardLinks { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .cmpBlockCard .cmpCardLinks td { display: inline; }
+
+/* A tab whose diagram's code changed since approved (main.ts drawTabs). */
+.tab .tabDrift { margin-left: 4px; color: #b45309; font-size: 11px; line-height: 1; }
+.treeItem .tabDrift { flex: none; margin-left: 2px; }

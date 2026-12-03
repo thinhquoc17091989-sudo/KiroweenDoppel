@@ -430,3 +430,4 @@
 :where(:root[data-theme="kiroween"]) .cmpChangeChip.new { background: #1d2f24; color: #65d7a2; border-color: #2a4634; }
 :where(:root[data-theme="kiroween"]) .cmpChangeChip.chg { background: #342b19; color: #f5b347; border-color: #51411f; }
 :where(:root[data-theme="kiroween"]) .cmpChangeChip.gone { background: #341e19; color: #e56b58; border-color: #4f2a21; }
+:where(:root[data-theme="kiroween"]) .tab .tabDrift { color: #fa9242; }

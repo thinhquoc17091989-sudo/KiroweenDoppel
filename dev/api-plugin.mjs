@@ -921,7 +921,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             // Approved diagrams changed outside Doppelgeist, said beside their code map (docs/version-rules.html).
             let outside = [];
             try { outside = outsideEdits(root); } catch { /* the code map answers either way */ }
-            return sendJson(res, 200, { ok: true, files, all: listFiles(root).map((f) => f.path), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced, building: [...buildingIds(root)], unchanged: readUnchanged(root), asked: readAsked(root), head: gitHead(root) });
+            // When each file was last written: a proposal answers only the code written before it (main.ts).
+            const listed = listFiles(root);
+            return sendJson(res, 200, { ok: true, files, all: listed.map((f) => f.path), mtimes: Object.fromEntries(listed.map((f) => [f.path, f.mtime])), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced, building: [...buildingIds(root)], unchanged: readUnchanged(root), asked: readAsked(root), head: gitHead(root) });
           }
           // Files that moved: blocks' Code and the snapshots follow them, with no one asked to redraw anything.
           if (req.url === '/api/codemap/move' && req.method === 'POST') {

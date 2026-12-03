@@ -121,6 +121,10 @@ export interface GhostHost {
   declaresOnly(code: string[]): Promise<boolean>;
   /** Opens a block's inner diagram, `path` as the block's `%% detail:` names it. */
   openInner(path: string): void;
+  /** The text of every file whose name starts with `prefix`, by name: what a block's behaviour views say now. */
+  textsUnder(prefix: string): Record<string, string>;
+  /** The component diagram block `id` of `diagram` already opens into, if any (not a behaviour view). */
+  insideOf(diagram: string, id: string): { name: string; model: Model } | null;
   /**
    * What drawing inside block `id` of the open diagram makes (core/inner.ts, innerKindOf): a
    * component diagram, or for a block whose code is one module, its behaviour views.
@@ -158,7 +162,8 @@ interface PendingAsk {
   /** When a Kiro CLI took this ask (its prompt hook said so): only a turn that ends after it is the answer's. */
   tookAt?: number;
   /** Drawing a block's inside: the diagram the block is in, and the block. */
-  inner?: { parent: string; block: string; name: string; views?: boolean; mapped?: boolean };
+  /** `was`: redrawing views that exist, what they said when asked, so only a changed one is Kiro's answer. */
+  inner?: { parent: string; block: string; name: string; views?: boolean; mapped?: boolean; deep?: number; force?: boolean; was?: Record<string, string> };
 }
 /**
  * How long Doppelgeist waits for Kiro's answer before it stops saying Kiro is working. A request handed to
@@ -231,7 +236,8 @@ export function createGhostMode(host: GhostHost) {
   /** The header is asking whether to delete the draft. */
   let confirming = false;
   /** Inner diagrams waiting for Kiro: one CLI answers one request at a time. */
-  const innerQueue: Array<{ parent: string; block: string; name: string; force?: boolean }> = [];
+/** `deep`: drawn all the way down (Generate everything inside), this many levels below the block asked for. */
+  const innerQueue: Array<{ parent: string; block: string; name: string; force?: boolean; deep?: number }> = [];
   /** New diagrams the reviewer chose to start blank: no start screen for them. */
   const blank = new Set<string>();
   /** The brief is open for editing from the header. */
@@ -449,22 +455,54 @@ export function createGhostMode(host: GhostHost) {
    * the reviewer keeps drawing here. One at a time: asked while Kiro is busy, it waits its turn.
    * `force` asks again for a block that has one, which Kiro then redraws as a change to review.
    */
-  function drawInside(id: string, force = false) {
+  function drawInside(id: string, force = false, deep?: number) {
     // Asked from the right-click menu, which works with Ghost mode off: the diagram on screen, drawn on or not.
     const f = host.file() ?? host.drawable();
     const e = f?.model.elements.find((x) => x.id === id);
     if (!f || !e) return;
+    // Everything inside a block that opens into its diagram already: what is missing in there, not it again.
+    if (deep !== undefined && e.detail && !force) {
+      const n = deepen(f.name, id, deep);
+      say(n ? `Kiro draws what is still missing inside ${e.name}: ${n} block${n === 1 ? '' : 's'}, one at a time.` : `Everything inside ${e.name} is drawn already.`);
+      host.redraw();
+      nextInner();
+      return;
+    }
     if (asking?.inner?.parent === f.name && asking.inner.block === id) { say(`Kiro is already drawing inside ${e.name}.`); return; }
     if (innerQueue.some((j) => j.parent === f.name && j.block === id)) { say(`${e.name} is already waiting its turn.`); return; }
     if (asking) {
-      innerQueue.push({ parent: f.name, block: id, name: e.name, ...(force ? { force } : {}) });
+      innerQueue.push({ parent: f.name, block: id, name: e.name, ...(force ? { force } : {}), ...(deep !== undefined ? { deep } : {}) });
       say(`Queued: Kiro draws inside ${e.name} once it is done with “${asking.label}”.`);
       host.redraw();
       return;
     }
-    void startInner(f.name, id, force);
+    void startInner(f.name, id, force, deep);
   }
-  async function startInner(parent: string, id: string, force = false) {
+  /** How many levels below the block asked for Generate everything inside goes at most. */
+  const DEEPEST = 4;
+  /**
+   * Queues, for drawing all the way down, the blocks of diagram `name` that have code and open into
+   * nothing yet; a block that opens into a diagram already is gone into instead. Only blocks with code:
+   * their inside is mapped from it, where one without would be designed, level after level, by Kiro.
+   */
+  function queueInside(name: string, model: Model, depth: number, force = false): number {
+    if (depth > DEEPEST) return 0;
+    let n = 0;
+    for (const e of model.elements) {
+      if (!e.code?.length) continue;
+      // Filling what is missing: a block that opens into something already is gone into, not redrawn.
+      if (e.detail && !force) { n += deepen(name, e.id, depth); continue; }
+      if (innerQueue.some((j) => j.parent === name && j.block === e.id) || (asking?.inner?.parent === name && asking.inner.block === e.id)) continue;
+      innerQueue.push({ parent: name, block: e.id, name: e.name, deep: depth, ...(force && e.detail ? { force: true } : {}) });
+      n++;
+    }
+    return n;
+  }
+  function deepen(diagram: string, id: string, depth: number, force = false): number {
+    const inside = host.insideOf(diagram, id);
+    return inside ? queueInside(inside.name, inside.model, depth + 1, force) : 0;
+  }
+  async function startInner(parent: string, id: string, force = false, deep?: number) {
     const r = host.makeInner(parent, id, force);
     if (typeof r === 'string') { say(r); host.redraw(); nextInner(); return; }
     // A block that is only a file of `pub mod` lines has no states, calls or decisions: Kiro would answer
@@ -476,13 +514,15 @@ export function createGhostMode(host: GhostHost) {
       return;
     }
     await send(r, 'inner', r.views ? `Behaviour of ${r.block}` : `Inside ${r.block}`, { block: r.block, parent: r.parent, code: r.code, existing: r.existing ?? [], ...(r.views ? { views: true } : {}) },
-      null, { parent, block: id, name: r.file, ...(r.views ? { views: true } : {}), ...(r.code.length ? { mapped: true } : {}) });
+      null, { parent, block: id, name: r.file, ...(r.views ? { views: true } : {}), ...(r.code.length ? { mapped: true } : {}), ...(deep !== undefined ? { deep } : {}), ...(force ? { force: true } : {}),
+        // Views that exist already: only once one of them says something else is it Kiro's answer.
+        ...(r.views && force ? { was: { ...host.textsUnder(`${r.file}.`), ...host.textsUnder(`${r.file}/`) } } : {}) });
   }
   /** The next inner diagram in line, once Kiro is free. */
   function nextInner() {
     if (asking) return;
     const j = innerQueue.shift();
-    if (j) void startInner(j.parent, j.block, j.force);
+    if (j) void startInner(j.parent, j.block, j.force, j.deep);
   }
 
   /** No longer waiting for Kiro: its answer came, the reviewer stopped waiting, or it took too long. */
@@ -515,12 +555,14 @@ export function createGhostMode(host: GhostHost) {
     const f = host.file() ?? host.drawable();
     if (!f) return;
     closeInnerPicker();
-    const blocks = f.model.elements.filter((e) => !e.detail);
-    if (!blocks.length) { say('Every block here has an inner diagram already.'); return; }
+    // Those with an inside already are listed too, unticked: chosen with Everything inside, what is missing
+    // in them is drawn, or all of it again with Redraw.
+    const blocks = f.model.elements.filter((e) => !e.detail || !!e.code?.length);
+    if (!blocks.some((e) => !e.detail) && !blocks.length) { say('Every block here has an inner diagram already.'); return; }
     const anyCode = blocks.some((e) => e.code?.length);
     const box = div('gPick');
     box.setAttribute('role', 'dialog');
-    box.append(div('gPickHead', 'Generate inner diagrams'),
+    box.append(div('gPickHead', 'Generate with Kiro'),
       div('gPickSub', anyCode ? 'Kiro maps what is inside each from its code, one block at a time.' : 'Kiro draws what is inside each, one block at a time.'));
     const boxes: Array<{ id: string; cb: HTMLInputElement }> = [];
     const allRow = document.createElement('label');
@@ -534,14 +576,26 @@ export function createGhostMode(host: GhostHost) {
       row.className = 'gPickRow';
       const cb = document.createElement('input');
       cb.type = 'checkbox';
-      cb.checked = focus ? e.id === focus || !!e.code?.length : anyCode ? !!e.code?.length : true;
+      cb.checked = e.detail ? e.id === focus : focus ? e.id === focus || !!e.code?.length : anyCode ? !!e.code?.length : true;
       // What it will get: a block of one module gets its behaviour views, not a diagram of one block.
       const n = e.code?.length ?? 0;
       const views = host.innerKind(e.id) === 'behaviour';
-      row.append(cb, span('gPickName', e.name), span(`gPickHint${views ? ' views' : ''}`, views ? 'behaviour views' : n ? `inner diagram · ${n} code path${n === 1 ? '' : 's'}` : 'inner diagram'));
+      const has = e.detail ? (/\.(state|seq|activity)$/.test(e.detail) ? 'has its behaviour views' : 'has its inner diagram') : '';
+      row.append(cb, span('gPickName', e.name), span(`gPickHint${views ? ' views' : ''}`, has || (views ? 'behaviour views' : n ? `inner diagram · ${n} code path${n === 1 ? '' : 's'}` : 'inner diagram')));
       list.append(row);
       boxes.push({ id: e.id, cb });
     }
+    // All the way down: each one's inner diagram, then the blocks in it, to their behaviour views.
+    const deepRow = document.createElement('label');
+    deepRow.className = 'gPickRow gPickDeep';
+    const deep = document.createElement('input');
+    deep.type = 'checkbox';
+    deepRow.append(deep, span('', 'Everything inside, down to behaviour views'), span('gPickHint', `up to ${DEEPEST} levels`));
+    const redoRow = document.createElement('label');
+    redoRow.className = 'gPickRow gPickDeep gPickRedo';
+    const redo = document.createElement('input');
+    redo.type = 'checkbox';
+    redoRow.append(redo, span('', 'Redraw what is already drawn'), span('gPickHint', 'otherwise kept'));
     const go = button('gPickGo', '');
     const count = () => {
       const n = boxes.filter((b) => b.cb.checked).length;
@@ -557,13 +611,13 @@ export function createGhostMode(host: GhostHost) {
     go.addEventListener('click', () => {
       const ids = boxes.filter((b) => b.cb.checked).map((b) => b.id);
       closeInnerPicker();
-      for (const id of ids) drawInside(id);
+      for (const id of ids) drawInside(id, redo.checked, deep.checked ? 0 : undefined);
       if (ids.length > 1) say(`Kiro draws inside ${ids.length} blocks, one at a time.`);
     });
     box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); closeInnerPicker(); } ev.stopPropagation(); });
     const acts = div('gPickActs');
     acts.append(cancel, go);
-    box.append(allRow, list, acts);
+    box.append(allRow, list, deepRow, redoRow, acts);
     host.pane.append(box);
     picker = box;
     count();
@@ -594,8 +648,10 @@ export function createGhostMode(host: GhostHost) {
       items.push(['Propose next blocks', 'K', () => void ask('next')],
         e.detail ? [/\.(state|seq|activity)$/.test(e.detail) ? 'Open behaviour view' : 'Open inner diagram', '▸', () => host.openInner(e.detail!), true]
           : [host.innerKind(e.id) === 'behaviour' ? 'Generate behaviour views' : 'Generate inner diagram', '✦ Kiro', () => drawInside(e.id), true],
-        ...(e.detail ? [[host.innerKind(e.id) === 'behaviour' ? 'Regenerate behaviour views' : 'Regenerate inner diagram', '✦ Kiro', () => drawInside(e.id, true), true] as [string, string, () => void, boolean]] : []),
-        ['Generate inner diagrams…', 'several', () => openInnerPicker(e.id), true],
+        // Everything else Kiro can draw inside (several blocks, all levels, again over what is there) is one
+        // dialog, its choices said there: four items here (regenerate, what is missing, all of it again,
+        // several) read as four different things to choose between before knowing what each did.
+        ['Generate…', 'options', () => openInnerPicker(e.id), true],
         null,
         ['Edit', 'Dbl-click', () => openEditor(e.id)],
         ['Copy', 'Ctrl+C', () => { copy(); }],
@@ -605,7 +661,7 @@ export function createGhostMode(host: GhostHost) {
     } else {
       if (clip) items.push([`Paste ${clip.name}`, 'Ctrl+V', () => { pointer = { x: ev.clientX, y: ev.clientY, at: Date.now() }; paste(); }]);
       items.push(['Ask Kiro for a review', 'R', () => void ask('review')],
-        ['Generate inner diagrams…', 'several', () => openInnerPicker(), true]);
+        ['Generate…', 'options', () => openInnerPicker(), true]);
     }
     menu.replaceChildren(...items.map((it) => {
       if (!it) return div('gMenuSep');
@@ -1379,7 +1435,9 @@ export function createGhostMode(host: GhostHost) {
         const base = `${asking.file}.`;
         // Beside the block's file (`sensors.state.md`), or in the folder named for it (`sensors/gps-feed.seq.md`):
         // Kiro writes either, and both are where the tree looks for a block's views.
-        const got = files.map((x) => x.name).filter((n) => (n.startsWith(base) || n.startsWith(`${asking!.file}/`)) && BEHAVIOUR_VIEW.test(n));
+        const was = asking.inner.was;
+        const got = files.filter((x) => (x.name.startsWith(base) || x.name.startsWith(`${asking!.file}/`)) && BEHAVIOUR_VIEW.test(x.name)
+          && (!was || was[x.name] !== (x as { text?: string }).text)).map((x) => x.name);
         if (!got.length) return;
         clearTimeout(askTimer);
         const inner = asking.inner;
@@ -1396,7 +1454,11 @@ export function createGhostMode(host: GhostHost) {
       const u = kiroUnit(`K${++seq}`, asking.label, asking.before, f.model);
       if (!u) {
         // The draft as it was: Kiro has not answered yet. Changed without a new block: it has, with nothing to add.
-        if (said(f.model) !== said(asking.before)) stopWaiting('Kiro changed the draft but proposed no new blocks.');
+        if (said(f.model) !== said(asking.before)) {
+          const was = asking.inner;
+          if (was?.deep !== undefined) queueInside(f.name, f.model, was.deep + 1, !!was.force);
+          stopWaiting(was?.force ? `Kiro redrew inside ${was.name.split('/').pop()}.` : 'Kiro changed the draft but proposed no new blocks.');
+        }
         return;
       }
       clearTimeout(askTimer);
@@ -1412,6 +1474,11 @@ export function createGhostMode(host: GhostHost) {
       addUnit(f.name, u);
       if (mapped) setUnit(f.name, keepBlocks(f.model, u).unit); // kept, in the history
       else focus.set(f.name, u.id);
+      // Generate everything inside: the blocks Kiro just mapped are drawn inside next, level by level.
+      if (inner?.deep !== undefined && mapped) {
+        const more = queueInside(f.name, f.model, inner.deep + 1, !!inner.force);
+        if (more) note += ` Next, inside ${more} of them.`;
+      }
       if (inner) host.toast(note);
       nextInner();
     },

@@ -1,15 +1,16 @@
 {
- "at": "2026-12-03T07:33:19.645Z",
- "head": "4919eab75cd2a75dade86c6f923d79f177321a27",
+ "at": "2026-12-03T11:08:59.991Z",
+ "head": "be4a3d967490169c862947cd3b5b89a9fcb2dfd1",
  "files": {
   "bin/gen-theme.mjs": "99f25b0223192985",
+  "bin/ghost-request.mjs": "07b8d74bb6cf4816",
   "bin/open-review.mjs": "1041c576b01fb01a",
   "bin/review-server.mjs": "f8f651be3d324567",
   "bin/serve.mjs": "e0cfab274bb517c5",
-  "dev/api-plugin.mjs": "d1e368a680320814",
+  "dev/api-plugin.mjs": "fa04561769d97d68",
   "dev/commits.mjs": "d24955b522656237",
   "dev/console.ts": "3e54df852b1e8c54",
-  "dev/history.mjs": "153d755cbabd0b56",
+  "dev/history.mjs": "3031a7dc00ac51b1",
   "src/core/activity.ts": "572253ba438a7529",
   "src/core/appearance.ts": "441415fa784469ac",
   "src/core/auto.ts": "b5967d23495fc91d",
@@ -53,9 +54,9 @@
   "src/core/stubs.ts": "8fd5dbea5852282d",
   "src/core/theme.ts": "19696bafbd617a13",
   "src/core/unjog.ts": "433db604241b1d35",
-  "src/main.ts": "437f5580997579b2",
+  "src/main.ts": "616895f01fa20999",
   "src/ui/boo.ts": "6c91365403ac7344",
-  "src/ui/ghost.ts": "ffb3b70a4e2a0f9e",
+  "src/ui/ghost.ts": "e39543a901562306",
   "src/ui/render-dynamic.ts": "1733fb59f0afa7a6",
   "src/ui/render.ts": "4c1b26fc67721161",
   "test/activity.test.ts": "780f3f335aa3b7d9",
@@ -79,7 +80,7 @@
   "test/generate-handoff.test.ts": "673e013ab381d8c3",
   "test/ghost-request.test.ts": "e3124823bc964a4a",
   "test/ghost.test.ts": "2100c251dbe1084b",
-  "test/history.test.ts": "c7a0740f475d3103",
+  "test/history.test.ts": "f2a5f96b504ad26e",
   "test/inner-kind.test.ts": "3ab5224b95d3db10",
   "test/inner.test.ts": "2a48550622ea03f7",
   "test/keep-routes.test.ts": "38a48b6d0850acc0",
@@ -115,6 +116,22 @@
   "vite.config.ts": "de30977cf5f105b5"
  },
  "project": [
+  "bin/clean-architecture.mjs",
+  "bin/cli-agent.mjs",
+  "bin/cli-bridge.mjs",
+  "bin/cli-hook.mjs",
+  "bin/doppel.mjs",
+  "bin/gen-theme.mjs",
+  "bin/ghost-request.mjs",
+  "bin/import-design.mjs",
+  "bin/init.mjs",
+  "bin/open-review.mjs",
+  "bin/project-launcher.mjs",
+  "bin/project-run.mjs",
+  "bin/proposals-template.mjs",
+  "bin/review-server.mjs",
+  "bin/serve.mjs",
+  "bin/sync-own-kiro.mjs",
   "dev/api-plugin.mjs",
   "dev/commits.mjs",
   "dev/console.ts",
@@ -267,7 +284,21 @@
  },
  "config": true,
  "refs": {
+  "bin/gen-theme.mjs": [],
+  "bin/ghost-request.mjs": [],
+  "bin/open-review.mjs": [],
+  "bin/review-server.mjs": [
+   "bin/serve.mjs"
+  ],
+  "bin/serve.mjs": [
+   "dev/api-plugin.mjs"
+  ],
   "dev/api-plugin.mjs": [
+   "bin/clean-architecture.mjs",
+   "bin/cli-bridge.mjs",
+   "bin/ghost-request.mjs",
+   "bin/import-design.mjs",
+   "bin/proposals-template.mjs",
    "dev/commits.mjs",
    "dev/history.mjs",
    "mcp/arch-files.mjs",
@@ -530,6 +561,7 @@
    "src/core/boo.ts"
   ],
   "test/built-code.test.ts": [
+   "bin/serve.mjs",
    "dev/history.mjs",
    "mcp/codemap.mjs",
    "src/core/mermaid.ts",
@@ -546,6 +578,7 @@
    "src/core/model.ts"
   ],
   "test/code-anchor.test.ts": [
+   "bin/serve.mjs",
    "src/core/activity.ts",
    "src/core/codemap.ts",
    "src/core/state.ts"
@@ -554,6 +587,7 @@
    "src/core/code-symbols.ts"
   ],
   "test/commits.test.ts": [
+   "bin/init.mjs",
    "dev/commits.mjs",
    "dev/history.mjs"
   ],
@@ -572,13 +606,17 @@
    "src/core/route.ts"
   ],
   "test/declares-only.test.ts": [
+   "bin/serve.mjs",
    "src/core/inner.ts"
   ],
   "test/delete-diagram.test.ts": [
+   "bin/serve.mjs",
    "src/core/model.ts",
    "src/core/review.ts"
   ],
   "test/draft.test.ts": [
+   "bin/init.mjs",
+   "bin/serve.mjs",
    "mcp/publish.mjs"
   ],
   "test/flow-invariants.test.ts": [
@@ -593,9 +631,13 @@
    "src/core/stubs.ts"
   ],
   "test/generate-handoff.test.ts": [
+   "bin/init.mjs",
+   "bin/serve.mjs",
    "mcp/update-trace.mjs"
   ],
-  "test/ghost-request.test.ts": [],
+  "test/ghost-request.test.ts": [
+   "bin/ghost-request.mjs"
+  ],
   "test/ghost.test.ts": [
    "src/core/ghost.ts",
    "src/core/mermaid.ts",
@@ -604,10 +646,12 @@
    "src/core/review.ts"
   ],
   "test/history.test.ts": [
+   "bin/serve.mjs",
    "dev/history.mjs",
    "mcp/codemap.mjs"
   ],
   "test/inner-kind.test.ts": [
+   "bin/ghost-request.mjs",
    "src/core/inner.ts"
   ],
   "test/inner.test.ts": [
@@ -665,6 +709,8 @@
    "src/core/trace.ts"
   ],
   "test/platform.test.ts": [
+   "bin/init.mjs",
+   "bin/serve.mjs",
    "src/core/paths.ts",
    "src/core/platform.ts",
    "src/core/trace.ts"

@@ -1,13 +1,13 @@
 {
- "at": "2026-12-03T05:10:56.696Z",
- "head": "4919eab75cd2a75dade86c6f923d79f177321a27",
+ "at": "2026-12-03T09:21:40.706Z",
+ "head": "be4a3d967490169c862947cd3b5b89a9fcb2dfd1",
  "files": {
   "bin/cli-agent.mjs": "13a674140e41a69f",
   "bin/cli-bridge.mjs": "1a89200b3fee1168",
   "bin/cli-hook.mjs": "d171eab7b3aed5ee",
   "mcp/arch-files.mjs": "e8b345f71aea0313",
   "mcp/check-drift.mjs": "93384bfea2231a96",
-  "mcp/codemap.mjs": "ea2e19e6eb303b38",
+  "mcp/codemap.mjs": "e95e89b92226bcf5",
   "mcp/publish.mjs": "22f733b53cfc001c",
   "mcp/server.mjs": "3e0c3d991dfa3d70",
   "mcp/update-trace.mjs": "9b0afcc992564408",
@@ -16,12 +16,28 @@
   "test/cli-agent.test.ts": "a03cd8b47a0f724a",
   "test/cli-bridge.test.ts": "bfe82fe6157fe4e2",
   "test/cli-ready.test.ts": "45260051d799536f",
-  "test/codemap.test.ts": "17020674520e982b",
+  "test/codemap.test.ts": "1033ae2dd8dfda55",
   "test/mcp-server.test.ts": "864334e7f8a00727",
   "test/trace.test.ts": "7cd3cae5e3eee240",
   "test/which-cli.test.ts": "bd55a4a91ca7d47f"
  },
  "project": [
+  "bin/clean-architecture.mjs",
+  "bin/cli-agent.mjs",
+  "bin/cli-bridge.mjs",
+  "bin/cli-hook.mjs",
+  "bin/doppel.mjs",
+  "bin/gen-theme.mjs",
+  "bin/ghost-request.mjs",
+  "bin/import-design.mjs",
+  "bin/init.mjs",
+  "bin/open-review.mjs",
+  "bin/project-launcher.mjs",
+  "bin/project-run.mjs",
+  "bin/proposals-template.mjs",
+  "bin/review-server.mjs",
+  "bin/serve.mjs",
+  "bin/sync-own-kiro.mjs",
   "dev/api-plugin.mjs",
   "dev/commits.mjs",
   "dev/console.ts",
@@ -173,6 +189,13 @@
  },
  "config": true,
  "refs": {
+  "bin/cli-agent.mjs": [
+   "bin/project-launcher.mjs"
+  ],
+  "bin/cli-bridge.mjs": [],
+  "bin/cli-hook.mjs": [
+   "bin/import-design.mjs"
+  ],
   "mcp/arch-files.mjs": [],
   "mcp/check-drift.mjs": [
    "mcp/arch-files.mjs",
@@ -202,12 +225,20 @@
    "src/core/model.ts"
   ],
   "test/cli-agent.test.ts": [
+   "bin/cli-agent.mjs",
+   "bin/cli-hook.mjs",
+   "bin/init.mjs",
    "extension/setup.js",
    "mcp/check-drift.mjs"
   ],
-  "test/cli-bridge.test.ts": [],
-  "test/cli-ready.test.ts": [],
+  "test/cli-bridge.test.ts": [
+   "bin/cli-bridge.mjs"
+  ],
+  "test/cli-ready.test.ts": [
+   "bin/cli-bridge.mjs"
+  ],
   "test/codemap.test.ts": [
+   "bin/serve.mjs",
    "mcp/codemap.mjs",
    "src/core/codemap.ts",
    "src/core/mermaid.ts",
@@ -220,6 +251,9 @@
    "src/core/model.ts",
    "src/core/trace.ts"
   ],
-  "test/which-cli.test.ts": []
+  "test/which-cli.test.ts": [
+   "bin/cli-bridge.mjs",
+   "bin/serve.mjs"
+  ]
  }
 }

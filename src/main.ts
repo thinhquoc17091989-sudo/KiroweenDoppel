@@ -298,6 +298,16 @@ const ghost = createGhostMode({
     } catch { return false; } // no server: Kiro is asked, as before
   },
   openInner(path) { openDetail('', path); },
+  textsUnder(prefix) {
+    return Object.fromEntries(state.files.filter((x) => x.name.startsWith(prefix)).map((x) => [x.name, x.text] as const));
+  },
+  insideOf(diagram, id) {
+    const f = state.files.find((x) => x.name === diagram);
+    const e = f?.model.elements.find((x) => x.id === id);
+    if (!e?.detail || /\.(state|seq|activity)$/i.test(e.detail)) return null;
+    const inner = state.files.find((x) => isDiagram(x) && !x.platform && targetOf(x) === e.detail);
+    return inner ? { name: inner.name, model: inner.model } : null;
+  },
   innerKind(id) {
     const e = active()?.model.elements.find((x) => x.id === id);
     return e ? innerKindFor(e) : 'component';
@@ -1540,6 +1550,12 @@ function treeRow(f: OpenFile, depth = 0, kids = 0): HTMLButtonElement {
   nm.className = 'nm';
   nm.textContent = f.label;
   b.append(ic, nm);
+  // Code changed since this diagram was approved, as its tab says it (drawTabs).
+  if (codeChangedSince(f)) {
+    const warn = elt('span', 'tabDrift', '⚠');
+    warn.title = 'Code changed since approved: open it to see the drift card';
+    b.append(warn);
+  }
 
   const tag = document.createElement('span');
   const pending = pendingCount(f.model);
@@ -1579,7 +1595,7 @@ function treeRow(f: OpenFile, depth = 0, kids = 0): HTMLButtonElement {
 function treeSignature(): string {
   const files = state.files.map((f) => {
     const opens = f.dialect === 'static' ? f.model.elements.map((e) => e.detail ?? '').filter(Boolean).join(',') : '';
-    return `${f.name}|${f.isNew ? 1 : 0}|${f.draft ? 1 : 0}|${f.label}|${f.feature}|${f.dialect}|${pendingCount(f.model)}|${isStale(f) ? 1 : 0}|${opens}`;
+    return `${f.name}|${f.isNew ? 1 : 0}|${f.draft ? 1 : 0}|${f.label}|${f.feature}|${f.dialect}|${pendingCount(f.model)}|${isStale(f) ? 1 : 0}|${opens}|${codeChangedSince(f) ? 'drift' : ''}`;
   });
   return [state.activeName, state.groupMode, [...state.collapsed].sort().join(','), ...files].join('\n');
 }
@@ -1805,7 +1821,7 @@ function drawTabs() {
   const sig = [state.activeName, g ? `${g.name}|${draftBadge(g).text}|${isNewDraft(g)}` : '', ...state.openTabs.map((n) => {
     const f = state.files.find((x) => x.name === n);
     const at = arrivedTabs.get(n);
-    return `${n}|${f && pendingCount(f.model) ? 1 : 0}|${f?.label ?? ''}|${at === undefined ? '' : Date.now() - at < PULSE_MS ? 'pulse' : 'new'}`;
+    return `${n}|${f && pendingCount(f.model) ? 1 : 0}|${f?.label ?? ''}|${at === undefined ? '' : Date.now() - at < PULSE_MS ? 'pulse' : 'new'}|${f && codeChangedSince(f) ? 'drift' : ''}`;
   })].join('\n');
   if (sig === lastTabsSig) return;
   lastTabsSig = sig;
@@ -1837,6 +1853,13 @@ function drawTabs() {
       const saved = elt('span', `tabSaved ${b.cls}`, b.text);
       tab.insertBefore(saved, x);
       tab.title = b.tip;
+    }
+    // Code changed since this diagram was approved: said on its tab, so it is seen from any other.
+    if (codeChangedSince(f)) {
+      const warn = elt('span', 'tabDrift', '⚠');
+      warn.title = 'Code changed since approved: open it to see the drift card';
+      tab.insertBefore(warn, tab.querySelector('.x'));
+      if (at === undefined && f !== g) tab.title = warn.title;
     }
     tab.addEventListener('click', () => openFile(name));
     (tab.querySelector('.x') as HTMLElement).addEventListener('click', (ev) => { ev.stopPropagation(); closeTab(name); });
@@ -4669,7 +4692,7 @@ async function approveWithoutServer(f: OpenFile): Promise<void> {
  */
 /** An approved diagram whose file no longer says the version in effect (dev/history.mjs, outsideEdits). */
 interface OutsideEdit { title: string; target: string; at: string; by: string; commits: CommitRef[]; uncommitted: boolean; was: string; now: string }
-let codeMap: { files: Record<string, string>; all: string[]; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]>; building?: string[];
+let codeMap: { files: Record<string, string>; all: string[]; mtimes?: Record<string, number>; baselines: Record<string, Snapshot & { project?: string[] }>; refs: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]>; building?: string[];
   /** Kiro's "still matches" answers to a drift request (confirm_unchanged), and when each diagram was last asked. */
   unchanged?: Record<string, { at: string; reason: string }>; asked?: Record<string, string>; head?: string } | null = null;
 /** A block's Code, or, for one designed first that names none, the files Generate recorded for it. */
@@ -5005,13 +5028,13 @@ async function refreshCodeMap(): Promise<void> {
   try {
     const res = await fetch('/api/codemap');
     if (!res.headers.get('content-type')?.includes('application/json')) return;
-    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]>; building?: string[]; unchanged?: Record<string, { at: string; reason: string }>; asked?: Record<string, string>; head?: string };
+    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; mtimes?: Record<string, number>; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]>; building?: string[]; unchanged?: Record<string, { at: string; reason: string }>; asked?: Record<string, string>; head?: string };
     if (r.ok) {
       // Read again (a reload, a commit, an approval): git is asked again for the commits behind drift,
       // the answers in hand shown meanwhile.
       commitsAsked.clear();
       for (const k of commitsDone.keys()) commitsStale.add(k);
-      codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), baselines: r.baselines, refs: r.refs ?? {}, outside: r.outside ?? [], traced: r.traced ?? {}, building: r.building ?? [], unchanged: r.unchanged ?? {}, asked: r.asked ?? {}, ...(r.head ? { head: r.head } : {}) };
+      codeMap = { files: r.files, all: r.all ?? Object.keys(r.files), mtimes: r.mtimes ?? {}, baselines: r.baselines, refs: r.refs ?? {}, outside: r.outside ?? [], traced: r.traced ?? {}, building: r.building ?? [], unchanged: r.unchanged ?? {}, asked: r.asked ?? {}, ...(r.head ? { head: r.head } : {}) };
       if (moveToDrift()) return; // draws
       draw();
     }
@@ -5020,20 +5043,25 @@ async function refreshCodeMap(): Promise<void> {
 
 /**
  * The diagram the page opened on by itself, with no proposal to show, until the code map first
- * arrives: if its code is unchanged and another diagram's changed since approved, the page goes
- * there, as the first thing to check. Once only, and never once the reviewer has moved.
+ * arrives: then every diagram whose code changed since approved gets a tab, marked (drawTabs), and
+ * the page goes to the first of them unless the one it is on has drift itself. Once only, and the
+ * page never moves once the reviewer has. Only the first was opened, and the Review diagram's two
+ * out-of-date blocks waited unseen until someone opened it by hand.
  */
 let openedBySelf: string | null = null;
 
 function moveToDrift(): boolean {
   const was = openedBySelf;
   openedBySelf = null;
-  const here = active();
-  if (!was || here?.name !== was || codeChangedSince(here)) return false;
+  if (!was) return false;
   const depth = (f: OpenFile) => archPath(f.name).rel.split('/').length;
-  const there = state.files.filter((f) => f.dialect === 'static' && codeChangedSince(f)).sort((a, b) => depth(a) - depth(b))[0];
-  if (!there) return false;
-  openFile(there.name);
+  const drifting = state.files.filter((f) => f.dialect === 'static' && codeChangedSince(f)).sort((a, b) => depth(a) - depth(b));
+  if (!drifting.length) return false;
+  for (const f of drifting) if (!state.openTabs.includes(f.name)) state.openTabs.push(f.name);
+  const here = active();
+  if (here?.name === was && !codeChangedSince(here)) { openFile(drifting[0]!.name); return true; }
+  lastTabsSig = null;
+  draw();
   return true;
 }
 
@@ -5063,20 +5091,37 @@ function driftsInside(path: string, seen = new Set<string>()): boolean {
   return f ? codeChangedSince(f, seen) : true;
 }
 
+/** When Kiro's proposal waiting for this diagram was written, ms; 0 when none waits. */
+function proposalAt(f: OpenFile): number {
+  if (!f.proposedBy || !(f.editable && pendingCount(f.model) > 0)) return 0;
+  const v = [...versionsOf(f)].reverse().find((x) => !x.approved);
+  return v ? Date.parse(v.at) : 0;
+}
+/**
+ * Whether the proposal waiting for this diagram answers a change to these files: none of them written
+ * after it. It answered every change while it waited, so code changed after Kiro wrote it (the review's
+ * own fixes, while Kiro's update of Review waited) showed no drift at all.
+ */
+function beforeProposal(f: OpenFile, files: readonly string[]): boolean {
+  const at = proposalAt(f);
+  return at > 0 && files.every((p) => (codeMap?.mtimes?.[p] ?? 0) <= at + 2000);
+}
+
 /** Whether a block of this diagram has code changed since it was approved, as its drift card counts it. */
 function codeChangedSince(f: OpenFile, seen = new Set<string>()): boolean {
   if (!codeMap || f.dialect !== 'static') return false;
   const target = archPath(f.name).rel.replace(/.md$/i, '');
   const snap = codeMap.baselines[target];
   const own = ownMapped(f);
-  if (!snap || !own.length) return false;
+  if (!snap) return false;
   const building = stillBuilding(own, snap);
   // Drift nobody has answered yet: not what Kiro's update waiting here answers, nor what Kiro said
   // still matches (drawCodeMap marks neither). Counted so, a block on the level above was warned
   // to look inside, and inside there was nothing to decide but the same Approve as everything else.
-  const answered = (f.editable && pendingCount(f.model) > 0 && !!f.proposedBy) || !!kiroAnswerFor(target);
+  const kiroSaid = !!kiroAnswerFor(target);
   for (const [id, c] of changesSince(own, snap, codeMap.files)) {
     if (building.has(id) || !(c.changed.length || c.added.length || c.removed.length)) continue;
+    const answered = kiroSaid || beforeProposal(f, [...c.changed, ...c.added, ...c.removed]);
     // A block with a subsystem of its own drifts while that subsystem does (driftsInside), and for
     // a file none of the subsystem's blocks covers, which only this level reports (drawCodeMap).
     const d = subsystemOf(own.find((e) => e.id === id));
@@ -5088,6 +5133,12 @@ function codeChangedSince(f: OpenFile, seen = new Set<string>()): boolean {
       continue;
     }
     if (!answered) return true;
+  }
+  // A block with no code of its own whose subsystem drifts (drawCodeMap: "changed inside its parts").
+  for (const e of innerOf(f).elements) {
+    if (e.code?.length) continue;
+    const d = subsystemOf(e);
+    if (d && driftsInside(d, seen)) return true;
   }
   return false;
 }
@@ -5223,7 +5274,7 @@ function partsDrift(d: string, seen = new Set<string>()): DriftPart[] {
   if (!sub || !snap) return [];
   const own = ownMapped(sub);
   const building = stillBuilding(own, snap);
-  const answered = (sub.editable && pendingCount(sub.model) > 0 && !!sub.proposedBy) || !!kiroAnswerFor(d);
+  const kiroSaid = !!kiroAnswerFor(d);
   const blocks: DriftPart['blocks'] = [];
   const deeper: DriftPart[] = [];
   for (const [id, c] of changesSince(own, snap, codeMap.files)) {
@@ -5237,7 +5288,7 @@ function partsDrift(d: string, seen = new Set<string>()): DriftPart[] {
       files = files.filter((file) => !parts.some((p) => filesOf(p, [file]).length > 0));
       deeper.push(...partsDrift(dd, seen));
     }
-    if (files.length && !answered && e.status !== 'modified' && e.status !== 'proposed') blocks.push({ name: e.name, files });
+    if (files.length && !kiroSaid && !beforeProposal(sub, files)) blocks.push({ name: e.name, files });
   }
   return [...(blocks.length ? [{ diagram: d, blocks }] : []), ...deeper];
 }
@@ -5518,6 +5569,16 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
     else ch.delete(id);
     if (driftsInside(d)) inside.set(id, { name: e.name, detail: d, files: c.changed.length + c.added.length + c.removed.length });
   }
+  // A block with no code of its own that opens into a subsystem whose code drifts: its parts hold all of
+  // its code. Doppelgeist's own overview (Review, Setup, Kiro integration: no Code column) said its
+  // code was unchanged while three of its subsystems drifted, and could not ask Kiro about them at once.
+  for (const e of innerOf(f).elements) {
+    if (inside.has(e.id) || e.code?.length) continue;
+    const d = subsystemOf(e);
+    if (!d || !driftsInside(d)) continue;
+    const files = partsDrift(d).flatMap((p) => p.blocks.flatMap((b) => b.files)).length;
+    inside.set(e.id, { name: e.name, detail: d, files });
+  }
   const insideTip = (x: { name: string; files: number }) => `Code changed inside ${x.name} (${x.files} file${x.files === 1 ? '' : 's'}): open it to see where, and settle it there.`;
   const insideRow = (x: { name: string; detail: string; files: number }) => {
     const row = elt('div', 'codeBlock codeNote codeInside');
@@ -5557,6 +5618,24 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
         const dest = destinationRow({ compact: true });
         dest.classList.add('codeDest');
         card.append(dest, acts);
+      } else if (!asked) {
+        // Not asked yet: one request for every part that drifts, all the way down, instead of one per
+        // diagram. Kiro brings each of them up to date (or says it still matches) in the same run.
+        const all = [...inside.values()].flatMap((x) => partsDrift(x.detail));
+        if (all.length) {
+          card.className = 'codeSince changed';
+          head.prepend(elt('i', 'codeSinceDot'));
+          const n = inside.size;
+          const ask = elt('button', 'small codeAsk', n === 1 ? `Ask Kiro to update ${[...inside.values()][0]!.name}` : `Ask Kiro to update all ${n}`);
+          ask.type = 'button';
+          ask.title = `One request for ${[...inside.values()].map((x) => x.name).join(', ')}: Kiro brings each diagram up to date with its code, or says it still matches`;
+          ask.addEventListener('click', () => void askKiroUpdate({ diagram: target, blocks: [], parts: all }));
+          const acts = elt('div', 'codeActs');
+          acts.append(ask);
+          const dest = destinationRow({ compact: true });
+          dest.classList.add('codeDest');
+          card.append(dest, acts);
+        }
       }
       if (!card.querySelector('.codeActs')) card.append(elt('div', 'codeActs'));
       card.querySelector('.codeActs')!.append(compareButton(target));
@@ -5588,7 +5667,9 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
   // Not while Kiro's own proposal for this diagram waits; changes it shows only because its parts' diagrams
   // changed (a subsystem's update) are no answer about this one.
   const kiro = kiroUpdate ? null : kiroAnswerFor(target);
-  const answered = new Set(own.filter((e) => kiroUpdate || !!kiro || e.status === 'modified' || e.status === 'proposed').map((e) => e.id));
+  // Kiro's update answers only code written before it: a block changed after Kiro wrote it still drifts.
+  const filesOfChange = (id: string) => { const c = ch.get(id); return c ? [...c.changed, ...c.added, ...c.removed] : []; };
+  const answered = new Set(own.filter((e) => !!kiro || ((kiroUpdate || e.status === 'modified' || e.status === 'proposed') && beforeProposal(f, filesOfChange(e.id)))).map((e) => e.id));
   driftIds = new Map([...ch].filter(([id]) => !answered.has(id)).map(([id, c]) => [id, [`Code changed since approved, ${when}:`, ...filesSaid(c.changed, '~'), ...filesSaid(c.added, '+'), ...filesSaid(c.removed, '−'),
     'Ask Kiro to update the diagram, or Looks the same, in the drift card.'].join('\n')] as const));
   driftNew = fresh.length ? { files: fresh, when, target } : null;
@@ -5723,6 +5804,20 @@ function drawCodeMap(note: HTMLElement, f: OpenFile): void {
     review.addEventListener('click', () => { if (!changesOpen) $('#btnVerChanges').click(); });
     acts.replaceChildren(review);
     since.append(elt('div', 'codeSinceWhen', 'Kiro’s update for this code is waiting below: review it, then Approve. A block it left as it is counts as still matching.'));
+    // Code written after Kiro's update: it cannot answer that. Said, so the ⚠ on those blocks reads right.
+    const later = [...ch.keys()].filter((id) => !answered.has(id)).map((id) => own.find((e) => e.id === id)?.name ?? id);
+    if (later.length) {
+      since.append(elt('div', 'codeSinceWhen codeSinceLater', `Changed after Kiro wrote its update: ${later.join(', ')}. Kiro can add ${later.length === 1 ? 'it' : 'them'} to the update that is waiting.`));
+      // Asked now, not after approving: the request has Kiro start from its own proposal that waits.
+      const laterIds = new Set([...ch.keys()].filter((id) => !answered.has(id)));
+      const add = elt('button', 'small codeAsk', `Ask Kiro to add ${later.length === 1 ? 'it' : `these ${later.length}`} to its update`);
+      add.type = 'button';
+      add.title = 'Kiro reads the code changed since its update and brings its waiting proposal up to date with it';
+      add.addEventListener('click', () => void askKiroUpdate({ diagram: target, blocks: summaries.filter((x) => laterIds.has(x.id)) }));
+      const acts = elt('div', 'codeActs');
+      acts.append(add);
+      since.append(acts);
+    }
     // Its update is this diagram's; the parts still warned (⚠) differ in their own diagrams, which it
     // did not change. Asked about here, for those only, or again when they were asked before.
     if (inside.size && partsAsk.length) {
@@ -5986,7 +6081,14 @@ function withoutApproved(r: CodeRange, from: string, working: boolean): CodeRang
     }
     return best?.hash;
   };
-  const ahead = (path: string) => { const was = approvedAs(path); return was === undefined || codeMap!.files[path] !== was; };
+  // A file the approval kept no hash of (a stylesheet: only code files are kept) is the version's when it
+  // was last written before the approval. Approved at 6:08 PM, style.css edited at 3:52 PM was "ahead of
+  // v4" and Review page out of date in Compare, while the review page said its code had not changed.
+  const ahead = (path: string) => {
+    const was = approvedAs(path);
+    if (was === undefined) return (codeMap!.mtimes?.[path] ?? Infinity) > Date.parse(last.at) + 2000;
+    return codeMap!.files[path] !== was;
+  };
   const keep = (fs?: CodeFile[]) => fs?.filter((f) => ahead(f.path));
   return {
     ...r,
@@ -6291,6 +6393,10 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
     if (!allNames.has(e.id)) allNames.set(e.id, e.name);
     if (!diagramOf.has(e.id)) diagramOf.set(e.id, title);
     if (e.kind === 'external' || e.detail || m.has(`${title}/${e.id}`)) external.add(e.id);
+    // Drawn here only as the other end of a line, the overview's block (Project files, in Review
+    // server): it is built up there, if anywhere. Compare said "not built yet: Generate builds it".
+    const up = title.includes('/') ? m.get(title.slice(0, title.lastIndexOf('/'))) : undefined;
+    if (!e.code?.length && up?.elements.some((x) => x.id === e.id)) external.add(e.id);
   }
   for (const id of external) designIds.delete(id);
   const nm = (id: string) => allNames.get(id) ?? moves.gone.get(id) ?? id;
@@ -6304,7 +6410,27 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
   // filter the new rangefinder reuses). Neither is out of date, nor still to be built.
   const toMoment = moments(cmpHistory()).find((m) => m.at === cmp.to);
   const drawnFromCode = !!toMoment && originOf(versionsAt(toMoment)) === 'code';
+  // Only the diagrams that version drew: Kiro asked about Setup alone, Compare said of Drift and trace
+  // and the Review page too that Kiro had read their code and kept their design, and their drift vanished.
+  const drawnHere = (diagram: string) => drawnFromCode && !!toMoment && toMoment.titles.includes(diagram);
+  // Code written after the newer version was drawn: Kiro never read it, whatever that version says.
+  // From a Ghost draft: it was drawn against the files as they were, edits not committed included, so
+  // only what was written after it is ahead of it. v5 (a Ghost draft) → Now called API routes' edits,
+  // made an hour before v5 was drawn, out of date.
+  const fromGhost = moments(cmpHistory()).find((x) => x.at === cmp.from && versionsAt(x).some((y) => y.ghost));
+  const seenByGhost = (b: CodeBlockView) => !!fromGhost && !b.commits.length
+    && [...b.files, ...b.since].every((x) => x.when === 'working' && (codeMap?.mtimes?.[x.path] ?? Infinity) <= Date.parse(cmp.from) + 2000);
+  const writtenAfterTo = (b: CodeBlockView) => !isNow(cmp.to) && [...b.files, ...b.since].some((x) => (codeMap?.mtimes?.[x.path] ?? 0) > Date.parse(cmp.to) + 2000);
   const toModels = cmpModels(cmp.to);
+  /** The confirmation (Looks the same) of the block's diagram since the older moment, if no code of the block changed after it. */
+  const confirmedAfter = (b: CodeBlockView): { at: string; by?: string } | null => {
+    const v = [...(cmpHistory()[b.diagram] ?? [])].reverse().find((x) => x.at <= cmp.to);
+    const c = v?.confirmed;
+    if (!c || c.at <= cmp.from || (!isNow(cmp.to) && c.at > cmp.to)) return null;
+    const after = Date.parse(c.at);
+    if ([...b.files, ...b.since].some((x) => x.when === 'working') || b.since.some((x) => x.when === 'later')) return null;
+    return b.commits.every((x) => Date.parse(x.date) <= after) ? c : null;
+  };
   // A block that opens into its own diagram: its code is mostly its parts' (Checkout: service.py and
   // pricing.py are Checkout service's and Pricing's), so its row gathers theirs, as for one whose own
   // files did not change at all (below). It listed only the few files its own pattern kept.
@@ -6331,8 +6457,13 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
     // Code a block had none of before is its first build (a design approved before any code, built
     // since), not code that moved past its design.
     const firstBuild = b.files.length > 0 && b.files.every((f) => f.status === 'A');
-    if (movedInDesign(moves, b.id) || firstBuild) rows.push({ b, look: null, ...(parts.length ? { why: `its parts changed too: ${parts.map((p) => p.name).join(', ')}` } : {}) });
-    else if (drawnFromCode) rows.push({ b, look: null, why: 'Kiro read its code and kept its design' });
+    if (writtenAfterTo(b)) rows.push({ b, look: OUT_OF_DATE, why: 'its code changed after this version was drawn' });
+    else if (seenByGhost(b)) rows.push({ b, look: null, why: 'its edits were already there when this Ghost draft was drawn' });
+    else if (movedInDesign(moves, b.id) || firstBuild) rows.push({ b, look: null, ...(parts.length ? { why: `its parts changed too: ${parts.map((p) => p.name).join(', ')}` } : {}) });
+    else if (drawnHere(b.diagram) && !writtenAfterTo(b)) rows.push({ b, look: null, why: 'Kiro read its code and kept its design' });
+    // Looked at since the older moment and kept as it is (Looks the same, in the diagram's drift card), with
+    // no code of it changed after: the review said nothing was out of date, Compare said Drift and trace was.
+    else if (confirmedAfter(b)) { const c = confirmedAfter(b)!; rows.push({ b, look: null, why: `confirmed${c.by ? ` by ${c.by}` : ''}: its design still says what this code does` }); }
     else { const k = kiroLineFor(b.name); rows.push({ b, look: OUT_OF_DATE, why: 'its code changed, its design did not', ...(k ? { note: `Kiro: “${k}”` } : {}) }); }
   }
   // A block that opens into its own diagram has its code in the blocks there: it was left out, and so
@@ -6357,7 +6488,7 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
   const hasCode = (id: string) => [...toModels.values()].some((d) => d.elements.some((e) => e.id === id && e.code?.length && filesOf(e, project).length > 0));
   for (const id of [...designIds].filter((x) => !touched.some((b) => b.id === x))) {
     // Drawn from the code: a block reworded or added to describe code already there is built.
-    if (drawnFromCode && !moves.gone.has(id)) continue;
+    if (drawnHere(diagramOf.get(id) ?? '') && !moves.gone.has(id)) continue;
     if (!moves.gone.has(id) && hasCode(id)) continue;
     const why = moves.added.has(id) ? 'new in the design, no code yet' : moves.gone.has(id) ? 'gone from the design, its code still there' : say('its design changed, its code did not', SPOOKY.phantom);
     rows.push({ b: { id, name: nm(id), diagram: diagramOf.get(id) ?? '', files: [], since: [], commits: [] }, look: NOT_BUILT, why });
@@ -7301,9 +7432,10 @@ const cmpHistory = (): Record<string, Recorded[]> => oneProposed(
 function oneProposed(h: Record<string, Recorded[]>): Record<string, Recorded[]> {
   const proposed = Object.values(h).flatMap((vs) => vs.filter((v) => v.proposed));
   if (proposed.length < 2) return h;
+  // Only approvals keep drafts apart: an unapproved Ghost draft took the place of one, and split Kiro's.
   const at = proposed.map((v) => v.at).sort().pop()!;
   // Only when every draft is after every approval: one approved since a draft leaves them apart.
-  const lastApproved = Object.values(h).flatMap((vs) => vs.filter((v) => !v.proposed).map((v) => v.at)).sort().pop() ?? '';
+  const lastApproved = Object.values(h).flatMap((vs) => vs.filter((v) => v.approved).map((v) => v.at)).sort().pop() ?? '';
   if (proposed.some((v) => v.at < lastApproved)) return h;
   return Object.fromEntries(Object.entries(h).map(([t, vs]) => [t, vs.map((v) => (v.proposed && v.at !== at ? { ...v, at } : v))]));
 }
@@ -7332,6 +7464,7 @@ function indexDrafts(ms: Moment[]): void {
     if (!vs.some((v) => v.approved)) continue;
     let pending: Recorded[] = [];
     for (const v of vs) {
+      if (v.ghost) continue;
       if (!(shown[title] ?? []).some((x) => x.at === v.at)) { pending.push(v); continue; }
       const m = ms.find((x) => x.titles.includes(title) && versionsAt(x).some((y) => y.at === v.at));
       if (m && pending.length) pendingOf.set(m.at, [...(pendingOf.get(m.at) ?? []), ...pending.map((d) => ({ at: d.at, title, ...(d.why ? { why: d.why } : {}) }))]);
@@ -7375,8 +7508,10 @@ function approvedVersions(vs: readonly Recorded[]): Recorded[] {
   if (!vs.some((v) => v.approved)) return [...vs];
   const approved = vs.filter((v) => v.approved);
   const last = approved[approved.length - 1]!.at;
-  const pending = [...vs].reverse().find((v) => !v.approved && v.at > last);
-  return pending ? [...approved, { ...pending, proposed: true }] : approved;
+  // A Ghost draft is not Kiro's proposal: it comes after it, its own moment, and leaves the proposal shown.
+  const pending = [...vs].reverse().find((v) => !v.approved && !v.ghost && v.at > last);
+  const ghost = vs.find((v) => v.ghost);
+  return [...approved, ...(pending ? [{ ...pending, proposed: true }] : []), ...(ghost ? [ghost] : [])];
 }
 const cmpWhen = (at: string) => (isNow(at) ? `code at ${(cmpNow?.head ?? '').slice(0, 7)}${cmpNow?.edits ? ' + edits not committed' : ''}`
   : new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
@@ -7443,6 +7578,7 @@ function openCompare(): void {
   if (!ms.length) { toast('nothing to compare yet: versions are kept from the first proposal or approval'); return; }
   // The code is read again each time Compare opens: commits and edits since it last did count.
   codeRanges.clear();
+  cmpCodeCounts = null;
   cmp.to = ms[ms.length - 1]!.at;
   const base = historyBaseline?.at ? ms.find((m) => m.at === historyBaseline!.at) : undefined;
   cmp.from = base && base.at !== cmp.to ? base.at : (ms[ms.length - 2] ?? ms[0]!).at;
@@ -7572,7 +7708,8 @@ function drawCompare(): void {
     const s = $(sel) as HTMLSelectElement;
     s.replaceChildren(...ms.flatMap((m, i) => {
       // A version's drafts come before it, indented: compare any two, or a draft with a version.
-      const drafts = (cmpDrafts.get(m.at) ?? []).map((d) => {
+      // The draft that is the version itself is the version's option: two options of one value, the first won.
+      const drafts = (cmpDrafts.get(m.at) ?? []).filter((d) => d.at !== m.at).map((d) => {
         const o = elt('option', '', `   ${draftLabels.get(d.at)} · ${cmpWhen(d.at)}`);
         o.value = d.at;
         o.selected = d.at === at;
@@ -8050,7 +8187,7 @@ function cmpRail(ms: Moment[]): HTMLElement {
     head.append(elt('span', 'cmpMark code', 'Code ahead'));
     const dot = elt('i', 'cmpDot origin');
     dot.append(originIcon('code', 'cmpDotIcon'));
-    b.append(dot, head, elt('span', 'cmpVerTitle', `The code since ${cmpLabel(ms, cmpNow.of)}; design as ${cmpLabel(ms, cmpNow.of)}`),
+    b.append(dot, head, elt('span', 'cmpVerTitle', `The code since ${cmpLabel(ms, cmpNow.of)}; design as ${cmpLabel(ms, ms[ms.length - 1]!.at)}${versionsAt(ms[ms.length - 1]!).some((x) => x.ghost) ? ' (Ghost draft)' : ''}`),
       elt('span', 'cmpVerMeta', `${cmpNow.commits} commit${cmpNow.commits === 1 ? '' : 's'} · ${cmpNow.files} file${cmpNow.files === 1 ? '' : 's'}${cmpNow.edits ? ' · edits not committed' : ''}`));
     b.title = 'Not a version: the code as it is now, against the newest design. Ask Kiro to update the diagram or Looks the same, and it is recorded in a version.';
     b.addEventListener('click', () => { cmp.to = NOW_AT; drawCompare(); });
@@ -8314,8 +8451,26 @@ function cmpPicker(titles: readonly string[]): HTMLElement {
   row.setAttribute('aria-label', 'Diagram');
   const go = (t: string) => { cmp.diagram = t; cmp.lit = null; drawCompare(); };
   const said = { new: 'new', gone: 'gone', changed: '', same: 'no change' } as const;
-  const changes = titles.map((t) => ({ t, ...cmpDiagramChange(t, fromAll, toAll) }));
-  const countOf = (x: CmpDiaChange) => elt('span', `count ${x.state}`, x.state === 'changed' ? `${x.n} change${x.n === 1 ? '' : 's'}` : said[x.state]);
+  // On the Code tab: each diagram by its code too, once the code between the two moments is read.
+  const pairKey = `${cmp.from}..${cmp.to}`;
+  const codeN = cmp.tab === 'code' && cmpCodeCounts?.key === pairKey ? cmpCodeCounts.counts : null;
+  if (cmp.tab === 'code' && !codeN) {
+    const codeFrom = codeAt(cmp.from), codeTo = codeAt(cmp.to);
+    if (codeFrom && codeTo) {
+      void loadCodeRange(codeFrom, codeTo, reachesNow(moments(cmpHistory()))).then((r) => {
+        const counts = new Map<string, number>();
+        if (r.ok) for (const b of codeView(r, toAll, fromAll).blocks.values()) if (b.files.length || b.since.length) counts.set(b.diagram, (counts.get(b.diagram) ?? 0) + 1);
+        cmpCodeCounts = { key: pairKey, counts };
+        if (cmp.tab === 'code' && `${cmp.from}..${cmp.to}` === pairKey && counts.size) drawCompare();
+      });
+    }
+  }
+  const changes = titles.map((t) => ({ t, ...cmpDiagramChange(t, fromAll, toAll), ...(codeN ? { code: codeN.get(t) ?? 0 } : {}) }));
+  const countOf = (x: CmpDiaChange) => {
+    const design = x.state === 'changed' ? `${x.n} change${x.n === 1 ? '' : 's'}` : x.state === 'same' ? '' : said[x.state];
+    const code = x.code ? `code in ${x.code} block${x.code === 1 ? '' : 's'}` : '';
+    return elt('span', `count ${x.state === 'same' && code ? 'changed' : x.state}`, [design, code].filter(Boolean).join(' · ') || said.same);
+  };
   const files = elt('button', 'filesBtn cmpFilesBtn', '☰ Files');
   files.type = 'button';
   files.title = 'Every diagram and view, as the review’s tree, with what changed in each';
@@ -8340,7 +8495,8 @@ function cmpPicker(titles: readonly string[]): HTMLElement {
   // The tabs in one segmented control, as Compare's Architecture · Both · Requirements · Code.
   const seg = elt('div', 'cmpDiaSeg');
   row.append(seg);
-  const shown = changes.filter((x) => x.state !== 'same' || x.t === cmp.diagram).sort((a, b) => Number(a.state === 'same') - Number(b.state === 'same'));
+  const quiet = (x: CmpDiaChange) => x.state === 'same' && !x.code;
+  const shown = changes.filter((x) => !quiet(x) || x.t === cmp.diagram).sort((a, b) => Number(quiet(a)) - Number(quiet(b)));
   for (const x of shown) {
     const tab = elt('button', `cmpDiaTab ${x.state}${x.t === cmp.diagram ? ' on' : ''}`) as HTMLButtonElement;
     tab.type = 'button';
@@ -8352,16 +8508,23 @@ function cmpPicker(titles: readonly string[]): HTMLElement {
   }
   // The open diagram's tab in sight, wherever it sits in the row.
   requestAnimationFrame(() => seg.querySelector<HTMLElement>('.cmpDiaTab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
-  const quiet = changes.filter((x) => x.state === 'same' && x.t !== cmp.diagram).length;
-  if (quiet) {
-    const more = elt('span', 'cmpDiaQuiet', `+ ${quiet} unchanged`);
+  const unchanged = changes.filter((x) => quiet(x) && x.t !== cmp.diagram).length;
+  if (unchanged) {
+    const more = elt('span', 'cmpDiaQuiet', `+ ${unchanged} unchanged`);
     more.title = 'Listed in Files, with the rest';
     row.append(more);
   }
   return row;
 }
 
-type CmpDiaChange = { t: string; state: 'new' | 'gone' | 'changed' | 'same'; n: number };
+/** `code`: on the Code tab, how many of its blocks' code changed between the two moments. */
+type CmpDiaChange = { t: string; state: 'new' | 'gone' | 'changed' | 'same'; n: number; code?: number };
+/**
+ * Per diagram, how many blocks' code changed between Compare's two moments, read once per pair. On the
+ * Code tab the diagrams said "no change" (their design did not change) beside blocks marked "design
+ * out of date", and a diagram whose code alone changed hid under "+ 9 unchanged".
+ */
+let cmpCodeCounts: { key: string; counts: Map<string, number> } | null = null;
 /** Closes Compare's Files tree while it is open. */
 let cmpTreeClose: (() => void) | null = null;
 /** Diagrams folded in Compare's Files tree, kept while Compare redraws. */
@@ -8391,7 +8554,7 @@ function cmpTree(changes: readonly CmpDiaChange[], countOf: (x: CmpDiaChange) =>
   const order = (xs: string[]) => xs.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const all = (t: string): number => (kids.get(t) ?? []).reduce((n, c) => n + 1 + all(c), 0);
   const head = elt('div', 'cmpTreeHead');
-  head.append(elt('b', '', 'Diagrams and views'), elt('span', '', `${changes.filter((x) => x.state !== 'same').length} of ${changes.length} changed`));
+  head.append(elt('b', '', 'Diagrams and views'), elt('span', '', `${changes.filter((x) => x.state !== 'same' || x.code).length} of ${changes.length} changed`));
   const list = elt('div', 'cmpTreeBody');
   pop.append(head, list);
   const close = () => {

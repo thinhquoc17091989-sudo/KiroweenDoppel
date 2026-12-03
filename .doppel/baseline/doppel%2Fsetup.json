@@ -1,19 +1,21 @@
 {
- "at": "2026-12-03T06:55:23.255Z",
- "head": "4919eab75cd2a75dade86c6f923d79f177321a27",
+ "at": "2026-12-03T11:09:02.624Z",
+ "head": "be4a3d967490169c862947cd3b5b89a9fcb2dfd1",
  "files": {
   "bin/clean-architecture.mjs": "17c525dbe9751abe",
   "bin/doppel.mjs": "0f4c5ab195ae3922",
-  "bin/import-design.mjs": "47ad13216f8a16eb",
-  "bin/init.mjs": "51aff77ccab7573d",
+  "bin/import-design.mjs": "d3bbeabf901ab082",
+  "bin/init.mjs": "e878660abd768dd1",
+  "bin/project-launcher.mjs": "d752997694c2ce3b",
+  "bin/project-run.mjs": "77ab26f469bc3b60",
   "bin/proposals-template.mjs": "5175ab8b228acf5f",
   "bin/sync-own-kiro.mjs": "769a14c442d7433a",
   "extension/build.mjs": "0535973b2e345b31",
   "extension/extension.js": "920979fd93cc4ad7",
   "extension/notices.mjs": "3cd8ebc3942618d8",
-  "extension/package.json": "d7733174b1cdf143",
+  "extension/package.json": "058830a2ef5cf407",
   "extension/send.js": "1e1e36c3c7e48cac",
-  "extension/setup.js": "dc649a26689b01d5",
+  "extension/setup.js": "637f0814fcb43e49",
   "extension/window.js": "75d33753921ba26e",
   "src/core/spec-import.ts": "e88b2fdffa192bc6",
   "test/clean-architecture.test.ts": "b76ebac4072e9072",
@@ -22,12 +24,28 @@
   "test/extension-setup.test.ts": "e3732acff38bf3f2",
   "test/extension-window.test.ts": "d76d580ca54a6430",
   "test/hooks.test.ts": "1f4d5659b2981cbf",
-  "test/import-design.test.ts": "804a08a299ee22eb",
+  "test/import-design.test.ts": "fefb9deef33fa1e1",
   "test/init.test.ts": "bd975c244e768824",
   "test/spec-import.test.ts": "40fb55a2e2e818c6",
   "test/team-files.test.ts": "5f1fcf7d28819ba3"
  },
  "project": [
+  "bin/clean-architecture.mjs",
+  "bin/cli-agent.mjs",
+  "bin/cli-bridge.mjs",
+  "bin/cli-hook.mjs",
+  "bin/doppel.mjs",
+  "bin/gen-theme.mjs",
+  "bin/ghost-request.mjs",
+  "bin/import-design.mjs",
+  "bin/init.mjs",
+  "bin/open-review.mjs",
+  "bin/project-launcher.mjs",
+  "bin/project-run.mjs",
+  "bin/proposals-template.mjs",
+  "bin/review-server.mjs",
+  "bin/serve.mjs",
+  "bin/sync-own-kiro.mjs",
   "dev/api-plugin.mjs",
   "dev/commits.mjs",
   "dev/console.ts",
@@ -178,10 +196,30 @@
  },
  "config": true,
  "refs": {
+  "bin/clean-architecture.mjs": [
+   "bin/proposals-template.mjs"
+  ],
+  "bin/doppel.mjs": [
+   "bin/cli-agent.mjs",
+   "bin/init.mjs",
+   "dev/api-plugin.mjs"
+  ],
+  "bin/import-design.mjs": [],
+  "bin/init.mjs": [
+   "bin/cli-agent.mjs",
+   "bin/project-launcher.mjs",
+   "bin/proposals-template.mjs",
+   "mcp/check-drift.mjs"
+  ],
+  "bin/project-launcher.mjs": [],
+  "bin/project-run.mjs": [],
+  "bin/proposals-template.mjs": [],
+  "bin/sync-own-kiro.mjs": [],
   "extension/build.mjs": [
    "extension/notices.mjs"
   ],
   "extension/extension.js": [
+   "bin/clean-architecture.mjs",
    "extension/send.js",
    "extension/setup.js",
    "extension/window.js"
@@ -197,12 +235,19 @@
    "src/core/mermaid.ts",
    "src/core/model.ts"
   ],
-  "test/clean-architecture.test.ts": [],
-  "test/extension-proposal.test.ts": [],
+  "test/clean-architecture.test.ts": [
+   "bin/clean-architecture.mjs",
+   "bin/proposals-template.mjs",
+   "bin/serve.mjs"
+  ],
+  "test/extension-proposal.test.ts": [
+   "bin/serve.mjs"
+  ],
   "test/extension-send.test.ts": [
    "extension/send.js"
   ],
   "test/extension-setup.test.ts": [
+   "bin/init.mjs",
    "extension/setup.js"
   ],
   "test/extension-window.test.ts": [
@@ -210,12 +255,15 @@
   ],
   "test/hooks.test.ts": [],
   "test/import-design.test.ts": [
+   "bin/import-design.mjs",
    "src/core/mermaid.ts",
    "src/core/model.ts",
    "src/core/paths.ts",
    "src/core/spec-import.ts"
   ],
   "test/init.test.ts": [
+   "bin/init.mjs",
+   "bin/proposals-template.mjs",
    "mcp/check-drift.mjs",
    "src/core/mermaid.ts"
   ],
@@ -224,6 +272,7 @@
    "src/core/spec-import.ts"
   ],
   "test/team-files.test.ts": [
+   "bin/init.mjs",
    "dev/history.mjs",
    "mcp/codemap.mjs"
   ]
