@@ -1,6 +1,6 @@
 {
- "at": "2026-12-03T11:08:59.991Z",
- "head": "be4a3d967490169c862947cd3b5b89a9fcb2dfd1",
+ "at": "2026-12-03T11:26:10.626Z",
+ "head": "d56170f7c8f8cb9a589eacb8193b062e2740f365",
  "files": {
   "bin/gen-theme.mjs": "99f25b0223192985",
   "bin/ghost-request.mjs": "07b8d74bb6cf4816",
@@ -54,7 +54,7 @@
   "src/core/stubs.ts": "8fd5dbea5852282d",
   "src/core/theme.ts": "19696bafbd617a13",
   "src/core/unjog.ts": "433db604241b1d35",
-  "src/main.ts": "616895f01fa20999",
+  "src/main.ts": "90aff20aed96f7b4",
   "src/ui/boo.ts": "6c91365403ac7344",
   "src/ui/ghost.ts": "e39543a901562306",
   "src/ui/render-dynamic.ts": "1733fb59f0afa7a6",
