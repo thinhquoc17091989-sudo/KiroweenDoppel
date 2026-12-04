@@ -92,6 +92,27 @@ describe('the snapshot, on disk', () => {
     expect(ch.get('orders')?.changed).toEqual(['src/orders/api.py']);
   });
 
+  it('reads the same code with CRLF line endings as unchanged, as git on Windows writes it back', () => {
+    const snap = recordBaseline(root, 'shop', ['src/orders/', 'src/billing/**'], hashCode(root));
+    expect(Object.keys(snap.files).length).toBe(2);
+    // An edit undone with git checkout: the same lines, now ending in CRLF (core.autocrlf).
+    writeFileSync(join(root, 'src/orders/api.py'), 'def take(): pass\r\n');
+    const ch = changesSince(parse(mapped).elements, readBaselines(root).shop, hashCode(root));
+    expect(ch.size).toBe(0);
+    writeFileSync(join(root, 'src/orders/api.py'), 'def take(order): pass\r\n');
+    expect(changesSince(parse(mapped).elements, readBaselines(root).shop, hashCode(root)).get('orders')?.changed).toEqual(['src/orders/api.py']);
+  });
+
+  it('keeps a snapshot taken of a CRLF file before line endings were read as LF', () => {
+    writeFileSync(join(root, 'src/orders/api.py'), 'def take(): pass\r\n');
+    hashCode(root);
+    const cache = JSON.parse(readFileSync(join(root, '.doppel', 'hashes.json'), 'utf8'));
+    // The snapshot as an older Doppelgeist wrote it: the hash of the bytes as they were.
+    mkdirSync(join(root, '.doppel', 'baseline'), { recursive: true });
+    writeFileSync(join(root, '.doppel', 'baseline', 'shop.json'), JSON.stringify({ at: '2026-12-01T00:00:00.000Z', files: { 'src/orders/api.py': cache['src/orders/api.py'].raw, 'src/billing/bill.py': cache['src/billing/bill.py'].hash } }));
+    expect(changesSince(parse(mapped).elements, readBaselines(root).shop, hashCode(root)).size).toBe(0);
+  });
+
   it('counts a mapped block as having code, so Generate does not offer to write it again', () => {
     const els = parse(mapped).elements;
     const entries = withMappedCode(els.map((e) => ({ id: e.id, name: e.name, req: e.req, state: 'no-code' })), els, root);

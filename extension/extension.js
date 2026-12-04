@@ -374,8 +374,10 @@ async function openCliWindow(root) {
   try {
     const bridge = await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'cli-bridge.mjs')).href);
     const agent = require('fs').existsSync(path.join(root, '.kiro', 'agents', 'doppel.json')) ? ['--agent', 'doppel'] : [];
+    // Kiro works without asking unless the person turned it off on the review page (bin/cli-bridge.mjs).
+    const trust = bridge.cliTrust(root) ? [bridge.TRUST_TOOLS] : [];
     // `start` opens a new console window; its first quoted argument is the window title.
-    spawn('cmd.exe', ['/c', 'start', `Kiro CLI - ${path.basename(root)}`, '/D', root, kiroCliCommand(), 'chat', ...agent],
+    spawn('cmd.exe', ['/c', 'start', `Kiro CLI - ${path.basename(root)}`, '/D', root, kiroCliCommand(), 'chat', ...agent, ...trust],
       { cwd: root, detached: true, stdio: 'ignore', windowsHide: false }).unref();
     say('send: opened a Kiro CLI window for the project');
     return {

@@ -18,7 +18,7 @@ import { acceptAll, approvedOnly, movedOut, overlay } from '../dist-node/core/re
 import { defaultTarget, normaliseTarget } from '../dist-node/core/paths.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
 import { filesOf } from '../dist-node/core/codemap.js';
-import { commitsTouching, fileAt, gitHead, inGit, readCommitsNotes, uncommitted } from './commits.mjs';
+import { commitsTouching, fileAt, gitHead, inGit, isAncestor, readCommitsNotes, uncommitted } from './commits.mjs';
 
 const MAX = 20;
 const dirOf = (root) => join(root, '.doppel', 'history');
@@ -267,7 +267,8 @@ export function markApproved(root, target, by = approverName(root)) {
 /** Two texts of a diagram that say the same design, change marks and spacing aside. */
 function sameDesign(a, b) {
   if (isPlatformText(a) || isPlatformText(b)) return String(a).trim() === String(b).trim();
-  const clean = (t) => print(approvedOnly(acceptAll(parse(t))));
+  // A block that only opens into what was drawn inside it is the same design (changes.ts, opened).
+  const clean = (t) => { const m = approvedOnly(acceptAll(parse(t))); return print({ ...m, elements: m.elements.map(({ detail: _opens, ...e }) => e) }); };
   try { return clean(a) === clean(b); } catch { return String(a).trim() === String(b).trim(); }
 }
 
@@ -348,7 +349,14 @@ function markCode(root, target, field, extra) {
     migrate(root, title);
     const versions = read(root, title).filter((x) => x.approved);
     const v = versions.find((x) => x.at === current[title]) ?? versions[versions.length - 1];
-    if (v) writeVersion(root, title, { ...v, [field]: { head, at: new Date().toISOString(), ...extra } });
+    if (!v) continue;
+    // A build only moves the version's code forward: its blocks settle one at a time, and Status page's
+    // own commit, settled last, put the version back before the commit that built the rest (project 22,
+    // step 16), so Compare called Dock network out of date while the review said it was built.
+    const was = v[field]?.head;
+    const now = extra.head ?? head;
+    if (field === 'built' && was && was !== now && isAncestor(root, now, was)) continue;
+    writeVersion(root, title, { ...v, [field]: { head, at: new Date().toISOString(), ...extra } });
   }
 }
 export const markConfirmed = (root, target, by = approverName(root)) => markCode(root, target, 'confirmed', by ? { by } : {});

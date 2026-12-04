@@ -37,6 +37,13 @@ export interface VersionChange {
   folds: Fold[];
   added: string[];
   changed: BlockChange[];
+  /**
+   * Blocks that now open into a diagram or views of their own, or no longer do. Not a change to the
+   * block (its responsibility, links and code are as they were): what was drawn inside is the change,
+   * said with that drawing. Counted as changed, two blocks whose behaviour views Kiro drew made
+   * "2 of 15 blocks changed" on parking-gate, and the overview a draft to approve again.
+   */
+  opened: Array<{ id: string; detail?: string }>;
   /** Blocks that are gone, as they were: the ones folded into another are among them. */
   removed: Element[];
   linksAdded: Link[];
@@ -73,6 +80,7 @@ export function describeChange(beforeAll: Model, afterAll: Model, codeOf: (e: El
   const removed = before.elements.filter((e) => !now.has(e.id));
 
   const changed: BlockChange[] = [];
+  const opened: VersionChange['opened'] = [];
   for (const e of after.elements) {
     const b = was.get(e.id);
     if (!b) continue;
@@ -84,7 +92,7 @@ export function describeChange(beforeAll: Model, afterAll: Model, codeOf: (e: El
     const plus = e.req.filter((r) => !b.req.includes(r)), minus = b.req.filter((r) => !e.req.includes(r));
     if (plus.length) what.push(`+${plus.join(' +')}`);
     if (minus.length) what.push(`−${minus.join(' −')}`);
-    if ((b.detail ?? '') !== (e.detail ?? '')) what.push(e.detail ? 'opens into its own diagram' : 'no longer opens into a diagram');
+    if ((b.detail ?? '') !== (e.detail ?? '')) opened.push({ id: e.id, ...(e.detail ? { detail: e.detail } : {}) });
     if (JSON.stringify(b.code ?? []) !== JSON.stringify(e.code ?? [])) what.push('code');
     if (what.length) changed.push({ id: e.id, what, ...(said ? { said } : {}) });
   }
@@ -138,7 +146,7 @@ export function describeChange(beforeAll: Model, afterAll: Model, codeOf: (e: El
   const linksReworded = [...saidAfter].filter(([k, now]) => saidBefore.has(k) && saidBefore.get(k) !== now)
     .map(([k, now]) => { const [from, to] = k.split('>') as [string, string]; return { from, to, was: saidBefore.get(k)!, now }; });
   return {
-    delivers, drops, reworded, folds: [...into.values()], added, changed, removed,
+    delivers, drops, reworded, folds: [...into.values()], added, changed, opened, removed,
     linksAdded: after.links.filter((l) => !linksBefore.has(linkKey(l))),
     linksRemoved: before.links.filter((l) => !linksAfter.has(linkKey(l))),
     linksReworded,

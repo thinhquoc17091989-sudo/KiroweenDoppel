@@ -460,6 +460,7 @@ export function createGhostMode(host: GhostHost) {
     const f = host.file() ?? host.drawable();
     const e = f?.model.elements.find((x) => x.id === id);
     if (!f || !e) return;
+    if (!run.started && !asking && !innerQueue.length) run.root = e.name;
     // Everything inside a block that opens into its diagram already: what is missing in there, not it again.
     if (deep !== undefined && e.detail && !force) {
       const n = deepen(f.name, id, deep);
@@ -503,6 +504,13 @@ export function createGhostMode(host: GhostHost) {
     return inside ? queueInside(inside.name, inside.model, depth + 1, force) : 0;
   }
   async function startInner(parent: string, id: string, force = false, deep?: number) {
+    run.starting++;
+    try { await askInner(parent, id, force, deep); } finally { run.starting--; }
+  }
+  async function askInner(parent: string, id: string, force = false, deep?: number) {
+    if (!run.started) run.since = Date.now();
+    run.started++;
+    run.at = Date.now();
     const r = host.makeInner(parent, id, force);
     if (typeof r === 'string') { say(r); host.redraw(); nextInner(); return; }
     // A block that is only a file of `pub mod` lines has no states, calls or decisions: Kiro would answer
@@ -518,6 +526,94 @@ export function createGhostMode(host: GhostHost) {
         // Views that exist already: only once one of them says something else is it Kiro's answer.
         ...(r.views && force ? { was: { ...host.textsUnder(`${r.file}.`), ...host.textsUnder(`${r.file}/`) } } : {}) });
   }
+  /**
+   * Generate inside, block after block, can keep Kiro busy for many minutes: a bar says how far it has
+   * got (done of all asked so far, the one Kiro is on, how long it has been on it) and stops the rest.
+   * Without it, a reviewer who asked for everything inside a block saw a toast now and then and could
+   * not tell whether Kiro was still going.
+   */
+  // `starting`: requests on their way to Kiro (a CLI being chosen, the request being sent). The bar
+  // took that moment, with nothing asked and nothing queued, for the end of the run, counted from 0
+  // again, and said "-1 of 0 done" inside "the blocks" once the request had gone.
+  const run = { started: 0, starting: 0, root: '', since: 0, at: 0, doneTimer: 0 };
+  const progEl = div('gProgress');
+  progEl.hidden = true;
+  progEl.setAttribute('role', 'status');
+  document.body.append(progEl);
+  const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  // Made once and updated in place: drawn anew every half second, the sweep of the block Kiro is on
+  // started over each time and only its first moment was ever seen, a flash at the left.
+  const gp = (() => {
+    const head = div('gpHead');
+    const title = span('gpTitle', '');
+    const count = span('gpCount', '');
+    const stop = button('gpStop', '✕', 'Stop: the blocks still waiting are not asked, and Kiro is no longer waited for');
+    stop.addEventListener('click', () => {
+      const dropped = innerQueue.splice(0).length;
+      run.started = 0;
+      run.root = '';
+      progEl.hidden = true;
+      if (asking?.inner) stopWaiting(`Stopped generating inside${dropped ? `: ${dropped} block${dropped === 1 ? '' : 's'} not asked` : ''}. What Kiro already drew stays to review.`);
+      else say(`Stopped: ${dropped} block${dropped === 1 ? '' : 's'} not asked.`);
+    });
+    head.append(title, count, stop);
+    const track = div('gpTrack');
+    const fill = div('gpFill');
+    const cur = div('gpNow');
+    track.append(fill, cur);
+    const line = span('gpLine', '');
+    progEl.append(head, track, line);
+    return { title, count, stop, fill, cur, line };
+  })();
+  const setText = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
+  const setTrack = (done: number, current: number) => {
+    gp.fill.style.width = `${Math.round(done * 100)}%`;
+    gp.cur.hidden = current <= 0;
+    gp.cur.style.left = `${Math.round(done * 100)}%`;
+    gp.cur.style.width = `${Math.max(2, Math.round(current * 100))}%`;
+  };
+  function drawProgress() {
+    const now = asking?.inner ? asking : null;
+    const left = innerQueue.length;
+    if (!now && !left) {
+      if (run.starting) return; // still on its way: not the end of the run
+      // Nothing counted as run: nothing to say done about, and nothing left on screen either. A bar
+      // whose count went wrong stayed up, its clock stopped where Kiro's turn ended, and looked stuck.
+      if (!run.started) { if (!progEl.classList.contains('done')) progEl.hidden = true; return; }
+      if (!progEl.hidden && progEl.classList.contains('done')) return;
+      // The last one answered: the bar fills, says so, and goes.
+      const n = run.started;
+      progEl.classList.add('done');
+      setText(gp.title, `Done inside ${run.root}`);
+      setText(gp.count, `${n} of ${n}`);
+      gp.stop.hidden = true;
+      setTrack(1, 0);
+      setText(gp.line, `Kiro answered ${n} request${n === 1 ? '' : 's'} in ${clock(Date.now() - run.since)}. Each drawing is a change to review.`);
+      progEl.hidden = false;
+      clearTimeout(run.doneTimer);
+      run.doneTimer = window.setTimeout(() => { progEl.hidden = true; progEl.classList.remove('done'); }, 6000);
+      run.started = 0;
+      run.root = '';
+      return;
+    }
+    clearTimeout(run.doneTimer);
+    progEl.classList.remove('done');
+    if (!run.started) run.since = Date.now();
+    run.root ||= innerQueue[0]?.name ?? 'the blocks';
+    // Never fewer started than the one Kiro is on (a request asked from outside a run has none counted).
+    if (now && !run.started) { run.started = 1; run.since = Date.now(); run.at = now.at; run.root ||= now.label.replace(/^(Behaviour of|Inside) /, ''); }
+    const total = run.started + left;
+    const done = Math.max(0, run.started - (now ? 1 : 0));
+    setText(gp.title, `Generating inside ${run.root}`);
+    setText(gp.count, `${done} of ${total} done`);
+    gp.stop.hidden = false;
+    setTrack(done / total, now ? 1 / total : 0);
+    setText(gp.line, now ? `Kiro: ${now.label} · ${clock(Date.now() - run.at)}`
+      : asking ? `Waiting for Kiro to finish “${asking.label}”` : 'Starting the next one…');
+    progEl.hidden = false;
+  }
+  setInterval(drawProgress, 500);
+
   /** The next inner diagram in line, once Kiro is free. */
   function nextInner() {
     if (asking) return;
@@ -617,7 +713,11 @@ export function createGhostMode(host: GhostHost) {
     box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); closeInnerPicker(); } ev.stopPropagation(); });
     const acts = div('gPickActs');
     acts.append(cancel, go);
-    box.append(allRow, list, deepRow, redoRow, acts);
+    // Which Kiro CLI takes it, and whether it works without asking (Auto approve), as everywhere a
+    // request goes to Kiro: the dialog had neither, and a run of many blocks stopped at Kiro's questions.
+    const cli = host.cliRow();
+    cli.classList.add('gPickCli');
+    box.append(allRow, list, deepRow, redoRow, cli, acts);
     host.pane.append(box);
     picker = box;
     count();

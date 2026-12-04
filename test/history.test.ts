@@ -164,6 +164,16 @@ describe('an approved diagram changed outside Doppelgeist (docs/version-rules.ht
     expect(readHistory(root)['shop']).toHaveLength(2);
   });
 
+  it('ignores a block opening into what was drawn inside it: the link is no design change', () => {
+    recordVersions(root, diagram('shop', ['Cart']));
+    const v1 = approvedText('shop', ['Cart']);
+    onFile(v1);
+    recordApproved(root, 'shop.md', v1, 'Thinh Lam');
+    onFile(v1.replace(/^(\s*)Cart\[/m, '$1%% detail: shop/cart.state\n$1Cart['));
+    expect(readFileSync(join(root, 'architecture', 'shop.md'), 'utf8')).toContain('%% detail: shop/cart.state');
+    expect(outsideEdits(root)).toEqual([]);
+  });
+
   it('ignores spacing and a version whose text was not kept exactly', () => {
     recordVersions(root, diagram('shop', ['Cart']));
     const v1 = approvedText('shop', ['Cart']);

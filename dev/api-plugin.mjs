@@ -23,10 +23,10 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { findBlockFiles, recordGeneration } from '../mcp/update-trace.mjs';
 import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
-import { findClisAsync, notReadyHint, sendToRunningCli, showCli } from '../bin/cli-bridge.mjs';
+import { cliTrust, findClisAsync, notReadyHint, sendToRunningCli, setCliTrust, showCli, TRUST_TOOLS } from '../bin/cli-bridge.mjs';
 import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, redrawViewsAsk, setBaselineMark, setCurrent, viewsOfBlocks, noteAsked, readAsked, readUnchanged, clearUnchanged, unchangedAsk, insideNewAsk, settleCommitted } from './history.mjs';
 import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
-import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, fileAt, fileChange, fileDiff, gitHead, isCommit, isProjectPath, noteCommits } from './commits.mjs';
+import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, writtenTimes, fileAt, fileChange, fileDiff, gitHead, isCommit, isProjectPath, noteCommits } from './commits.mjs';
 import { symbolsOfChange } from '../dist-node/core/code-symbols.js';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { designPending, offerProposal } from '../bin/import-design.mjs';
@@ -40,7 +40,7 @@ import { parse as parseSequence } from '../dist-node/core/sequence.js';
 import { parse as parseState } from '../dist-node/core/state.js';
 import { parse as parseActivity } from '../dist-node/core/activity.js';
 import { parse as parseArch, print } from '../dist-node/core/mermaid.js';
-import { acceptAll, approvedOnly } from '../dist-node/core/review.js';
+import { acceptAll, approvedOnly, setDetail } from '../dist-node/core/review.js';
 import { approvePlatform, isPlatformText, parsePlatform, printPlatform } from '../dist-node/core/platform.js';
 import { codeElements, computeStatus, emptyTrace, hashElement, orphanRows, parseTrace } from '../dist-node/core/trace.js';
 import { CODE_FILE, filesOf, findAnchor, findDefinition, findPhrase, matches, patternTest } from '../dist-node/core/codemap.js';
@@ -212,7 +212,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
     return clisSeen.list;
   };
   /** The command that starts a Kiro CLI for this project: with Doppelgeist's agent when it is set up. */
-  const startCommand = () => `kiro-cli chat${existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : ''}`;
+  const startCommand = () => `kiro-cli chat${existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : ''}${cliTrust(root) ? ` ${TRUST_TOOLS}` : ''}`;
   /**
    * Hands a request to Kiro: through the IDE when there is one (it knows the terminals and the
    * chat), else straight into the Kiro CLI running in this project, in whatever window that is.
@@ -923,7 +923,10 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             try { outside = outsideEdits(root); } catch { /* the code map answers either way */ }
             // When each file was last written: a proposal answers only the code written before it (main.ts).
             const listed = listFiles(root);
-            return sendJson(res, 200, { ok: true, files, all: listed.map((f) => f.path), mtimes: Object.fromEntries(listed.map((f) => [f.path, f.mtime])), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced, building: [...buildingIds(root)], unchanged: readUnchanged(root), asked: readAsked(root), head: gitHead(root) });
+            return sendJson(res, 200, { ok: true, files, all: listed.map((f) => f.path), mtimes: writtenTimes(root, listed), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced, building: [...buildingIds(root)], unchanged: readUnchanged(root), asked: readAsked(root), head: gitHead(root),
+              // The history as settling just left it: the page read it before, and Compare showed the
+              // version's code from before its build was settled (project 22, step 15).
+              history: readHistory(root) });
           }
           // Files that moved: blocks' Code and the snapshots follow them, with no one asked to redraw anything.
           if (req.url === '/api/codemap/move' && req.method === 'POST') {
@@ -1228,12 +1231,35 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           // Starts a Kiro CLI for this project, in a window of its own the person can see and type in:
           // the same CLI they would start by hand, in the project folder so the bridge finds it. Only
           // ever this one command, never one from the page. Windows only, like the bridge itself.
+          // A block of an approved diagram now opens into what Kiro drew inside it: written into that diagram
+          // as it is, no draft and nothing to approve again. The link is how to get in, not a change to the
+          // block (core/changes.ts, opened); what was drawn inside is reviewed as itself.
+          if (req.url === '/api/detail-link' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            const target = normaliseTarget(String(body.target ?? ''));
+            const id = String(body.id ?? ''), detail = String(body.detail ?? '');
+            if (!target || !id || !detail || detail.split('/').includes('..')) return sendJson(res, 400, { ok: false, error: 'target, id and detail' });
+            const abs = join(root, 'architecture', ...target.split('/'));
+            if (!existsSync(abs)) return sendJson(res, 200, { ok: false, error: 'not approved yet' });
+            const m = parseArch(readFileSync(abs, 'utf8'));
+            if (!m.elements.some((e) => e.id === id)) return sendJson(res, 200, { ok: false, error: 'no such block' });
+            writeFileSync(abs, print(setDetail(m, id, detail)), 'utf8');
+            return sendJson(res, 200, { ok: true });
+          }
+          // Whether a Kiro CLI Doppelgeist starts lets Kiro read, write and run commands without asking.
+          if (req.url === '/api/cli-trust' && req.method === 'GET') return sendJson(res, 200, { ok: true, on: cliTrust(root), tools: TRUST_TOOLS });
+          if (req.url === '/api/cli-trust' && req.method === 'POST') {
+            const body = JSON.parse((await readBody(req)) || '{}');
+            setCliTrust(root, body.on !== false);
+            return sendJson(res, 200, { ok: true, on: cliTrust(root) });
+          }
           if (req.url === '/api/kiro-clis/start' && req.method === 'POST') {
             if (!clis) return sendJson(res, 200, { ok: false, hint: `Start it in a terminal in the project folder: ${startCommand()}` });
             const status = await kiroStatus();
             if (!status.installed) return sendJson(res, 200, { ok: false, hint: `The Kiro CLI is not installed (${status.reason}).` });
             if (!status.loggedIn) return sendJson(res, 200, { ok: false, hint: 'The Kiro CLI is not signed in: run kiro-cli login in a terminal first.' });
-            const args = ['chat', ...(existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ['--agent', 'doppel'] : [])];
+            // Kiro works without asking (the page's "Kiro works without asking", on unless turned off).
+            const args = ['chat', ...(existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ['--agent', 'doppel'] : []), ...(cliTrust(root) ? [TRUST_TOOLS] : [])];
             try {
               // `start` opens a new console window; its first quoted argument is the window title.
               spawn('cmd.exe', ['/c', 'start', `Kiro CLI - ${basename(root)}`, '/D', root, KIRO_EXE, ...args],

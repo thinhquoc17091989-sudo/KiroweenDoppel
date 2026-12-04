@@ -11,7 +11,8 @@
  * falls back to the IDE. Nothing here is ever shell-quoted: the request travels base64-encoded.
  */
 import { execFile, spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 /**
  * The C# both scripts share: a process's current directory, read from its PEB (Windows keeps it
@@ -217,15 +218,16 @@ foreach ($p in $all) {
     if ($up.Name -match '^(Kiro|Code|WindowsTerminal|OpenConsole)\\.exe$') { $host_ = $up.Name; break }
     $up = $byId[[int]$up.ParentProcessId]
   }
-  '{0}|{1}|{2}|{3}|{4}|{5}' -f $p.ProcessId, $p.CreationDate.ToString('o'), $by, $shell, $host_, $cwd
+  $trust = if ($p.CommandLine -match '--trust-all-tools|\s-a(\s|$)') { '1' } else { '0' }
+  '{0}|{1}|{2}|{3}|{4}|{5}|{6}' -f $p.ProcessId, $p.CreationDate.ToString('o'), $by, $shell, $host_, $trust, $cwd
 }`;
 
 /** The CLIs of the script's output that run in `root`, the person's own first, then the newest. */
 function clisIn(stdout, root) {
   const want = norm(root);
   return stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
-    const [pid, started, by, shell, host, ...rest] = l.split('|');
-    const c = { pid: Number(pid), started, startedBy: by, shell, host, cwd: rest.join('|') };
+    const [pid, started, by, shell, host, trust, ...rest] = l.split('|');
+    const c = { pid: Number(pid), started, startedBy: by, shell, host, trusted: trust === '1', cwd: rest.join('|') };
     return { ...c, label: labelOf(c) };
   }).filter((c) => c.pid && c.cwd && (norm(c.cwd) === want || norm(c.cwd).startsWith(`${want}\\`)))
     // One the person started beats one Doppelgeist started with a request; then the newest.
@@ -369,4 +371,23 @@ export async function showCliAsync(pid) {
   if (process.platform !== 'win32') return false;
   const r = await powershellAsync(withBridge(`[KiroBridge]::Show(${Number(pid)})`));
   return r.status === 0 && /^ok/m.test(r.stdout);
+}
+
+/**
+ * Auto approve: a Kiro CLI Doppelgeist starts uses its tools without asking. Set when the CLI starts;
+ * a CLI started by hand keeps what it was started with. All its tools: a list of them
+ * (--trust-tools=fs_read,fs_write,execute_bash,shell,@doppel-drift, as the DoppelEval runs pass it)
+ * is read by the Kiro CLI only with --no-interactive; in a window, v3 (3.8) asked before "Run Command"
+ * all the same, during Generate….
+ */
+export const TRUST_TOOLS = '--trust-all-tools';
+const trustPath = (root) => join(root, '.doppel', 'cli-trust.json');
+/** Whether Kiro works without asking in a CLI Doppelgeist starts: on unless the person turned it off. */
+export function cliTrust(root) {
+  try { return JSON.parse(readFileSync(trustPath(root), 'utf8')).on !== false; } catch { return true; }
+}
+export function setCliTrust(root, on) {
+  mkdirSync(join(root, '.doppel'), { recursive: true });
+  writeFileSync(trustPath(root), `${JSON.stringify({ on: !!on })}
+`);
 }

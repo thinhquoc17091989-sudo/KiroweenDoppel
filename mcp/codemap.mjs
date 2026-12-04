@@ -75,6 +75,20 @@ export function listFiles(root) {
   return out.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+/**
+ * A file's content hash, its line endings read as LF. Kiro writes LF; git on Windows (core.autocrlf)
+ * writes CRLF on every checkout, stash or reset, so the same code hashed differently and showed as
+ * drift on the review while Compare, reading git, saw nothing (project 22, an edit undone). The hash
+ * of the bytes as they are is kept too for a CRLF file: snapshots taken before this read it so.
+ */
+function contentHashes(buf) {
+  const sha = (b) => createHash('sha1').update(b).digest('hex').slice(0, 16);
+  const raw = sha(buf);
+  if (!buf.includes(13)) return { hash: raw };
+  return { hash: sha(Buffer.from(buf.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')), raw };
+}
+const HASH_VERSION = 2;
+
 /** Every code and config file's content hash now: `{ path: hash }` (codemap.ts `tracked`). */
 export function hashCode(root) {
   const cachePath = join(root, '.doppel', 'hashes.json');
@@ -85,12 +99,12 @@ export function hashCode(root) {
   for (const f of listFiles(root)) {
     if (!tracked(f.path)) continue;
     const was = cache[f.path];
-    let hash = was && was.size === f.size && was.mtime === f.mtime ? was.hash : null;
-    if (!hash) {
-      try { hash = createHash('sha1').update(readFileSync(join(root, f.path))).digest('hex').slice(0, 16); } catch { continue; }
+    let h = was && was.v === HASH_VERSION && was.size === f.size && was.mtime === f.mtime ? { hash: was.hash, ...(was.raw ? { raw: was.raw } : {}) } : null;
+    if (!h) {
+      try { h = contentHashes(readFileSync(join(root, f.path))); } catch { continue; }
     }
-    next[f.path] = { size: f.size, mtime: f.mtime, hash };
-    out[f.path] = hash;
+    next[f.path] = { v: HASH_VERSION, size: f.size, mtime: f.mtime, ...h };
+    out[f.path] = h.hash;
   }
   try { mkdirSync(join(root, '.doppel'), { recursive: true }); writeFileSync(cachePath, JSON.stringify(next)); } catch { /* a cache */ }
   return out;
@@ -110,6 +124,16 @@ export function readBaselines(root) {
       try { all[decodeURIComponent(name.slice(0, -5))] = JSON.parse(readFileSync(join(baselineDir(root), name), 'utf8')); } catch { /* a broken file is skipped */ }
     }
   } catch { /* none yet */ }
+  // Taken before line endings were read as LF: a CRLF file's hash then was of its bytes as they are.
+  // Where that is the file's hash as it is now, it is the same code, and gets today's hash.
+  let cache = {};
+  try { cache = JSON.parse(readFileSync(join(root, '.doppel', 'hashes.json'), 'utf8')); } catch { /* none yet */ }
+  for (const b of Object.values(all)) {
+    for (const [path, hash] of Object.entries(b?.files ?? {})) {
+      const now = cache[path];
+      if (now?.raw && now.raw === hash) b.files[path] = now.hash;
+    }
+  }
   return all;
 }
 

@@ -279,14 +279,8 @@ const ghost = createGhostMode({
       return { file: `architecture/${target}`, path: `drafts/${target}.md`, text: '', before: skeleton, block: e.name, parent: draftPathOf(f), code: withBuiltCode([e])[0]!.code ?? [], views: true, existing };
     }
     if (!force && (e.detail || state.files.some((x) => x.name === name))) return `${e.name} already has an inner diagram: right-click it to open it.`;
-    // The block opens into its inner diagram from now on: a change to this diagram like any other.
-    const m = setDetail(f.model, id, target);
-    if (f === active()) setModel(m);
-    else { f.model = m; f.edited = true; }
-    // Kept in the diagram's draft whichever diagram is open and whether Ghost mode is on: a link only in
-    // the page was lost at the next reload, and the inner diagram it led to was left with no way in.
-    f.draft ??= draftPathOf(f);
-    saveDraftSoon(f);
+    // The block opens into its inner diagram from now on (linkInside: not a change to this diagram).
+    linkInside(f, id, target);
     // The block says Kiro is drawing inside it until the inner diagram is there; then it opens it.
     draw();
     return { file: name, path: `drafts/${target}.md`, text: print(skeleton), before: skeleton, block: e.name, parent: draftPathOf(f), code: withBuiltCode([e])[0]!.code ?? [], existing };
@@ -315,16 +309,19 @@ const ghost = createGhostMode({
   viewsDrawn(diagram, id, names) {
     const f = state.files.find((x) => x.name === diagram);
     const e = f?.model.elements.find((x) => x.id === id);
-    if (!f || !e || e.detail) { draw(); return; }
+    if (!f || !e) { draw(); return; }
+    if (e.detail) {
+      // Linked on reading the project again (relinkInner), in the page only: the file takes it too, so
+      // Kiro and the tools reading the diagram see where the block opens.
+      if (!(f.text ?? '').includes(`%% detail: ${e.detail}`)) linkInside(f, id, e.detail);
+      draw();
+      return;
+    }
     // The block opens into its state machine first, else its flow, else its sequence: the others
     // are beside it in the file tree.
     const rank = (n: string) => ['.state.md', '.activity.md', '.seq.md'].findIndex((x) => n.endsWith(x));
     const first = [...names].sort((a, b) => rank(a) - rank(b))[0]!;
-    const m = setDetail(f.model, id, first.replace(/^architecture\//, '').replace(/\.md$/, ''));
-    if (f === active()) setModel(m);
-    else { f.model = m; f.edited = true; draw(); }
-    f.draft ??= draftPathOf(f); // kept, as the link to an inner diagram is (makeInner)
-    saveDraftSoon(f);
+    linkInside(f, id, first.replace(/^architecture\//, '').replace(/\.md$/, ''));
   },
   drawable() {
     const f = active();
@@ -1242,6 +1239,12 @@ function carryProposal(files: OpenFile[], p: Proposal, target: string): void {
  * returns the HOST project's own files, so Doppelgeist dropped into someone else's repo shows THEIR
  * architecture. With no server the page opens empty and says so; it carries no sample of its own.
  */
+/** Two models that say the same design, where each block opens into aside (core/changes.ts, opened). */
+function sameButLinks(a: Model, b: Model): boolean {
+  const unlinked = (x: Model) => print({ ...x, elements: x.elements.map(({ detail: _opens, ...e }) => e) });
+  return unlinked(a) === unlinked(b);
+}
+
 async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: string; text: string } | null; source: string; drift: State['drift'] }> {
   try {
     const res = await fetch('/api/state');
@@ -1287,8 +1290,22 @@ async function loadProject(): Promise<{ files: OpenFile[]; proposals: { name: st
           const name = `architecture/${d.name.replace(/^drafts\//, '')}`;
           const there = files.find((f) => f.name === name);
           if (there) {
+            // A working copy that says what the approved diagram says, links to what was drawn inside
+            // blocks aside, is no draft: nothing in it to approve. The bakery's overview showed
+            // "draft" in the tree and was missing from Approve. Its links are the approved file's too.
+            const drafted = parse(d.text);
+            if (sameButLinks(drafted, there.model)) {
+              for (const e of drafted.elements) {
+                const was = there.model.elements.find((x) => x.id === e.id);
+                if (e.detail && was && was.detail !== e.detail) {
+                  void fetch('/api/detail-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: archPath(there.name).rel, id: e.id, detail: e.detail }) }).catch(() => undefined);
+                }
+              }
+              there.model = drafted;
+              continue;
+            }
             there.base = there.model;
-            there.model = parse(d.text);
+            there.model = drafted;
             there.draft = d.name;
             if (d.mtime) there.draftAt = d.mtime;
             there.layoutDirty = true;
@@ -1861,6 +1878,7 @@ function drawTabs() {
       tab.insertBefore(warn, tab.querySelector('.x'));
       if (at === undefined && f !== g) tab.title = warn.title;
     }
+    tab.dataset.file = name;
     tab.addEventListener('click', () => openFile(name));
     (tab.querySelector('.x') as HTMLElement).addEventListener('click', (ev) => { ev.stopPropagation(); closeTab(name); });
     // Middle-click closes, the way it does in every editor and browser tab strip. It has to
@@ -3928,7 +3946,7 @@ function listenForProposals() {
     if (data.type === 'asked') {
       // Kiro's turn ended with a spec design changed, and Doppelgeist asked Kiro for its proposal.
       const a = data as { where?: string | null; hint?: string | null; request?: string };
-      if (a.where) awaitReceipt(String(a.request ?? ''), a.where, 'Asked for the architecture of Kiro’s spec design; it comes back here as a proposal to review.');
+      if (a.where) awaitReceipt(String(a.request ?? ''), a.where, 'Asked for the architecture of Kiro’s spec design; it comes back here as a proposal to review.', false);
       else showRun(`Kiro’s spec design changed, but Doppelgeist could not ask Kiro for its proposal: ${a.hint ?? 'no Kiro to send to'}.`, false);
       return;
     }
@@ -3940,7 +3958,7 @@ function listenForProposals() {
     }
     if (data.type === 'cleaned') { void startOver(); return; }
     if (data.type === 'unchanged') { void refreshCodeMap(); return; }
-    if (data.type === 'cli-stopped') { ghost.cliStopped(String((data as { at?: string }).at ?? ''), String((data as { reply?: string }).reply ?? '')); return; }
+    if (data.type === 'cli-stopped') { kiroWorkEnded(); ghost.cliStopped(String((data as { at?: string }).at ?? ''), String((data as { reply?: string }).reply ?? '')); return; }
     if (data.type !== 'proposals-changed') return;
 
     // Nothing changed in the page: show the new proposal straight away, on its own diagram.
@@ -4591,6 +4609,30 @@ $('#btnAppearance').addEventListener('click', () => {
 /** Asks the project server to write the file. False means there is no server (the page is
  *  statically hosted) or it refused, and the caller should fall back to the browser's own
  *  file access. The server validates the path again before writing. */
+/**
+ * Block `id` of diagram `f` opens into `detail`, what Kiro drew inside it. Not a change to the diagram
+ * (core/changes.ts, opened): an approved one with no draft of its own takes it into its file as it is,
+ * with nothing to approve again; parking-gate went into draft, and Compare called two blocks changed,
+ * for the behaviour views drawn inside them. A diagram being drawn keeps it in its draft, as before:
+ * a link only in the page was lost at the next reload.
+ */
+function linkInside(f: OpenFile, id: string, detail: string): void {
+  const m = setDetail(f.model, id, detail);
+  const inDraft = () => {
+    if (f === active()) setModel(m);
+    else { f.model = m; f.edited = true; draw(); }
+    f.draft ??= draftPathOf(f);
+    saveDraftSoon(f);
+  };
+  if (f.draft || isNewDraft(f) || !f.editable) { inDraft(); return; }
+  f.model = m;
+  if (f.base) f.base = setDetail(f.base, id, detail);
+  draw();
+  void fetch('/api/detail-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: archPath(f.name).rel, id, detail }) })
+    .then((r) => r.json()).then((r: { ok?: boolean }) => { if (!r.ok) inDraft(); })
+    .catch(() => inDraft()); // no server: kept in the draft, as before
+}
+
 async function writeViaServer(target: string, text: string, approved = false): Promise<boolean> {
   try {
     const res = await fetch('/api/approve', {
@@ -5028,8 +5070,9 @@ async function refreshCodeMap(): Promise<void> {
   try {
     const res = await fetch('/api/codemap');
     if (!res.headers.get('content-type')?.includes('application/json')) return;
-    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; mtimes?: Record<string, number>; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]>; building?: string[]; unchanged?: Record<string, { at: string; reason: string }>; asked?: Record<string, string>; head?: string };
+    const r = await res.json() as { ok: boolean; files: Record<string, string>; all?: string[]; mtimes?: Record<string, number>; baselines: Record<string, Snapshot>; refs?: Record<string, string[]>; outside?: OutsideEdit[]; traced?: Record<string, string[]>; building?: string[]; unchanged?: Record<string, { at: string; reason: string }>; asked?: Record<string, string>; head?: string; history?: Record<string, Version[]> };
     if (r.ok) {
+      if (r.history) projectHistory = r.history;
       // Read again (a reload, a commit, an approval): git is asked again for the commits behind drift,
       // the answers in hand shown meanwhile.
       commitsAsked.clear();
@@ -5107,6 +5150,57 @@ function beforeProposal(f: OpenFile, files: readonly string[]): boolean {
   return at > 0 && files.every((p) => (codeMap?.mtimes?.[p] ?? 0) <= at + 2000);
 }
 
+/**
+ * For the end-to-end tests only (DoppelEval tools/agree.mjs), with ?check in the address: what the
+ * review page itself decides about drift, so a test can hold Compare to it. Reads, never changes.
+ */
+if (/[?&]check(&|=|$)/.test(location.search)) {
+  (window as unknown as { doppelCheck: () => unknown }).doppelCheck = () => {
+    const diagrams = state.files.filter((x) => isDiagram(x) && !x.platform && x.dialect === 'static');
+    const blocks: Record<string, string[]> = {};
+    for (const f of diagrams) {
+      const target = targetOf(f);
+      const snap = codeMap?.baselines[target];
+      if (!codeMap || !snap) continue;
+      const own = ownMapped(f);
+      const building = stillBuilding(own, snap);
+      const kiroSaid = !!kiroAnswerFor(target);
+      const names: string[] = [];
+      for (const [id, c] of changesSince(own, snap, codeMap.files)) {
+        const files = [...c.changed, ...c.added, ...c.removed];
+        if (building.has(id) || !files.length || kiroSaid || beforeProposal(f, files)) continue;
+        const e = own.find((x) => x.id === id);
+        if (e && !subsystemOf(e)) names.push(e.name);
+      }
+      if (names.length) blocks[target] = names.sort();
+    }
+    const all = withBuiltCode(state.files.filter((x) => x.dialect === 'static').flatMap((x) => innerOf(x).elements));
+    return {
+      drifting: diagrams.filter((f) => codeChangedSince(f)).map((f) => targetOf(f)).sort(),
+      // New code no block covers, as the top level's card lists it.
+      fresh: codeMap ? [...new Set(diagrams.filter((f) => levelOfTarget(targetOf(f)) === 1 && codeMap!.baselines[targetOf(f)])
+        // As codeChangedSince counts it: not what Kiro's update waiting there answers.
+        .flatMap((f) => (kiroAnswerFor(targetOf(f)) || stillBuilding(ownMapped(f), codeMap!.baselines[targetOf(f)]!).size ? [] : newOutside(all, codeMap!.baselines[targetOf(f)]!, codeMap!.files).filter((p) => !beforeProposal(f, [p])))))].sort() : [],
+      blocks,
+      outside: codeMap ? coverageOf(all, Object.keys(codeMap.files), codeMap.all).outsideFiles : [],
+      tabs: [...document.querySelectorAll<HTMLElement>('#tabbar .tab')].map((t) => {
+        const f = state.files.find((x) => x.name === t.dataset.file);
+        return { diagram: f ? targetOf(f) : t.dataset.file ?? '', drift: !!t.querySelector('.tabDrift') };
+      }),
+      tree: [...document.querySelectorAll<HTMLElement>('button.treeItem')].map((t) => ({ path: t.title, drift: !!t.querySelector('.tabDrift') })),
+      pending: state.files.filter((x) => isDiagram(x) && pendingCount(x.model) > 0).map((x) => targetOf(x)),
+      files: state.files.filter((x) => isDiagram(x)).map((x) => ({ name: x.name, draft: x.draft ?? null, isNew: !!x.isNew, editable: x.editable, edited: !!x.edited })),
+      // What the drift is decided from, per diagram: to tell a rule that holds drift back from no drift.
+      inputs: Object.fromEntries(diagrams.filter((f) => codeMap?.baselines[targetOf(f)]).map((f) => {
+        const snap = codeMap!.baselines[targetOf(f)]!;
+        const own = ownMapped(f);
+        return [targetOf(f), { building: [...stillBuilding(own, snap)], kiroSaid: !!kiroAnswerFor(targetOf(f)), proposalAt: proposalAt(f),
+          changes: Object.fromEntries([...changesSince(own, snap, codeMap!.files)].map(([id, c]) => [id, [...c.changed, ...c.added.map((x) => `+${x}`), ...c.removed.map((x) => `-${x}`)]])) }];
+      })),
+    };
+  };
+}
+
 /** Whether a block of this diagram has code changed since it was approved, as its drift card counts it. */
 function codeChangedSince(f: OpenFile, seen = new Set<string>()): boolean {
   if (!codeMap || f.dialect !== 'static') return false;
@@ -5140,10 +5234,17 @@ function codeChangedSince(f: OpenFile, seen = new Set<string>()): boolean {
     const d = subsystemOf(e);
     if (d && driftsInside(d, seen)) return true;
   }
+  // New code no block covers, which the top level's card reports (drawCodeMap): the design does not
+  // say it is there. Plain Kiro added a reservation module wired to nothing yet; the card offered to
+  // ask Kiro about it, and no tab or file in the tree said there was anything to look at.
+  if (levelOfTarget(target) === 1 && !building.size && !kiroSaid) {
+    const all = withBuiltCode(state.files.filter((x) => x.dialect === 'static').flatMap((x) => innerOf(x).elements));
+    if (newOutside(all, snap, codeMap.files).some((p) => !beforeProposal(f, [p]))) return true;
+  }
   return false;
 }
 
-const ownMapped = (f: OpenFile) => withBuiltCode(innerOf(f).elements).filter((e) => e.code?.length);
+const ownMapped =(f: OpenFile) => withBuiltCode(innerOf(f).elements).filter((e) => e.code?.length);
 
 /** Whether the files outside any block were open when the card was last drawn: kept across redraws. */
 let coverageOpen = false;
@@ -5293,15 +5394,86 @@ function partsDrift(d: string, seen = new Set<string>()): DriftPart[] {
   return [...(blocks.length ? [{ diagram: d, blocks }] : []), ...deeper];
 }
 
+/**
+ * A button whose action is running: it sweeps and shows a turning ring (style.css `button.busy`), and
+ * cannot be pressed again. Approving, or typing a request into a Kiro CLI (started first when none
+ * runs), can take many seconds, and the reviewer could not tell a slow one from one that did nothing.
+ */
+function setBusy(b: HTMLElement | null, on: boolean): void {
+  if (!b || b.classList.contains('busy') === on) return;
+  if (!on && b.classList.contains('kiroBusy') && kiroWork) return;
+  b.classList.toggle('busy', on);
+  b.setAttribute('aria-busy', String(on));
+  if (on) {
+    const spin = document.createElement('span');
+    spin.className = 'busySpin';
+    spin.setAttribute('aria-hidden', 'true');
+    b.prepend(spin);
+  } else b.querySelector(':scope > .busySpin')?.remove();
+  // Not disabled: a disabled button greys out and reads as one that cannot run, not as one running.
+  // style.css lets no click through to a busy one.
+  b.setAttribute('aria-disabled', String(on));
+}
+async function busyWhile<T>(buttons: Array<HTMLElement | null>, run: () => Promise<T>): Promise<T> {
+  for (const b of buttons) setBusy(b, true);
+  try { return await run(); } finally { for (const b of buttons) setBusy(b, false); }
+}
+/** The button pressed, when a request starts from it: buttons take the focus when clicked. */
+const pressedButton = (): HTMLButtonElement | null => (document.activeElement instanceof HTMLButtonElement ? document.activeElement : null);
+
+/**
+ * Kiro at work on a request sent from a button here (awaitReceipt): that button keeps turning until
+ * Kiro's turn ends (the CLI says it stopped), the reviewer closes the banner, a CLI that cannot say it
+ * took the request has its answer back or its wait ends, or half an hour passes. It turned only while
+ * the request was being typed, and a reviewer could not tell Kiro working from Kiro done.
+ * Matched by the button's label (or data-kiro), so a card drawn again turns its button again.
+ */
+let lastPress: { b: HTMLElement; at: number } | null = null;
+document.addEventListener('click', (ev) => {
+  const b = (ev.target as Element | null)?.closest?.('button');
+  if (b) lastPress = { b: b as HTMLElement, at: Date.now() };
+}, true);
+let kiroWork: { key: string; timer: number; confirmed: boolean } | null = null;
+const kiroKey = (b: HTMLElement) => b.dataset.kiro ?? (b.textContent ?? '').trim();
+function paintKiroWork(root: ParentNode = document): void {
+  for (const b of root.querySelectorAll<HTMLElement>('button')) {
+    const on = !!kiroWork && kiroKey(b) === kiroWork.key;
+    if (!on && !b.classList.contains('kiroBusy')) continue;
+    b.classList.toggle('kiroBusy', on);
+    setBusy(b, on);
+  }
+}
+function kiroWorkStarted(): void {
+  const pressed = lastPress && Date.now() - lastPress.at < 120_000 ? lastPress.b : null;
+  if (!pressed) return;
+  if (kiroWork) clearTimeout(kiroWork.timer);
+  kiroWork = { key: kiroKey(pressed), timer: window.setTimeout(() => kiroWorkEnded(), 30 * 60_000), confirmed: false };
+  // After the press's own handler has let go of the button (busyWhile, askKiroUpdate).
+  window.setTimeout(() => paintKiroWork());
+}
+function kiroWorkEnded(): void {
+  if (!kiroWork) return;
+  clearTimeout(kiroWork.timer);
+  kiroWork = null;
+  paintKiroWork();
+}
+// Cards are drawn again while Kiro works: their button turns again.
+new MutationObserver((records) => {
+  if (!kiroWork) return;
+  for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLElement) paintKiroWork(n.parentElement ?? n);
+}).observe(document.body, { childList: true, subtree: true });
+
 /** A drift request to Kiro through the chosen Kiro CLI; its update comes back as a proposal to review. */
 async function askKiroUpdate(body: { diagram: string; blocks: DriftBlock[]; outside?: string[]; uses?: string[]; parts?: DriftPart[]; retry?: boolean }): Promise<void> {
+  const pressed = pressedButton();
+  setBusy(pressed, true);
   try {
     const res = await fetch('/api/ask-update', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...body, cli: chosenCli ?? undefined }) });
     const data = await res.json() as { ok?: boolean; where?: string; hint?: string; request?: string };
     if (!data.ok) { toast(data.hint ?? 'could not ask Kiro'); return; }
     awaitReceipt(data.request ?? '', data.where ?? 'Kiro', 'Its update comes back here as a proposal to review.');
-  } catch { toast('could not reach the project server'); }
+  } catch { toast('could not reach the project server'); } finally { setBusy(pressed, false); }
 }
 
 /** Compare →: the diagram's code beside its design, block by block, files, functions, diffs and commits. */
@@ -5386,13 +5558,17 @@ function historyForCompare(): Record<string, Recorded[]> {
     if (!vs?.length) continue;
     const key = `${e.title}|${e.at}|${e.now.length}`;
     if (!outsideWhen.has(key)) {
-      const last = Date.parse(vs[vs.length - 1]!.at);
+      // When it was committed, after the last approval: not after every record. Put after Kiro's update
+      // written since (project 22: the links to two behaviour views, committed, then Kiro's update), the
+      // edit stood as the proposal in its place, with its older code.
+      const approvedRecs = vs.filter((v) => v.approved);
+      const last = Date.parse((approvedRecs.length ? approvedRecs[approvedRecs.length - 1]! : vs[vs.length - 1]!).at);
       outsideWhen.set(key, new Date(Math.max(Date.parse(e.commits[0]?.date ?? '') || Date.now(), last + 1000)).toISOString());
     }
     const who = e.commits.map((c) => `${c.hash.slice(0, 7)} ${c.author}`).join(', ');
     out[e.title] = [...vs, { at: outsideWhen.get(key)!, text: e.now, outsideEdit: true, outside: true,
       why: `Changed outside Doppelgeist${who ? ` (${who})` : e.uncommitted ? ' (not committed yet)' : ''}, not approved yet.`,
-      ...(e.commits[0] ? { head: e.commits[0].hash } : {}) }];
+      ...(e.commits[0] ? { head: e.commits[0].hash } : {}) }].sort((a, b) => a.at.localeCompare(b.at));
   }
   // A diagram being drawn in Ghost mode (drafts/), as it is on screen: compared before it is published.
   // Only in the history once approved, the Layout engine's inner diagram, drawn there, was nowhere in
@@ -5402,7 +5578,9 @@ function historyForCompare(): Record<string, Recorded[]> {
     const title = targetOf(f).replace(/\.md$/i, '');
     const vs = out[title] ?? [];
     // A working copy that changed nothing yet is no version of its own.
-    if (vs.length && print(parse(vs[vs.length - 1]!.text)) === print(f.model)) continue;
+    // Nor one that only links blocks to what was drawn inside them (core/changes.ts, opened).
+    const unlinked = (x: Model) => print({ ...x, elements: x.elements.map(({ detail: _opens, ...e }) => e) });
+    if (vs.length && unlinked(parse(vs[vs.length - 1]!.text)) === unlinked(f.model)) continue;
     const last = vs.length ? Date.parse(vs[vs.length - 1]!.at) : 0;
     const at = new Date(Math.max(f.draftAt ?? Date.now(), last + 1000)).toISOString();
     out[title] = [...vs, { at, text: print(f.model), ghost: true, why: 'Drawn in Ghost mode, not published or approved yet.', ...(codeMap?.head ? { head: codeMap.head } : {}) }];
@@ -5428,8 +5606,8 @@ function openCompareOnOutside(e: OutsideEdit): void {
 
 /** Over Compare, when it shows an outside edit: what it is, and the two ways on. */
 function outsideBar(e: OutsideEdit, ms: Moment[]): HTMLElement {
-  const n = ms.findIndex((m) => versionsAt(m).some((y) => y.at === e.at)) + 1;
-  const label = n ? `v${n}` : 'the approved version';
+  const i = ms.findIndex((m) => versionsAt(m).some((y) => y.at === e.at));
+  const label = i >= 0 ? momentName(ms, i) : 'the approved version';
   const next = cmpLabel(ms, cmp.to);
   const bar = elt('div', 'cmpCard outsideBar');
   const text = elt('div', 'outsideBarText');
@@ -6202,12 +6380,16 @@ function kiroLineFor(name: string): string | undefined {
 // often says a block's new work on its links ("telemetry state, rangefinder height"): that is its design
 // moving with its code, not a design out of date.
 type DesignMoves = { added: Set<string>; changed: Map<string, string[]>; gone: Map<string, string>; linked: Set<string> };
-function designMovesOf(c: ReturnType<typeof compareDesign>, to = cmpModels(cmp.to)): DesignMoves {
+function designMovesOf(c: ReturnType<typeof compareDesign>, to = cmpModels(cmp.to), from = cmpModels(cmp.from)): DesignMoves {
   const added = new Set<string>(), changed = new Map<string, string[]>(), gone = new Map<string, string>(), linked = new Set<string>();
+  // Blocks there before, in any diagram: one a new diagram draws only at its edge (↗ Slot allocator,
+  // the block it talks to in the diagram above) is not new. Counted as new, scheduling-policy made
+  // "4 new" of its 2 blocks and the 2 it is drawn beside.
+  const before = new Set([...from.values()].flatMap((x) => x.elements.map((e) => e.id)));
   for (const d of c.diagrams) {
     for (const l of [...(d.change?.linksAdded ?? []), ...(d.change?.linksRemoved ?? []), ...(d.change?.linksReworded ?? [])]) { linked.add(l.from); linked.add(l.to); }
     // A new diagram is new throughout, unless its blocks were drawn elsewhere before (compareDesign).
-    if (d.kind === 'new' && !d.change) for (const e of to.get(d.title)?.elements ?? []) added.add(e.id);
+    if (d.kind === 'new' && !d.change) for (const e of to.get(d.title)?.elements ?? []) if (!before.has(e.id) && e.kind !== 'external') added.add(e.id);
     for (const id of d.change?.added ?? []) added.add(id);
     for (const x of d.change?.changed ?? []) changed.set(x.id, x.what);
     for (const e of d.change?.removed ?? []) gone.set(e.id, e.name);
@@ -6420,7 +6602,28 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
   const fromGhost = moments(cmpHistory()).find((x) => x.at === cmp.from && versionsAt(x).some((y) => y.ghost));
   const seenByGhost = (b: CodeBlockView) => !!fromGhost && !b.commits.length
     && [...b.files, ...b.since].every((x) => x.when === 'working' && (codeMap?.mtimes?.[x.path] ?? Infinity) <= Date.parse(cmp.from) + 2000);
-  const writtenAfterTo = (b: CodeBlockView) => !isNow(cmp.to) && [...b.files, ...b.since].some((x) => (codeMap?.mtimes?.[x.path] ?? 0) > Date.parse(cmp.to) + 2000);
+  // The version a block's diagram stood at, at the newer moment: approved, and maybe built since.
+  const toVersion = (b: CodeBlockView) => (isNow(cmp.to) ? undefined : [...(cmpHistory()[b.diagram] ?? [])].reverse().find((x) => x.at <= cmp.to));
+  // The version's own code goes until it was settled (built, or confirmed), not until it was approved:
+  // a design approved first is built after, and every block Generate wrote for it was called changed
+  // after this version was drawn (project 22, v2 → v3).
+  const settledAt = (b: CodeBlockView) => {
+    const v = toVersion(b);
+    return Math.max(Date.parse(cmp.to), ...[v?.built?.at, v?.confirmed?.at].filter((x): x is string => !!x).map((x) => Date.parse(x)));
+  };
+  // Only when the newer side is the newest version, whose code reaches the files as they are: a file's
+  // write time says when its content now was written, nothing about an older version's (21t, v3 → v4:
+  // every block changed since was "changed after this version was drawn").
+  const toIsNewest = !isNow(cmp.to) && moments(cmpHistory()).at(-1)?.at === cmp.to;
+  const writtenAfterTo = (b: CodeBlockView) => toIsNewest && [...b.files, ...b.since].some((x) => (codeMap?.mtimes?.[x.path] ?? 0) > settledAt(b) + 2000);
+  // Committed after the version was approved and by the time its build was settled: that is its build,
+  // by whoever wrote it, as the review takes it (dev/api-plugin.mjs, adoptTracedBuilds).
+  const builtForTo = (b: CodeBlockView) => {
+    const v = toVersion(b);
+    if (!v?.built?.at || !v.approved?.at || !b.commits.length || [...b.files, ...b.since].some((x) => x.when === 'working')) return false;
+    const from = Date.parse(v.approved.at), to = Date.parse(v.built.at);
+    return b.commits.every((c) => Date.parse(c.date) >= from - 2000 && Date.parse(c.date) <= to + 2000);
+  };
   const toModels = cmpModels(cmp.to);
   /** The confirmation (Looks the same) of the block's diagram since the older moment, if no code of the block changed after it. */
   const confirmedAfter = (b: CodeBlockView): { at: string; by?: string } | null => {
@@ -6458,6 +6661,7 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
     // since), not code that moved past its design.
     const firstBuild = b.files.length > 0 && b.files.every((f) => f.status === 'A');
     if (writtenAfterTo(b)) rows.push({ b, look: OUT_OF_DATE, why: 'its code changed after this version was drawn' });
+    else if (builtForTo(b) && !movedInDesign(moves, b.id) && !firstBuild) rows.push({ b, look: null, why: `built for ${cmpLabel(moments(cmpHistory()), cmp.to)}, after it was approved` });
     else if (seenByGhost(b)) rows.push({ b, look: null, why: 'its edits were already there when this Ghost draft was drawn' });
     else if (movedInDesign(moves, b.id) || firstBuild) rows.push({ b, look: null, ...(parts.length ? { why: `its parts changed too: ${parts.map((p) => p.name).join(', ')}` } : {}) });
     else if (drawnHere(b.diagram) && !writtenAfterTo(b)) rows.push({ b, look: null, why: 'Kiro read its code and kept its design' });
@@ -7418,9 +7622,20 @@ function shortReason(reason: string): string {
 }
 
 /** The recorded versions of the component diagrams (the platform has no requirements to compare). */
-const cmpHistory = (): Record<string, Recorded[]> => oneProposed(
-  Object.fromEntries(Object.entries(historyForCompare()).filter(([t, vs]) => t !== 'platform' && vs.length > 0 && !isPlatformText(vs[0]!.text))
-    .map(([t, vs]) => [t, approvedVersions(vs)] as const).filter(([, vs]) => vs.length > 0)));
+const cmpHistory = (): Record<string, Recorded[]> => {
+  const all = Object.entries(historyForCompare()).filter(([t, vs]) => t !== 'platform' && vs.length > 0 && !isPlatformText(vs[0]!.text));
+  // Approvals are kept in this project: a diagram none of them has yet is new, its records drafts.
+  const kept = all.some(([, vs]) => vs.some((v) => v.approved));
+  return oneProposed(Object.fromEntries(all.map(([t, vs]) => [t, approvedVersions(vs, waitingFor(t), kept)] as const).filter(([, vs]) => vs.length > 0)));
+};
+
+/**
+ * Whether Kiro's proposal for this diagram still waits for review, in proposals.md. Not anything
+ * pending: an approved diagram edited outside Doppelgeist has changes to review too, and with them the
+ * rejected update stood on as "proposed" (project 22, step 10).
+ */
+const waitingFor = (title: string): boolean =>
+  state.files.some((f) => isDiagram(f) && !f.platform && !f.draft && targetOf(f).replace(/.md$/i, '') === title && !!f.proposedBy && pendingCount(f.model) > 0);
 
 /**
  * Everything Kiro published since the last approval is one next version (docs/version-rules.html),
@@ -7473,13 +7688,26 @@ function indexDrafts(ms: Moment[]): void {
     // A diagram whose newest draft stands in the next version at that version's moment (oneProposed):
     // its drafts, that one included, are drafts of that version.
     const next = ms.find((x) => versionsAt(x).some((y) => y.proposed));
-    if (next && pending.length) pendingOf.set(next.at, [...(pendingOf.get(next.at) ?? []), ...pending.map((d) => ({ at: d.at, title, ...(d.why ? { why: d.why } : {}) }))]);
+    // Only drafts before it lead to it: Kiro's update, rejected, came after the edit made outside
+    // Doppelgeist that now stands as the next version, and was listed as its "draft 1".
+    const before = next ? pending.filter((d) => d.at <= next.at) : [];
+    if (next && before.length) pendingOf.set(next.at, [...(pendingOf.get(next.at) ?? []), ...before.map((d) => ({ at: d.at, title, ...(d.why ? { why: d.why } : {}) }))]);
   }
   // One proposal is one draft of the whole design, however many of its diagrams it changed: the
   // others are carried as they were (designAt), so every diagram moves up with each prompt.
   const out = new Map<string, Draft[]>();
   draftLabels.clear();
+  // One publish is one draft, of the first version after it: Kiro's update of the overview and Rides,
+  // rejected, was listed under v2 for the one and under v3, when Rides was first approved, for the
+  // other, twice "v3 · draft 1" at the same time, and only the first could be picked.
+  const taken = new Set<string>();
+  for (const [at] of [...pendingOf].sort(([a], [b]) => a.localeCompare(b))) {
+    const list = pendingOf.get(at)!.filter((d) => ![...taken].some((t) => Math.abs(Date.parse(t) - Date.parse(d.at)) < ONE_PUBLISH_MS));
+    for (const d of pendingOf.get(at)!) taken.add(d.at);
+    pendingOf.set(at, list);
+  }
   for (const [at, list] of pendingOf) {
+    if (!list.length) continue;
     list.sort((a, b) => a.at.localeCompare(b.at));
     const drafts: Draft[] = [];
     for (const p of list) {
@@ -7492,7 +7720,7 @@ function indexDrafts(ms: Moment[]): void {
       }
       drafts.push({ at: p.at, titles: [p.title], n: drafts.length + 1, of: at, ...(p.why ? { why: p.why } : {}) });
     }
-    const v = ms.findIndex((m) => m.at === at) + 1;
+    const v = versionNo(ms, ms.findIndex((m) => m.at === at));
     for (const d of drafts) draftLabels.set(d.at, `v${v} · draft ${d.n}`);
     out.set(at, drafts);
   }
@@ -7504,12 +7732,18 @@ function indexDrafts(ms: Moment[]): void {
  * versions. The approved ones, then the newest draft after the last approval, once, marked
  * proposed. A history from before approvals were kept (none marked) is shown as it is.
  */
-function approvedVersions(vs: readonly Recorded[]): Recorded[] {
-  if (!vs.some((v) => v.approved)) return [...vs];
+function approvedVersions(vs: readonly Recorded[], waiting = true, kept = false): Recorded[] {
+  // A history from before approvals were kept: every record is a version. Only when the project kept
+  // none: a diagram Kiro proposes new (Rides, split out of the bike share) has no approval yet, and was
+  // listed as an approved v2, with Compare reading its code as a version's.
+  if (!vs.some((v) => v.approved) && !kept) return [...vs];
   const approved = vs.filter((v) => v.approved);
-  const last = approved[approved.length - 1]!.at;
+  const last = approved[approved.length - 1]?.at ?? '';
   // A Ghost draft is not Kiro's proposal: it comes after it, its own moment, and leaves the proposal shown.
-  const pending = [...vs].reverse().find((v) => !v.approved && !v.ghost && v.at > last);
+  // Kiro's draft is the proposal only while one still waits: rejected (proposals.md emptied), the review
+  // said nothing was pending and Compare still listed it as "v2 · proposed" (project 22, step 10). An
+  // edit made outside Doppelgeist is shown whether or not anything waits.
+  const pending = [...vs].reverse().find((v) => !v.approved && !v.ghost && v.at > last && (waiting || v.outsideEdit));
   const ghost = vs.find((v) => v.ghost);
   return [...approved, ...(pending ? [{ ...pending, proposed: true }] : []), ...(ghost ? [ghost] : [])];
 }
@@ -7526,7 +7760,9 @@ const cmpWhen = (at: string) => (isNow(at) ? `code at ${(cmpNow?.head ?? '').sli
  */
 const NOW_AT = '9999-12-31T23:59:59.999Z';
 const isNow = (at: string) => at === NOW_AT;
-let cmpNow: { head: string; files: number; commits: number; of: string; edits: boolean } | null = null;
+let cmpNow: { head: string; files: number; commits: number; of: string; edits: boolean; drawn: number } | null = null;
+/** Behaviour views drawn since `at` (their own history): what Now shows besides the code ahead. */
+const drawnSince = (at: string): number => Object.entries(projectHistory).filter(([t, vs]) => isViewTitle(t) && vs.some((v) => v.at > at)).length;
 /** Whether the code compared reaches the files as they are now: the newest version, or Now. */
 const reachesNow = (ms: Moment[]) => cmp.to === ms[ms.length - 1]?.at || isNow(cmp.to);
 
@@ -7562,16 +7798,41 @@ async function findNow(ms: Moment[]): Promise<void> {
   const v = codeView(r, cmpModels(last.at));
   const shown = [...v.blocks.values()].flatMap((b) => [...b.files, ...b.since]).concat(v.outside, v.outsideSince);
   const files = new Set(shown.map((f) => f.path)).size;
-  if (!files) return;
+  // Drawn inside since the newest version, with no code changed: Now, so what was drawn can be compared.
+  const drawn = drawnSince(last.at);
+  if (!files && !drawn) return;
   const commits = (r.commits ?? []).filter((c) => (c.files ?? []).some((f) => CODE_FILE.test(f) || shown.some((x) => x.path === f))).length;
-  cmpNow = { head, files, commits, of: last.at, edits: shown.some((f) => f.when === 'working') };
+  cmpNow = { head, files, commits, of: last.at, edits: shown.some((f) => f.when === 'working'), drawn };
   // Nothing proposed waiting: the code ahead is the newest thing to look at, against the newest version.
   if (wanted || (cmp.to === last.at && !versionsAt(last).every((x) => x.proposed))) { cmp.to = NOW_AT; cmp.from = last.at; }
   drawCompare();
 }
 // At a draft, the design is that draft (and every other diagram as it was then); at a version, the versions.
 const cmpModels = (at: string): Map<string, Model> => new Map([...designAt(isDraft(at) ? cmpAll() : cmpHistory(), at)].map(([t, v]) => [t, parse(v.text)] as const));
-const cmpLabel = (ms: Moment[], at: string) => { if (isNow(at)) return 'Now'; const i = ms.findIndex((m) => m.at === at); return i >= 0 ? `v${i + 1}` : draftLabels.get(at) ?? 'v?'; };
+/**
+ * A moment's version number. A Ghost draft is no version (docs/version-rules.html): it is a draft of the
+ * next one, as Kiro's drafts are, and takes no number of its own. After Kiro's proposal waiting, it is a
+ * later draft of that same version; else of the version after the last approved one. Numbered as a
+ * version, a Ghost draft drawn on top of v4 was "v5", and the version approved next "v6".
+ */
+const isGhostMoment = (m: Moment): boolean => versionsAt(m).some((v) => v.ghost);
+function versionNo(ms: Moment[], i: number): number {
+  let n = 0;
+  for (let k = 0; k <= i; k++) if (!isGhostMoment(ms[k]!)) n++;
+  if (!isGhostMoment(ms[i]!)) return n;
+  const prev = ms.slice(0, i).reverse().find((x) => !isGhostMoment(x));
+  return prev && versionsAt(prev).every((v) => v.proposed) ? n : n + 1;
+}
+/** "v5", or for a Ghost draft "v5 · draft 3 · Ghost": the drafts of v5 before it, Kiro's proposal among them, then it. */
+function momentName(ms: Moment[], i: number): string {
+  const no = versionNo(ms, i);
+  if (!isGhostMoment(ms[i]!)) return `v${no}`;
+  const prev = ms.slice(0, i).reverse().find((x) => !isGhostMoment(x));
+  const kiro = prev && versionsAt(prev).every((v) => v.proposed) ? (cmpDrafts.get(prev.at)?.filter((d) => d.at !== prev.at).length ?? 0) + 1 : 0;
+  const ghostsBefore = ms.slice(0, i).filter((x, k) => isGhostMoment(x) && versionNo(ms, k) === no).length;
+  return `v${no} · draft ${kiro + ghostsBefore + 1} · Ghost`;
+}
+const cmpLabel = (ms: Moment[], at: string) => { if (isNow(at)) return 'Now'; const i = ms.findIndex((m) => m.at === at); return i >= 0 ? momentName(ms, i) : draftLabels.get(at) ?? 'v?'; };
 
 function openCompare(): void {
   const ms = moments(cmpHistory());
@@ -7631,6 +7892,50 @@ function showCmpPeek(d: DiagramChange, file: OpenFile, at: { x: number; y: numbe
     fitPeek(box, svg, at, w, draw);
     markPeek(svg, d);
   });
+}
+
+/**
+ * A view drawn inside a block, peeked at as Compare's To has it: the drawing its history kept by then,
+ * or the file as it is for Now. As the diagrams are, on hover: opening each to see it was the only way.
+ */
+function viewPeekSoon(v: Drawn, e: MouseEvent): void {
+  clearTimeout(peekTimer);
+  const at = { x: e.clientX, y: e.clientY };
+  peekTimer = window.setTimeout(() => showViewPeek(v, at), 280);
+}
+function showViewPeek(v: Drawn, at: { x: number; y: number }): void {
+  hideCmpPeek();
+  const kind = (v.title.split('.').pop() ?? '').toLowerCase();
+  const dialect = (kind === 'state' ? 'state' : kind === 'seq' ? 'seq' : kind === 'activity' ? 'activity' : null) as Dialect | null;
+  if (!dialect) return;
+  const kept = isNow(cmp.to) ? undefined : [...(projectHistory[v.title] ?? [])].reverse().find((x) => x.at <= cmp.to);
+  const text = kept?.text ?? state.files.find((f) => f.name === v.file)?.text;
+  if (!text) return;
+  const box = elt('div', 'cmpPeek');
+  box.id = 'cmpPeek';
+  box.append(elt('div', 'cmpPeekHead', `${v.label} · ${cmpLabel(moments(cmpHistory()), cmp.to)}`));
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'cmpSvg cmpPeekSvg');
+  box.append(svg, elt('div', 'cmpPeekFoot', `${v.state === 'new' ? 'drawn' : 'drawn again'} between these two moments · click to open it`));
+  document.body.append(box);
+  const w = 560, h = 360;
+  box.style.left = `${Math.max(8, Math.min(at.x + 16, window.innerWidth - w - 8))}px`;
+  box.style.top = `${Math.max(8, Math.min(at.y + 16, window.innerHeight - h - 8))}px`;
+  // Laid out as the review lays it out: the reviewer's arrangement pinned, and a state machine's ELK
+  // layout, which arrives a moment later, drawn when it does (as the side by side and the tab do).
+  // Laid out here on its own, the peek showed a view arranged otherwise than the one opened.
+  const pinned = state.files.find((f) => f.name === v.file)?.layout ?? {};
+  let laidOut = false;
+  const draw = (): void => {
+    renderDynamic(svg, dialect, text, { pinned, onLayout: () => {
+      if (!box.isConnected || laidOut) return;
+      laidOut = true;
+      draw();
+      fitPeek(box, svg, at, w, draw);
+    } });
+  };
+  draw();
+  fitPeek(box, svg, at, w, draw);
 }
 
 /** The peek as high and as wide as the diagram's own shape asks, drawn again into it. */
@@ -7717,13 +8022,16 @@ function drawCompare(): void {
       });
       const proposed = versionsAt(m).every((v) => v.proposed);
       const ghostly = versionsAt(m).some((v) => v.ghost);
-      const o = elt('option', '', `v${i + 1}${ghostly ? ' · Ghost draft' : proposed ? ' · proposed' : ''} · ${cmpWhen(m.at)}${m.at === historyBaseline?.at ? ' · baseline' : ''}${i === ms.length - 1 ? ' · latest' : ''}`);
+      // An approved diagram edited outside Doppelgeist: nobody proposed it, and it is not Kiro's to approve.
+      const outside = versionsAt(m).every((v) => v.outsideEdit);
+      const o = elt('option', '', `${momentName(ms, i)}${ghostly ? '' : outside ? ' · changed outside' : proposed ? ' · proposed' : ''} · ${cmpWhen(m.at)}${m.at === historyBaseline?.at ? ' · baseline' : ''}${i === ms.length - 1 ? ' · latest' : ''}`);
       o.value = m.at;
       o.selected = m.at === at;
       return [...drafts, o];
     }));
     if (cmpNow && sel === '#cmpTo') {
-      const o = elt('option', '', `Now · code ahead of ${cmpLabel(ms, cmpNow.of)} · ${cmpNow.files} file${cmpNow.files === 1 ? '' : 's'}`);
+      const o = elt('option', '', cmpNow.files ? `Now · code ahead of ${cmpLabel(ms, cmpNow.of)} · ${cmpNow.files} file${cmpNow.files === 1 ? '' : 's'}${cmpNow.drawn ? ` · ${cmpNow.drawn} drawn inside` : ''}`
+        : `Now · drawn inside since ${cmpLabel(ms, cmpNow.of)} · ${cmpNow.drawn} view${cmpNow.drawn === 1 ? '' : 's'}`);
       o.value = NOW_AT;
       o.selected = isNow(at);
       s.append(o);
@@ -7851,10 +8159,25 @@ function drawCompareReport(ms: Moment[]): void {
       for (const [word, n] of kinds) { const s = elt('span'); s.append(elt('b', '', String(n)), ` ${word === 'link' && n > 1 ? 'links' : word}`); k.append(s); }
       des.fig.append(k);
     }
-    if (moved.length) des.fig.append(cmpNames(moved.map((id) => ({ text: blocks.get(id) ?? id, cls: status(id) }))));
+    // The names are in the detail below: here the counts and the squares say how much.
     const legend = cmpLegend([['new', 'new'], ['chg', 'changed'], ...(moves.gone.size ? [['gone', 'gone'] as [string, string]] : []), ['', 'unchanged']]);
     des.fig.append(legend);
   } else des.fig.append(elt('span', 'cmpMuted', 'No blocks in these versions.'));
+  // What was drawn inside blocks between the two moments: not a change to the blocks, counted apart.
+  // One tag; what was drawn is in the detail below, where each sits (cmpDesignTree).
+  const drawn = drawnInside(c);
+  if (drawn.length) {
+    const tag = elt('button', 'cmpDrawnTag', `${drawn.length} drawn inside ▸`);
+    tag.type = 'button';
+    tag.title = drawn.map((x) => `${x.label} · ${x.state}`).join('\n');
+    tag.addEventListener('click', () => {
+      cmp.reportTab = 'design';
+      cmp.pulse = 'design';
+      drawCompare();
+      requestAnimationFrame(() => document.querySelector('#cmpBody .cmpDesignTree')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    });
+    des.fig.append(tag);
+  }
 
   // 1 · commits and 4 · code: from git, both from the one reading of it.
   const fromHead = codeAt(cmp.from), toHead = codeAt(cmp.to);
@@ -7948,6 +8271,34 @@ function cmpSquares(items: Array<{ cls: string; title: string; text?: string }>,
   }
   return box;
 }
+/**
+ * What was drawn inside blocks between Compare's two moments: inner diagrams new or changed, and
+ * behaviour views drawn or drawn again. A block that opens into one is not changed by it (changes.ts,
+ * opened), so this is where it shows: comparing v3 → Now lists everything Kiro drew inside since v3.
+ */
+interface Drawn { title: string; label: string; state: 'new' | 'redrawn' | 'changed'; file: string }
+function drawnInside(c: ReturnType<typeof compareDesign>): Drawn[] {
+  const out: Drawn[] = [];
+  const nameOf = (seg: string) => c.names.get(seg) ?? [...c.names.values()].find((n) => slug(n) === seg) ?? seg.replace(/-/g, ' ');
+  // Inner diagrams: any diagram below the top level, new or changed between the two.
+  for (const d of c.diagrams) {
+    if (!d.title.includes('/') || (d.kind !== 'new' && d.kind !== 'changed')) continue;
+    out.push({ title: d.title, label: `${nameOf(d.title.split('/').pop()!)} inner diagram`, state: d.kind === 'new' ? 'new' : 'changed', file: `architecture/${d.title}.md` });
+  }
+  // Behaviour views: their own history (dev/history.mjs, recordView), each drawing at its time.
+  const from = cmp.from, to = isNow(cmp.to) ? '9999' : cmp.to;
+  const word: Record<string, string> = { state: 'states', activity: 'flow', seq: 'sequence' };
+  for (const [title, vs] of Object.entries(projectHistory)) {
+    if (!isViewTitle(title)) continue;
+    const inRange = vs.filter((v) => v.at > from && v.at <= to);
+    if (!inRange.length) continue;
+    const kind = title.split('.').pop()!.toLowerCase();
+    const seg = title.split('/').pop()!.replace(/.(state|seq|activity)$/i, '');
+    out.push({ title, label: `${nameOf(seg)} ${word[kind] ?? kind}`, state: vs.some((v) => v.at <= from) || inRange.length > 1 ? 'redrawn' : 'new', file: `architecture/${title}.md` });
+  }
+  return out;
+}
+
 /** The first few names, then how many more. */
 function cmpNames(items: Array<{ text: string; cls: string }>, max = 4): HTMLElement {
   const box = elt('div', 'cmpNames');
@@ -8107,7 +8458,7 @@ function cmpRail(ms: Moment[]): HTMLElement {
     // Its own reason: the version each of its diagrams got at that moment, not an older one.
     const why = m.titles.map((t) => [...(vs[t] ?? [])].reverse().find((v) => v.at <= m.at)?.why).find(Boolean);
     const head = elt('span', 'cmpVerHead');
-    head.append(elt('b', '', `v${i + 1}`));
+    head.append(elt('b', '', isGhostMoment(m) ? momentName(ms, i).replace(' · Ghost', '') : `v${versionNo(ms, i)}`));
     if (m.at === cmp.from) head.append(elt('span', 'cmpMark from', 'From'));
     if (m.at === cmp.to) head.append(elt('span', 'cmpMark to', 'To'));
     if (m.at === historyBaseline?.at) head.append(elt('span', 'cmpMark base', 'Baseline'));
@@ -8128,7 +8479,8 @@ function cmpRail(ms: Moment[]): HTMLElement {
     // A draft after the last approval: shown once, to compare before approving; not a version yet.
     const proposed = versionsAt(m).every((v) => v.proposed);
     const ghostly = versionsAt(m).some((v) => v.ghost);
-    if (proposed || ghostly) { head.append(elt('span', 'cmpMark proposed', ghostly ? 'Ghost draft' : 'Proposed')); b.classList.add('proposed'); }
+    const outsideOnly = versionsAt(m).every((v) => v.outsideEdit);
+    if (proposed || ghostly) { head.append(elt('span', 'cmpMark proposed', ghostly ? 'Ghost draft' : outsideOnly ? 'Changed outside' : 'Proposed')); b.classList.add('proposed'); }
     const meta = elt('span', 'cmpVerMeta', `${cmpWhen(m.at)}${ghostly ? ' · not published yet' : proposed ? ' · not approved yet' : by ? ` · ${by}` : ''}`);
     b.append(dot, head, title, meta);
     // What this version did to the blocks, against the one before it.
@@ -8136,7 +8488,7 @@ function cmpRail(ms: Moment[]): HTMLElement {
     if (prev) {
       const key = `${prev.at}>${m.at}`;
       let mv = versionMoves.get(key);
-      if (!mv) { const now = cmpModels(m.at); mv = designMovesOf(compareDesign(cmpModels(prev.at), now, codeOfBlock), now); versionMoves.set(key, mv); }
+      if (!mv) { const now = cmpModels(m.at), was = cmpModels(prev.at); mv = designMovesOf(compareDesign(was, now, codeOfBlock), now, was); versionMoves.set(key, mv); }
       said(mv);
       const marks = [...[...mv.added].map(() => 'new'), ...[...mv.changed.keys()].map(() => 'chg'), ...[...mv.gone.keys()].map(() => 'gone')];
       const fig = elt('span', 'cmpVerFig');
@@ -8162,7 +8514,7 @@ function cmpRail(ms: Moment[]): HTMLElement {
       const fold = elt('details', 'cmpDrafts');
       if (drafts.some((d) => d.at === cmp.from || d.at === cmp.to)) fold.open = true;
       const proposedNow = versionsAt(m).every((v) => v.proposed);
-      fold.append(elt('summary', '', `${drafts.length + 1} draft${drafts.length ? 's' : ''} of v${i + 1}${proposedNow ? ' so far' : ''}: the last one is v${i + 1}`));
+      fold.append(elt('summary', '', `${drafts.length + 1} draft${drafts.length ? 's' : ''} of v${versionNo(ms, i)}${proposedNow ? ' so far' : ''}: the last one is v${versionNo(ms, i)}`));
       for (const d of drafts) {
         const db = elt('button', `cmpDraft${d.at === cmp.from ? ' from' : ''}${d.at === cmp.to ? ' to' : ''}`);
         db.type = 'button';
@@ -8184,11 +8536,11 @@ function cmpRail(ms: Moment[]): HTMLElement {
     const head = elt('span', 'cmpVerHead');
     head.append(elt('b', '', 'Now'));
     if (isNow(cmp.to)) head.append(elt('span', 'cmpMark to', 'To'));
-    head.append(elt('span', 'cmpMark code', 'Code ahead'));
+    head.append(elt('span', 'cmpMark code', cmpNow.files ? 'Code ahead' : 'Drawn inside'));
     const dot = elt('i', 'cmpDot origin');
     dot.append(originIcon('code', 'cmpDotIcon'));
-    b.append(dot, head, elt('span', 'cmpVerTitle', `The code since ${cmpLabel(ms, cmpNow.of)}; design as ${cmpLabel(ms, ms[ms.length - 1]!.at)}${versionsAt(ms[ms.length - 1]!).some((x) => x.ghost) ? ' (Ghost draft)' : ''}`),
-      elt('span', 'cmpVerMeta', `${cmpNow.commits} commit${cmpNow.commits === 1 ? '' : 's'} · ${cmpNow.files} file${cmpNow.files === 1 ? '' : 's'}${cmpNow.edits ? ' · edits not committed' : ''}`));
+    b.append(dot, head, elt('span', 'cmpVerTitle', `The code since ${cmpLabel(ms, cmpNow.of)}; design as ${cmpLabel(ms, ms[ms.length - 1]!.at)}`),
+      elt('span', 'cmpVerMeta', `${cmpNow.commits} commit${cmpNow.commits === 1 ? '' : 's'} · ${cmpNow.files} file${cmpNow.files === 1 ? '' : 's'}${cmpNow.edits ? ' · edits not committed' : ''}${cmpNow.drawn ? ` · ${cmpNow.drawn} drawn inside` : ''}`));
     b.title = 'Not a version: the code as it is now, against the newest design. Ask Kiro to update the diagram or Looks the same, and it is recorded in a version.';
     b.addEventListener('click', () => { cmp.to = NOW_AT; drawCompare(); });
     list.append(b);
@@ -8316,33 +8668,139 @@ function cmpChangeGrid(rows: Array<[string, Array<{ kind: string; text: string; 
   return grid;
 }
 
+/**
+ * The changed diagrams and the views drawn inside blocks as a tree by where each sits in the design
+ * (bakery-orders › offering › slot-rules › scheduling-policy), each level folding open and shut. A
+ * level that did not change is named only, to say where the ones below it are.
+ */
+interface CmpDiaParts { name: HTMLElement; tag: HTMLElement; said: string[]; detail: HTMLElement | null; open: HTMLElement }
+interface CmpTreeNode { path: string; seg: string; parts?: CmpDiaParts; views: Drawn[]; kids: Map<string, CmpTreeNode> }
+/**
+ * One line per diagram: its name (hover to peek), Changed or New, how much changed, Side by side.
+ * The caret opens what is inside it (the views drawn inside, the diagrams below); the counts open the
+ * blocks, links and requirements themselves. The top level is open, the rest shut: every chip of every
+ * diagram shown at once was too much to look at.
+ */
+function cmpDesignTree(parts: Map<string, CmpDiaParts>, views: Drawn[]): HTMLElement {
+  const root: CmpTreeNode = { path: '', seg: '', views: [], kids: new Map() };
+  const at = (path: string): CmpTreeNode => {
+    let n = root;
+    for (const seg of path.split('/').filter(Boolean)) {
+      const p = n.path ? `${n.path}/${seg}` : seg;
+      if (!n.kids.has(seg)) n.kids.set(seg, { path: p, seg, views: [], kids: new Map() });
+      n = n.kids.get(seg)!;
+    }
+    return n;
+  };
+  for (const [title, p] of parts) at(title).parts = p;
+  for (const v of views) at(v.title.split('/').slice(0, -1).join('/')).views.push(v);
+  // How many diagrams changed below a node, for its line.
+  const below = (n: CmpTreeNode): number => [...n.kids.values()].reduce((sum, k) => sum + (k.parts ? 1 : 0) + below(k), 0);
+  const box = elt('div', 'cmpDesignTree');
+  const draw = (n: CmpTreeNode, into: HTMLElement, depth: number) => {
+    const node = elt('div', 'cmpDTNode');
+    const head = elt('div', 'cmpDTHead');
+    const inside = n.views.length + n.kids.size;
+    const toggle = elt('button', 'cmpDTToggle', inside ? '▸' : '');
+    toggle.type = 'button';
+    toggle.disabled = !inside;
+    head.append(toggle);
+    const p = n.parts;
+    if (p) head.append(p.name, p.tag);
+    else head.append(elt('span', 'cmpDTFolder', n.seg));
+    // How much: the counts (open the chips), the views drawn inside, the diagrams below.
+    const said = [...(p?.said ?? [])];
+    if (n.views.length) said.push(`${n.views.length} view${n.views.length === 1 ? '' : 's'}`);
+    const deeper = below(n);
+    if (deeper) said.push(`${deeper} inside`);
+    let detailBox: HTMLElement | null = null;
+    if (said.length) {
+      if (p?.detail) {
+        const sum = elt('button', 'cmpDTSum', `${said.join(' · ')} ▸`);
+        sum.type = 'button';
+        sum.title = 'Show the blocks, links and requirements that changed';
+        const box2 = elt('div', 'cmpDTDetail');
+        box2.hidden = true;
+        box2.append(p.detail);
+        detailBox = box2;
+        sum.addEventListener('click', () => {
+          box2.hidden = !box2.hidden;
+          sum.textContent = `${said.join(' · ')} ${box2.hidden ? '▸' : '▾'}`;
+        });
+        head.append(sum);
+      } else head.append(elt('span', 'cmpDTSaid', said.join(' · ')));
+    }
+    if (p) { p.open.classList.add('cmpDTOpen'); head.append(p.open); }
+    node.append(head);
+    if (detailBox) node.append(detailBox);
+    if (inside) {
+      const kids = elt('div', 'cmpDTKids');
+      for (const v of n.views) {
+        const b = elt('button', `cmpDTView ${v.state}`, `◇ ${v.label}`);
+        b.type = 'button';
+        b.append(elt('span', `cmpTag ${v.state === 'new' ? 'new' : 'changed'}`, v.state === 'new' ? 'New' : v.state === 'redrawn' ? 'Redrawn' : 'Changed'));
+        b.title = `${v.file}: opens it`;
+        b.addEventListener('mouseenter', (e) => viewPeekSoon(v, e));
+        b.addEventListener('mouseleave', () => hideCmpPeek());
+        b.addEventListener('click', () => {
+          if (!state.files.some((f) => f.name === v.file)) { toast(`${v.file} is not in the project any more`); return; }
+          hideCmpPeek(); closeCompare(); openFile(v.file);
+        });
+        kids.append(b);
+      }
+      for (const k of n.kids.values()) draw(k, kids, depth + 1);
+      node.append(kids);
+      // The top level open, and a level that is only a folder; the diagrams below it shut.
+      const shut = depth > 0 && !!p;
+      node.classList.toggle('shut', shut);
+      toggle.textContent = shut ? '▸' : '▾';
+      toggle.title = shut ? 'Open what is inside' : 'Fold';
+      toggle.addEventListener('click', () => {
+        const now = node.classList.toggle('shut');
+        toggle.textContent = now ? '▸' : '▾';
+        toggle.title = now ? 'Open what is inside' : 'Fold';
+      });
+    }
+    into.append(node);
+  };
+  for (const k of root.kids.values()) draw(k, box, 0);
+  return box;
+}
+
 function drawDesignDetail(main: HTMLElement, c: ReturnType<typeof compareDesign>, name: (id: string) => string): void {
   const dia = elt('div', 'cmpCard');
   const dh = elt('div', 'cmpCardHead');
-  dh.append(elt('b', '', 'Diagrams'), elt('span', 'cmpMuted', 'open one to see it at both versions, side by side'));
+  dh.append(elt('b', '', 'Diagrams'), elt('span', 'cmpMuted', 'where each sits in the design: a diagram opens side by side, a view drawn inside opens in its tab'));
   dia.append(dh);
+  // Each changed diagram's row, placed in the tree below by its path.
+  const toModels = cmpModels(cmp.to);
+  const parts = new Map<string, CmpDiaParts>();
   for (const d of c.diagrams.filter((x) => x.kind !== 'same')) {
-    const row = elt('div', 'cmpDiaRow');
-    const left = elt('div', 'cmpDiaWhat');
-    const title = elt('button', 'cmpDiaName', d.title);
+    const title = elt('button', 'cmpDiaName', d.title.split('/').pop()!);
     title.type = 'button';
     const file = state.files.find((x) => isDiagram(x) && historyKey(x) === d.title);
     title.disabled = !file;
-    title.title = file ? 'Open this diagram' : 'Not in the design any more';
+    title.title = `${d.title} · ${file ? 'open this diagram' : 'not in the design any more'}`;
     if (file) {
       title.addEventListener('click', () => { hideCmpPeek(); closeCompare(); openFile(file.name); });
       title.addEventListener('mouseenter', (e) => peekSoon(d, file, e));
       title.addEventListener('mouseleave', () => hideCmpPeek());
     }
-    left.append(title, elt('span', `cmpTag ${d.kind === 'changed' ? 'changed' : d.kind === 'new' ? 'new' : 'gone'}`, d.kind === 'changed' ? 'Changed' : d.kind === 'new' ? 'New' : 'Removed'));
+    const tag = elt('span', `cmpTag ${d.kind === 'changed' ? 'changed' : d.kind === 'new' ? 'new' : 'gone'}`, d.kind === 'changed' ? 'Changed' : d.kind === 'new' ? 'New' : 'Removed');
     const ch = d.change;
+    const said: string[] = [];
+    let detail: HTMLElement | null = null;
     if (ch) {
       // A chip per block and per link, coloured by what happened to it (what changed on hover), and the
-      // requirements it now serves or no longer does: a list of "Backend: responsibility, +R8 +R9"
-      // lines mixed the three and ran past eight.
+      // requirements it now serves or no longer does; shown when the counts are opened.
       const reqs = new Map<string, '+' | '−'>();
       for (const x of ch.changed) for (const w of x.what) if (/^[+−]/.test(w)) for (const r of w.split(' ')) reqs.set(r.slice(1), r[0] as '+' | '−');
-      left.append(cmpChangeGrid([
+      const nb = ch.added.length + ch.changed.length + ch.removed.length;
+      const nl = ch.linksAdded.length + ch.linksReworded.length + ch.linksRemoved.length;
+      if (nb) said.push(`${nb} block${nb === 1 ? '' : 's'}`);
+      if (nl) said.push(`${nl} link${nl === 1 ? '' : 's'}`);
+      if (reqs.size) said.push([...reqs].map(([r, sign]) => `${sign}${r}`).join(' '));
+      detail = cmpChangeGrid([
         ['Blocks', [
           ...ch.added.map((id) => ({ kind: 'new', text: name(id), tip: 'new' })),
           ...ch.changed.map((x) => ({ kind: 'chg', text: name(x.id), tip: x.what.join(', ') })),
@@ -8354,15 +8812,21 @@ function drawDesignDetail(main: HTMLElement, c: ReturnType<typeof compareDesign>
           ...ch.linksRemoved.map((l) => ({ kind: 'gone', text: `${name(l.from)} → ${name(l.to)}`, tip: 'gone' })),
         ]],
         ['Requirements', [...reqs].map(([r, sign]) => ({ kind: sign === '+' ? 'new' : 'gone', text: `${sign}${r}`, tip: sign === '+' ? 'now served here' : 'no longer served here', mono: true }))],
-      ]));
+      ]);
+    } else if (d.kind === 'new') {
+      const n = toModels.get(d.title)?.elements.length ?? 0;
+      if (n) said.push(`${n} block${n === 1 ? '' : 's'}`);
     }
     const open = elt('button', 'small', 'Side by side');
     open.type = 'button';
     open.disabled = d.kind !== 'changed';
     open.addEventListener('click', () => { cmp.mode = 'side'; cmp.diagram = d.title; cmp.lit = null; drawCompare(); });
-    row.append(left, open);
-    dia.append(row);
+    parts.set(d.title, { name: title, tag, said, detail, open });
   }
+  // With the views drawn inside blocks (drawnInside), as one tree, so a run that drew a level down and
+  // its views reads where each piece is: a flat list of diagrams beside a line of chips did not.
+  const views = drawnInside(c).filter((x) => !c.diagrams.some((d) => d.title === x.title));
+  if (parts.size || views.length) dia.append(cmpDesignTree(parts, views));
   // The platform too: what changed in where the blocks run, opening side by side like a diagram.
   const was = cmpPlatformAt(cmp.from), now = cmpPlatformAt(cmp.to);
   const pc = was || now ? comparePlatforms(was ?? NO_PLATFORM, now ?? NO_PLATFORM) : null;
@@ -9655,8 +10119,8 @@ async function drawWorkSheet(): Promise<void> {
     const only = elt('button', '', 'Approve');
     const both = elt('button', 'workBtn approve', 'Approve, then Generate');
     only.disabled = both.disabled = !ticked.length;
-    only.addEventListener('click', () => void approveTicked(false));
-    both.addEventListener('click', () => void approveTicked(true));
+    only.addEventListener('click', () => void busyWhile([only, both, $('#btnApprove')], () => approveTicked(false)));
+    both.addEventListener('click', () => void busyWhile([both, only, $('#btnApprove')], () => approveTicked(true)));
     // Nothing would need code afterwards (a map of code that is there): Approve alone, as the main action.
     if (afterwards === 0 && !platformTicked && ticked.length) { only.className = 'workBtn approve'; foot.append(cancel, only); }
     else foot.append(cancel, only, both);
@@ -9764,7 +10228,8 @@ async function drawWorkSheet(): Promise<void> {
   copy.addEventListener('click', () => { void navigator.clipboard?.writeText(plan.command ?? '').then(() => toast('command copied')); });
   send.hidden = !plan.viaTerminal;
   if (!plan.viaTerminal) copy.className = 'workBtn generate';
-  send.addEventListener('click', () => void sendGeneration(items.map((x) => x.id)));
+  send.dataset.kiro = 'generate';
+  send.addEventListener('click', () => void busyWhile([send, $('#btnGenerate')], () => sendGeneration(items.map((x) => x.id))));
 }
 
 // ---------------------------------------------------------------- platform
@@ -9905,7 +10370,34 @@ function drawPlatformPanel(): void {
  * without typing anything. Then, once sent, the CLI's own prompt hook confirms it took the
  * request (cli-hook.mjs), so "sent" is never a guess.
  */
-interface KiroCli { pid: number; label: string; startedBy: string }
+interface KiroCli { pid: number; label: string; startedBy: string; trusted?: boolean }
+
+/**
+ * Whether Kiro works without asking in a Kiro CLI Doppelgeist starts (bin/cli-bridge.mjs, TRUST_TOOLS:
+ * every tool, --trust-all-tools). On unless turned off; the
+ * project server keeps it. Shown in every Kiro CLI row, so it is seen wherever a request goes to Kiro.
+ */
+let cliTrustOn: boolean | null = null;
+let cliTrustLoad: Promise<void> | null = null;
+const loadCliTrust = () => (cliTrustLoad ??= fetch('/api/cli-trust').then((r) => r.json()).then((r: { on?: boolean }) => { cliTrustOn = r.on !== false; }).catch(() => { cliTrustOn = null; }));
+function trustToggle(onChange: () => void): HTMLElement {
+  const box = elt('label', 'wsTrust');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = cliTrustOn !== false;
+  box.title = 'Kiro uses its tools without asking you first: reads and writes files, runs commands (tests, the trace script) and uses Doppelgeist’s tools (kiro-cli --trust-all-tools). '
+    + 'Set when Doppelgeist starts a Kiro CLI; a CLI you started yourself keeps how it was started. Turn it off to approve each step in the Kiro CLI window.';
+  cb.addEventListener('change', async () => {
+    cliTrustOn = cb.checked;
+    // One setting: every Kiro CLI row on the page says the same.
+    for (const other of document.querySelectorAll<HTMLInputElement>('.wsTrust input')) other.checked = cb.checked;
+    try { await fetch('/api/cli-trust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: cb.checked }) }); } catch { /* kept in this page until the server answers */ }
+    toast(cb.checked ? 'Auto approve on: Kiro works without asking in a Kiro CLI started from here' : 'Auto approve off: Kiro asks before each step in a Kiro CLI started from here');
+    onChange();
+  });
+  box.append(cb, document.createTextNode('Auto approve'));
+  return box;
+}
 let chosenCli: number | null = null;
 
 /**
@@ -9929,6 +10421,7 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
   const short = (label: string) => (opts.compact ? label.replace(/^Kiro CLI in an? /i, '').replace(/\s*\(process (\d+)\)/i, ' · pid $1').replace(/^./, (c) => c.toUpperCase()) : label);
   // Filled again by Look again: a Kiro CLI started after the page looked is found without a reload.
   const fill = async (): Promise<void> => {
+    await loadCliTrust();
     const label = elt('span', 'wsDestLbl', 'Goes to');
     const where = elt('span', 'wsDestWhere', opts.compact ? 'looking for Kiro CLI…' : 'looking for your Kiro CLI…');
     const dot = elt('i', 'wsDestDot');
@@ -9936,7 +10429,12 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
     const { list, bridge, canStart, startCommand } = await projectClis();
     if (!list.length) {
       chosenCli = null;
-      if (!bridge) { where.textContent = 'Kiro in the IDE: a Kiro CLI in its terminals, else its chat'; return; }
+      if (!bridge) {
+        where.textContent = 'Kiro in the IDE: a Kiro CLI in its terminals, else its chat';
+        // The extension opens a Kiro CLI when none runs, with this setting too (extension.js, openCliWindow).
+        if (cliTrustOn !== null) row.append(trustToggle(() => void fill()));
+        return;
+      }
       // Nothing found to send to: start one from here, or by hand with the command shown, and look
       // again. There is always a button, so it is never a guess which CLI gets the request.
       where.textContent = opts.compact ? 'No Kiro CLI running' : 'no Kiro CLI is running in this project yet.';
@@ -9970,6 +10468,7 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
         else row.append(start, again, cmd);
       } else if (opts.compact) { again.textContent = '↻'; again.title += `: start one with ${cmd.textContent}`; row.append(again); }
       else row.append(cmd, again);
+      if (cliTrustOn !== null) row.append(trustToggle(() => { clisSeen = null; void fill(); }));
       return;
     }
     if (!list.some((c) => c.pid === chosenCli)) chosenCli = list[0]!.pid;
@@ -9992,6 +10491,7 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
       const not = elt('button', 'ghost wsDestShow', 'Not now');
       not.addEventListener('click', () => cliWaiting?.(false));
       row.append(use, not);
+      if (cliTrustOn !== null) row.append(trustToggle(() => void fill()));
       return;
     }
     const show = elt('button', 'ghost wsDestShow', opts.compact ? 'Show' : 'Show it');
@@ -10001,6 +10501,16 @@ function destinationRow(opts: { compact?: boolean } = {}): HTMLElement {
       if (!r.ok) toast('that Kiro CLI could not be found any more');
     });
     row.append(show);
+    if (cliTrustOn !== null) {
+      row.append(trustToggle(() => void fill()));
+      // A CLI started without it asks before each step whatever the box says: said, not hidden.
+      const chosen = list.find((c) => c.pid === chosenCli);
+      if (cliTrustOn && chosen && chosen.trusted === false) {
+        const asks = elt('span', 'wsTrustNote', 'still asks');
+        asks.title = 'It was started without letting Kiro work without asking. Close it and start one from here, or approve each step in its window.';
+        row.append(asks);
+      }
+    }
   };
   void fill();
   return row;
@@ -10079,9 +10589,10 @@ function hideCliChooser(): void {
 
 let receipt: { request: string; where: string; then: string; since: number; timer: number } | null = null;
 
-function awaitReceipt(request: string, where: string, then: string): void {
+function awaitReceipt(request: string, where: string, then: string, pressed = true): void {
   if (receipt) clearTimeout(receipt.timer);
   askedKiro = true;
+  if (pressed) kiroWorkStarted();
   // Only a Kiro CLI with Doppelgeist's agent says it took a request (bin/cli-hook.mjs). Kiro's chat
   // never does, so waiting for it would end in a warning about a CLI nobody used.
   if (/chat/i.test(where) && !/cli/i.test(where)) {
@@ -10094,6 +10605,7 @@ function awaitReceipt(request: string, where: string, then: string): void {
     if (receipt?.timer !== timer) return;
     showRun(`Typed into ${where}, but it has not said it took the request. A Kiro CLI started without --agent doppel cannot say so: check its window. ${then}`, false);
     receipt = null;
+    kiroWorkEnded(); // it cannot say when it is done either: the window says the rest
   }, 30_000);
   receipt = { request, where, then, since: Date.now(), timer };
   // A quick CLI takes the request while it is still being typed, so its receipt can arrive before
@@ -10110,6 +10622,8 @@ let askedKiro = false;
 function answeredByKiro(): void {
   if (!askedKiro) return;
   askedKiro = false;
+  // Its answer is here; a CLI that says when its turn ends goes on turning until then.
+  if (!kiroWork?.confirmed) kiroWorkEnded();
   if (receipt) { clearTimeout(receipt.timer); receipt = null; }
   $('#runBanner').hidden = true;
 }
@@ -10119,6 +10633,7 @@ let earlyReceipt: { prompt: string; at: string; seen: number } | null = null;
 
 function gotReceipt(prompt: string, at: string, seen = Date.now()): void {
   if (!receipt) { earlyReceipt = { prompt, at, seen }; return; }
+  if (kiroWork) kiroWork.confirmed = true;
   const when = new Date(at);
   // Typing into a CLI's window takes a few seconds, all before the wait begins.
   if (!Number.isNaN(when.getTime()) && when.getTime() < receipt.since - 60_000) return;
@@ -10170,6 +10685,7 @@ async function sendGeneration(ids: string[]): Promise<void> {
 }
 
 $('#btnApprove').addEventListener('click', () => (sheetKind === 'approve' ? closeWorkSheet() : openWorkSheet('approve')));
+$('#btnGenerate').dataset.kiro = 'generate';
 $('#btnGenerate').addEventListener('click', () => (sheetKind === 'generate' ? closeWorkSheet() : openWorkSheet('generate')));
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sheetKind) closeWorkSheet(); });
 
@@ -10205,6 +10721,7 @@ $('#btnRunDetails').addEventListener('click', () => {
 });
 $('#btnDismissRun').addEventListener('click', () => {
   $('#runBanner').hidden = true;
+  kiroWorkEnded(); // closed: the reviewer no longer waits on it
   $('#runOutput').hidden = true;
 });
 

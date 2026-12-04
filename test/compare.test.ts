@@ -50,8 +50,23 @@ describe('comparing two moments of a design', () => {
         { at: '2026-12-02T23:25:06Z', text: 'h7', proposed: true }],
     };
     const ms = moments(history);
-    expect(ms.map((m) => m.at)).toEqual(['2026-12-02T22:52:56Z', '2026-12-02T23:22:08Z', '2026-12-02T23:25:06Z']);
+    // Each version at its approval: 23:20 for the first, published at 22:52.
+    expect(ms.map((m) => m.at)).toEqual(['2026-12-02T23:20:22Z', '2026-12-02T23:22:08Z', '2026-12-02T23:25:06Z']);
     expect(ms[2]!.titles.sort()).toEqual(['ticket-holds', 'ticket-holds/holds']);
+  });
+
+  it('dates a version by its approval: one publish approved in three goes is three versions, three times', () => {
+    // The bakery: Kiro published the overview and its parts at 5:00 PM; the overview was approved that
+    // day, offering and slot-rules the next, one after the other.
+    const ok = (at: string) => ({ by: 'T', at });
+    const history = {
+      'bakery-orders': [{ at: '2026-12-02T10:00:00Z', text: 'b', approved: ok('2026-12-02T10:05:00Z') }],
+      'bakery-orders/offering': [{ at: '2026-12-02T10:00:00Z', text: 'o', approved: ok('2026-12-04T03:50:00Z') }],
+      'bakery-orders/offering/slot-rules': [{ at: '2026-12-02T10:00:00Z', text: 's', approved: ok('2026-12-04T03:58:00Z') }],
+    };
+    const ms = moments(history);
+    expect(ms.map((m) => m.at)).toEqual(['2026-12-02T10:05:00Z', '2026-12-04T03:50:00Z', '2026-12-04T03:58:00Z']);
+    expect(new Set(ms.map((m) => m.at)).size).toBe(3);
   });
 
   it('says which requirements were reworded, added or dropped, and who serves them before and after', () => {

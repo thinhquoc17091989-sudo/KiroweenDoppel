@@ -25,6 +25,11 @@ function git(root, args) {
   } catch { return null; }
 }
 
+/** Whether commit `a` comes before commit `b` in its history (or is it). False outside git or when unknown. */
+export function isAncestor(root, a, b) {
+  try { return spawnSync('git', ['merge-base', '--is-ancestor', a, b], { cwd: root, windowsHide: true, timeout: 15_000 }).status === 0; } catch { return false; }
+}
+
 /** The commit checked out now, or nothing outside git. */
 export const gitHead = (root) => git(root, ['rev-parse', 'HEAD'])?.trim() || undefined;
 /** Whether the project is in git at all: a new repository has no commit, and no HEAD, yet. */
@@ -177,6 +182,33 @@ export function dirtyFiles(root) {
   const edited = git(root, ['diff', '--name-only', '--relative', 'HEAD']) ?? '';
   const added = git(root, ['ls-files', '--others', '--exclude-standard']) ?? '';
   return `${edited}\n${added}`.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !notCode(l));
+}
+
+/**
+ * When each file's content was last written, in ms. A file's modified time alone is not that: git
+ * sets it on every checkout, clone or stash, so after one every file looked written just now, and
+ * the code Kiro's waiting update had answered showed as changed after it (21t, checked out again).
+ * A file with no edits since the commit checked out was written by its last commit at the latest, so
+ * it gets the earlier of the two; a file with edits keeps its modified time. Outside git, the
+ * modified times as they are.
+ */
+export function writtenTimes(root, listed) {
+  const out = Object.fromEntries(listed.map((f) => [f.path, f.mtime]));
+  const log = git(root, ['log', '-n', '3000', '--format=%x00%ct', '--name-only', '--no-renames']);
+  if (log === null) return out;
+  const lines = (text) => (text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const dirty = new Set([...lines(git(root, ['diff', '--name-only', '--relative', 'HEAD'])), ...lines(git(root, ['ls-files', '--others', '--exclude-standard']))]);
+  const committed = new Map();
+  for (const chunk of log.split('\0').slice(1)) {
+    const [when, ...paths] = lines(chunk);
+    const ms = Number(when) * 1000;
+    for (const p of paths) if (!committed.has(p)) committed.set(p, ms);
+  }
+  for (const f of listed) {
+    const at = committed.get(f.path);
+    if (at !== undefined && !dirty.has(f.path)) out[f.path] = Math.min(f.mtime, at);
+  }
+  return out;
 }
 
 /** Edits not committed since `to`, file by file with their lines: the code as it is now, past the last commit. */

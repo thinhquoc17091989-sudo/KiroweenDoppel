@@ -2103,3 +2103,69 @@ body[data-grid="lines"] .cmpSvg { background-image: linear-gradient(var(--grid) 
 /* A tab whose diagram's code changed since approved (main.ts drawTabs). */
 .tab .tabDrift { margin-left: 4px; color: #b45309; font-size: 11px; line-height: 1; }
 .treeItem .tabDrift { flex: none; margin-left: 2px; }
+
+/* A button whose action is running (approving, typing a request into a Kiro CLI, Kiro at work on it):
+   a light sweeps across it and a small ring turns in front of its label, so a slow one is seen to run. */
+button.busy { position: relative; overflow: hidden; cursor: progress; pointer-events: none; }
+button.busy::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 25%, color-mix(in srgb, currentColor 26%, transparent) 50%, transparent 75%);
+  transform: translateX(-100%); animation: busySweep 1.2s ease-in-out infinite; }
+button.busy .busySpin { display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: busySpin .8s linear infinite; }
+@keyframes busySweep { to { transform: translateX(100%); } }
+@keyframes busySpin { to { transform: rotate(360deg); } }
+
+/* Generate inside, block after block: how far Kiro has got. */
+.gProgress { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); z-index: 90; width: min(460px, calc(100vw - 32px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px -12px #0005; padding: 10px 12px; display: grid; gap: 7px; font-size: 12.5px; }
+.gProgress .gpHead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gProgress .gpTitle { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gProgress .gpCount { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gProgress .gpStop { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 13px; }
+.gProgress .gpStop:hover { color: var(--text); }
+.gProgress .gpTrack { position: relative; height: 6px; border-radius: 3px; background: var(--line-2); overflow: hidden; }
+.gProgress .gpFill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--proposed); transition: width .4s ease; }
+.gProgress .gpNow { position: absolute; top: 0; bottom: 0; border-radius: 3px; overflow: hidden; background: var(--proposed-soft); }
+.gProgress .gpNow::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--proposed) 45%, transparent), transparent);
+  transform: translateX(-100%); animation: busySweep 3.2s ease-in-out infinite; }
+.gProgress .gpLine { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gProgress.done .gpFill { background: var(--approved); }
+@media (prefers-reduced-motion: reduce) {
+  button.busy::after, .gProgress .gpNow::after { animation: none; transform: none; opacity: .5; }
+  button.busy .busySpin { animation-duration: 2.4s; }
+}
+
+/* "Kiro works without asking", in every Kiro CLI row. */
+.wsTrust { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.wsTrust input { margin: 0; accent-color: var(--proposed); cursor: pointer; }
+.wsTrustNote { font-size: 11.5px; color: var(--modified); white-space: nowrap; }
+/* In a narrow card the row keeps inside it: the checkbox and its note do not shrink, the CLI's name does. */
+.wsDest.compact { flex-wrap: wrap; row-gap: 4px; }
+.wsDest.compact .wsDestWhere { flex: 1 1 60px; }
+.wsDest.compact .wsTrust, .wsDest.compact .wsTrustNote { flex: none; }
+
+/* The Kiro CLI row in Generate…: a line of its own above the buttons. */
+.gPick .gPickCli { margin: 8px 0 2px; }
+
+
+/* Compare's Design detail: changed diagrams and views drawn inside, as a tree by where they sit. One
+   line per diagram; the caret opens what is inside it, the counts open its chips. */
+.cmpDesignTree { padding: 6px 12px 10px; }
+.cmpDTHead { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.cmpDTHead .cmpDiaName { font-weight: 600; }
+.cmpDTHead .cmpTag, .cmpDTView .cmpTag { align-self: center; }
+.cmpDTToggle { flex: none; width: 18px; height: 22px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 11px; padding: 0; }
+.cmpDTToggle:disabled { cursor: default; }
+.cmpDTFolder { color: var(--muted); font-size: 13px; }
+.cmpDTSum, .cmpDTSaid { font-size: 12px; color: var(--muted); }
+.cmpDTSum { border: 0; background: none; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.cmpDTSum:hover { background: var(--hover); color: var(--text); }
+.cmpDTOpen { margin-left: auto; }
+.cmpDTDetail { margin: 2px 0 8px 26px; }
+.cmpDTKids { margin-left: 8px; padding-left: 14px; border-left: 1px dashed var(--line); display: flex; flex-direction: column; }
+.cmpDTNode.shut > .cmpDTKids { display: none; }
+.cmpDTView { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.cmpDTView:hover { background: var(--hover); }
+/* The Design card's one tag for what was drawn inside. */
+.cmpDrawnTag { margin-top: 10px; align-self: flex-start; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 11px; font-size: 12px; color: var(--text); cursor: pointer; }
+.cmpDrawnTag:hover { border-color: var(--proposed); color: var(--proposed); }

@@ -215,6 +215,29 @@ export function mainCycle(ids: readonly string[], edges: readonly FlowEdge[]): s
   return best;
 }
 
+/** Most transitions per state a ring can carry before its lines have no room (a plain cycle has one). */
+const RING_DENSITY = 1.5;
+
+/**
+ * Whether a ring would read, not only whether it is small. The ring is chosen on area, which says
+ * nothing of its lines: a machine with a line straight across the ring (closing to opening and back,
+ * both through the middle) or many more lines than states (the parking barrier: 13 for 5) drew them
+ * over each other and stacked their arrowheads. Those go to ELK, which gives each line a track.
+ */
+function ringSuits(cycle: readonly string[], nodes: readonly FlowNode[], edges: readonly FlowEdge[]): boolean {
+  const at = new Map(cycle.map((id, i) => [id, i] as const));
+  const k = cycle.length;
+  const lines = edges.filter((e) => e.from !== e.to);
+  if (lines.length > nodes.filter((n) => n.shape === 'box').length * RING_DENSITY) return false;
+  // A chord joins two ring states that are not neighbours on it; for a ring of three there are none.
+  return !lines.some((e) => {
+    const a = at.get(e.from), b = at.get(e.to);
+    if (a === undefined || b === undefined) return false;
+    const gap = Math.abs(a - b);
+    return Math.min(gap, k - gap) > 1;
+  });
+}
+
 /**
  * A state machine drawn round its main cycle: the cycle's states at the points of a diamond (four),
  * a triangle (three) or a ring, in the order they run, clockwise from the top; every other state
@@ -224,7 +247,7 @@ export function mainCycle(ids: readonly string[], edges: readonly FlowEdge[]): s
 export function ringLayout(nodes: readonly FlowNode[], edges: readonly FlowEdge[]): FlowLayout | null {
   const byId = new Map(nodes.map((n) => [n.id, n] as const));
   const cycle = mainCycle(nodes.filter((n) => n.shape === 'box').map((n) => n.id), edges);
-  if (cycle.length < 3) return null;
+  if (cycle.length < 3 || !ringSuits(cycle, nodes, edges)) return null;
   const maxW = Math.max(...cycle.map((id) => byId.get(id)!.w)), maxH = Math.max(...cycle.map((id) => byId.get(id)!.h));
   const k = cycle.length;
   const rx = maxW * (k === 3 ? 0.7 : 0.85) + 60 + Math.max(0, k - 4) * 30;

@@ -29,6 +29,7 @@ extension/*.vsix
 .doppel/request.md
 .doppel/spec-import.json
 .doppel/pending-build.json
+.doppel/cli-trust.json
 .doppel/layout-auto/
 drafts/
 .kiro/**/*.bak

@@ -144,3 +144,13 @@ describe('links whose words changed', () => {
     expect(describeChange(at('same'), at('same')).linksReworded).toEqual([]);
   });
 });
+
+describe('a block that opens into what was drawn inside it', () => {
+  it('is not a changed block, and is said as opened', () => {
+    const garage = flat.elements.find((e) => e.name === 'Garage')!;
+    const opened = { ...flat, elements: flat.elements.map((e) => (e === garage ? { ...e, detail: 'garage/garage.state' } : e)) };
+    const c = describeChange(flat, opened);
+    expect(c.changed).toEqual([]);
+    expect(c.opened).toEqual([{ id: garage.id, detail: 'garage/garage.state' }]);
+  });
+});

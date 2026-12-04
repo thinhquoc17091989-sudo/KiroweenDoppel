@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test Project 22 Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: summary first, then the one table (scrolls sideways on its own), then the checks it applies. */
+:root {
+  --bg: #fbfaf8; --panel: #ffffff; --fg: #24201c; --muted: #6f675f; --line: #e6e1da;
+  --accent: #e8590c; --accent-soft: #fdebe0; --check: #6741d9; --check-soft: #ede8fb;
+  --drift: #b35c00; --drift-soft: #fff1db; --pass: #2b8a3e;
+  --body: 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #17140f; --panel: #201c16; --fg: #eee8e0; --muted: #a59b90; --line: #3a332a;
+  --accent: #ff8a3d; --accent-soft: #3a2414; --check: #a98bff; --check-soft: #2b2342;
+  --drift: #ffb35c; --drift-soft: #3a2a12; --pass: #69db7c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #17140f; --panel: #201c16; --fg: #eee8e0; --muted: #a59b90; --line: #3a332a;
+  --accent: #ff8a3d; --accent-soft: #3a2414; --check: #a98bff; --check-soft: #2b2342;
+  --drift: #ffb35c; --drift-soft: #3a2a12; --pass: #69db7c; color-scheme: dark }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 60px; display: grid; gap: 28px; }
+h1 { font-size: 1.8rem; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.15rem; margin: 0 0 10px; text-wrap: balance; }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--muted); margin-top: 6px; }
+.mono { font-family: var(--mono); font-size: .86em; }
+.nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.nums div { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 10px 14px; min-width: 0; }
+.nums b { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.nums span { color: var(--muted); font-size: .88rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: .88rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.legend.top { margin-bottom: 10px; }
+.legend.low { margin-bottom: 12px; }
+.k { display: inline-block; min-width: 2em; text-align: center; font: 600 .76rem/1.6 var(--mono); border-radius: 4px; padding: 0 5px; background: var(--accent-soft); color: var(--accent); }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; min-width: 1150px; font-size: .88rem; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+thead th { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+thead tr.group th { text-align: center; padding-bottom: 0; border-bottom: 0; }
+th.c, td.c { text-align: center; white-space: nowrap; border-left: 1px solid var(--line); }
+td.n { font: 600 .88rem var(--mono); color: var(--muted); }
+td.step b { display: block; }
+td.step span { color: var(--muted); font-size: .84rem; }
+td ul { margin: 0; padding-left: 15px; display: grid; gap: 2px; }
+td.expect li::marker { color: var(--accent); }
+.hows { display: grid; gap: 4px; justify-items: start; }
+.how { font-size: .74rem; font-weight: 700; border-radius: 4px; padding: 1px 7px; white-space: nowrap; background: var(--accent-soft); color: var(--accent); }
+.how.page { background: var(--check-soft); color: var(--check); }
+.how.hand { background: var(--line); color: var(--fg); }
+.dash { color: var(--muted); opacity: .5; }
+td.drift { min-width: 230px; }
+.d { display: grid; grid-template-columns: 2.6em 1fr; gap: 6px; margin-bottom: 4px; }
+.d:last-child { margin-bottom: 0; }
+.d i { font: 600 .72rem/1.7 var(--mono); font-style: normal; text-align: center; border-radius: 4px; background: var(--drift-soft); color: var(--drift); height: fit-content; }
+.res.pass { color: var(--pass); border: 1px solid var(--pass); border-style: solid; }
+.res.fixed { color: var(--check); border: 1px solid var(--check); border-style: solid; }
+td.resCell { min-width: 190px; }
+td.resCell small { display: block; color: var(--muted); font-size: .8rem; margin-top: 4px; }
+.bugs { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: .92rem; max-width: 80ch; }
+.bugs b { color: var(--fg); }
+.res { font-size: .78rem; font-weight: 700; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
+.checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 22px; margin: 0; padding: 0; list-style: none; counter-reset: c; }
+.checks li { display: grid; grid-template-columns: 2.4em 1fr; gap: 8px; font-size: .92rem; min-width: 0; }
+.checks li::before { counter-increment: c; content: "I" counter(c); font: 600 .76rem/1.7 var(--mono); color: var(--check); background: var(--check-soft); border-radius: 4px; text-align: center; height: fit-content; }
+.sub { color: var(--muted); font-size: .92rem; margin: -4px 0 12px; }
+.why { display: grid; gap: 6px; font-size: .92rem; color: var(--muted); }
+.why b { color: var(--fg); }
+@media (max-width: 560px) { .wrap { padding-inline: 16px; } h1 { font-size: 1.45rem; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Test project 22 · bike share</h1>
+    <p class="lede">What I will run on a new project, <span class="mono">DoppelEval/22-bike-share-js</span>. It goes through 16 steps in a row. Each step mixes who writes the code, what happens to the design, inner diagrams, and when things are committed. Kiro writes the app and its design; a script makes the hand edits and clicks the review page headless. First run on 3 December 2026 found 9 Doppelgeist bugs, fixed on the way. A ninth check (version to version) found 2 more. Rerun from scratch on 4 December with every fix: 16 of 16 steps pass, 253 checks pass, none fail. The same 9 checks also pass on projects 19, 20, 21 and both drone demos.</p>
+  </header>
+
+  <section class="nums" aria-label="Size of the test">
+    <div><b>16</b><span>steps, in order</span></div>
+    <div><b>17</b><span>drift conditions, inside the steps</span></div>
+    <div><b>9</b><span>agreement checks after every step</span></div>
+    <div><b>253</b><span>checks passed in the rerun, 0 failed</span></div>
+  </section>
+
+  <section>
+    <h2>The test</h2>
+    <div class="legend top">
+      <span><span class="how">Kiro CLI</span> Kiro writes code or design</span>
+      <span><span class="how hand">Script</span> files edited or git run by the script</span>
+      <span><span class="how page">Page</span> clicks in the review page, headless</span>
+    </div>
+    <div class="legend low">
+      <span>Code: <span class="k">G</span> Generate <span class="k">K</span> plain Kiro CLI <span class="k">H</span> by hand</span>
+      <span>Design: <span class="k">A</span> approve <span class="k">R</span> reject <span class="k">L</span> Looks the same <span class="k">U</span> ask Kiro to update <span class="k">Gh</span> Ghost draft</span>
+      <span>Inner: <span class="k">1</span> one <span class="k">All</span> everything inside <span class="k">Re</span> redraw</span>
+      <span>Commit: <span class="k">D</span> design <span class="k">C</span> code <span class="k">T</span> together <span class="k">N</span> none</span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr class="group"><th colspan="3"></th><th class="c" colspan="4">Conditions</th><th colspan="3"></th></tr>
+          <tr><th>#</th><th>Step</th><th>How</th><th class="c">Code</th><th class="c">Design</th><th class="c">Inner</th><th class="c">Commit</th><th>Expect</th><th>Drift conditions tested here</th><th>Result</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>After every step: do the review page and Compare agree?</h2>
+    <p class="sub">Read from both, headless. A step passes only when its expectations and all eight checks pass.</p>
+    <ol class="checks">
+      <li>A diagram has ⚠ on its tab, ⚠ in the Files tree and a drift card, all three or none.</li>
+      <li>The blocks drifting on the review page are the blocks "design out of date" in Compare, newest version → Now.</li>
+      <li>Compare has a Now entry only when code is ahead of the newest version, and its label names that version and the design shown.</li>
+      <li>Every version and draft in From and To can be picked, and picking it shows that one.</li>
+      <li>The Code card's counts equal the filter chips under it; the Design card's count equals the list in "Show what changed".</li>
+      <li>The Commits card counts the same commits as git log between the two versions.</li>
+      <li>Files in no block are the same list on the review page and in Compare.</li>
+      <li>The approved versions in Compare are the approvals in .doppel/history; a draft or Ghost draft is never shown as approved.</li>
+      <li>Between two approved versions in a row, no block is "design out of date": each approval answered the drift there was. Added after the first run, which compared only the newest version with Now.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>What the run found, and fixed</h2>
+    <p class="sub">Each was a place where the review page and Compare disagreed, or where one of them was wrong. All are fixed in 0.1.81 and logged in docs/lessons-learned.md.</p>
+    <ol class="bugs">
+      <li><b>Checkout made old code look new.</b> Code Kiro's update had answered showed as changed after it once git rewrote the files (21t, before the run). Now a file with no edits counts as written by its last commit.</li>
+      <li><b>Line endings.</b> An edit undone with git checkout still showed as drift: git on Windows writes CRLF back over Kiro's LF. Files are now hashed with line endings read as LF (step 5, D3).</li>
+      <li><b>New code in no block had no ⚠.</b> Plain Kiro's reservation module was "not in the design" in Compare, but no tab or tree entry said so (step 7, D5).</li>
+      <li><b>A rejected update stayed "proposed".</b> Compare kept Kiro's draft as the proposal after nothing waited any more (step 10).</li>
+      <li><b>A new diagram from Kiro showed as approved.</b> Rides, split out by Kiro's update, was listed as an approved v2 (step 8).</li>
+      <li><b>An edit outside Doppelgeist pushed Kiro's update aside.</b> It was dated after the update and took its place; it is now dated by its commit and labelled "changed outside" (steps 8 and 10).</li>
+      <li><b>The same draft under two versions.</b> One publish changing two diagrams was listed twice as "v3 · draft 1" (step 14).</li>
+      <li><b>First open after a build commit.</b> Compare used the history read before the build was settled (step 15).</li>
+      <li><b>A version's code moved backwards.</b> Blocks settling one at a time set v3's code back to an older commit (step 16).</li>
+      <li><b>v2 → v3 called v3's own build out of date.</b> Code Generate wrote after v3 was approved is now v3's build (I9).</li>
+      <li><b>Older versions judged by today's files.</b> On 21t, v3 → v4 flagged every block changed since; a file's write time now counts only for the newest version (I9).</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Not covered</h2>
+    <ul class="bugs">
+      <li><b>D4, a part two levels down:</b> Kiro kept the lock logic inside Dock network's single file, so there was no deeper part to edit.</li>
+      <li><b>D9, a file two blocks share:</b> no file in this design belongs to two blocks.</li>
+      <li><b>The Generate… progress bar and Ghost mode drawing</b> need a live Kiro CLI behind the page: checked headless with a stand-in for Kiro, and Ghost drafts were written as Ghost mode saves them.</li>
+      <li><b>The project's own seed test fails</b> since step 15 renamed bin/seed.js on purpose; that is the test, not Doppelgeist.</li>
+    </ul>
+  </section>
+
+  <section class="why">
+    <h2>How I run it</h2>
+    <p><b>Kiro writes the app.</b> The bike share code and every design come from the Kiro CLI through the DoppelEval harness, as on project 21.</p>
+    <p><b>One commit per step.</b> Each step ends with the commit its Commit column says, so a failed step can be rerun from the one before.</p>
+    <p><b>A failure stops the run.</b> I fix Doppelgeist, rebuild 0.1.81, and rerun from that step. Each fix goes in the lessons log.</p>
+  </section>
+</div>
+
+<script>
+const D = {
+  1: 'Edit a block’s file, not committed', 2: 'The same kind of edit, committed', 3: 'Edit, then undo it back to the approved text',
+  4: 'Edit a part two levels down (Docks → Lock)', 5: 'New file in no block', 6: 'Delete a block’s file', 7: 'Rename a block’s file',
+  8: 'Change only a block’s test file', 9: 'Change a file two blocks share', 10: 'Change a stylesheet before approving',
+  11: 'Change a stylesheet after approving', 12: 'Edit while Kiro’s update waits', 13: 'Edit before a Ghost draft, then one after',
+  14: 'Looks the same, then a new edit', 15: 'Approve with edits not committed, then commit them',
+  16: 'Check out an older commit, then go back', 17: 'Change a script in bin/ and a build file',
+};
+const steps = [
+  { s: 'Kiro designs from the prompt', d: 'docks, rentals, accounts', how: ['Kiro CLI', 'Page'], c: '', g: 'A', i: '', m: 'D', dr: [],
+    e: ['Compare lists v1 only', 'Code tab: every block "not built yet"', 'No ⚠ on any tab'] },
+  { s: 'Generate all the code', d: 'Generate from the overview', how: ['Kiro CLI'], c: 'G', g: '', i: '', m: 'C', dr: [],
+    e: ['No drift', 'Compare v1 → Now: blocks built, none out of date', 'node --test passes'] },
+  { s: 'Inner diagram of Rentals', d: 'Generate inner diagram', how: ['Kiro CLI', 'Page'], c: '', g: 'A', i: '1', m: 'D', dr: [],
+    e: ['Files tree shows rentals under the overview', 'Compare v2: "1 sub-diagram"', 'Rentals has "open ▸"'] },
+  { s: 'Everything inside Docks', d: 'Generate… with "Everything inside"', how: ['Page', 'Kiro CLI'], c: '', g: 'A', i: 'All', m: 'D', dr: [],
+    e: ['Docks diagram and its behaviour views', 'Each view in the tree with its kind', 'No block skipped without a message'] },
+  { s: 'Weekend rate by hand', d: 'edit pricing, leave it uncommitted', how: ['Script'], c: 'H', g: '', i: '', m: 'N', dr: [1, 3, 4],
+    e: ['⚠ on Rentals tab and tree', 'Overview card: changed inside Rentals', 'Compare Now: "code ahead of v3"'] },
+  { s: 'Looks the same', d: 'on the Rentals drift card', how: ['Page'], c: '', g: 'L', i: '', m: 'N', dr: [14],
+    e: ['⚠ gone on the review page', 'Compare: Pricing confirmed, not out of date'] },
+  { s: 'Reservations by plain Kiro', d: 'feature by the Kiro CLI, code committed first', how: ['Kiro CLI', 'Script'], c: 'K', g: '', i: '', m: 'C', dr: [2, 5, 8],
+    e: ['⚠ on the diagrams it touched', 'New files outside every block listed', 'Compare Now counts the commit'] },
+  { s: 'Ask Kiro to update', d: 'from the drift card; left waiting', how: ['Page', 'Kiro CLI'], c: '', g: 'U', i: '', m: '', dr: [],
+    e: ['Compare: v4 · proposed, and it can be picked', 'Its drafts sit under v4', 'Drift card says Kiro’s update waits'] },
+  { s: 'Edit after Kiro’s update', d: 'hand edit while v4 waits', how: ['Script'], c: 'H', g: '', i: '', m: 'N', dr: [9, 12],
+    e: ['Card: "Changed after Kiro wrote its update"', 'Button to add them to the update', 'Compare v4 → Now flags the file'] },
+  { s: 'Reject the update', d: 'Reject on the review page', how: ['Page'], c: '', g: 'R', i: '', m: '', dr: [],
+    e: ['v4 gone from Compare', 'Drift for the reservation code is back', 'No drafts left behind'] },
+  { s: 'Ask again, approve, commit both', d: 'one commit with design and code', how: ['Page', 'Kiro CLI', 'Script'], c: '', g: 'U A', i: '', m: 'T', dr: [15, 16],
+    e: ['New version approved and marked committed', 'No ⚠ anywhere', 'Compare has no Now entry'] },
+  { s: 'Ghost draft on top', d: 'add a block in Ghost mode, edit code elsewhere', how: ['Page', 'Script'], c: 'H', g: 'Gh', i: '', m: 'N', dr: [13],
+    e: ['Compare: "Ghost draft" after the last version', 'The last version still selectable', 'Now: "design as … (Ghost draft)"'] },
+  { s: 'Redraw inside Docks', d: 'Generate… with "Redraw what is already drawn"', how: ['Page', 'Kiro CLI'], c: '', g: 'A', i: 'Re', m: 'D', dr: [],
+    e: ['Only views that changed are counted', 'History keeps the old views', 'Layout stays clean'] },
+  { s: 'Approve with a style edit', d: 'stylesheet edited before approving', how: ['Script', 'Page'], c: 'H', g: 'A', i: '', m: 'N', dr: [10, 11],
+    e: ['Not flagged on the review page', 'Not flagged in Compare'] },
+  { s: 'Delete a block’s file', d: 'commit code, then update the design', how: ['Script', 'Kiro CLI', 'Page'], c: 'H', g: 'U A', i: '', m: 'C D', dr: [6, 7],
+    e: ['Removed file shown, block out of date', 'After the update: block gone, no drift'] },
+  { s: 'Design first, code later', d: 'approve a new block, commit, then Generate it', how: ['Page', 'Kiro CLI'], c: 'G', g: 'A', i: '', m: 'D C', dr: [17],
+    e: ['Between the commits: "not built yet"', 'After the code commit: it matches', 'node --test passes'] },
+];
+const R = [
+  { k: 'pass', n: 'Kiro designed 9 blocks, 8 requirements in 70 s.' },
+  { k: 'pass', n: '19 of 19 tests.' },
+  { k: 'pass', n: 'Ride service: a flow and a sequence.' },
+  { k: 'pass', n: 'Dock network: a state machine and a flow.' },
+  { k: 'fixed', n: 'Line endings (D3). D4 not applicable.' },
+  { k: 'pass', n: 'Clicked on the real page.' },
+  { k: 'fixed', n: 'New code in no block now marked ⚠.' },
+  { k: 'fixed', n: 'New diagram, outside edit, and harness gaps.' },
+  { k: 'pass', n: 'D12 flagged on Pricing policy in both.' },
+  { k: 'fixed', n: 'Rejected update no longer "proposed".' },
+  { k: 'pass', n: 'D16: the old commit brings its own design back.' },
+  { k: 'pass', n: '' },
+  { k: 'pass', n: 'Redrawn by the harness, not the page.' },
+  { k: 'fixed', n: 'Duplicate draft. Stylesheets are not drift in either view.' },
+  { k: 'fixed', n: 'Stale history on the first open.' },
+  { k: 'fixed', n: 'Version code moving backwards.' },
+];
+const esc = (t) => t.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const cell = (v) => v ? v.split(' ').map((x) => `<span class="k">${x}</span>`).join(' ') : '<span class="dash">–</span>';
+const how = (h) => `<span class="how ${h === 'Page' ? 'page' : h === 'Script' ? 'hand' : ''}">${h}</span>`;
+document.getElementById('rows').innerHTML = steps.map((x, i) => `<tr>
+  <td class="n">${String(i + 1).padStart(2, '0')}</td>
+  <td class="step"><b>${esc(x.s)}</b><span>${esc(x.d)}</span></td>
+  <td><div class="hows">${x.how.map(how).join('')}</div></td>
+  <td class="c">${cell(x.c)}</td><td class="c">${cell(x.g)}</td><td class="c">${cell(x.i)}</td><td class="c">${cell(x.m)}</td>
+  <td class="expect"><ul>${x.e.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></td>
+  <td class="drift">${x.dr.length ? x.dr.map((n) => `<div class="d"><i>D${n}</i><span>${esc(D[n])}</span></div>`).join('') : '<span class="dash">–</span>'}</td>
+  <td class="resCell"><span class="res ${R[i].k}">${R[i].k === 'fixed' ? 'Pass after fix' : 'Pass'}</span>${R[i].n ? `<small>${esc(R[i].n)}</small>` : ''}</td></tr>`).join('');
+</script>
+</body>
+</html>

@@ -34,8 +34,13 @@ export interface Moment { at: string; titles: string[] }
 
 export const APPROVED_TOGETHER_MS = 120_000;
 export function moments(history: Readonly<Record<string, readonly Recorded[]>>, gapMs = 600_000): Moment[] {
-  const all = Object.entries(history).flatMap(([title, vs]) => vs.map((v) => ({ title, at: v.at, approved: v.proposed ? undefined : v.approved?.at })))
-    .sort((a, b) => a.at.localeCompare(b.at));
+  // A version is when it was approved: Kiro's publish of the bakery overview and its parts, approved
+  // in three goes (the overview one day, offering and slot-rules the next), made three versions all at
+  // the publish's time, Dec 2, 5:00 PM: one value for three in From and To, all three marked "From".
+  const all = Object.entries(history).flatMap(([title, vs]) => vs.map((v) => {
+    const approved = v.proposed ? undefined : v.approved?.at;
+    return { title, at: approved && approved > v.at ? approved : v.at, approved };
+  })).sort((a, b) => a.at.localeCompare(b.at));
   const out: Moment[] = [];
   let approvedLast: string | undefined;
   for (const v of all) {
