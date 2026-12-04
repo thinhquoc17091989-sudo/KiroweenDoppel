@@ -18,7 +18,7 @@
  * (render-dynamic.ts). A view someone has arranged by hand stays on flow.ts, which keeps their
  * positions.
  */
-import ELK from 'elkjs/lib/elk.bundled.js';
+import { elkEngine } from './elk-engine.ts';
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 import { labelExtent, LABEL_LINE, type Anchor, type FlowEdge, type FlowLayout, type FlowNode, type FlowRoute, type Point, type Rect } from './flow.ts';
 import { placeLabels, routeLike, type Segment, type SideUse } from './flow-route.ts';
@@ -42,7 +42,6 @@ const LABEL_H = 14;
 const labelW = (text: string) => labelExtent(text).chars * CHAR_W;
 const labelH = (text: string) => LABEL_H + (labelExtent(text).lines - 1) * LABEL_LINE;
 
-let engine: InstanceType<typeof ELK> | null = null;
 
 export async function layoutFlowElk(nodes: readonly FlowNode[], edges: readonly FlowEdge[], fold?: FlowFold): Promise<FlowLayout> {
   const inFrame = new Set(fold?.members ?? []);
@@ -127,7 +126,7 @@ export async function layoutFlowElk(nodes: readonly FlowNode[], edges: readonly 
       ...(x.label ? { labels: [{ id: `xl${k}`, text: x.label, width: labelW(x.label) + 6, height: labelH(x.label) }] } : {}),
     })),
   ];
-  const out = await (engine ??= new ELK()).layout(graph);
+  const out = await (await elkEngine()).layout(graph);
 
   const boxes = new Map<string, Rect>();
   const frames: Array<Rect & { label: string }> = [];

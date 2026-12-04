@@ -39,9 +39,13 @@ const cache = new Map<string, RegExp>();
  * wildcard names a file, or a folder and everything under it (`src/orders` or `src/orders/`).
  */
 export function patternTest(pattern: string): RegExp {
+  // As written first: tidying it, five replacements, on every file of every block took a second of
+  // the review's opening.
+  const known = cache.get(pattern);
+  if (known) return known;
   const p = tidy(pattern);
   const hit = cache.get(p);
-  if (hit) return hit;
+  if (hit) { cache.set(pattern, hit); return hit; }
   let re: string;
   if (!/[*?]/.test(p)) {
     const base = p.replace(/\/+$/, '').replace(/[.+^${}()|[\]\\]/g, '\\$&');
@@ -61,6 +65,7 @@ export function patternTest(pattern: string): RegExp {
   }
   const out = new RegExp(re, 'i');
   cache.set(p, out);
+  cache.set(pattern, out);
   return out;
 }
 

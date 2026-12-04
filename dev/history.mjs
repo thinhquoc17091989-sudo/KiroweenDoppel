@@ -18,7 +18,7 @@ import { acceptAll, approvedOnly, movedOut, overlay } from '../dist-node/core/re
 import { defaultTarget, normaliseTarget } from '../dist-node/core/paths.js';
 import { isPlatformText } from '../dist-node/core/platform.js';
 import { filesOf } from '../dist-node/core/codemap.js';
-import { commitsTouching, fileAt, gitHead, inGit, isAncestor, readCommitsNotes, uncommitted } from './commits.mjs';
+import { commitsTouching, fileAt, gitHead, inGit, isAncestor, readCommitsNotes, uncommitted, uncommittedAll } from './commits.mjs';
 
 const MAX = 20;
 const dirOf = (root) => join(root, '.doppel', 'history');
@@ -373,12 +373,15 @@ export const markBuilt = (root, target, head) => markCode(root, target, 'built',
  * `baselines` and `files` are the code map's (readBaselines, hashCode): path → content hash.
  * Returns the diagrams whose version moved to the commit.
  */
-export function settleCommitted(root, baselines, files) {
+const touchedBetween = new Map();
+export function settleCommitted(root, baselines, files, uncommittedNow = null) {
   const head = gitHead(root);
   if (!head) return [];
   const history = readHistory(root);
   const current = readCurrent(root);
   const moved = [];
+  // What is not committed, asked of git once for every diagram (it was twice per diagram, on every code map).
+  let dirty = null;
   for (const [title, b] of Object.entries(baselines ?? {})) {
     const paths = Object.keys(b?.files ?? {});
     if (!paths.length) continue;
@@ -391,9 +394,16 @@ export function settleCommitted(root, baselines, files) {
     if (!code || code === head) continue;
     // Exactly the approved code, all of it committed: nothing drifted, nothing waits to be committed.
     if (paths.some((p) => files?.[p] !== b.files[p])) continue;
-    if (uncommitted(root, paths).length) continue;
-    let touched = '';
-    try { touched = execFileSync('git', ['diff', '--name-only', `${code}..${head}`, '--', ...paths.slice(0, 400)], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { continue; }
+    dirty ??= new Set(uncommittedNow ?? uncommittedAll(root));
+    if (paths.some((p) => dirty.has(p))) continue;
+    // Two commits and the same files: the answer never changes, and was asked of git on every code map.
+    const asked = `${root}\0${code}..${head}\0${paths.slice(0, 400).join('\0')}`;
+    let touched = touchedBetween.get(asked);
+    if (touched === undefined) {
+      try { touched = !!execFileSync('git', ['diff', '--name-only', `${code}..${head}`, '--', ...paths.slice(0, 400)], { cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { continue; }
+      if (touchedBetween.size > 500) touchedBetween.clear();
+      touchedBetween.set(asked, touched);
+    }
     if (!touched) continue;
     markCode(root, defaultTarget(title), 'confirmed', { committed: true });
     moved.push(title);

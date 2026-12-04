@@ -1,4 +1,6 @@
 import { emptyModel, type Element as ArchElement, type Model } from './core/model.ts';
+import { elkInWorker } from './core/elk-engine.ts';
+import ElkWorker from 'elkjs/lib/elk-worker.min.js?worker';
 import type { FileSymbols } from './core/code-symbols';
 import { splitProposals } from './core/proposals.ts';
 import { LIMITS, needsSplit, reviewability } from './core/limits.ts';
@@ -29,6 +31,9 @@ import { DEFAULT_APPEARANCE, KINDS, KIND_NAMES, KIND_SHAPES, SWATCHES, appearanc
 import { renderDynamic } from './ui/render-dynamic.ts';
 import { approvePlatform, changeBox, comparePlatforms, isPlatformText, parsePlatform, pendingBoxes, placeOf, platformModel, printPlatform, suggestionsFor, type Platform, type PlatformBox, type PlatformChange } from './core/platform.ts';
 import type { RouteStyle } from './core/route.ts';
+
+// ELK lays diagrams out in a worker, off the page's thread (core/elk-engine.ts).
+elkInWorker(() => new ElkWorker());
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const svg = $('#canvas') as unknown as SVGSVGElement;
@@ -5102,7 +5107,23 @@ function revealFile(path: string): void {
   toast(`${path} → ${name}`);
 }
 
-async function refreshCodeMap(): Promise<void> {
+/**
+ * The code map read again, one reading at a time: asked while one is under way, one more follows it,
+ * shared by everyone who asked meanwhile, so each gets a reading begun after it asked. Approve read it
+ * three times over, each half a second of the server's time, while the review waited.
+ */
+let codeMapRun: Promise<void> | null = null;
+let codeMapNext: Promise<void> | null = null;
+function refreshCodeMap(): Promise<void> {
+  if (!codeMapRun) {
+    codeMapRun = loadCodeMap().finally(() => { codeMapRun = null; });
+    return codeMapRun;
+  }
+  codeMapNext ??= codeMapRun.then(() => { codeMapNext = null; return refreshCodeMap(); });
+  return codeMapNext;
+}
+
+async function loadCodeMap(): Promise<void> {
   try {
     const res = await fetch('/api/codemap');
     if (!res.headers.get('content-type')?.includes('application/json')) return;
@@ -5366,7 +5387,9 @@ function kiroAnswerFor(target: string): { said: boolean; reason: string } | null
   const asked = codeMap?.asked?.[target];
   if (!asked) return null;
   const since = (t: string) => (projectHistory[t] ?? []).some((v) => v.at > asked);
-  const others = Object.keys(projectHistory).some((t) => t !== target && !isViewTitle(t) && since(t));
+  // An update to a diagram asked about in the same request (askedTogether): Kiro integration, asked
+  // about the day before, read as "Kiro's update left it" after every later run.
+  const others = askedTogether(target).some((t) => since(t));
   return others && !since(target) ? { said: false, reason: '' } : null;
 }
 
@@ -5393,6 +5416,18 @@ async function acceptKiroAnswers(turnFrom: number | null = null): Promise<void> 
   }
 }
 
+/**
+ * The other diagrams one request asked about with this one: each is noted as asked (.doppel/asked.json)
+ * within milliseconds of the others when the request goes. Kiro's own words for what it was asked,
+ * kept with its versions, are no guide: it summed one request up as "bring the diagrams up to date".
+ */
+function askedTogether(target: string): string[] {
+  const all = codeMap?.asked ?? {};
+  const at = Date.parse(all[target] ?? '');
+  if (!at) return [];
+  return Object.keys(all).filter((t) => t !== target && !t.startsWith('(') && Math.abs(Date.parse(all[t]!) - at) < 5000);
+}
+
 async function clearKiroAnswer(target: string): Promise<void> {
   try { await fetch('/api/unchanged/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diagram: target }) }); } catch { /* shown again until settled */ }
 }
@@ -5414,7 +5449,9 @@ async function acceptStillMatches(f: OpenFile, kiro: { reason: string } | null =
 function updatedSinceAsked(target: string): string | null {
   const asked = codeMap?.asked?.[target];
   if (!asked) return null;
-  return Object.keys(projectHistory).some((t) => !isViewTitle(t) && (projectHistory[t] ?? []).some((v) => v.at > asked)) ? asked : null;
+  // Its own update, or one to a diagram asked about in the same request (kiroAnswerFor): any later
+  // version of any diagram used to count.
+  return [target, ...askedTogether(target)].some((t) => (projectHistory[t] ?? []).some((v) => v.at > asked)) ? asked : null;
 }
 
 const askedWhen = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -6739,6 +6776,14 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
     return b.commits.every((c) => Date.parse(c.date) >= from - 2000 && Date.parse(c.date) <= to + 2000);
   };
   const toModels = cmpModels(cmp.to);
+  /** Kiro's version of the block's diagram, for a request, between the two moments, with the block's code all written before it. */
+  const keptByKiro = (b: CodeBlockView): Recorded | null => {
+    const v = [...(cmpHistory()[b.diagram] ?? [])].reverse().find((x) => x.at > cmp.from && (isNow(cmp.to) || x.at <= cmp.to) && !!x.request);
+    if (!v) return null;
+    const at = Date.parse(v.at);
+    if ([...b.files, ...b.since].some((x) => (codeMap?.mtimes?.[x.path] ?? Infinity) > at + 2000)) return null;
+    return b.commits.every((c) => Date.parse(c.date) <= at + 2000) ? v : null;
+  };
   /** The confirmation (Looks the same) of the block's diagram since the older moment, if no code of the block changed after it. */
   const confirmedAfter = (b: CodeBlockView): { at: string; by?: string; kiro?: boolean; reason?: string } | null => {
     const v = [...(cmpHistory()[b.diagram] ?? [])].reverse().find((x) => x.at <= cmp.to);
@@ -6784,6 +6829,10 @@ function codeRows(v: CodeView, moves: DesignMoves, only?: ReadonlySet<string>): 
     else if (drawnHere(b.diagram) && !writtenAfterTo(b)) rows.push({ b, look: null, why: 'Kiro read its code and kept its design' });
     // Looked at since the older moment and kept as it is (Looks the same, in the diagram's drift card), with
     // no code of it changed after: the review said nothing was out of date, Compare said Drift and trace was.
+    // Its diagram drawn again by Kiro for a request in this range, the block left as it was, and none
+    // of its code written after: Kiro read it and kept it. A run published twice, and only the
+    // diagrams of the last publish counted (drawnHere); the rest read "Design out of date".
+    else if (keptByKiro(b)) rows.push({ b, look: null, byKiro: true, why: 'its code changed, then Kiro read it and kept its design as it is' });
     // Taken from Kiro without the reviewer (acceptKiroAnswers): said as such, with Kiro's reason.
     else if (confirmedAfter(b)) {
       const c = confirmedAfter(b)!;
@@ -8414,9 +8463,11 @@ interface Drawn { title: string; label: string; state: 'new' | 'redrawn' | 'chan
 function drawnInside(c: ReturnType<typeof compareDesign>): Drawn[] {
   const out: Drawn[] = [];
   const nameOf = (seg: string) => c.names.get(seg) ?? [...c.names.values()].find((n) => slug(n) === seg) ?? seg.replace(/-/g, ' ');
-  // Inner diagrams: any diagram below the top level, new or changed between the two.
+  // Inner diagrams drawn for the first time between the two. One that changed is a design change of
+  // the version, counted with its blocks and shown in the tree: Kiro's update of six diagrams read
+  // "6 drawn inside" beside "14 blocks changed", the same change twice under two names.
   for (const d of c.diagrams) {
-    if (!d.title.includes('/') || (d.kind !== 'new' && d.kind !== 'changed')) continue;
+    if (!d.title.includes('/') || d.kind !== 'new') continue;
     out.push({ title: d.title, label: `${nameOf(d.title.split('/').pop()!)} inner diagram`, state: d.kind === 'new' ? 'new' : 'changed', file: `architecture/${d.title}.md` });
   }
   // Behaviour views: their own history (dev/history.mjs, recordView), each drawing at its time.

@@ -11,7 +11,7 @@
  * two lines round the outside — which is why it is one candidate among several (auto.ts)
  * rather than a replacement. elkjs is EPL-2.0, used as a library and listed in the notices.
  */
-import ELK from 'elkjs/lib/elk.bundled.js';
+import { elkEngine } from './elk-engine.ts';
 import type { ElkNode } from 'elkjs/lib/elk-api';
 import type { Model } from './model.ts';
 import { nodeHeight, nodeWidth, type Flow, type Layout } from './layout.ts';
@@ -52,8 +52,6 @@ export const ELK_SETTINGS: ElkSetting[] = [
 ];
 
 const CHAR_W = 6.1;
-let engine: InstanceType<typeof ELK> | null = null;
-const elk = () => (engine ??= new ELK());
 
 /** A curve's control points as an SVG path: ELK's splines are cubic Béziers end to end. */
 function curvePath(pts: Point[]): string {
@@ -168,7 +166,7 @@ export async function elkGeometry(m: Model, o: GeometryOptions, s: ElkSetting): 
     }),
   };
 
-  const out = await elk().layout(graph);
+  const out = await (await elkEngine()).layout(graph);
 
   // ELK reports each node relative to its parent and each edge relative to its container.
   const abs = new Map<string, Point>();

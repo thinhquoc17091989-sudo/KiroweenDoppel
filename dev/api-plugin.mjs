@@ -26,7 +26,7 @@ import { DRAFT_REL, publishDraft } from '../mcp/publish.mjs';
 import { cliTrust, findClisAsync, notReadyHint, sendToRunningCli, setCliTrust, showCli, TRUST_TOOLS } from '../bin/cli-bridge.mjs';
 import { approvedAt, approverName, buildingIds, versionBuilt, markApproved, markConfirmed, noteBuild, noteRequest, outsideEdits, recordApproved, settleBuilds, readBaselineMark, readCurrent, readHistory, recordVersions, recordView, recordViews, redrawViewsAsk, setBaselineMark, setCurrent, viewsOfBlocks, noteAsked, readAsked, readUnchanged, clearUnchanged, unchangedAsk, insideNewAsk, settleCommitted } from './history.mjs';
 import { adoptBuild, applyMoves, blockHashes, hashCode, listFiles, readBaselines, recordBaseline, refsOf, withMappedCode } from '../mcp/codemap.mjs';
-import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, writtenTimes, fileAt, fileChange, fileDiff, gitHead, isCommit, isProjectPath, noteCommits } from './commits.mjs';
+import { askWithCommits, codeRange, commitsByBlock, commitsForKiro, commitsSince, dirtyFiles, uncommittedAll, writtenTimes, fileAt, fileChange, fileDiff, gitHead, isCommit, isProjectPath, noteCommits } from './commits.mjs';
 import { symbolsOfChange } from '../dist-node/core/code-symbols.js';
 import { listArchitectureFiles, readArchitectureFiles } from '../mcp/arch-files.mjs';
 import { designPending, offerProposal } from '../bin/import-design.mjs';
@@ -117,6 +117,13 @@ function placeAsk(files, retry = false) {
     + `${files.join(', ')}. `
     + 'For each, read it and add it to the Code of the block it belongs to, in the diagram that block is drawn in (a test file to the block it tests), following .kiro/steering/architecture.md; start your draft from the change already proposed for that diagram in proposals.md if there is one, otherwise from the approved diagram, change nothing else, and publish only the diagrams you changed with publish_proposal. '
     + 'A file that is part of no block (a helper shared by the tests, a script, generated code) goes on a line of its own in .doppelignore at the project root instead, so the code map leaves it out; say which you left out and why.';
+}
+
+/** DOPPEL_TIMING=1: a stopwatch for the steps of one request, each step's time to stderr. Otherwise nothing. */
+function lapper(what) {
+  if (!process.env.DOPPEL_TIMING) return () => {};
+  let t = performance.now();
+  return (step) => { const now = performance.now(); console.error(`[doppel timing]   ${what} · ${step} ${Math.round(now - t)} ms`); t = now; };
 }
 
 function partViews(root, parts) {
@@ -806,6 +813,17 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
         req.on('close', () => clients.delete(res));
       });
 
+      // DOPPEL_TIMING=1: how long each API request took, to stderr. Opening the review and Approve felt slow
+      // at times, and nothing said where the time went.
+      if (process.env.DOPPEL_TIMING) {
+        server.middlewares.use((req, res, next) => {
+          if (!req.url?.startsWith('/api/') || req.url.startsWith('/api/events')) return next();
+          const t = performance.now();
+          res.once('finish', () => console.error(`[doppel timing] ${req.method} ${req.url.split('?')[0]} ${Math.round(performance.now() - t)} ms`));
+          next();
+        });
+      }
+
       server.middlewares.use(async (req, res, next) => {
         try {
           if (req.url === '/api/state' && req.method === 'GET') {
@@ -846,6 +864,9 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             // rest keep waiting. With no title, or when it was the last, the scratchpad returns.
             const left = body.title ? withoutProposal(current.text, String(body.title)) : null;
             writeFileSync(join(root, current.name), left ?? PROPOSALS_SCRATCHPAD, 'utf8');
+            // Our own write, not Kiro's: the watcher was announcing it as a new proposal after every
+            // Approve, the page read everything again, and the IDE brought the review to the front.
+            try { lastSeen = loadProposals()?.text ?? lastSeen; } catch { /* the watcher reads it then */ }
             sendJson(res, 200, { ok: true, path: current.name, remaining: left ? splitProposals(left).length : 0 });
             return;
           }
@@ -943,24 +964,39 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
           // The project's code as it is now, and each diagram's snapshot of it from when it was
           // approved: the page works out coverage and what changed (src/core/codemap.ts).
           if (req.url === '/api/codemap' && req.method === 'GET') {
+            const lap = lapper('codemap');
             const files = hashCode(root);
+            lap('hashCode');
             // Blocks designed first: their code as Generate or a spec's tasks recorded it, and its first snapshot.
             const traced = tracedCode(root);
+            lap('tracedCode');
             try { seedBuiltSnapshots(root, traced); } catch { /* the code map answers either way */ }
+            lap('seedBuiltSnapshots');
             try { adoptTracedBuilds(root, traced, files); } catch { /* the code map answers either way */ }
+            lap('adoptTracedBuilds');
             // A build (Generate's, or a spec's tasks), committed since: its version's code moves to that commit (docs/version-rules.html).
             try { settleBuilds(root, { onBuilt: adoptBuildOf(root, traced), diagramsOf: buildTargetsOf(root, traced), commitsSince: (s) => commitsSince(root, s), dirty: () => dirtyFiles(root), matches }); } catch { /* the code map answers either way */ }
+            lap('settleBuilds');
             // Approved with edits not committed yet, committed since as approved: that commit is the version's code.
-            try { settleCommitted(root, readBaselines(root), files); } catch { /* the code map answers either way */ }
+            // What is not committed, asked of git once for the steps below that need it.
+            let notCommitted = null;
+            const uncommittedNow = () => (notCommitted ??= uncommittedAll(root));
+            try { settleCommitted(root, readBaselines(root), files, uncommittedNow()); } catch { /* the code map answers either way */ }
+            lap('settleCommitted');
             // Approved diagrams changed outside Doppelgeist, said beside their code map (docs/version-rules.html).
             let outside = [];
             try { outside = outsideEdits(root); } catch { /* the code map answers either way */ }
+            lap('outsideEdits');
             // When each file was last written: a proposal answers only the code written before it (main.ts).
             const listed = listFiles(root);
-            return sendJson(res, 200, { ok: true, files, all: listed.map((f) => f.path), mtimes: writtenTimes(root, listed), baselines: readBaselines(root), refs: refsOf(root, files), outside, traced, building: [...buildingIds(root)], unchanged: readUnchanged(root), asked: readAsked(root), head: gitHead(root),
+            lap('listFiles');
+            const mtimes = writtenTimes(root, listed, uncommittedNow()); lap('writtenTimes');
+            const refs = refsOf(root, files); lap('refsOf');
+            const history = readHistory(root); lap('readHistory');
+            return sendJson(res, 200, { ok: true, files, all: listed.map((f) => f.path), mtimes, baselines: readBaselines(root), refs, outside, traced, building: [...buildingIds(root)], unchanged: readUnchanged(root), asked: readAsked(root), head: gitHead(root),
               // The history as settling just left it: the page read it before, and Compare showed the
               // version's code from before its build was settled (project 22, step 15).
-              history: readHistory(root) });
+              history });
           }
           // Files that moved: blocks' Code and the snapshots follow them, with no one asked to redraw anything.
           if (req.url === '/api/codemap/move' && req.method === 'POST') {

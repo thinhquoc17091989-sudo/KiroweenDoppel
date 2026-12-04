@@ -10,7 +10,7 @@
  * outside one: nothing, and Doppelgeist works as before.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Commits kept per block, newest first; the rest are counted. */
@@ -31,7 +31,30 @@ export function isAncestor(root, a, b) {
 }
 
 /** The commit checked out now, or nothing outside git. */
-export const gitHead = (root) => git(root, ['rev-parse', 'HEAD'])?.trim() || undefined;
+export const gitHead = (root) => headFromFiles(root) ?? (git(root, ['rev-parse', 'HEAD'])?.trim() || undefined);
+
+/**
+ * HEAD's commit read from .git itself (HEAD, the branch's ref, or packed-refs): no git process, which on
+ * Windows cost about 50 ms each, and the code map asked for HEAD a dozen times. Anything unusual (a
+ * worktree's .git file, a ref it cannot find) is left to git.
+ */
+function headFromFiles(root) {
+  try {
+    const dir = join(root, '.git');
+    if (!statSync(dir).isDirectory()) return undefined;
+    const head = readFileSync(join(dir, 'HEAD'), 'utf8').trim();
+    if (/^[0-9a-f]{40}$/.test(head)) return head;
+    const ref = /^ref: (refs\/[^\s]+)$/.exec(head)?.[1];
+    if (!ref || ref.includes('..')) return undefined;
+    try {
+      const loose = readFileSync(join(dir, ...ref.split('/')), 'utf8').trim();
+      if (/^[0-9a-f]{40}$/.test(loose)) return loose;
+    } catch { /* packed */ }
+    const packed = readFileSync(join(dir, 'packed-refs'), 'utf8').split(/\r?\n/).find((l) => l.endsWith(` ${ref}`));
+    const sha = packed?.split(' ')[0];
+    return sha && /^[0-9a-f]{40}$/.test(sha) ? sha : undefined;
+  } catch { return undefined; }
+}
 /** Whether the project is in git at all: a new repository has no commit, and no HEAD, yet. */
 export const inGit = (root) => git(root, ['rev-parse', '--git-dir']) !== null;
 
@@ -101,9 +124,14 @@ export const notCode = (path) => /^(\.doppel|\.kiro|architecture|drafts)\//.test
  * as the code map never reads them (mcp/codemap.mjs). Files the project's .gitignore names, though
  * committed, count as the same.
  */
-const BUILD_DIR = /(^|\/)(node_modules|dist|build|out|target|bin|obj|\.venv|venv|__pycache__|\.pytest_cache|\.mypy_cache|\.gradle|coverage|\.tox|site-packages|cmake-build-[^/]*)\//;
+const BUILD_DIR = /(^|\/)(node_modules|dist|build|out|target|\.venv|venv|__pycache__|\.pytest_cache|\.mypy_cache|\.gradle|coverage|\.tox|site-packages|cmake-build-[^/]*)\//;
+// bin/ and obj/: a .NET or Java build's output, or a Node or Python project's own scripts, which the
+// code map reads as code (mcp/codemap.mjs). Taken as build output here too, Compare never listed
+// Kiro CLI bridge or Doppel CLI and setup (bin/*.mjs) while the review called both out of date.
+const MAYBE_BUILD_DIR = /(^|\/)(bin|obj)\//;
+const SCRIPT = /\.(m?js|cjs|m?ts|cts|py|sh|bash|ps1|psm1|rb|pl|php|bat|cmd|lua)$/i;
 const BUILD_FILE = /\.(pyc|pyo|class|o|obj|so|dll|dylib|exe|a|lib|jar|war|whl|egg|map)$/i;
-export const buildOutput = (path) => BUILD_DIR.test(path) || BUILD_FILE.test(path);
+export const buildOutput = (path) => BUILD_DIR.test(path) || BUILD_FILE.test(path) || (MAYBE_BUILD_DIR.test(path) && !SCRIPT.test(path));
 const ignoredTracked = (root) => new Set((git(root, ['ls-files', '-ci', '--exclude-standard', '-z']) ?? '').split('\0').filter(Boolean));
 
 /** Most files and commits a code comparison lists; past these it says how many more. */
@@ -179,9 +207,21 @@ export function commitsSince(root, since) {
 
 /** Every file with changes not committed: edited, or new and not ignored. */
 export function dirtyFiles(root) {
+  return uncommittedAll(root).filter((l) => !notCode(l));
+}
+/** Every file with changes not committed yet, edited or new and not ignored: two git calls for the whole project. */
+export function uncommittedAll(root) {
+  // One git status where the project is the repository's top (its paths are the project's): half the
+  // time of the two calls below, which a project inside a bigger repository still needs (--relative).
+  let top = false;
+  try { top = statSync(join(root, '.git')).isDirectory(); } catch { /* not the top */ }
+  if (top) {
+    const status = git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
+    if (status !== null) return [...new Set(status.split('\0').filter((e) => e.length > 3).map((e) => e.slice(3)))];
+  }
   const edited = git(root, ['diff', '--name-only', '--relative', 'HEAD']) ?? '';
   const added = git(root, ['ls-files', '--others', '--exclude-standard']) ?? '';
-  return `${edited}\n${added}`.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !notCode(l));
+  return [...new Set(`${edited}\n${added}`.split(/\r?\n/).map((l) => l.trim()).filter(Boolean))];
 }
 
 /**
@@ -192,18 +232,27 @@ export function dirtyFiles(root) {
  * it gets the earlier of the two; a file with edits keeps its modified time. Outside git, the
  * modified times as they are.
  */
-export function writtenTimes(root, listed) {
+// Each file's last commit time, read from the log once per HEAD: the same answer until a commit moves
+// it, and the log of 3000 commits was read again on every code map.
+const committedTimes = new Map();
+// `uncommittedNow`: what is not committed, when the caller asked git already (the code map does, once).
+export function writtenTimes(root, listed, uncommittedNow = null) {
   const out = Object.fromEntries(listed.map((f) => [f.path, f.mtime]));
-  const log = git(root, ['log', '-n', '3000', '--format=%x00%ct', '--name-only', '--no-renames']);
-  if (log === null) return out;
-  const lines = (text) => (text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const dirty = new Set([...lines(git(root, ['diff', '--name-only', '--relative', 'HEAD'])), ...lines(git(root, ['ls-files', '--others', '--exclude-standard']))]);
-  const committed = new Map();
-  for (const chunk of log.split('\0').slice(1)) {
-    const [when, ...paths] = lines(chunk);
-    const ms = Number(when) * 1000;
-    for (const p of paths) if (!committed.has(p)) committed.set(p, ms);
+  const head = gitHead(root);
+  const key = `${root}\0${head}`;
+  let committed = head ? committedTimes.get(key) : undefined;
+  if (!committed) {
+    const log = git(root, ['log', '-n', '3000', '--format=%x00%ct', '--name-only', '--no-renames']);
+    if (log === null) return out;
+    committed = new Map();
+    for (const chunk of log.split('\0').slice(1)) {
+      const [when, ...paths] = chunk.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const ms = Number(when) * 1000;
+      for (const p of paths) if (!committed.has(p)) committed.set(p, ms);
+    }
+    if (head) { committedTimes.clear(); committedTimes.set(key, committed); }
   }
+  const dirty = new Set(uncommittedNow ?? uncommittedAll(root));
   for (const f of listed) {
     const at = committed.get(f.path);
     if (at !== undefined && !dirty.has(f.path)) out[f.path] = Math.min(f.mtime, at);
