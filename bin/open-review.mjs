@@ -16,7 +16,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import http from 'node:http';
+import { localCall } from './local-call.mjs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,25 +24,15 @@ const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.DOPPEL_PORT || 5173);
 const URL_ROOT = `http://localhost:${PORT}/`;
 
-/** One server's /api/state, asked with node:http straight to the address (fetch goes through a proxy
- *  when NODE_USE_ENV_PROXY is set). Nothing listening is known at once; a server that is there is given
- *  10 seconds to answer: the review in Kiro, busy with the files Kiro had just written, answered 10
- *  seconds after a publish, the 1.5 seconds asked had run out, a second server started, and Edge opened
- *  it. Only a server that is there is waited for, and only that long. */
-function stateAt(host, port) {
-  return new Promise((done) => {
-    const req = http.get({ host, port, path: '/api/state', timeout: 10_000, agent: false }, (res) => {
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (d) => { body += d; });
-      res.on('end', () => {
-        if (res.statusCode !== 200 || !String(res.headers['content-type'] ?? '').includes('application/json')) return done(null);
-        try { done(JSON.parse(body)); } catch { done(null); }
-      });
-    });
-    req.on('timeout', () => req.destroy());
-    req.on('error', () => done(null));
-  });
+/** One server's /api/state, straight to it (bin/local-call.mjs: never through a proxy). Nothing listening
+ *  is known at once; a server that is there is given 10 seconds to answer: the review in Kiro, busy with
+ *  the files Kiro had just written, answered 10 seconds after a publish, the 1.5 seconds asked had run
+ *  out, a second server started, and Edge opened it. Only a server that is there is waited for. */
+async function stateAt(host, port) {
+  try {
+    const r = await localCall(`http://${host.includes(':') ? `[${host}]` : host}:${port}/api/state`);
+    return r.status === 200 && r.type.includes('application/json') ? r.json : null;
+  } catch { return null; }
 }
 
 /** Is a Doppelgeist server already answering for this project? On the port or the ones after it the

@@ -26,6 +26,7 @@ const INCLUDE = [
   'bin/serve.mjs',              // the dependency-free server
   'bin/init.mjs',               // `Doppelgeist: Set up this project`
   'bin/open-review.mjs',        // run by the open-review-on-proposal hook
+  'bin/local-call.mjs',         // calls to the review server that no proxy can intercept
   'bin/import-design.mjs',      // run by cli-hook.mjs when Kiro's turn ends
   'bin/proposals-template.mjs',
   'bin/cli-agent.mjs',          // the Kiro CLI agent file, and adding its hooks to someone's own

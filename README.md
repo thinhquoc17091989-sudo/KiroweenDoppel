@@ -98,6 +98,10 @@ cd extension && npx @vscode/vsce package --no-dependencies
 Doppelgeist also runs without the IDE: `node bin/doppel.mjs --root path/to/your-project` opens the
 review in a browser.
 
+Behind a proxy, Doppelgeist talks to its review server on `127.0.0.1` directly, never through the
+proxy. If a Doppelgeist command still says it cannot reach the review server, add
+`localhost,127.0.0.1` to `NO_PROXY`.
+
 ## Working as a team
 
 Commit `architecture/` and `.doppel/` (the design's history, the code baselines and the

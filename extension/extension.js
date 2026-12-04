@@ -220,6 +220,16 @@ function openReviewAt(url) {
 const CLI_TERMINAL = 'Kiro CLI · Doppelgeist';
 /** Doppelgeist's own files inside the extension, set when it activates. */
 let packageDir = null;
+
+/**
+ * Calls to the review server go straight to it (bin/local-call.mjs), never through a proxy: fetch here
+ * follows the machine's proxy settings, and a proxy with no exception for 127.0.0.1 cannot reach it.
+ */
+let localCallFn = null;
+async function localCall() {
+  if (!localCallFn) localCallFn = (await import(require('url').pathToFileURL(path.join(packageDir, 'bin', 'local-call.mjs')).href)).localCall;
+  return localCallFn;
+}
 let cliTerminal = null;
 let cliRunning = false;
 
@@ -491,8 +501,8 @@ async function showInArchitecture(context, uri) {
   if (!s) return;
   let pages = 0;
   try {
-    const res = await fetch(new URL('api/reveal', s.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: rel }) });
-    pages = (await res.json()).pages || 0;
+    const res = await (await localCall())(new URL('api/reveal', s.url).href, { method: 'POST', body: { path: rel } });
+    pages = (res.json && res.json.pages) || 0;
   } catch (err) { say(`reveal: ${err && err.message ? err.message : err}`); }
   if (pages) bringReviewToFront(); else openReviewAt(s.url);
   say(`reveal: ${rel} in the review`);
@@ -513,8 +523,8 @@ function showBlockOf(editor) {
     const rel = path.relative(root, doc.uri.fsPath).split(path.sep).join('/');
     if (!rel || rel.startsWith('..')) { blockStatus.hide(); return; }
     try {
-      const res = await fetch(new URL(`api/owner?path=${encodeURIComponent(rel)}`, server.url));
-      const owner = (await res.json()).owner;
+      const res = await (await localCall())(new URL(`api/owner?path=${encodeURIComponent(rel)}`, server.url).href);
+      const owner = res.json && res.json.owner;
       if (!owner) { blockStatus.hide(); return; }
       blockStatus.text = `$(symbol-class) Doppelgeist: ${owner.name}`;
       blockStatus.tooltip = `${rel} is in block ${owner.name} (${owner.diagram}). Click to show it in the architecture review.`;
@@ -715,9 +725,9 @@ async function cleanArchitectureCommand() {
   let done = null;
   if (server) {
     try {
-      const res = await fetch(new URL('api/clean', server.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });
-      const r = await res.json();
-      if (r.ok) done = r;
+      const res = await (await localCall())(new URL('api/clean', server.url).href, { method: 'POST', body: { confirm: true } });
+      const r = res.json;
+      if (r && r.ok) done = r;
     } catch (err) { say(`clean: the review server did not answer (${err && err.message ? err.message : err}); cleaning directly`); }
   }
   done ??= mod.cleanArchitecture(root);
