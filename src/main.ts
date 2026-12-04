@@ -5374,15 +5374,18 @@ function kiroAnswerFor(target: string): { said: boolean; reason: string } | null
  * Kiro's "no update needed", taken without the reviewer: a diagram Kiro was asked to bring up to date
  * and left as it is, its code still differing, is accepted as Kiro's (Compare says so, with its reason).
  * In its own words (confirm_unchanged) at once; left without a word (its update changed other diagrams)
- * only once its turn is over, so a diagram it had not come to yet is not taken. Each had a flashing "!"
+ * only when a turn this page watched is over (`turnFrom`: when it began) and the diagram was asked about in
+ * it: a request from the day before, still on record, had a diagram taken seconds after the page opened. Each had a flashing "!"
  * and an Accept to press, one by one, for what Kiro had already settled.
  */
 const autoAccepting = new Set<string>();
-async function acceptKiroAnswers(): Promise<void> {
+async function acceptKiroAnswers(turnFrom: number | null = null): Promise<void> {
   for (const f of state.files) {
     if (!awaitsDecision(f) || autoAccepting.has(f.name)) continue;
     const answer = kiroAnswerFor(targetOf(f));
-    if (!answer || (!answer.said && kiroWork)) continue;
+    if (!answer) continue;
+    const asked = Date.parse(codeMap?.asked?.[targetOf(f)] ?? '');
+    if (!answer.said && (turnFrom === null || !(asked >= turnFrom - 120_000))) continue;
     autoAccepting.add(f.name);
     try {
       if (await acceptStillMatches(f, { reason: answer.reason })) toast(`${f.label}: Kiro found no update needed, accepted`);
@@ -5490,7 +5493,7 @@ document.addEventListener('click', (ev) => {
   const b = (ev.target as Element | null)?.closest?.('button');
   if (b) lastPress = { b: b as HTMLElement, at: Date.now() };
 }, true);
-let kiroWork: { key: string; timer: number; confirmed: boolean; pid: number | null } | null = null;
+let kiroWork: { key: string; timer: number; confirmed: boolean; pid: number | null; from: number } | null = null;
 const kiroKey = (b: HTMLElement) => b.dataset.kiro ?? (b.textContent ?? '').trim();
 function paintKiroWork(root: ParentNode = document): void {
   for (const b of root.querySelectorAll<HTMLElement>('button')) {
@@ -5504,7 +5507,7 @@ function kiroWorkStarted(): void {
   const pressed = lastPress && Date.now() - lastPress.at < 120_000 ? lastPress.b : null;
   if (!pressed) return;
   if (kiroWork) clearTimeout(kiroWork.timer);
-  kiroWork = { key: kiroKey(pressed), timer: window.setTimeout(() => kiroWorkEnded(), 30 * 60_000), confirmed: false, pid: chosenCli };
+  kiroWork = { key: kiroKey(pressed), timer: window.setTimeout(() => kiroWorkEnded(), 30 * 60_000), confirmed: false, pid: chosenCli, from: lastPress!.at };
   // After the press's own handler has let go of the button (busyWhile, askKiroUpdate).
   window.setTimeout(() => paintKiroWork());
 }
@@ -5529,10 +5532,11 @@ window.setInterval(async () => {
 function kiroWorkEnded(): void {
   if (!kiroWork) return;
   clearTimeout(kiroWork.timer);
+  const from = kiroWork.from;
   kiroWork = null;
   paintKiroWork();
-  // Its turn is over: a diagram its update left without a word is its answer now (acceptKiroAnswers).
-  void acceptKiroAnswers();
+  // Its turn is over: a diagram asked about in it and left without a word is its answer now (acceptKiroAnswers).
+  void acceptKiroAnswers(from);
 }
 // Cards are drawn again while Kiro works: their button turns again.
 new MutationObserver((records) => {
