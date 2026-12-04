@@ -105,6 +105,33 @@ function buildTargetsOf(root, traced) {
  * Each block's files as Generate recorded them in trace.json: a diagram designed first (in Ghost mode,
  * or a spec) names no Code, and this is where its blocks' code is.
  */
+/**
+ * The behaviour views of the changed blocks inside a drift request's parts (their own diagrams, one
+ * level down or more), to be redrawn with them. Only the asked diagram's blocks were named: asked about
+ * the review, Kiro reworded API routes and Version history in Review server's diagram, and their flows
+ * and sequences went on showing what the code did the day before. Parts name blocks; views are by id.
+ */
+/** The words that ask Kiro to give files in no block a home, alone (Ask Kiro to place them) or in an update request. */
+function placeAsk(files, retry = false) {
+  return (retry ? 'After your last update, these files are still in no block: ' : 'These code files are in no block of the architecture: ')
+    + `${files.join(', ')}. `
+    + 'For each, read it and add it to the Code of the block it belongs to, in the diagram that block is drawn in (a test file to the block it tests), following .kiro/steering/architecture.md; start your draft from the change already proposed for that diagram in proposals.md if there is one, otherwise from the approved diagram, change nothing else, and publish only the diagrams you changed with publish_proposal. '
+    + 'A file that is part of no block (a helper shared by the tests, a script, generated code) goes on a line of its own in .doppelignore at the project root instead, so the code map leaves it out; say which you left out and why.';
+}
+
+function partViews(root, parts) {
+  const out = [];
+  for (const part of Array.isArray(parts) ? parts.slice(0, 8) : []) {
+    const diagram = String(part?.diagram ?? '').replace(/[^\w./-]/g, '');
+    if (!diagram) continue;
+    let m;
+    try { m = parseArch(readFileSync(join(root, 'architecture', ...`${diagram}.md`.split('/')), 'utf8')); } catch { continue; }
+    const names = new Set((Array.isArray(part?.blocks) ? part.blocks : []).map((x) => String(x?.name ?? '')));
+    out.push(...viewsOfBlocks(root, diagram, m.elements.filter((e) => names.has(e.name)).map((e) => e.id)));
+  }
+  return out;
+}
+
 function tracedCode(root) {
   try {
     const t = JSON.parse(readFileSync(join(root, 'trace.json'), 'utf8'));
@@ -725,18 +752,25 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
       // written there is Approve's, and the page reloads after it anyway.
       let viewsWatcher = null;
       let viewsSettle = null;
+      const viewsWritten = new Set();
       // A view Kiro changed while no review server was running is recorded now.
       try { recordViews(root); } catch { /* history is a convenience */ }
       try {
         if (existsSync(archDir)) {
           viewsWatcher = watch(archDir, { recursive: true }, (_event, filename) => {
             if (!filename || !/\.(state|seq|activity)\.md$/i.test(String(filename))) return;
+            // Every view written in the settle, not the last: Kiro redrew four in one second and three
+            // kept "may be out of date", their record cancelled by the next file's.
+            viewsWritten.add(`architecture/${String(filename).replace(/\\/g, '/')}`);
             clearTimeout(viewsSettle);
             viewsSettle = setTimeout(() => {
-              const file = `architecture/${String(filename).replace(/\\/g, '/')}`;
-              // Kept as a version, so the view can be stepped back through like a diagram (dev/history.mjs).
-              try { recordView(root, file.slice('architecture/'.length).replace(/\.md$/i, ''), readFileSync(join(root, file), 'utf8')); } catch { /* history is a convenience */ }
-              const payload = `data: ${JSON.stringify({ type: 'proposals-changed', file })}\n\n`;
+              const files = [...viewsWritten];
+              viewsWritten.clear();
+              for (const file of files) {
+                // Kept as a version, so the view can be stepped back through like a diagram (dev/history.mjs).
+                try { recordView(root, file.slice('architecture/'.length).replace(/\.md$/i, ''), readFileSync(join(root, file), 'utf8')); } catch { /* history is a convenience */ }
+              }
+              const payload = `data: ${JSON.stringify({ type: 'proposals-changed', file: files[files.length - 1] })}\n\n`;
               for (const res of clients) { try { res.write(payload); } catch { clients.delete(res); } }
             }, 400);
           });
@@ -945,7 +979,11 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const codeOf = body.codeOf && typeof body.codeOf === 'object' ? Object.fromEntries(Object.entries(body.codeOf).map(([k, v]) => [String(k), (Array.isArray(v) ? v : []).map(String)])) : {};
             const b = recordBaseline(root, String(body.diagram), patterns, undefined, blocks, { keepChanged: body.keepChanged === true, codeOf });
             // "Looks the same": the design still describes the code as it is now, kept in the version in effect.
-            if (body.confirm === true) { try { markConfirmed(root, `${String(body.diagram)}.md`); } catch { /* history is a convenience */ } }
+            // Kiro's "no update needed", taken by itself (body.kiro): recorded as Kiro's, with its reason.
+            if (body.confirm === true) {
+              const kiro = body.kiro && typeof body.kiro === 'object' ? { reason: String(body.kiro.reason ?? '') } : null;
+              try { markConfirmed(root, `${String(body.diagram)}.md`, kiro ? 'Kiro' : undefined, kiro); } catch { /* history is a convenience */ }
+            }
             return sendJson(res, 200, { ok: true, at: b.at, files: Object.keys(b.files).length });
           }
           // The commits behind each changed block since the diagram was approved (dev/commits.mjs),
@@ -1034,10 +1072,7 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
             const clean = (s) => String(s ?? '').replace(/["`$\r\n]+/g, ' ').trim();
             const files = (Array.isArray(body.files) ? body.files : []).map(clean).filter((p) => p && isProjectPath(p)).slice(0, 30);
             if (!files.length) return sendJson(res, 400, { ok: false, error: 'no file to place' });
-            const request = (body.retry ? 'After your last update, these files are still in no block: ' : 'These code files are in no block of the architecture: ')
-              + `${files.join(', ')}. `
-              + 'For each, read it and add it to the Code of the block it belongs to, in the diagram that block is drawn in (a test file to the block it tests), following .kiro/steering/architecture.md; start your draft from the change already proposed for that diagram in proposals.md if there is one, otherwise from the approved diagram, change nothing else, and publish only the diagrams you changed with publish_proposal. '
-              + 'A file that is part of no block (a helper shared by the tests, a script, generated code) goes on a line of its own in .doppelignore at the project root instead, so the code map leaves it out; say which you left out and why.';
+            const request = placeAsk(files, !!body.retry);
             try { noteAsked(root, '(coverage)'); } catch { /* the request goes either way */ }
             const agent = existsSync(join(root, '.kiro', 'agents', 'doppel.json')) ? ' --agent doppel' : '';
             const plan = { ids: [], request, command: `kiro-cli chat${agent} "${request}"`, cliPid: Number(body.cli) || undefined, cli: true };
@@ -1068,6 +1103,8 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
                 .map((b) => `${clean(b?.name)}: ${(Array.isArray(b?.files) ? b.files : []).slice(0, 6).map(clean).join(', ')}`) }))
               .filter((p) => p.diagram && p.blocks.length);
             const partsSaid = parts.map((p) => `architecture/${p.diagram}.md (${p.blocks.join('; ')})`).join('; ');
+            const place = (Array.isArray(body.place) ? body.place : []).map(clean).filter((x) => x && isProjectPath(x)).slice(0, 30);
+            if (place.length) { try { noteAsked(root, '(coverage)'); } catch { /* the request goes either way */ } }
             const request = (body.retry ? 'After your last update, the code still differs from the architecture where named below: read those files again. ' : '')
               + `The code has changed since the architecture diagram architecture/${diagram}.md was approved. `
               + (blocks ? `Changed blocks: ${blocks}. ` : '') + (outside ? `New code no block covers: ${outside}. ` : '')
@@ -1076,9 +1113,11 @@ export function doppelDevApi(root, { autoOpen = true, onNeedsPage = null, onProp
               + 'Read those files and bring the diagram up to date with what the code does now, following .kiro/steering/architecture.md: '
               + 'start your draft from the change already proposed for it in proposals.md if there is one, otherwise from the approved diagram, change only what the code changed (new blocks, responsibilities, links, Code patterns, and a requirement the changed code no longer does as worded, reworded to what it does now with the commit as its reason), and publish only the diagrams you changed with publish_proposal, starting any other diagram you have to touch from its pending proposal too.'
               // The behaviour views drawn from the changed blocks' code, redrawn too: named, they went stale unsaid.
-              + redrawViewsAsk(viewsOfBlocks(root, String(body.diagram ?? ''), (Array.isArray(body.blocks) ? body.blocks : []).map((b) => String(b?.id ?? '')).filter((id) => id && id !== '(new)')))
+              + redrawViewsAsk([...viewsOfBlocks(root, String(body.diagram ?? ''), (Array.isArray(body.blocks) ? body.blocks : []).map((b) => String(b?.id ?? '')).filter((id) => id && id !== '(new)')), ...partViews(root, body.parts)])
               // New code in a block that opens into its own diagram, which no block in there covers: sent down there.
               + insideNewAsk(root, String(body.diagram ?? ''), Array.isArray(body.blocks) ? body.blocks : [])
+              // Files in no block, asked about in the same request (the page's one button for every finding).
+              + (place.length ? ` ${placeAsk(place)}` : '')
               + unchangedAsk(String(body.diagram ?? '')) + parts.map((p) => unchangedAsk(p.diagram)).join('')
               + askWithCommits(commits);
             try { for (const d of [String(body.diagram ?? ''), ...parts.map((p) => p.diagram)]) noteAsked(root, d); } catch { /* the request goes either way */ }

@@ -343,6 +343,9 @@ describe('the code a version stands for (docs/version-rules.html)', () => {
     commit('Ben', 'Tidy', { 'src/log.c': 'v2' });
     markConfirmed(project, 'safety.md', 'Ben');
     expect(readHistory(project).Safety[0].confirmed).toMatchObject({ head: gitHead(project), by: 'Ben' });
+    // Kiro's "no update needed", taken without the reviewer: Kiro's, with its reason, for Compare to say.
+    markConfirmed(project, 'safety.md', 'Kiro', { reason: 'The tidy only renamed a log line.' });
+    expect(readHistory(project).Safety[0].confirmed).toMatchObject({ by: 'Kiro', kiro: true, reason: 'The tidy only renamed a log line.' });
   });
 
   it('says what came after the newer version apart: committed later, and not committed', () => {

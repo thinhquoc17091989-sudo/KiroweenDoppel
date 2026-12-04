@@ -205,9 +205,10 @@ server.registerTool(
       'When Doppelgeist asks you to bring a diagram up to date because its code changed, and having read ' +
       'the code the diagram still says what it does, call this instead of publishing it unchanged. ' +
       'The reviewer sees your reason in Doppelgeist and accepts it with the rest of your update. ' +
-      'Without it your answer is only in the chat, and the review keeps warning that the code changed.',
+      'Without it your answer is only in the chat, and the review keeps warning that the code changed. ' +
+      'The same for a behaviour view you were asked to redraw (a .activity, .seq or .state file) that still shows what the code does.',
     inputSchema: {
-      diagram: z.string().describe('The diagram\'s path under architecture/, without .md, e.g. "ticket-holds" or "ticket-holds/holds".'),
+      diagram: z.string().describe('The diagram\'s path under architecture/, without .md, e.g. "ticket-holds" or "ticket-holds/holds"; a view\'s the same way, e.g. "ticket-holds/holds/hold-seat.activity".'),
       reason: z.string().describe('One line on why it still matches, e.g. "The changes are inside Checkout, Holds and Seating, '
         + 'which open into their own diagrams and are updated there; the overview\'s blocks and links are the same."'),
     },

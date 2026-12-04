@@ -66,6 +66,12 @@ export interface DynamicOptions {
 /** ELK's layouts of state machines, by the graph they are of; one asked for at a time each. */
 const elkLayouts = new Map<string, FlowLayout>();
 const elkAsked = new Set<string>();
+/**
+ * Everyone waiting for one ELK layout, drawn again when it comes. Only the first to ask was told: the
+ * same state machine drawn twice at once (Compare's two sides, a view not redrawn between them) left the
+ * second on the stand-in layout, and the same text looked like two different diagrams.
+ */
+const elkWaiting = new Map<string, Array<() => void>>();
 
 /** Where each node was actually drawn, so the caller can move one from where it is. */
 export type DrawnPositions = Record<string, { x: number; y: number }>;
@@ -400,9 +406,19 @@ function drawFlow(
   const { boxes, routes, bounds, frames = [] } = base
     ? (Object.keys(pinned).length ? keepElk(base, nodes, edges, pinned) : base)
     : layoutFlow(nodes, edges, pinned);
-  if (elk && !elkLayouts.has(sig) && !elkAsked.has(sig)) {
-    elkAsked.add(sig);
-    layoutFlowElk(nodes, edges, fold).then((l) => { elkLayouts.set(sig, l); elk!(); }).catch(() => undefined);
+  if (elk && !elkLayouts.has(sig)) {
+    const waiting = elkWaiting.get(sig) ?? [];
+    if (!waiting.includes(elk)) waiting.push(elk);
+    elkWaiting.set(sig, waiting);
+    if (!elkAsked.has(sig)) {
+      elkAsked.add(sig);
+      layoutFlowElk(nodes, edges, fold).then((l) => {
+        elkLayouts.set(sig, l);
+        const all = elkWaiting.get(sig) ?? [];
+        elkWaiting.delete(sig);
+        for (const done of all) done();
+      }).catch(() => { elkWaiting.delete(sig); });
+    }
   }
   const drawn: DrawnPositions = {};
   for (const [id, b] of boxes) drawn[id] = { x: b.x, y: b.y };

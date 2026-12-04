@@ -12,7 +12,7 @@ export interface Recorded {
   /** Who approved it, and when, and the commit the code was at then (dev/history.mjs, markApproved). */ approved?: { by?: string; at: string; head?: string };
   /** The commit the code was at when it was recorded, where there is git. */ head?: string;
   /** The code moved forward inside the version: built by Generate, or confirmed by "Looks the same". */
-  built?: { head: string; at: string }; confirmed?: { head: string; at: string; by?: string };
+  built?: { head: string; at: string }; confirmed?: { head: string; at: string; by?: string; kiro?: boolean; reason?: string };
   /** A draft after the last approval, shown once in Compare: not a version yet. */ proposed?: boolean;
   /** Not recorded: the approved file as edited outside Doppelgeist, shown in Compare to be reviewed. */ outsideEdit?: boolean;
   /** The commits behind a change found in the code, per block that changed (dev/commits.mjs). */ commits?: VersionCommits;

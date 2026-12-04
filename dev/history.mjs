@@ -359,7 +359,10 @@ function markCode(root, target, field, extra) {
     writeVersion(root, title, { ...v, [field]: { head, at: new Date().toISOString(), ...extra } });
   }
 }
-export const markConfirmed = (root, target, by = approverName(root)) => markCode(root, target, 'confirmed', by ? { by } : {});
+// `kiro`: Kiro, asked to bring the diagram up to date, read the code and left it (its reason, if it gave one),
+// taken without the reviewer pressing Accept; Compare says so on the blocks it covers.
+export const markConfirmed = (root, target, by = approverName(root), kiro = null) => markCode(root, target, 'confirmed', {
+  ...(by ? { by } : {}), ...(kiro ? { kiro: true, ...(kiro.reason ? { reason: String(kiro.reason).slice(0, 600) } : {}) } : {}) });
 export const markBuilt = (root, target, head) => markCode(root, target, 'built', { head });
 
 /**
@@ -601,7 +604,7 @@ const relativeTo = (root, f) => f.slice(join(root, 'architecture').length + 1).s
 /** The words that ask Kiro to redraw them, for a drift request; empty when there are none. */
 export function redrawViewsAsk(views) {
   return views.length
-    ? ` Behaviour views drawn from that code: ${views.join(', ')}. Redraw each from the code as it is now, in the same file, keeping a step's id where it is the same step, and say in your reply which of them changed.`
+    ? ` Behaviour views drawn from that code: ${views.join(', ')}. Redraw each from the code as it is now, in the same file, keeping a step's id where it is the same step, and say in your reply which of them changed. One that, having read the code, still shows what it does: leave its file as it is and call confirm_unchanged with its path without .md (for instance "${views[0].replace(/^architecture\//, '').replace(/\.md$/i, '')}") and one line saying why, so the review stops warning that it may be out of date.`
     : '';
 }
 

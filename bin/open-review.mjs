@@ -16,26 +16,47 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import http from 'node:http';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.DOPPEL_PORT || 5173);
 const URL_ROOT = `http://localhost:${PORT}/`;
 
-/** Is a Doppelgeist server already answering on this port? Checks /api/state specifically, so an
- *  unrelated app squatting the port is not mistaken for ours. */
+/** One server's /api/state, asked with node:http straight to the address (fetch goes through a proxy
+ *  when NODE_USE_ENV_PROXY is set). Nothing listening is known at once; a server that is there is given
+ *  10 seconds to answer: the review in Kiro, busy with the files Kiro had just written, answered 10
+ *  seconds after a publish, the 1.5 seconds asked had run out, a second server started, and Edge opened
+ *  it. Only a server that is there is waited for, and only that long. */
+function stateAt(host, port) {
+  return new Promise((done) => {
+    const req = http.get({ host, port, path: '/api/state', timeout: 10_000, agent: false }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { body += d; });
+      res.on('end', () => {
+        if (res.statusCode !== 200 || !String(res.headers['content-type'] ?? '').includes('application/json')) return done(null);
+        try { done(JSON.parse(body)); } catch { done(null); }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => done(null));
+  });
+}
+
+/** Is a Doppelgeist server already answering for this project? On the port or the ones after it the
+ *  extension steps to when it is taken (bin/serve.mjs), IPv4 or IPv6. Checks /api/state specifically,
+ *  so an unrelated app squatting the port is not mistaken for ours, nor another project's review. */
 async function doppelIsRunning() {
-  try {
-    const res = await fetch(`${URL_ROOT}api/state`, { signal: AbortSignal.timeout(1500) });
-    if (!res.ok) return false;
-    const ct = res.headers.get('content-type') ?? '';
-    if (!ct.includes('application/json')) return false;
-    const data = await res.json();
-    return data?.ok === true;
-  } catch {
-    return false; // nothing listening, or not ours
+  const project = basename(process.cwd());
+  for (let port = PORT; port < PORT + 12; port += 1) {
+    for (const host of ['127.0.0.1', '::1']) {
+      const data = await stateAt(host, port);
+      if (data?.ok === true && (!data.project || data.project === project)) return true;
+    }
   }
+  return false; // nothing listening, or not ours
 }
 
 if (await doppelIsRunning()) {
