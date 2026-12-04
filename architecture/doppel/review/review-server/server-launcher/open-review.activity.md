@@ -5,17 +5,17 @@ flowchart TD
   %% id: start
   start((start))
   %% id: ask-state
-  %% at: const res = await fetch(`${URL_ROOT}api/state`, { signal: AbortSignal.timeout(1500) });
-  AskState[Ask the port for /api/state, waiting at most 1.5 s]
+  %% at: const req = http.get({ host, port, path: '/api/state', timeout: 10_000, agent: false }, (res) => {
+  AskState[Ask the next address (ports 5173 to 5184, IPv4 then IPv6) for /api/state; a server that is there gets 10 s]
   %% id: status-ok
-  %% at: if (!res.ok) return false;
-  StatusOk{Answered with a success status?}
-  %% id: is-json
-  %% at: if (!ct.includes('application/json')) return false;
-  IsJson{Answered with JSON?}
+  %% at: if (res.statusCode !== 200 || !String(res.headers['content-type'] ?? '').includes('application/json')) return done(null);
+  StatusOk{Answered 200 with JSON?}
   %% id: is-ours
-  %% at: return data?.ok === true;
-  IsOurs{Does the answer say ok?}
+  %% at: if (data?.ok === true && (!data.project || data.project === project)) return true;
+  IsOurs{Does it say ok, for this project?}
+  %% id: more-addresses
+  %% at: for (let port = PORT; port < PORT + 12; port += 1) {
+  MoreAddresses{Another address to ask?}
   %% id: not-running
   %% at: return false; // nothing listening, or not ours
   NotRunning[Treat it as not running: nothing listens, or it is not ours]
@@ -23,7 +23,7 @@ flowchart TD
   %% at: if (await doppelIsRunning()) {
   Running{Doppelgeist already running?}
   %% id: leave
-  %% at: console.log(`Doppelgeist already running at ${URL_ROOT} — it will surface the proposal itself.`);
+  %% at: console.log(`Doppelgeist already running at ${URL_ROOT} - it will surface the proposal itself.`);
   Leave[Do nothing: the running server shows the proposal]
   %% id: has-cli
   %% at: } else if (!existsSync(resolve(PACKAGE_DIR, 'bin/doppel.mjs'))) {
@@ -43,14 +43,13 @@ flowchart TD
   %% id: end
   end((end))
   start --> AskState --> StatusOk
-  AskState -->|throws| NotRunning
-  StatusOk -->|no| NotRunning
-  StatusOk -->|yes| IsJson
-  IsJson -->|no| NotRunning
-  IsJson -->|yes| IsOurs
-  IsOurs -->|no| NotRunning
+  AskState -->|error or no answer| MoreAddresses
+  StatusOk -->|no| MoreAddresses
+  StatusOk -->|yes| IsOurs
+  IsOurs -->|no| MoreAddresses
   IsOurs -->|yes| Running
-  NotRunning --> Running
+  MoreAddresses -->|yes| AskState
+  MoreAddresses -->|no| NotRunning --> Running
   Running -->|yes| Leave --> end
   Running -->|no| HasDoppel
   HasDoppel -->|yes| HasPage

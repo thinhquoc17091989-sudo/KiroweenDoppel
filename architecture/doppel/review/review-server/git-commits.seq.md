@@ -17,6 +17,9 @@ sequenceDiagram
   Git-->>Hist: commits kept for the version that comes back
   Hist->>Git: commitsTouching (approval commit, its file)
   Git-->>Hist: commits that moved the file
+  Api->>Git: writtenTimes (files, uncommitted files)
+  Git->>Files: read .git for HEAD, the log once per HEAD
+  Git-->>Api: when each file was last written
   Api->>Git: codeRange (two versions' commits)
   Git-->>Api: files with lines, and the commits between
 ```

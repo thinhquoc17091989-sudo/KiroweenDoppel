@@ -1,19 +1,20 @@
 {
- "at": "2026-12-03T11:09:02.624Z",
- "head": "be4a3d967490169c862947cd3b5b89a9fcb2dfd1",
+ "at": "2026-12-04T15:21:28.160Z",
+ "head": "f8696d965e6078a00b6704470c21b9575916a310",
  "files": {
   "bin/clean-architecture.mjs": "17c525dbe9751abe",
   "bin/doppel.mjs": "0f4c5ab195ae3922",
   "bin/import-design.mjs": "d3bbeabf901ab082",
-  "bin/init.mjs": "e878660abd768dd1",
+  "bin/init.mjs": "0d138149def73e98",
+  "bin/local-call.mjs": "56e7ccd89c7efc02",
   "bin/project-launcher.mjs": "d752997694c2ce3b",
   "bin/project-run.mjs": "77ab26f469bc3b60",
   "bin/proposals-template.mjs": "5175ab8b228acf5f",
   "bin/sync-own-kiro.mjs": "769a14c442d7433a",
-  "extension/build.mjs": "0535973b2e345b31",
-  "extension/extension.js": "920979fd93cc4ad7",
+  "extension/build.mjs": "9a71bb3b7d78b47c",
+  "extension/extension.js": "5e80eeddc0e31b12",
   "extension/notices.mjs": "3cd8ebc3942618d8",
-  "extension/package.json": "058830a2ef5cf407",
+  "extension/package.json": "bd03fe849adb9664",
   "extension/send.js": "1e1e36c3c7e48cac",
   "extension/setup.js": "637f0814fcb43e49",
   "extension/window.js": "75d33753921ba26e",
@@ -26,6 +27,7 @@
   "test/hooks.test.ts": "1f4d5659b2981cbf",
   "test/import-design.test.ts": "fefb9deef33fa1e1",
   "test/init.test.ts": "bd975c244e768824",
+  "test/local-call.test.ts": "be47d69d04e77612",
   "test/spec-import.test.ts": "40fb55a2e2e818c6",
   "test/team-files.test.ts": "5f1fcf7d28819ba3"
  },
@@ -39,6 +41,7 @@
   "bin/ghost-request.mjs",
   "bin/import-design.mjs",
   "bin/init.mjs",
+  "bin/local-call.mjs",
   "bin/open-review.mjs",
   "bin/project-launcher.mjs",
   "bin/project-run.mjs",
@@ -74,6 +77,7 @@
   "src/core/codemap.ts",
   "src/core/compare.ts",
   "src/core/connect-points.ts",
+  "src/core/elk-engine.ts",
   "src/core/elk.ts",
   "src/core/fit.ts",
   "src/core/flow-elk.ts",
@@ -141,6 +145,7 @@
   "test/extension-setup.test.ts",
   "test/extension-window.test.ts",
   "test/flow-invariants.test.ts",
+  "test/flow-ring.test.ts",
   "test/frame-trim.test.ts",
   "test/generate-handoff.test.ts",
   "test/ghost-request.test.ts",
@@ -155,6 +160,7 @@
   "test/layout-cases.test.ts",
   "test/layout-clinic.test.ts",
   "test/limits.test.ts",
+  "test/local-call.test.ts",
   "test/markers.test.ts",
   "test/mcp-server.test.ts",
   "test/mermaid.test.ts",
@@ -211,6 +217,7 @@
    "bin/proposals-template.mjs",
    "mcp/check-drift.mjs"
   ],
+  "bin/local-call.mjs": [],
   "bin/project-launcher.mjs": [],
   "bin/project-run.mjs": [],
   "bin/proposals-template.mjs": [],
@@ -220,6 +227,7 @@
   ],
   "extension/extension.js": [
    "bin/clean-architecture.mjs",
+   "bin/local-call.mjs",
    "extension/send.js",
    "extension/setup.js",
    "extension/window.js"
@@ -266,6 +274,9 @@
    "bin/proposals-template.mjs",
    "mcp/check-drift.mjs",
    "src/core/mermaid.ts"
+  ],
+  "test/local-call.test.ts": [
+   "bin/local-call.mjs"
   ],
   "test/spec-import.test.ts": [
    "src/core/mermaid.ts",

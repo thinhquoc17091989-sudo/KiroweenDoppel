@@ -1,13 +1,14 @@
 {
- "at": "2026-12-03T07:33:24.470Z",
- "head": "4919eab75cd2a75dade86c6f923d79f177321a27",
+ "at": "2026-12-04T15:21:26.851Z",
+ "head": "f8696d965e6078a00b6704470c21b9575916a310",
  "files": {
   "src/core/auto.ts": "b5967d23495fc91d",
   "src/core/bus.ts": "446e24dcdb4c5f33",
   "src/core/connect-points.ts": "6c7c35ab8c9d61da",
-  "src/core/elk.ts": "821785de93dfbcca",
+  "src/core/elk-engine.ts": "7b880134c619591a",
+  "src/core/elk.ts": "323bc62305b7db8a",
   "src/core/fit.ts": "d147bc3fab17b659",
-  "src/core/flow-elk.ts": "348ecea80095cb07",
+  "src/core/flow-elk.ts": "eb855fb23e9baaa9",
   "src/core/flow-route.ts": "47aaa8d82d692216",
   "src/core/flow.ts": "544044efc0bfa760",
   "src/core/geometry.ts": "44e05a44454f1c46",
@@ -24,6 +25,7 @@
   "test/bus.test.ts": "ac78228c389a4c76",
   "test/connect-points.test.ts": "ab0acdd5ce128d2a",
   "test/flow-invariants.test.ts": "ca22310337fdbd36",
+  "test/flow-ring.test.ts": "de8a14417c231d32",
   "test/frame-trim.test.ts": "d6b7d384880c09af",
   "test/keep-routes.test.ts": "38a48b6d0850acc0",
   "test/layout-cases.test.ts": "27c3f5b6ae7333dc",
@@ -41,6 +43,23 @@
   "test/unjog.test.ts": "a7524745a1c3627b"
  },
  "project": [
+  "bin/clean-architecture.mjs",
+  "bin/cli-agent.mjs",
+  "bin/cli-bridge.mjs",
+  "bin/cli-hook.mjs",
+  "bin/doppel.mjs",
+  "bin/gen-theme.mjs",
+  "bin/ghost-request.mjs",
+  "bin/import-design.mjs",
+  "bin/init.mjs",
+  "bin/local-call.mjs",
+  "bin/open-review.mjs",
+  "bin/project-launcher.mjs",
+  "bin/project-run.mjs",
+  "bin/proposals-template.mjs",
+  "bin/review-server.mjs",
+  "bin/serve.mjs",
+  "bin/sync-own-kiro.mjs",
   "dev/api-plugin.mjs",
   "dev/commits.mjs",
   "dev/console.ts",
@@ -69,6 +88,7 @@
   "src/core/codemap.ts",
   "src/core/compare.ts",
   "src/core/connect-points.ts",
+  "src/core/elk-engine.ts",
   "src/core/elk.ts",
   "src/core/fit.ts",
   "src/core/flow-elk.ts",
@@ -136,6 +156,7 @@
   "test/extension-setup.test.ts",
   "test/extension-window.test.ts",
   "test/flow-invariants.test.ts",
+  "test/flow-ring.test.ts",
   "test/frame-trim.test.ts",
   "test/generate-handoff.test.ts",
   "test/ghost-request.test.ts",
@@ -150,6 +171,7 @@
   "test/layout-cases.test.ts",
   "test/layout-clinic.test.ts",
   "test/limits.test.ts",
+  "test/local-call.test.ts",
   "test/markers.test.ts",
   "test/mcp-server.test.ts",
   "test/mermaid.test.ts",
@@ -217,7 +239,9 @@
    "src/core/labels.ts",
    "src/core/route.ts"
   ],
+  "src/core/elk-engine.ts": [],
   "src/core/elk.ts": [
+   "src/core/elk-engine.ts",
    "src/core/geometry.ts",
    "src/core/labels.ts",
    "src/core/layout.ts",
@@ -232,6 +256,7 @@
    "src/core/ports.ts"
   ],
   "src/core/flow-elk.ts": [
+   "src/core/elk-engine.ts",
    "src/core/flow-route.ts",
    "src/core/flow.ts"
   ],
@@ -311,6 +336,10 @@
    "src/core/route.ts"
   ],
   "test/flow-invariants.test.ts": [
+   "src/core/flow.ts"
+  ],
+  "test/flow-ring.test.ts": [
+   "src/core/flow-elk.ts",
    "src/core/flow.ts"
   ],
   "test/frame-trim.test.ts": [

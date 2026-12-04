@@ -22,9 +22,13 @@ sequenceDiagram
   Hist->>Git: commits that moved the file away
   Git-->>Hist: commits, uncommitted or not
   Hist-->>Api: edits made outside Doppelgeist
-  Api->>Hist: settleCommitted (baselines, file hashes)
+  Api->>Git: uncommittedAll (one git status)
+  Git-->>Api: files not committed
+  Api->>Hist: settleCommitted (baselines, file hashes, files not committed)
   Hist->>Git: files changed since the version's commit
   Git-->>Hist: touched files
   Hist->>Files: mark the version confirmed
   Hist-->>Api: diagrams moved to the commit
+  Api->>Hist: markConfirmed (diagram, Kiro's reason)
+  Hist->>Files: mark the version confirmed by Kiro
 ```

@@ -1,25 +1,25 @@
 {
- "at": "2026-12-03T11:09:12.631Z",
- "head": "be4a3d967490169c862947cd3b5b89a9fcb2dfd1",
+ "at": "2026-12-04T15:21:27.743Z",
+ "head": "f8696d965e6078a00b6704470c21b9575916a310",
  "files": {
   "bin/ghost-request.mjs": "07b8d74bb6cf4816",
-  "bin/open-review.mjs": "1041c576b01fb01a",
+  "bin/open-review.mjs": "d19fa7fbfa9d6c83",
   "bin/review-server.mjs": "f8f651be3d324567",
   "bin/serve.mjs": "e0cfab274bb517c5",
-  "dev/api-plugin.mjs": "fa04561769d97d68",
-  "dev/commits.mjs": "d24955b522656237",
+  "dev/api-plugin.mjs": "c60a371cb6a75abe",
+  "dev/commits.mjs": "d00ea2bc6910d495",
   "dev/console.ts": "3e54df852b1e8c54",
-  "dev/history.mjs": "3031a7dc00ac51b1",
+  "dev/history.mjs": "1b06d7fb713457c2",
   "src/core/code-symbols.ts": "564b1d641c1d522b",
   "src/core/review.ts": "de0b61a1731b47b9",
   "test/built-code.test.ts": "b1c1c9f9779b10a3",
   "test/code-anchor.test.ts": "1252bde62f4d5e56",
   "test/code-symbols.test.ts": "32a0286a497650aa",
-  "test/commits.test.ts": "e91d1f6dbf0d1d1b",
+  "test/commits.test.ts": "0f715521044b8292",
   "test/delete-diagram.test.ts": "80bcc77036e6bce4",
   "test/draft.test.ts": "c884a8e35aa7ef17",
   "test/generate-handoff.test.ts": "673e013ab381d8c3",
-  "test/history.test.ts": "f2a5f96b504ad26e",
+  "test/history.test.ts": "0ab636f5893fe0bd",
   "test/review.test.ts": "1179f4298d47a2a7"
  },
  "project": [
@@ -32,6 +32,7 @@
   "bin/ghost-request.mjs",
   "bin/import-design.mjs",
   "bin/init.mjs",
+  "bin/local-call.mjs",
   "bin/open-review.mjs",
   "bin/project-launcher.mjs",
   "bin/project-run.mjs",
@@ -67,6 +68,7 @@
   "src/core/codemap.ts",
   "src/core/compare.ts",
   "src/core/connect-points.ts",
+  "src/core/elk-engine.ts",
   "src/core/elk.ts",
   "src/core/fit.ts",
   "src/core/flow-elk.ts",
@@ -134,6 +136,7 @@
   "test/extension-setup.test.ts",
   "test/extension-window.test.ts",
   "test/flow-invariants.test.ts",
+  "test/flow-ring.test.ts",
   "test/frame-trim.test.ts",
   "test/generate-handoff.test.ts",
   "test/ghost-request.test.ts",
@@ -148,6 +151,7 @@
   "test/layout-cases.test.ts",
   "test/layout-clinic.test.ts",
   "test/limits.test.ts",
+  "test/local-call.test.ts",
   "test/markers.test.ts",
   "test/mcp-server.test.ts",
   "test/mermaid.test.ts",
@@ -196,7 +200,9 @@
  "config": true,
  "refs": {
   "bin/ghost-request.mjs": [],
-  "bin/open-review.mjs": [],
+  "bin/open-review.mjs": [
+   "bin/local-call.mjs"
+  ],
   "bin/review-server.mjs": [
    "bin/serve.mjs"
   ],
