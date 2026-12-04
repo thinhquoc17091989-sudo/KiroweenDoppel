@@ -11,11 +11,14 @@ import type { ELK } from 'elkjs/lib/elk-api';
 
 export type ElkEngine = ELK;
 
-let workerFactory: (() => Worker) | null = null;
+/** A Web Worker as far as this file needs one: the Node build (tsconfig.node.json) has no DOM types. */
+interface PageWorker { terminate(): void }
+
+let workerFactory: (() => PageWorker) | null = null;
 let made: Promise<ElkEngine> | null = null;
 
 /** The page's way to start ELK's worker; before the first layout, or it is not used. */
-export function elkInWorker(factory: () => Worker): void {
+export function elkInWorker(factory: () => PageWorker): void {
   workerFactory = factory;
 }
 
@@ -31,17 +34,17 @@ export function elkEngine(): Promise<ElkEngine> {
   return made ??= (async () => {
     const factory = workerFactory;
     if (!factory) return onThisThread();
-    let worker: Worker | null = null;
+    let worker: PageWorker | null = null;
     try {
       const { default: ElkApi } = await import('elkjs/lib/elk-api.js');
-      const api = new ElkApi({ workerFactory: () => (worker = factory()) }) as unknown as ElkEngine;
+      const api = new ElkApi({ workerFactory: () => (worker = factory()) as never }) as unknown as ElkEngine;
       const answered = await Promise.race([
         api.layout({ id: 'probe', children: [] }).then(() => true, () => false),
         new Promise<boolean>((done) => setTimeout(() => done(false), WORKER_ANSWERS_IN)),
       ]);
       if (answered) return api;
     } catch { /* the page's thread, below */ }
-    try { (worker as Worker | null)?.terminate(); } catch { /* gone */ }
+    try { (worker as PageWorker | null)?.terminate(); } catch { /* gone */ }
     return onThisThread();
   })();
 }
